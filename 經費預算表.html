@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>經費預算表｜全人關懷失智社區服務據點</title>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#f5f6f4;--fg:#1f2a24;--mut:#6b756e;--line:#d9ddd8;--acc:#2f6b4f;--card:#fff;--lnk:#e6f2eb}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 "Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--fg)}
+header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.bar{max-width:1200px;margin:auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center}
+.bar h1{font-size:17px;margin:0}
+nav a{color:var(--acc);text-decoration:none;margin-right:14px;white-space:nowrap}
+main{max-width:1200px;margin:auto;padding:16px}
+section,.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{font-size:13px;color:var(--mut);display:block}
+input,button{font:inherit}
+input{width:100%;padding:5px 7px;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--fg)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:820px}
+th,td{border:1px solid var(--line);padding:3px 5px;vertical-align:middle}
+th{background:#f0f2ef;font-weight:600;font-size:13px;text-align:center}
+td.n{text-align:right;white-space:nowrap}
+input.n{text-align:right}
+.lk{background:var(--lnk)}
+.lk input{background:transparent}
+tr.sub td{background:#fafbf9;font-weight:600}
+button{padding:6px 12px;border:1px solid var(--acc);background:#fff;color:var(--acc);border-radius:5px;cursor:pointer}
+button.p{background:var(--acc);color:#fff}
+button.x{border-color:var(--line);color:var(--mut);padding:2px 8px}
+.act{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.sum div{border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.sum b{display:block;font-size:20px}
+small{color:var(--mut)}
+small.warn{color:#b3261e}
+.note{font-size:13px;color:var(--mut);margin:0 0 10px}
+@media print{header,.act,.noprint{display:none!important}body{background:#fff}section,.panel{border:0;padding:0}input{border:0;padding:0;background:transparent}.tw{overflow:visible}table{min-width:0}.d{display:none}}
+@media(max-width:600px){main{padding:8px}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+<h1>全人關懷失智社區服務據點｜經費預算表</h1>
+<nav><a href="index.html">系統首頁</a><a href="#params">基本參數</a><a href="#s-hr">人事費</a><a href="#s-op">業務費</a><a href="#s-ad">管理費</a><a href="#s-cg">認知促進模組</a><a href="#" onclick="logout();return false">登出</a></nav>
+<span id="st" class="noprint"></span>
+</div></header>
+<main id="app" hidden>
+<div class="panel" id="params">
+<h2>基本參數</h2>
+<p class="note noprint">底色為淺綠的格子會自動連動這裡的參數；直接修改該格即解除連動，改成手動輸入。預設單價與費率取自 110 年申請書範例，請依當年度經費編列基準確認。</p>
+<div class="noprint" style="max-width:280px;margin-bottom:10px"><label>操作人員姓名（記錄是誰修改，必填）<input id="op" placeholder="例：王小美"></label></div>
+<div class="grid" id="pgrid"></div>
+</div>
+<div class="panel">
+<h2>經費總覽</h2>
+<div class="sum">
+<div>總計（元）<b id="t-all"></b></div>
+<div>據點經費（人事＋業務＋管理）<b id="t-site"></b><small id="c-site"></small></div>
+<div>認知促進模組<b id="t-cg"></b><small id="c-cg"></small></div>
+<div>申請補助額度<b id="t-sub"></b><small id="t-self"></small></div>
+</div>
+<div class="act noprint">
+<button class="p" id="b-print">列印／存成 PDF</button>
+<button id="b-csv">匯出 Excel 可開啟的 CSV</button>
+<button id="b-clear">清空數字</button>
+<button id="b-reset">還原範例</button>
+</div>
+</div>
+<div id="secs"></div>
+</main>
+<script>
+const OPK='dementia_operator';
+const SECS=[['hr','（一）人事費'],['op','（二）業務費'],['ad','（三）管理費'],['cg','（四）認知促進模組']];
+const PARAMS=[['months','執行月數'],['persons','每日服務人數'],['days','服務天數'],['meal','餐費單價（元/人次）'],['bonus','年終獎金月數'],['nhi','補充保費費率（%）'],['ap','據點核定額度（選填）'],['apc','認知促進核定額度（選填）']];
+const id=()=>'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+const num=v=>parseFloat(v)||0;
+const fmt=v=>Math.round(v||0).toLocaleString('en-US');
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const R=(sec,item,unit,price,qty,note,x)=>Object.assign({id:id(),sec,item,unit,price,qty,note:note||''},x||{});
+function staff(name,sal,ins){
+  const s=R('hr',name+'薪資','月',sal,0,'',{qf:1});
+  return [s,
+    R('hr',name+'保險-勞保','月',ins[0],0,'雇主負擔（依投保級距填寫）',{qf:1}),
+    R('hr',name+'保險-健保','月',ins[1],0,'雇主負擔（依投保級距填寫）',{qf:1}),
+    R('hr',name+'公提離職儲金或勞工退休金','月',ins[2],0,'雇主負擔 6%',{qf:1}),
+    R('hr',name+'年終獎金','次',0,1,'',{bonusOf:s.id,bonus:1,na:1})];
+}
+function defaults(){
+  return {p:{months:9,persons:10,days:198,meal:55,bonus:1.5,nhi:2.11,ap:0,apc:0},self:{hr:0,op:0,ad:0,cg:0},rows:[
+    ...staff('研究助理I(職能治療師)',38948,[3280,1965,2406]),
+    ...staff('研究助理II(照服員)',24000,[1963,1176,1440]),
+    R('op','講座鐘點費(外聘)','小時',1200,18,'鐘點費上限 1,200 元×18 小時'),
+    R('op','講座鐘點費(內聘)','小時',1000,4,'鐘點費上限 1,000 元×4 小時'),
+    R('op','餐費','批',0,1,'',{pf:1,na:1}),
+    R('op','材料費','批',34957,1,'消耗性物品、單價未達一萬元之非消耗性物品'),
+    R('op','個案活動用單人座椅','張',749,15,''),
+    R('op','個案及家屬活動用 6 人桌','張',3858,3,''),
+    R('op','個案及家屬活動用投影筆','個',1490,1,''),
+    R('op','文具紙張','批',2000,1,'油墨、碳粉夾、紙張、文具、文件資料夾等'),
+    R('op','雜支','批',3250,1,'招牌、紅布條、茶水等雜項'),
+    R('ad','水費','月',400,0,'非單獨使用者，核銷須附分攤表',{qf:1}),
+    R('ad','電費','月',450,0,'非單獨使用者，核銷須附分攤表',{qf:1}),
+    R('ad','二代健保補充保費','批',0,1,'',{nhi:1,na:1}),
+    R('ad','加班費','月',1000,0,'計畫人員加班費',{qf:1}),
+    R('cg','指導員','時',1200,48,'12 週為一期、每週 2 小時、共 2 期；師級上限 1,200 元/時、非師級 1,000 元/時'),
+    R('cg','材料費','批',14400,1,'認知促進模組活動材料')
+  ]};
+}
+let S,planId=null,snap={},timer=null,busy=false,again=false;
+const st=(t,bad)=>{const el=document.getElementById('st');el.textContent=t;el.style.color=bad?'#b3261e':'#6b756e';};
+const planDb=()=>({id:planId,months:num(S.p.months),persons:num(S.p.persons),days:num(S.p.days),meal_price:num(S.p.meal),bonus_months:num(S.p.bonus),nhi_rate:num(S.p.nhi),approved_site:num(S.p.ap),approved_cog:num(S.p.apc),self_hr:num(S.self.hr),self_op:num(S.self.op),self_ad:num(S.self.ad),self_cg:num(S.self.cg)});
+const itemDb=(r,i)=>({id:r.id,plan_id:planId,section:r.sec,sort_order:i,item:r.item||'',unit:r.unit||'',price:num(r.price),qty:num(r.qty),note:r.note||'',qty_linked:!!r.qf,price_link:r.pf?'meal':r.bonusOf?'bonus':r.nhi?'nhi':null,bonus_of:S.rows.some(x=>x.id===r.bonusOf)?r.bonusOf:null,is_bonus:!!r.bonus,note_auto:!!r.na});
+const fromDb=d=>Object.assign({id:d.id,sec:d.section,item:d.item,unit:d.unit,price:d.price,qty:d.qty,note:d.note},d.qty_linked?{qf:1}:{},d.price_link==='meal'?{pf:1}:{},d.price_link==='bonus'?{bonusOf:d.bonus_of}:{},d.price_link==='nhi'?{nhi:1}:{},d.is_bonus?{bonus:1}:{},d.note_auto?{na:1}:{});
+function save(){clearTimeout(timer);timer=setTimeout(flush,500);st('等待儲存…');}
+async function flush(){
+  const who=document.getElementById('op').value.trim();
+  if(!who){st('請先填寫操作人員姓名，資料才會儲存到雲端',1);return;}
+  if(busy){again=true;return;}
+  busy=true;
+  try{
+    const c=getClient(),by={updated_by:who},pd=planDb(),ps=JSON.stringify(pd);
+    if(snap.plan!==ps){const {error}=await c.from('budget_plans').upsert(Object.assign({},pd,by));if(error)throw error;snap.plan=ps;}
+    const ups=[],keep=new Set();
+    S.rows.forEach((r,i)=>{const d=itemDb(r,i),s=JSON.stringify(d);keep.add(r.id);if(snap[r.id]!==s)ups.push([d,s]);});
+    if(ups.length){const {error}=await c.from('budget_items').upsert(ups.map(u=>Object.assign({},u[0],by)));if(error)throw error;ups.forEach(u=>snap[u[0].id]=u[1]);}
+    const del=Object.keys(snap).filter(k=>k!=='plan'&&!keep.has(k));
+    if(del.length){const {error}=await c.from('budget_items').delete().in('id',del);if(error)throw error;del.forEach(k=>delete snap[k]);}
+    st('已儲存 '+new Date().toLocaleTimeString('zh-TW',{hour12:false}));
+  }catch(e){st('儲存失敗：'+(e.message||e),1);}
+  busy=false;if(again){again=false;save();}
+}
+async function init(){
+  try{
+    await requireLogin();
+    document.getElementById('app').hidden=false;
+    document.getElementById('op').value=sessionStorage.getItem(OPK)||'';
+    st('讀取中…');
+    const c=getClient();
+    const r1=await c.from('budget_plans').select('*').order('created_at').limit(1);
+    if(r1.error)throw r1.error;
+    if(r1.data.length){
+      const p=r1.data[0];planId=p.id;
+      const r2=await c.from('budget_items').select('*').eq('plan_id',planId).order('sort_order');
+      if(r2.error)throw r2.error;
+      S={p:{months:p.months,persons:p.persons,days:p.days,meal:p.meal_price,bonus:p.bonus_months,nhi:p.nhi_rate,ap:p.approved_site,apc:p.approved_cog},self:{hr:p.self_hr,op:p.self_op,ad:p.self_ad,cg:p.self_cg},rows:r2.data.map(fromDb)};
+      snap.plan=JSON.stringify(planDb());
+      S.rows.forEach((r,i)=>snap[r.id]=JSON.stringify(itemDb(r,i)));
+      st('已從雲端載入');
+    }else{planId=id();S=defaults();save();}
+    initParams();render();
+  }catch(e){st('讀取失敗：'+(e.message||e),1);}
+}
+const lkP=r=>r.pf||r.bonusOf||r.nhi;
+function calc(){
+  const P=S.p;
+  S.rows.forEach(r=>{if(r.qf)r.qty=num(P.months)});
+  S.rows.forEach(r=>{
+    if(r.pf){const t=num(P.persons)*num(P.days);r.price=t*num(P.meal);if(r.na)r.note=P.persons+' 人×'+P.days+' 天='+fmt(t)+' 人次，'+P.meal+' 元×'+fmt(t)+' 人次='+fmt(r.price)+' 元';}
+    if(r.bonusOf){const b=S.rows.find(x=>x.id===r.bonusOf);if(b){r.price=Math.round(num(b.price)*num(P.bonus)/12*num(b.qty));if(r.na)r.note=fmt(b.price)+' 元×'+P.bonus+'/12×'+num(b.qty)+' 月='+fmt(r.price)+' 元';}}
+  });
+  const bs=S.rows.filter(r=>r.bonus).reduce((a,r)=>a+num(r.price)*num(r.qty),0);
+  S.rows.forEach(r=>{if(r.nhi){r.price=Math.ceil(bs*num(S.p.nhi)/100);if(r.na)r.note='計畫人員年終獎金 '+fmt(bs)+' 元×'+S.p.nhi+'%';}});
+}
+function rowHtml(r){
+  return '<tr data-id="'+r.id+'"><td><input data-f="item"></td><td><input data-f="unit"></td><td><input class="n" type="number" step="any" data-f="price"></td><td><input class="n" type="number" step="any" data-f="qty"></td><td class="n" data-t="amt"></td><td><input data-f="note"></td><td class="d"><button class="x" data-del>刪除</button></td></tr>';
+}
+function render(){
+  document.getElementById('secs').innerHTML=SECS.map(([k,t])=>'<section id="s-'+k+'"><h2>'+t+'</h2><div class="tw"><table><thead><tr><th>項目</th><th style="width:64px">單位</th><th style="width:110px">單價(元)</th><th style="width:80px">數量</th><th style="width:120px">預估經費(元)</th><th>說明</th><th class="d" style="width:60px"></th></tr></thead><tbody>'
+  +S.rows.filter(r=>r.sec===k).map(rowHtml).join('')
+  +'<tr class="sub"><td colspan="4">小計</td><td class="n" data-t="sub-'+k+'"></td><td></td><td class="d"></td></tr>'
+  +'<tr><td colspan="4">自籌額度(元)</td><td><input class="n" type="number" min="0" step="any" data-self="'+k+'"></td><td></td><td class="d"></td></tr>'
+  +'<tr class="sub"><td colspan="4">申請補助額度(元)</td><td class="n" data-t="aid-'+k+'"></td><td></td><td class="d"></td></tr>'
+  +'</tbody></table></div><div class="act noprint"><button data-add="'+k+'">新增一列</button>'+(k==='hr'?'<button data-staff>新增人員（薪資＋保險＋年終，共 5 列）</button>':'')+'</div></section>').join('');
+  document.querySelectorAll('[data-self]').forEach(el=>el.value=S.self[el.dataset.self]);
+  calc();refresh();
+}
+function refresh(){
+  const g={},ae=document.activeElement;let self=0;
+  SECS.forEach(([k])=>{
+    let sub=0;
+    S.rows.filter(r=>r.sec===k).forEach(r=>{
+      const tr=document.querySelector('tr[data-id="'+r.id+'"]');if(!tr)return;
+      const a=Math.round(num(r.price)*num(r.qty));sub+=a;
+      tr.querySelector('[data-t=amt]').textContent=fmt(a);
+      tr.querySelectorAll('input[data-f]').forEach(el=>{if(el!==ae)el.value=r[el.dataset.f]==null?'':r[el.dataset.f]});
+      tr.cells[2].classList.toggle('lk',!!lkP(r));tr.cells[3].classList.toggle('lk',!!r.qf);tr.cells[5].classList.toggle('lk',!!r.na);
+    });
+    g[k]=sub;self+=num(S.self[k]);
+    document.querySelector('[data-t="sub-'+k+'"]').textContent=fmt(sub);
+    document.querySelector('[data-t="aid-'+k+'"]').textContent=fmt(sub-num(S.self[k]));
+  });
+  const site=g.hr+g.op+g.ad,all=site+g.cg;
+  const T=(i,v)=>document.getElementById(i).textContent=v;
+  T('t-all',fmt(all));T('t-site',fmt(site));T('t-cg',fmt(g.cg));T('t-sub',fmt(all-self));T('t-self','自籌 '+fmt(self));
+  const cmp=(i,tot,ap)=>{const el=document.getElementById(i);ap=num(ap);el.textContent=ap>0?'核定 '+fmt(ap)+'，'+(tot>ap?'超出 ':'尚餘 ')+fmt(Math.abs(ap-tot)):'';el.className=ap>0&&tot>ap?'warn':'';};
+  cmp('c-site',site,S.p.ap);cmp('c-cg',g.cg,S.p.apc);
+}
+function initParams(){
+  document.getElementById('pgrid').innerHTML=PARAMS.map(([k,t])=>'<div><label>'+t+'<input class="n" type="number" step="any" min="0" data-p="'+k+'" value="'+esc(S.p[k])+'"></label></div>').join('');
+}
+document.addEventListener('input',e=>{
+  const el=e.target,tr=el.closest('tr[data-id]');
+  if(el.dataset.f&&tr){
+    const r=S.rows.find(x=>x.id===tr.dataset.id),f=el.dataset.f;r[f]=el.value;
+    if(f==='price'){delete r.pf;delete r.bonusOf;delete r.nhi}
+    if(f==='qty')delete r.qf;
+    if(f==='note')delete r.na;
+  }else if(el.dataset.self)S.self[el.dataset.self]=el.value;
+  else if(el.dataset.p)S.p[el.dataset.p]=el.value;
+  else if(el.id==='op')sessionStorage.setItem(OPK,el.value);
+  else return;
+  calc();refresh();save();
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const tr=b.closest('tr[data-id]');
+  if(b.dataset.del&&tr){if(confirm('確定刪除這一列？')){S.rows=S.rows.filter(r=>r.id!==tr.dataset.id);render();save();}}
+  else if(b.dataset.add){S.rows.push(R(b.dataset.add,'','',0,0,''));render();save();}
+  else if(b.hasAttribute('data-staff')){
+    const n=prompt('人員名稱（例：社工員）');if(!n)return;
+    const sal=num(prompt('月薪（元）','0'));
+    const rows=staff(n,sal,[0,0,0]);
+    const last=S.rows.map(r=>r.sec).lastIndexOf('hr');
+    S.rows.splice(last+1,0,...rows);render();save();
+  }
+});
+const dl=(txt,name,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();};
+document.getElementById('b-print').onclick=()=>window.print();
+document.getElementById('b-csv').onclick=()=>{
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const L=[['項目','單位','單價(元)','數量','預估經費(元)','說明']];let all=0;
+  SECS.forEach(([k,t])=>{L.push([t]);let s=0;
+    S.rows.filter(r=>r.sec===k).forEach(r=>{const a=Math.round(num(r.price)*num(r.qty));s+=a;L.push([r.item,r.unit,r.price,r.qty,a,r.note]);});
+    all+=s;L.push(['小計','','','',s]);L.push(['自籌額度','','','',num(S.self[k])]);L.push(['申請補助額度','','','',s-num(S.self[k])]);});
+  L.push(['總計','','','',all]);
+  dl('\uFEFF'+L.map(a=>a.map(q).join(',')).join('\r\n'),'經費預算表.csv','text/csv;charset=utf-8');
+};
+document.getElementById('b-clear').onclick=()=>{
+  if(!confirm('清空所有手動輸入的單價與數量？（連動項目會依參數重新計算）'))return;
+  S.rows.forEach(r=>{if(!lkP(r))r.price=0;if(!r.qf&&!lkP(r))r.qty=0;});
+  SECS.forEach(([k])=>S.self[k]=0);render();save();
+};
+document.getElementById('b-reset').onclick=()=>{if(confirm('還原為申請書範例內容？目前輸入的資料會被覆蓋。')){S=defaults();initParams();render();save();}};
+init();
+</script>
+</body>
+</html>
