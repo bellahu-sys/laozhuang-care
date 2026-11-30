@@ -165,6 +165,62 @@
 
     .copy-toast { font-size: 0.82rem; color: #0f766e; font-weight: bold; }
 
+    
+    .dates-box {
+      margin-top: 4px;
+      padding: 4px 6px;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 5px;
+      font-size: 0.76rem;
+      color: #334155;
+      line-height: 1.45;
+    }
+    .dates-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .dates-toggle-btn {
+      font-size: 0.72rem;
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid #94a3b8;
+      background: #ffffff;
+      color: #0f172a;
+      cursor: pointer;
+      font-weight: bold;
+      line-height: 1.35;
+    }
+    .dates-toggle-btn:hover {
+      background: #e2e8f0;
+    }
+    .dates-copy-btn {
+      font-size: 0.72rem;
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid #0f766e;
+      background: #f0fdfa;
+      color: #0f766e;
+      cursor: pointer;
+      font-weight: bold;
+      line-height: 1.35;
+    }
+    .dates-copy-btn:hover {
+      background: #ccfbf1;
+    }
+    .dates-list {
+      margin-top: 4px;
+      word-break: break-word;
+      color: #0f172a;
+    }
+    @media print {
+      .dates-toggle-btn, .dates-copy-btn { display: none !important; }
+      .dates-list { display: block !important; }
+    }
+
     @media print {
       nav.topbar, .no-print { display: none !important; }
       body { background: #fff; }
@@ -577,8 +633,9 @@
     return blk.defaultPlan;
   }
 
-  // ===== 行事曆課堂天數（長照）=====
+  // ===== 行事曆課堂天數與上課日期（長照）=====
   let calendarDays = {};      // { 講師: { 月份(數字): 天數 } }
+  let calendarDates = {};     // { 講師: { 月份(數字): ['YYYY-MM-DD', ...] } }
   let calendarLoaded = false;
 
   const DELAY_DEFAULT_SESSIONS = 12; // 延緩每期固定 12 堂
@@ -589,6 +646,30 @@
     return Number((calendarDays[instName] && calendarDays[instName][m]) || 0);
   }
 
+  function getCalendarDateList(instName, colKey) {
+    const m = parseInt(String(colKey), 10);
+    if (!Number.isFinite(m)) return [];
+    const arr = (calendarDates[instName] && calendarDates[instName][m]) || [];
+    return Array.isArray(arr) ? arr : [];
+  }
+
+  function formatRocDateFull(isoStr) {
+    const parts = String(isoStr || '').split('-');
+    if (parts.length !== 3) return String(isoStr || '');
+    const rocY = (parseInt(parts[0], 10) || 2026) - 1911;
+    const mm = String(parseInt(parts[1], 10) || 1).padStart(2, '0');
+    const dd = String(parseInt(parts[2], 10) || 1).padStart(2, '0');
+    return `${rocY}年${mm}月${dd}日`;
+  }
+
+  function formatShortMonthDay(isoStr) {
+    const parts = String(isoStr || '').split('-');
+    if (parts.length !== 3) return String(isoStr || '');
+    const m = parseInt(parts[1], 10);
+    const d = parseInt(parts[2], 10);
+    return `${m}/${d}`;
+  }
+
   function updateCalDiag(msg) {
     const el = document.getElementById('calDiag');
     if (el) el.textContent = msg || '';
@@ -596,6 +677,7 @@
 
   async function loadCalendarDays(showMsg) {
     calendarDays = {};
+    calendarDates = {};
     calendarLoaded = false;
     if (!supabaseClient) {
       updateCalDiag('尚未連線資料庫，無法讀取行事曆天數（暫以 1 天計，可手動修改）');
@@ -661,7 +743,12 @@
       });
       Object.keys(sets).forEach(nm => {
         calendarDays[nm] = {};
-        Object.keys(sets[nm]).forEach(m => { calendarDays[nm][m] = sets[nm][m].size; });
+        calendarDates[nm] = {};
+        Object.keys(sets[nm]).forEach(m => {
+          const sortedDates = [...sets[nm][m]].sort();
+          calendarDays[nm][m] = sortedDates.length;
+          calendarDates[nm][m] = sortedDates;
+        });
       });
       calendarLoaded = true;
       let diag = `行事曆 ${currentYear} 年度已對應到長照核銷排課（含關懷計畫課程）共 ${matchedRows} 筆`;
@@ -1439,9 +1526,49 @@
         const tip = `單堂 ${fmtNum(cell.unitAmt)} 元 × ${unitLabel}；${defLabel}：${fmtNum(cell.calendarDays)}`;
         const amtStr = `${fmtNum(cell.amount)} 元`;
         const upperStr = numberToChineseUpper(cell.amount);
-        const copyAmtArg = escapeAttr(`${cell.amount}`);
-        const copyUpperArg = escapeAttr(upperStr);
-        const copyBothArg = escapeAttr(`${upperStr}（${cell.amount}元）`);
+        const panelKey = `${blk.periodKey}__${colKey}__${instName}`;
+        const isExpanded = expandedDatePanels.has(panelKey);
+
+        let datesHtml = '';
+        if (isLtc) {
+          const isoList = getCalendarDateList(instName, colKey);
+          const formattedList = isoList.map(formatRocDateFull);
+          const countLabel = `上課日期（${formattedList.length}天）`;
+          const bodyContent = formattedList.length > 0
+            ? formattedList.map((d, idx) => `<div>${idx + 1}. ${escapeHtml(d)}</div>`).join('')
+            : '<div style="color:#64748b;">本月無行事曆上課日期</div>';
+          datesHtml = `
+            <div class="dates-box">
+              <div class="dates-header">
+                <span style="font-weight:bold; color:#0f766e;">${escapeHtml(countLabel)}</span>
+                <div style="display:inline-flex; gap:4px;">
+                  <button type="button" class="dates-toggle-btn no-print" onclick="toggleDatePanel('${escapeAttr(panelKey)}')">${isExpanded ? '收合' : '展開'}</button>
+                  <button type="button" class="dates-copy-btn no-print" onclick="copyLtcMonthDates('${escapeAttr(colKey)}', '${escapeAttr(instName)}')">複製日期</button>
+                </div>
+              </div>
+              <div class="dates-list" style="display:${isExpanded ? 'block' : 'none'};">${bodyContent}</div>
+            </div>`;
+        } else {
+          const dList = getDelayDates(blk.periodKey, instName);
+          const filledCount = dList.filter(x => String(x || '').trim() !== '').length;
+          const slotInputs = dList.map((dVal, idx) => `
+            <div style="display:flex; align-items:center; gap:4px; margin-bottom:3px;">
+              <span style="min-width:34px; font-size:0.72rem; color:#475569;">第${idx + 1}堂</span>
+              <input type="text" value="${escapeAttr(dVal)}" placeholder="如 115/09/05" onchange="onDelaySingleDateChange('${escapeAttr(blk.periodKey)}', '${escapeAttr(instName)}', ${idx}, this.value)" style="padding:2px 5px; font-size:0.75rem; width:100%;">
+            </div>
+          `).join('');
+          datesHtml = `
+            <div class="dates-box" style="background:#fffaf5; border-color:#fed7aa;">
+              <div class="dates-header">
+                <span style="font-weight:bold; color:#9a3412;">12堂日期（已填${filledCount}/12）</span>
+                <div style="display:inline-flex; gap:4px;">
+                  <button type="button" class="dates-toggle-btn no-print" onclick="toggleDatePanel('${escapeAttr(panelKey)}')">${isExpanded ? '收合' : '展開'}</button>
+                  <button type="button" class="dates-copy-btn no-print" onclick="copyDelayPeriodDates('${escapeAttr(blk.periodKey)}', '${escapeAttr(instName)}')">複製日期</button>
+                </div>
+              </div>
+              <div class="dates-list" style="display:${isExpanded ? 'block' : 'none'}; max-height:220px; overflow-y:auto;">${slotInputs}</div>
+            </div>`;
+        }
 
         const inner = `
             <div style="display:flex; flex-direction:column; gap:4px; line-height:1.45;">
@@ -1456,8 +1583,9 @@
               <div class="cell-upper-line">
                 <span>${escapeHtml(upperStr)}</span>
               </div>
+              ${datesHtml}
             </div>`;
-        return `<td style="min-width:185px;">${inner}</td>`;
+        return `<td style="min-width:195px;">${inner}</td>`;
       }).join('');
 
       periodGrandTotal += rowTotal;
@@ -1507,6 +1635,8 @@
         <div class="period-card-header">
           <span class="period-card-title">${escapeHtml(badgeLabel)} — ${currentYear}年度 ${escapeHtml(blk.title)}</span>
           <div class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="setAllDatePanelsInBlock(get${blk.program === 'LTC' ? 'LtcPeriodDef' : 'DelayPeriodDef'}(), getPickedTeachers('${blk.program === 'LTC' ? 'ltc' : 'delay'}'), true)">全部展開日期</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="setAllDatePanelsInBlock(get${blk.program === 'LTC' ? 'LtcPeriodDef' : 'DelayPeriodDef'}(), getPickedTeachers('${blk.program === 'LTC' ? 'ltc' : 'delay'}'), false)">全部收合日期</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="${copyAllUpperFn}">複製含每月大寫金額（貼核銷文件）</button>
           </div>
         </div>
@@ -1770,6 +1900,94 @@
       setStatus('儲存至資料庫失敗：' + (e.message || e), true);
 
     }
+  }
+
+
+  // 展開/收合狀態：key -> boolean
+  const expandedDatePanels = new Set();
+
+  function getDelayDateStorageKey(periodKey, instName) {
+    return `lz_delay_12_dates_${currentYear}_${periodKey}_${instName}`;
+  }
+
+  function getDelayDates(periodKey, instName) {
+    const k = getDelayDateStorageKey(periodKey, instName);
+    let list = [];
+    try {
+      const raw = localStorage.getItem(k);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) list = parsed.map(x => String(x || '').trim()).filter(Boolean);
+      }
+    } catch (e) {}
+    while (list.length < DELAY_DEFAULT_SESSIONS) list.push('');
+    return list;
+  }
+
+  function setDelayDates(periodKey, instName, list) {
+    const k = getDelayDateStorageKey(periodKey, instName);
+    const clean = [];
+    for (let i = 0; i < DELAY_DEFAULT_SESSIONS; i++) {
+      clean.push(String((list && list[i]) || '').trim());
+    }
+    try {
+      localStorage.setItem(k, JSON.stringify(clean));
+    } catch (e) {}
+  }
+
+  function onDelaySingleDateChange(periodKey, instName, idx, val) {
+    const list = getDelayDates(periodKey, instName);
+    list[idx] = String(val || '').trim();
+    setDelayDates(periodKey, instName, list);
+  }
+
+  function toggleDatePanel(panelKey) {
+    if (expandedDatePanels.has(panelKey)) expandedDatePanels.delete(panelKey);
+    else expandedDatePanels.add(panelKey);
+    renderLtcPeriodView();
+    renderDelayPeriodView();
+  }
+
+  function setAllDatePanelsInBlock(blk, teachers, expand) {
+    (teachers || []).forEach(instName => {
+      blk.cols.forEach(colKey => {
+        const pKey = `${blk.periodKey}__${colKey}__${instName}`;
+        if (expand) expandedDatePanels.add(pKey);
+        else expandedDatePanels.delete(pKey);
+      });
+    });
+    if (blk.program === 'LTC') renderLtcPeriodView();
+    else renderDelayPeriodView();
+  }
+
+  function copyTextDirect(text, toastMsg) {
+    const val = String(text || '');
+    navigator.clipboard?.writeText(val).then(() => {
+      showToast('summaryCopyToast', toastMsg || '已複製上課日期');
+    }).catch(() => {
+      showToast('summaryCopyToast', toastMsg || '已準備上課日期');
+    });
+  }
+
+  function copyLtcMonthDates(colKey, instName) {
+    const isoList = getCalendarDateList(instName, colKey);
+    if (!isoList.length) {
+      copyTextDirect('', `「${instName} ${colKey}」目前無行事曆上課日期`);
+      return;
+    }
+    const formatted = isoList.map(formatRocDateFull).join('\n');
+    copyTextDirect(formatted, `已複製「${instName} ${colKey}」${isoList.length} 堂上課日期`);
+  }
+
+  function copyDelayPeriodDates(periodKey, instName) {
+    const list = getDelayDates(periodKey, instName)
+      .map(s => String(s || '').trim())
+      .filter(Boolean);
+    if (!list.length) {
+      copyTextDirect('', `「${instName} ${periodKey}」尚未填寫上課日期`);
+      return;
+    }
+    copyTextDirect(list.join('\n'), `已複製「${instName} ${periodKey}」${list.length} 筆上課日期`);
   }
 
   (async function init() {
