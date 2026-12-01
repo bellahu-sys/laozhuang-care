@@ -689,9 +689,10 @@
     return blk.defaultPlan;
   }
 
-  // ===== 行事曆課堂天數與上課日期（長照）=====
+  // ===== 行事曆課堂天數與上課日期（長照 ＆ 延緩）=====
   let calendarDays = {};      // { 講師: { 月份(數字): 天數 } }
   let calendarDates = {};     // { 講師: { 月份(數字): ['YYYY-MM-DD', ...] } }
+  let calendarDelayDates = {}; // { 講師: ['YYYY-MM-DD', ...] } 當年度行事曆延緩課程日期
   let calendarLoaded = false;
 
   const DELAY_DEFAULT_SESSIONS = 12; // 延緩每期固定 12 堂
@@ -707,6 +708,15 @@
     if (!Number.isFinite(m)) return [];
     const arr = (calendarDates[instName] && calendarDates[instName][m]) || [];
     return Array.isArray(arr) ? arr : [];
+  }
+
+  function getCalendarDelayDateList(periodKey, instName) {
+    const all = Array.isArray(calendarDelayDates[instName]) ? calendarDelayDates[instName] : [];
+    if (!all.length) return [];
+    // 若行事曆有明確標註第1/2/3期則可依序切分每期12堂
+    const termIdx = periodKey === 'T1' ? 0 : (periodKey === 'T2' ? 1 : (periodKey === 'T3' ? 2 : 0));
+    const sliced = all.slice(termIdx * DELAY_DEFAULT_SESSIONS, (termIdx + 1) * DELAY_DEFAULT_SESSIONS);
+    return sliced.length > 0 ? sliced : all.slice(0, DELAY_DEFAULT_SESSIONS);
   }
 
   function formatRocDateFull(isoStr) {
@@ -734,6 +744,7 @@
   async function loadCalendarDays(showMsg) {
     calendarDays = {};
     calendarDates = {};
+    calendarDelayDates = {};
     calendarLoaded = false;
     if (!supabaseClient) {
       updateCalDiag('尚未連線資料庫，無法讀取行事曆天數（暫以 1 天計，可手動修改）');
@@ -760,16 +771,19 @@
       }
       const masterNames = masterInstructors.map(m => m.name);
       const sets = {};
+      const delaySets = {};
       const unmatched = new Set();
       let matchedRows = 0;
       all.forEach(r => {
         if (!r.course_date) return;
         const pType = String(r.plan_type || '').trim();
+        const cName = String(r.course_name || '').trim();
         if (pType === '提醒') return;
 
-        const isLtcPlan = pType.includes('長照');
+        const isDelayPlan = pType.includes('延緩') || cName.includes('延緩');
+        const isLtcPlan = pType.includes('長照') && !isDelayPlan;
         const isCarePlan = pType === '關懷';
-        if (!isLtcPlan && !isCarePlan) return;
+        if (!isLtcPlan && !isCarePlan && !isDelayPlan) return;
 
         const month = parseInt(String(r.course_date).split('-')[1], 10);
         const names = [];
@@ -780,12 +794,16 @@
             if (hit) names.push(hit); else unmatched.add(tok);
           });
         } else {
-          const cn = String(r.course_name || '');
-          const hit = masterNames.find(n => cn.includes(n));
+          const hit = masterNames.find(n => cName.includes(n));
           if (hit) names.push(hit);
         }
 
         names.forEach(nm => {
+          if (isDelayPlan) {
+            if (!delaySets[nm]) delaySets[nm] = new Set();
+            delaySets[nm].add(r.course_date);
+            return;
+          }
           if (isCarePlan && !isLtcPlan) {
             const scopeKey = `M${String(month).padStart(2, '0')}`;
             const rule = getRateRule(currentYear, scopeKey, nm, '長照課程');
@@ -805,6 +823,9 @@
           calendarDays[nm][m] = sortedDates.length;
           calendarDates[nm][m] = sortedDates;
         });
+      });
+      Object.keys(delaySets).forEach(nm => {
+        calendarDelayDates[nm] = [...delaySets[nm]].sort();
       });
       calendarLoaded = true;
       let diag = `行事曆 ${currentYear} 年度已對應到長照核銷排課（含關懷計畫課程）共 ${matchedRows} 筆`;
@@ -1611,21 +1632,27 @@
             </div>`;
         } else {
           const dList = getDelayDates(blk.periodKey, instName);
-          const filledCount = dList.filter(x => String(x || '').trim() !== '').length;
+          const filledList = dList.filter(x => String(x || '').trim() !== '').map(normalizeShortMd);
+          const filledCount = filledList.length;
+          const bulkStr = filledList.join('、');
           const slotInputs = dList.map((dVal, idx) => `
             <div style="display:flex; align-items:center; gap:4px; margin-bottom:3px;">
               <span style="min-width:34px; font-size:0.72rem; color:#475569;">第${idx + 1}堂</span>
-              <input type="text" value="${escapeAttr(dVal)}" placeholder="如 115/09/05" onchange="onDelaySingleDateChange('${escapeAttr(blk.periodKey)}', '${escapeAttr(instName)}', ${idx}, this.value)" style="padding:2px 5px; font-size:0.75rem; width:100%;">
+              <input type="text" value="${escapeAttr(normalizeShortMd(dVal))}" placeholder="如 9/21" onchange="onDelaySingleDateChange('${escapeAttr(blk.periodKey)}', '${escapeAttr(instName)}', ${idx}, this.value)" style="padding:2px 5px; font-size:0.75rem; width:100%;">
             </div>
           `).join('');
           datesHtml = `
             <div class="dates-box" style="background:#fffaf5; border-color:#fed7aa;">
               <div class="dates-header">
-                <span style="font-weight:bold; color:#9a3412;">12堂日期（已填${filledCount}/12）</span>
+                <span style="font-weight:bold; color:#9a3412;">12堂日期（已填${filledCount}/12，格式：月/日）</span>
                 <div style="display:inline-flex; gap:4px;">
+                  <button type="button" class="dates-toggle-btn no-print" onclick="resetDelayDatesFromCalendar('${escapeAttr(blk.periodKey)}', '${escapeAttr(instName)}')">帶入行事曆</button>
                   <button type="button" class="dates-toggle-btn no-print" onclick="toggleDatePanel('${escapeAttr(panelKey)}')">${isExpanded ? '收合' : '展開'}</button>
                   <button type="button" class="dates-copy-btn no-print" onclick="copyDelayPeriodDates('${escapeAttr(blk.periodKey)}', '${escapeAttr(instName)}')">複製日期</button>
                 </div>
+              </div>
+              <div class="no-print" style="margin-top:4px;">
+                <input type="text" value="${escapeAttr(bulkStr)}" placeholder="可整串輸入或貼上，如：9/21、10/5、10/12..." onchange="onDelayBulkDatesChange('${escapeAttr(blk.periodKey)}', '${escapeAttr(instName)}', this.value)" style="padding:3px 6px; font-size:0.76rem; width:100%;">
               </div>
               <div class="dates-list" style="display:${isExpanded ? 'block' : 'none'}; max-height:220px; overflow-y:auto;">${slotInputs}</div>
             </div>`;
@@ -1984,16 +2011,21 @@
 
   function getDelayDates(periodKey, instName) {
     const k = getDelayDateStorageKey(periodKey, instName);
-    let list = [];
+    let list = null;
     try {
       const raw = localStorage.getItem(k);
-      if (raw) {
+      if (raw !== null) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) list = parsed.map(x => String(x || '').trim()).filter(Boolean);
+        if (Array.isArray(parsed)) list = parsed.map(x => String(x || '').trim());
       }
     } catch (e) {}
+    if (!list) {
+      // 若尚未手動填寫過，自動從行事曆帶入該期延緩日期（轉為 月/日 格式，如 9/21）
+      const calIso = getCalendarDelayDateList(periodKey, instName);
+      list = calIso.map(formatShortMonthDay);
+    }
     while (list.length < DELAY_DEFAULT_SESSIONS) list.push('');
-    return list;
+    return list.slice(0, DELAY_DEFAULT_SESSIONS);
   }
 
   function setDelayDates(periodKey, instName, list) {
@@ -2011,6 +2043,28 @@
     const list = getDelayDates(periodKey, instName);
     list[idx] = String(val || '').trim();
     setDelayDates(periodKey, instName, list);
+    renderDelayPeriodView();
+  }
+
+  function onDelayBulkDatesChange(periodKey, instName, rawStr) {
+    const tokens = String(rawStr || '')
+      .split(/[、,，;；\s\n]+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    const list = [];
+    for (let i = 0; i < DELAY_DEFAULT_SESSIONS; i++) {
+      list.push(tokens[i] || '');
+    }
+    setDelayDates(periodKey, instName, list);
+    renderDelayPeriodView();
+  }
+
+  function resetDelayDatesFromCalendar(periodKey, instName) {
+    try {
+      localStorage.removeItem(getDelayDateStorageKey(periodKey, instName));
+    } catch (e) {}
+    renderDelayPeriodView();
+    showToast('summaryCopyToast', `已從行事曆重新帶入「${instName}」延緩日期`);
   }
 
   function toggleDatePanel(panelKey) {
@@ -2053,13 +2107,13 @@
 
   function copyDelayPeriodDates(periodKey, instName) {
     const list = getDelayDates(periodKey, instName)
-      .map(s => String(s || '').trim())
+      .map(s => normalizeShortMd(s))
       .filter(Boolean);
     if (!list.length) {
       copyTextDirect('', `「${instName} ${periodKey}」尚未填寫上課日期`);
       return;
     }
-    copyTextDirect(list.join('\n'), `已複製「${instName} ${periodKey}」${list.length} 筆上課日期`);
+    copyTextDirect(list.join('、'), `已複製「${instName} ${periodKey}」${list.length} 筆上課日期（月/日）`);
   }
 
   
@@ -2092,6 +2146,19 @@
     return Number.isInteger(n) ? `${n}` : String(n);
   }
 
+  function normalizeShortMd(dStr) {
+    const s = String(dStr || '').trim();
+    if (!s) return '';
+    const parts = s.split(/[\/\-]/);
+    if (parts.length >= 3) {
+      return `${parseInt(parts[1], 10)}/${parseInt(parts[2], 10)}`;
+    }
+    if (parts.length === 2) {
+      return `${parseInt(parts[0], 10)}/${parseInt(parts[1], 10)}`;
+    }
+    return s;
+  }
+
   function inferWeekdayLabelFromDates(isoList, delayDateList) {
     const weekNames = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
     if (Array.isArray(isoList) && isoList.length > 0) {
@@ -2102,14 +2169,20 @@
       }
     }
     if (Array.isArray(delayDateList)) {
+      const adYear = currentYear + 1911;
       for (const raw of delayDateList) {
         const s = String(raw || '').trim();
         if (!s) continue;
-        const m = s.match(/(\d{1,4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
-        if (m) {
-          let y = parseInt(m[1], 10);
+        const m3 = s.match(/^(\d{1,4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+        if (m3) {
+          let y = parseInt(m3[1], 10);
           if (y < 1911) y += 1911;
-          const dt = new Date(y, parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+          const dt = new Date(y, parseInt(m3[2], 10) - 1, parseInt(m3[3], 10));
+          if (!Number.isNaN(dt.getTime())) return weekNames[dt.getDay()];
+        }
+        const m2 = s.match(/^(\d{1,2})[\/\-](\d{1,2})$/);
+        if (m2) {
+          const dt = new Date(adYear, parseInt(m2[1], 10) - 1, parseInt(m2[2], 10));
           if (!Number.isNaN(dt.getTime())) return weekNames[dt.getDay()];
         }
       }
@@ -2127,20 +2200,11 @@
   }
 
   function buildDelayReceiptText(periodKey, colKey, instName, cell) {
-    const isoList = getCalendarDateList(instName, colKey);
+    const isoList = getCalendarDelayDateList(periodKey, instName);
     const rawList = getDelayDates(periodKey, instName).map(s => String(s || '').trim()).filter(Boolean);
-    let shortDates = [];
-    if (rawList.length > 0) {
-      shortDates = rawList.map(d => {
-        const parts = d.split(/[\/\-]/);
-        if (parts.length >= 3) {
-          return `${parseInt(parts[1], 10)}/${parseInt(parts[2], 10)}`;
-        }
-        return d;
-      });
-    } else if (isoList.length > 0) {
-      shortDates = isoList.map(formatShortMonthDay);
-    }
+    const shortDates = rawList.length > 0
+      ? rawList.map(normalizeShortMd)
+      : isoList.map(formatShortMonthDay);
     const wkLabel = inferWeekdayLabelFromDates(isoList, rawList);
     const timeSlot = getReceiptTimeSlot('DELAY', periodKey, colKey, instName);
     const sessStr = formatSessionCountText(cell.sessionCount);
