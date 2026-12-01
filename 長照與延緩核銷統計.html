@@ -339,14 +339,16 @@
           <select id="fundingStageSelect" style="font-weight:bold; margin-left:4px;"></select>
         </label>
         <button type="button" class="btn btn-outline btn-sm" id="btnAddStage">＋ 新增送核銷階段</button>
-        <button type="button" class="btn btn-blue btn-sm" id="btnCopyFunding">一鍵複製收支明細表</button>
       </div>
     </div>
 
     <div class="card">
       <h2>
         <span id="officialSheetHeading">接受衛生福利部長照服務發展基金補助經費收支明細表</span>
-        <span class="no-print" style="font-size:0.86rem; color:#475569; font-weight:normal;">當次核銷金額與各期明細可直接編輯，累計金額與餘額自動跨期加總</span>
+        <span class="no-print" style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+          <span style="font-size:0.86rem; color:#475569; font-weight:normal;">當次核銷金額與各期明細可直接編輯，累計金額與餘額自動跨期加總</span>
+          <button type="button" class="btn btn-blue btn-sm" id="btnCopyFunding">複製此表數據（貼到 Excel）</button>
+        </span>
       </h2>
 
       <div class="official-sheet-wrap" id="fundingOfficialWrap">
@@ -747,6 +749,12 @@
     const srcLabelVal = state.sourceLabel || (activeRow && activeRow.sourceLabel) || '衛生福利部補助款';
     const periodTitleVal = activeRow ? (activeRow.periodTitle || '') : '';
 
+    window._lastSheetData = {
+      yr, periodTitle: periodTitleVal, source: srcLabelVal,
+      budgetBiz, budgetDelay, budgetTotal, cBiz, cDel, curTotal,
+      cumBiz, cumDelay, cumTotal, remBiz, remDelay, remTotal
+    };
+
     document.getElementById('officialSheetHeading').textContent =
       `${yr}年度 補助經費收支明細表（${periodTitleVal || '第' + (activeRow ? activeRow.order : 1) + '次核銷'}）`;
 
@@ -873,38 +881,62 @@
     }
   }
 
-  async function copySheetBlock(containerId, label) {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-    const inputs = container.querySelectorAll('input.sheet-cell-input, select');
-    const prevStates = [];
-    inputs.forEach(inp => {
-      const span = document.createElement('span');
-      span.textContent = inp.tagName === 'SELECT' ? (inp.options[inp.selectedIndex]?.text || inp.value) : inp.value;
-      prevStates.push({ inp, span });
-      inp.parentNode.replaceChild(span, inp);
-    });
+  async function copyFundingSheet() {
+    const d = window._lastSheetData;
+    if (!d) return;
+    const bd = 'border:1px solid #000;padding:4px 8px;';
+    const th = (txt, bg, color) => `<td style="${bd}background:${bg};color:${color || '#000'};font-weight:bold;text-align:center;">${escapeHtml(txt)}</td>`;
+    const num = (n, extra) => `<td style="${bd}text-align:right;${extra || ''}">${Math.round(Number(n) || 0)}</td>`;
+    const txt = (t, extra) => `<td style="${bd}text-align:center;${extra || ''}">${escapeHtml(t)}</td>`;
+
+    const html = `<table style="border-collapse:collapse;font-family:'Microsoft JhengHei',sans-serif;">
+      <tr>${th('經費來源', '#ffff00')}${th('核定補助項目', '#ffff00', '#dc2626')}${th('核定補助金額', '#ffff00', '#dc2626')}${th('補助項目', '#f8cbad')}${th('當次核銷金額', '#f8cbad', '#dc2626')}${th('核銷累計金額', '#ffffff', '#dc2626')}${th('餘額', '#ffffff')}</tr>
+      <tr><td colspan="7" style="${bd}font-weight:bold;">總支出明細：${escapeHtml(d.periodTitle)}</td></tr>
+      <tr>
+        <td rowspan="3" style="${bd}text-align:center;font-weight:bold;vertical-align:middle;">${escapeHtml(d.source)}</td>
+        ${txt('業務費')}${num(d.budgetBiz)}${txt('業務費')}${num(d.cBiz)}${num(d.cumBiz, 'font-weight:bold;')}${num(d.remBiz)}
+      </tr>
+      <tr>${txt('預防及延緩失能服務')}${num(d.budgetDelay)}${txt('預防及延緩失能服務')}${num(d.cDel)}${num(d.cumDelay, 'font-weight:bold;')}${num(d.remDelay)}</tr>
+      <tr>
+        <td style="${bd}background:#ffff00;font-weight:bold;text-align:right;">總計</td>
+        <td style="${bd}background:#ffff00;font-weight:bold;text-align:right;">${Math.round(d.budgetTotal)}</td>
+        <td style="${bd}background:#f8cbad;font-weight:bold;text-align:right;">合計</td>
+        <td style="${bd}background:#f8cbad;font-weight:bold;text-align:right;">${Math.round(d.curTotal)}</td>
+        <td style="${bd}font-weight:bold;text-align:right;">${Math.round(d.cumTotal)}</td>
+        <td style="${bd}font-weight:bold;text-align:right;">${Math.round(d.remTotal)}</td>
+      </tr>
+    </table>`;
+
+    const plain = [
+      ['經費來源', '核定補助項目', '核定補助金額', '補助項目', '當次核銷金額', '核銷累計金額', '餘額'],
+      ['總支出明細：' + d.periodTitle],
+      [d.source, '業務費', d.budgetBiz, '業務費', d.cBiz, d.cumBiz, d.remBiz],
+      ['', '預防及延緩失能服務', d.budgetDelay, '預防及延緩失能服務', d.cDel, d.cumDelay, d.remDelay],
+      ['', '總計', d.budgetTotal, '合計', d.curTotal, d.cumTotal, d.remTotal]
+    ].map(r => r.join('\t')).join('\n');
 
     try {
-      const htmlBlob = new Blob([container.innerHTML], { type: 'text/html' });
-      const textBlob = new Blob([container.innerText], { type: 'text/plain' });
       await navigator.clipboard.write([
-        new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob })
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([plain], { type: 'text/plain' })
+        })
       ]);
-      alert(`已複製「${label}」，可直接到 Excel 或 Word 按 Ctrl+V 貼上！`);
+      alert('已複製「補助經費收支明細表」，請到 Excel 儲存格按 Ctrl+V 貼上。');
     } catch (err) {
+      const holder = document.createElement('div');
+      holder.style.cssText = 'position:fixed;left:-9999px;top:0;';
+      holder.innerHTML = html;
+      document.body.appendChild(holder);
       const range = document.createRange();
-      range.selectNode(container);
+      range.selectNodeContents(holder);
       const sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(range);
       document.execCommand('copy');
       sel.removeAllRanges();
-      alert(`已複製「${label}」內容，請至 Excel 或 Word 按 Ctrl+V 貼上！`);
-    } finally {
-      prevStates.forEach(({ inp, span }) => {
-        if (span.parentNode) span.parentNode.replaceChild(inp, span);
-      });
+      document.body.removeChild(holder);
+      alert('已複製「補助經費收支明細表」，請到 Excel 儲存格按 Ctrl+V 貼上。');
     }
   }
 
@@ -924,7 +956,7 @@
     document.getElementById('btnAddRowQuarter')?.addEventListener('click', () => addFundingStage('quarter'));
     document.getElementById('btnAddRowDelay')?.addEventListener('click', () => addFundingStage('delay'));
     document.getElementById('btnAddRowBlank')?.addEventListener('click', () => addFundingStage('blank'));
-    document.getElementById('btnCopyFunding')?.addEventListener('click', () => copySheetBlock('fundingOfficialWrap', '補助經費收支明細表'));
+    document.getElementById('btnCopyFunding')?.addEventListener('click', copyFundingSheet);
     document.getElementById('sharedBudgetBiz')?.addEventListener('change', onSharedBudgetChange);
     document.getElementById('sharedBudgetDelay')?.addEventListener('change', onSharedBudgetChange);
     document.getElementById('fundingStageSelect')?.addEventListener('change', (e) => onFundingStageChange(e.target.value));
