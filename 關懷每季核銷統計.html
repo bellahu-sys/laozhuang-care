@@ -397,6 +397,14 @@
       border: 1px solid #94a3b8; border-radius: 4px; text-align: right;
       font-weight: bold; background: #fffbeb;
     }
+    .doc-table input.cfg-input {
+      width: 96px; padding: 4px 6px; font-size: 0.9rem;
+      border: 1px solid #94a3b8; border-radius: 4px; text-align: right;
+      font-weight: bold; background: #fffbeb;
+    }
+    .cfg-line { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+    .cfg-line + .cfg-line { margin-top: 6px; }
+    .cfg-sub { font-size: 0.78rem; color: #64748b; font-weight: normal; }
     .doc-table input.text-input {
       width: 100%; padding: 5px 7px; font-size: 0.88rem;
       border: 1px solid #cbd5e1; border-radius: 4px;
@@ -554,7 +562,7 @@
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <span id="statusText" style="font-size:0.88rem; font-weight:bold; color:#166534;"></span>
         <button type="button" class="btn btn-teal" onclick="loadAllData()">重新同步雲端記錄</button>
-        <button type="button" class="btn btn-primary" onclick="saveAssessmentState()">儲存核定與支出設定</button>
+        <button type="button" class="btn btn-primary" onclick="saveAssessmentState()">儲存實際支出設定</button>
       </div>
     </div>
 
@@ -579,6 +587,28 @@
     </div>
   </div>
 
+  <!-- 核定金額輸入區：設定各項目年度核定金額，自動算出單月金額並依勾選月份代入下方考核表 -->
+  <div class="card">
+    <div class="section-header-bar">
+      <h2>核定金額輸入區</h2>
+      <button type="button" class="btn btn-outline btn-sm" onclick="resetApprovedConfig()">還原預設核定金額</button>
+    </div>
+    <div class="sync-hint-banner" id="approvedHint"></div>
+    <div style="overflow-x:auto;">
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th style="width:20%;">獎助項目</th>
+            <th style="width:44%;">核定金額設定（可輸入）</th>
+            <th style="width:13%;">單月金額</th>
+            <th style="width:23%;">本次代入核定補助經費</th>
+          </tr>
+        </thead>
+        <tbody id="approvedConfigBody"></tbody>
+      </table>
+    </div>
+  </div>
+
   <!-- 一、執行概況考核表試算（對應 04 據點執行概況考核表.doc、02 核銷領據.doc、03 經費支出憑證.doc） -->
   <div class="card">
     <div class="section-header-bar">
@@ -596,7 +626,7 @@
         <thead>
           <tr>
             <th rowspan="2" style="width:23%;">獎助項目</th>
-            <th rowspan="2" style="width:14%;">核定補助經費<br><span style="font-size:0.76rem; font-weight:normal;">（可輸入修改）</span></th>
+            <th rowspan="2" style="width:14%;">核定補助經費</th>
             <th colspan="3">累計實支數</th>
             <th rowspan="2" style="width:16%;">備註 / 一鍵複製</th>
           </tr>
@@ -814,10 +844,7 @@
     if (smSel && selectedMonths.length > 0 && !selectedMonths.includes(parseInt(smSel.value, 10))) {
       smSel.value = String(selectedMonths[0]);
     }
-    if (!loadAssessmentStateFromLocal()) {
-      if (selectedMonths.length === 2) fillDefaultBudget78(false);
-      else if (selectedMonths.length === 3) fillDefaultBudgetQ(false);
-    }
+    loadAssessmentStateFromLocal();
     loadAllData();
   }
 
@@ -834,7 +861,7 @@
 
   function saveAssessmentState() {
     localStorage.setItem(getStateStorageKey(), JSON.stringify(assessmentItems));
-    setStatus('已儲存核定補助與實際支出設定');
+    setStatus('已儲存實際支出設定（核定金額設定已自動保存）');
   }
 
   function loadAssessmentStateFromLocal() {
@@ -922,21 +949,157 @@
     return total;
   }
 
-  function fillDefaultBudget78(doRender = true) {
-    // 對應 04 據點執行概況考核表 (7-8月合計 176,000)
-    const map = { biz: 30000, meal_bonus: 14000, tier_bonus: 50000, fulltime: 82000, equip_curr: 0, equip_cap: 0 };
-    assessmentItems.forEach(it => { if (it.key in map) it.approved = map[it.key]; });
-    if (doRender) renderAssessmentTable();
+  // ===== 核定金額輸入區 =====
+  const DEFAULT_APPROVED_CFG = {
+    biz_county: 34200,      // 縣府1級業務費（年度）
+    biz_ncfa: 145800,       // 社家署1級業務費（年度）
+    meal_annual: 120000,    // 餐飲加值費（年度）
+    meal_town: 2000,        // 鎮公所每月補貼
+    tier_annual: 300000,    // 第2級/第3級據點加值費（年度）
+    ft_salary: 35000,       // 專職人員月薪
+    ft_burden: 6000,        // 雇主每月勞健保等負擔
+    ft_bonus_months: 1.5,   // 年終獎金月數（僅計入含12月之期別）
+    equip_curr: 0,          // 設備費-經常門（不分月，直接代入）
+    equip_cap: 0            // 設備費-資本門（不分月，直接代入）
+  };
+  let approvedCfg = { ...DEFAULT_APPROVED_CFG };
+  let approvedCfgYear = null;
+
+  function getCfgStorageKey() { return `lz_care_approved_cfg_${currentRocYear}`; }
+
+  function ensureApprovedCfg() {
+    if (approvedCfgYear === currentRocYear) return;
+    approvedCfg = { ...DEFAULT_APPROVED_CFG };
+    try {
+      const raw = localStorage.getItem(getCfgStorageKey());
+      if (raw) approvedCfg = { ...approvedCfg, ...JSON.parse(raw) };
+    } catch (e) {}
+    approvedCfgYear = currentRocYear;
   }
 
-  function fillDefaultBudgetQ(doRender = true) {
-    // 單季3個月標準核定補助 (業務費45,000+餐飲21,000+加值75,000+專職126,000=267,000)
-    const map = { biz: 45000, meal_bonus: 21000, tier_bonus: 75000, fulltime: 126000, equip_curr: 0, equip_cap: 0 };
-    assessmentItems.forEach(it => { if (it.key in map) it.approved = map[it.key]; });
-    if (doRender) renderAssessmentTable();
+  function saveApprovedCfg() {
+    try { localStorage.setItem(getCfgStorageKey(), JSON.stringify(approvedCfg)); } catch (e) {}
+  }
+
+  function onCfgInput(key, val) {
+    ensureApprovedCfg();
+    const cleaned = String(val).replace(/,/g, '').trim();
+    const num = Number(cleaned);
+    approvedCfg[key] = (cleaned === '' || isNaN(num)) ? 0 : Math.max(0, num);
+    saveApprovedCfg();
+    setStatus('已更新核定金額設定');
+    renderAllTables();
+  }
+
+  function resetApprovedConfig() {
+    if (!confirm('確定要將核定金額還原為預設值嗎？')) return;
+    approvedCfg = { ...DEFAULT_APPROVED_CFG };
+    approvedCfgYear = currentRocYear;
+    saveApprovedCfg();
+    setStatus('已還原預設核定金額');
+    renderAllTables();
+  }
+
+  // 依項目 key 計算：單月金額、年終加計、本次統計月份的核定補助合計
+  function calcApproved(key) {
+    ensureApprovedCfg();
+    const c = approvedCfg;
+    const n = selectedMonths.length;
+    const has12 = selectedMonths.includes(12);
+    let monthly = null, bonus = 0, total = 0;
+    if (key === 'biz') {
+      monthly = (Number(c.biz_county) + Number(c.biz_ncfa)) / 12;
+    } else if (key === 'meal_bonus') {
+      monthly = Number(c.meal_annual) / 12 + Number(c.meal_town);
+    } else if (key === 'tier_bonus') {
+      monthly = Number(c.tier_annual) / 12;
+    } else if (key === 'fulltime') {
+      monthly = Number(c.ft_salary) + Number(c.ft_burden);
+      if (has12) bonus = Math.round(Number(c.ft_salary) * Number(c.ft_bonus_months));
+    } else if (key === 'equip_curr') {
+      return { monthly: null, bonus: 0, total: Math.round(Number(c.equip_curr)) };
+    } else if (key === 'equip_cap') {
+      return { monthly: null, bonus: 0, total: Math.round(Number(c.equip_cap)) };
+    }
+    total = Math.round(monthly * n) + bonus;
+    return { monthly, bonus, total };
+  }
+
+  // 將核定金額輸入區算出的結果代入考核表（不再手動輸入）
+  function applyApprovedToItems() {
+    assessmentItems.forEach(it => { it.approved = calcApproved(it.key).total; });
+  }
+
+  function cfgInput(key, w) {
+    ensureApprovedCfg();
+    const v = approvedCfg[key];
+    const shown = (key === 'ft_bonus_months') ? String(v) : fmtNum(v);
+    return `<input type="text" class="cfg-input" ${w ? `style="width:${w}px;"` : ''} value="${shown}" onchange="onCfgInput('${key}', this.value)">`;
+  }
+
+  function renderApprovedConfig() {
+    ensureApprovedCfg();
+    const tbody = document.getElementById('approvedConfigBody');
+    if (!tbody) return;
+    const c = approvedCfg;
+    const n = selectedMonths.length;
+    const has12 = selectedMonths.includes(12);
+
+    const hint = document.getElementById('approvedHint');
+    if (hint) {
+      const mTxt = n > 0 ? `${selectedMonths.join('、')} 月（共 ${n} 個月）` : '尚未勾選月份';
+      hint.textContent = `目前統計月份：${mTxt}。核定補助經費 ＝ 單月金額 × 月數，已自動代入下方考核表；專職人員年終獎金僅在統計月份含 12 月時加入。`;
+    }
+
+    const calc = {};
+    ['biz', 'meal_bonus', 'tier_bonus', 'fulltime', 'equip_curr', 'equip_cap'].forEach(k => { calc[k] = calcApproved(k); });
+
+    const monthlyCell = k => calc[k].monthly === null ? '—' : fmtNum(calc[k].monthly);
+    const subCell = k => {
+      if (calc[k].monthly === null) return '<div class="cfg-sub">不分月，直接代入</div>';
+      let t = `${fmtNum(calc[k].monthly)} × ${n} 個月`;
+      if (k === 'fulltime' && calc[k].bonus > 0) t += ` ＋ 年終 ${fmtNum(calc[k].bonus)}`;
+      return `<div class="cfg-sub">${t}</div>`;
+    };
+    const rowHtml = (label, settings, k) => `
+      <tr>
+        <td style="font-weight:bold;">${label}</td>
+        <td>${settings}</td>
+        <td class="num-col" style="font-weight:bold;">${monthlyCell(k)}</td>
+        <td class="num-col"><div style="font-weight:bold; color:#0f766e;">${fmtNum(calc[k].total)}</div>${subCell(k)}</td>
+      </tr>`;
+
+    const bizYear = Number(c.biz_county) + Number(c.biz_ncfa);
+    const mealBase = Number(c.meal_annual) / 12;
+    const ftMonthly = Number(c.ft_salary) + Number(c.ft_burden);
+
+    let sum = 0;
+    Object.keys(calc).forEach(k => { sum += calc[k].total; });
+
+    tbody.innerHTML =
+      rowHtml('1.業務費', `
+        <div class="cfg-line"><span>縣府1級業務費</span>${cfgInput('biz_county')}<span>＋ 社家署1級業務費</span>${cfgInput('biz_ncfa')}<span>＝ 年度 ${fmtNum(bizYear)} 元</span></div>
+        <div class="cfg-line"><span class="cfg-sub">${fmtNum(bizYear)} ÷ 12 個月 ＝ 單月 ${fmtNum(bizYear / 12)} 元</span></div>`, 'biz') +
+      rowHtml('2.餐飲加值費', `
+        <div class="cfg-line"><span>年度核定</span>${cfgInput('meal_annual')}<span>÷ 12 ＝ ${fmtNum(mealBase)}</span><span>＋ 鎮公所每月補貼</span>${cfgInput('meal_town', 80)}</div>
+        <div class="cfg-line"><span class="cfg-sub">${fmtNum(mealBase)} ＋ ${fmtNum(c.meal_town)} ＝ 單月 ${fmtNum(mealBase + Number(c.meal_town))} 元</span></div>`, 'meal_bonus') +
+      rowHtml('3.第 2 級/第 3 級據點加值費', `
+        <div class="cfg-line"><span>年度核定</span>${cfgInput('tier_annual')}<span>÷ 12 個月 ＝ 單月 ${fmtNum(Number(c.tier_annual) / 12)} 元</span></div>`, 'tier_bonus') +
+      rowHtml('4.專職人員服務費<br><span class="cfg-sub">（含勞、健保等雇主應負擔費用，必有自籌款）</span>', `
+        <div class="cfg-line"><span>每月薪資</span>${cfgInput('ft_salary', 84)}<span>＋ 雇主勞健保負擔</span>${cfgInput('ft_burden', 76)}<span>＝ 單月 ${fmtNum(ftMonthly)} 元</span></div>
+        <div class="cfg-line"><span>年終獎金</span>${cfgInput('ft_bonus_months', 52)}<span>個月 × 月薪 ＝ ${fmtNum(Number(c.ft_salary) * Number(c.ft_bonus_months))} 元</span><span class="cfg-sub">（${has12 ? '本次含 12 月，已加計' : '本次不含 12 月，未加計'}）</span></div>`, 'fulltime') +
+      rowHtml('5-1.設備費-經常門（物品）', `<div class="cfg-line"><span>核定金額</span>${cfgInput('equip_curr')}</div>`, 'equip_curr') +
+      rowHtml('5-2.設備費-資本門（財產）', `<div class="cfg-line"><span>核定金額</span>${cfgInput('equip_cap')}</div>`, 'equip_cap') +
+      `<tr class="total-row">
+        <td class="center-col">合計</td>
+        <td></td>
+        <td></td>
+        <td class="num-col">${fmtNum(sum)}</td>
+      </tr>`;
   }
 
   function syncActualFromRecords(showMsg = true) {
+    applyApprovedToItems();
     const bizTotal = getSelectedBusinessTotal();
     const ftTotal = getSelectedFulltimeTotal();
 
@@ -969,7 +1132,7 @@
   function onAssessmentInput(idx, field, val) {
     if (field === 'remark') {
       assessmentItems[idx].remark = val;
-    } else {
+    } else if (field === 'actualTotal') {
       const cleaned = String(val).replace(/,/g, '').trim();
       assessmentItems[idx][field] = cleaned === '' ? 0 : Number(cleaned);
     }
@@ -985,6 +1148,7 @@
   }
 
   function renderAllTables() {
+    renderApprovedConfig();
     renderAssessmentTable();
     renderByItemTable();
     renderByMonthTable();
@@ -1038,6 +1202,7 @@
 
   function renderAssessmentTable() {
     document.getElementById('assessmentHeading').textContent = '一、執行概況考核表試算';
+    applyApprovedToItems();
 
     const tbody = document.getElementById('assessmentBody');
     let sumApproved = 0, sumSubsidy = 0, sumSelf = 0, sumActual = 0;
@@ -1052,7 +1217,7 @@
       return `
         <tr>
           <td style="font-weight:bold;">${it.label}</td>
-          <td><input type="text" class="num-input" value="${fmtNum(sp.approved)}" onchange="onAssessmentInput(${idx}, 'approved', this.value)"></td>
+          <td class="num-col" style="font-weight:bold;">${fmtNum(sp.approved)}</td>
           <td class="num-col" style="font-weight:bold; color:#0f766e;">${fmtNum(sp.subsidySpent)}</td>
           <td class="num-col" style="font-weight:bold; color:${sp.selfSpent > 0 ? '#b91c1c' : '#475569'};">${fmtNum(sp.selfSpent)}</td>
           <td><input type="text" class="num-input" value="${fmtNum(sp.actualTotal)}" onchange="onAssessmentInput(${idx}, 'actualTotal', this.value)"></td>
