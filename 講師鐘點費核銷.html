@@ -216,6 +216,62 @@
       word-break: break-word;
       color: #0f172a;
     }
+    
+    .receipt-box {
+      margin-top: 6px;
+      padding: 6px 8px;
+      background: #fffdf7;
+      border: 1px solid #fcd34d;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      color: #1e293b;
+      line-height: 1.45;
+    }
+    .receipt-box-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+    }
+    .receipt-copy-btn {
+      font-size: 0.72rem;
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid #b45309;
+      background: #fef3c7;
+      color: #92400e;
+      cursor: pointer;
+      font-weight: bold;
+      line-height: 1.35;
+    }
+    .receipt-copy-btn:hover {
+      background: #fde68a;
+    }
+    .receipt-time-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-bottom: 4px;
+      font-size: 0.74rem;
+      color: #475569;
+    }
+    .receipt-time-input {
+      padding: 2px 5px !important;
+      font-size: 0.74rem !important;
+      width: 128px !important;
+    }
+    .receipt-preview-text {
+      white-space: pre-line;
+      background: #ffffff;
+      border: 1px dashed #e2e8f0;
+      border-radius: 4px;
+      padding: 4px 6px;
+      color: #0f172a;
+      font-size: 0.76rem;
+    }
+
     @media print {
       .dates-toggle-btn, .dates-copy-btn { display: none !important; }
       .dates-list { display: block !important; }
@@ -774,6 +830,7 @@
     const scopeFromMonth = MONTH_COL_TO_SCOPE[colKey] || 'YEAR';
     const rule = getRateRule(currentYear, scopeFromMonth, instName, pName);
     const unitAmt = calcSingleSessionAmount(rule);
+    const hrsPerDay = (rule && rule.mode !== 'none' && Number(rule.hours) > 0) ? Number(rule.hours) : 1;
     ensureYearStore(currentYear);
     const savedKey = `${blk.periodKey}__${colKey}__${instName}`;
     const savedEntry = claimData[currentYear][savedKey];
@@ -787,9 +844,13 @@
       calDays = unitAmt > 0 ? DELAY_DEFAULT_SESSIONS : 0;
       sess = isManual ? Number(savedEntry.sessions) : calDays;
     }
+    // 直接依設定時數與天數/堂數算共幾堂（若單堂時數 > 1 則 days * hrsPerDay，否則直接以天數/堂數計）
+    const sessionCount = Math.max(0, Math.round(Number(sess || 0) * (hrsPerDay > 1 ? hrsPerDay : 1) * 10) / 10);
     return {
       planName: pName,
       unitAmt,
+      hours: hrsPerDay,
+      sessionCount,
       sessions: sess,
       amount: Math.round(unitAmt * sess),
       manual: isManual,
@@ -1583,6 +1644,17 @@
               <div class="cell-upper-line">
                 <span>${escapeHtml(upperStr)}</span>
               </div>
+              <div class="receipt-box">
+                <div class="receipt-box-header">
+                  <span style="font-weight:bold; color:#92400e;">共${escapeHtml(formatSessionCountText(cell.sessionCount))}堂</span>
+                  <button type="button" class="receipt-copy-btn no-print" onclick="${isLtc ? `copyLtcReceiptText('${escapeAttr(colKey)}', '${escapeAttr(instName)}')` : `copyDelayReceiptText('${escapeAttr(blk.periodKey)}', '${escapeAttr(colKey)}', '${escapeAttr(instName)}')`}">複製領據格式</button>
+                </div>
+                <div class="receipt-time-row no-print">
+                  <span>時段：</span>
+                  <input type="text" class="receipt-time-input" value="${escapeAttr(getReceiptTimeSlot(blk.program, blk.periodKey, colKey, instName))}" onchange="onReceiptTimeSlotChange('${escapeAttr(blk.program)}', '${escapeAttr(blk.periodKey)}', '${escapeAttr(colKey)}', '${escapeAttr(instName)}', this.value)">
+                </div>
+                <div class="receipt-preview-text">${escapeHtml(isLtc ? buildLtcReceiptText(colKey, instName, cell) : buildDelayReceiptText(blk.periodKey, colKey, instName, cell))}</div>
+              </div>
               ${datesHtml}
             </div>`;
         return `<td style="min-width:195px;">${inner}</td>`;
@@ -1988,6 +2060,106 @@
       return;
     }
     copyTextDirect(list.join('\n'), `已複製「${instName} ${periodKey}」${list.length} 筆上課日期`);
+  }
+
+  
+  const DEFAULT_LTC_TIME_SLOT = '早上9:30到11:30';
+  const DEFAULT_DELAY_TIME_SLOT = '上午9:30到11:30';
+
+  function getReceiptTimeStorageKey(program, periodKey, colKey, instName) {
+    return `lz_receipt_time_${currentYear}_${program}_${periodKey}_${colKey}_${instName}`;
+  }
+
+  function getReceiptTimeSlot(program, periodKey, colKey, instName) {
+    const defSlot = program === 'LTC' ? DEFAULT_LTC_TIME_SLOT : DEFAULT_DELAY_TIME_SLOT;
+    try {
+      const v = localStorage.getItem(getReceiptTimeStorageKey(program, periodKey, colKey, instName));
+      if (v !== null && v !== undefined && String(v).trim() !== '') return String(v).trim();
+    } catch (e) {}
+    return defSlot;
+  }
+
+  function onReceiptTimeSlotChange(program, periodKey, colKey, instName, val) {
+    try {
+      localStorage.setItem(getReceiptTimeStorageKey(program, periodKey, colKey, instName), String(val || '').trim());
+    } catch (e) {}
+    if (program === 'LTC') renderLtcPeriodView();
+    else renderDelayPeriodView();
+  }
+
+  function formatSessionCountText(cnt) {
+    const n = Number(cnt || 0);
+    return Number.isInteger(n) ? `${n}` : String(n);
+  }
+
+  function inferWeekdayLabelFromDates(isoList, delayDateList) {
+    const weekNames = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+    if (Array.isArray(isoList) && isoList.length > 0) {
+      const parts = String(isoList[0]).split('-');
+      if (parts.length === 3) {
+        const dt = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        if (!Number.isNaN(dt.getTime())) return weekNames[dt.getDay()];
+      }
+    }
+    if (Array.isArray(delayDateList)) {
+      for (const raw of delayDateList) {
+        const s = String(raw || '').trim();
+        if (!s) continue;
+        const m = s.match(/(\d{1,4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+        if (m) {
+          let y = parseInt(m[1], 10);
+          if (y < 1911) y += 1911;
+          const dt = new Date(y, parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+          if (!Number.isNaN(dt.getTime())) return weekNames[dt.getDay()];
+        }
+      }
+    }
+    return '週一';
+  }
+
+  function buildLtcReceiptText(colKey, instName, cell) {
+    const isoList = getCalendarDateList(instName, colKey);
+    const dateLines = isoList.map(formatRocDateFull);
+    const timeSlot = getReceiptTimeSlot('LTC', getLtcPeriodDef().periodKey, colKey, instName);
+    const sessStr = formatSessionCountText(cell.sessionCount);
+    const tail = `${timeSlot ? timeSlot + '，' : ''}共${sessStr}堂。`;
+    return dateLines.length > 0 ? `${dateLines.join('\n')}\n${tail}` : tail;
+  }
+
+  function buildDelayReceiptText(periodKey, colKey, instName, cell) {
+    const isoList = getCalendarDateList(instName, colKey);
+    const rawList = getDelayDates(periodKey, instName).map(s => String(s || '').trim()).filter(Boolean);
+    let shortDates = [];
+    if (rawList.length > 0) {
+      shortDates = rawList.map(d => {
+        const parts = d.split(/[\/\-]/);
+        if (parts.length >= 3) {
+          return `${parseInt(parts[1], 10)}/${parseInt(parts[2], 10)}`;
+        }
+        return d;
+      });
+    } else if (isoList.length > 0) {
+      shortDates = isoList.map(formatShortMonthDay);
+    }
+    const wkLabel = inferWeekdayLabelFromDates(isoList, rawList);
+    const timeSlot = getReceiptTimeSlot('DELAY', periodKey, colKey, instName);
+    const sessStr = formatSessionCountText(cell.sessionCount);
+    const tail = `${wkLabel}\n${timeSlot ? timeSlot + '，' : ''}共${sessStr}堂。`;
+    return shortDates.length > 0 ? `${shortDates.join('、')}\n${tail}` : tail;
+  }
+
+  function copyLtcReceiptText(colKey, instName) {
+    const blk = getLtcPeriodDef();
+    const cell = getLinkedCellData(blk, colKey, instName);
+    const txt = buildLtcReceiptText(colKey, instName, cell);
+    copyTextDirect(txt, `已複製「${instName} ${colKey}」長照領據日期與堂數`);
+  }
+
+  function copyDelayReceiptText(periodKey, colKey, instName) {
+    const blk = getDelayPeriodDef();
+    const cell = getLinkedCellData(blk, colKey, instName);
+    const txt = buildDelayReceiptText(periodKey, colKey, instName, cell);
+    copyTextDirect(txt, `已複製「${instName} ${colKey}」延緩領據日期與堂數`);
   }
 
   (async function init() {
