@@ -447,7 +447,11 @@
   <div class="card excel-mirror-card" id="mirrorChecklistSection">
     <h2>
       <span id="mirrorTableHeading">115 年 延緩第 1 期 — 送件文件檢核表</span>
-      <button type="button" class="btn btn-delay no-print" onclick="printMirrorChecklistSection()">列印此區檢核表</button>
+      <span class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline" onclick="saveAsDefaultTemplate()">設為預設表格</button>
+        <button type="button" class="btn btn-outline" onclick="applyDefaultTemplateToCurrent()">套用預設表格到本期</button>
+        <button type="button" class="btn btn-delay" onclick="printMirrorChecklistSection()">列印此區檢核表</button>
+      </span>
     </h2>
     <div class="mirror-table-wrap">
       <table class="mirror-chk-table" id="mirrorChecklistTable"></table>
@@ -504,6 +508,8 @@
   let checklistItems = [];
   let importantNotesText = '';
   let autoSaveTimer = null;
+  let autoTermNote = '';
+  let defaultTemplateItems = null;
 
   const DEFAULT_IMPORTANT_NOTES = `【延緩核銷重要注意事項與計算規則（整理自核銷檢核表）】
 
@@ -550,6 +556,142 @@
     ];
   }
 
+  // ===== 預設表格（檢核項目範本）：存在雲端 delay_reimburse_checklists，roc_year=0、term=0 這一列 =====
+  const TEMPLATE_YEAR = 0;
+  const TEMPLATE_TERM = 0;
+  const TEMPLATE_LS_KEY = 'laozhuang_delay_checklist_template_v1';
+
+  function cleanTemplateItems(items) {
+    return items.map(it => {
+      const c = JSON.parse(JSON.stringify(it));
+      c.checked = false;
+      c.note = '';
+      delete c.doneAt;
+      return c;
+    });
+  }
+
+  async function loadDefaultTemplate() {
+    defaultTemplateItems = null;
+    const client = ensureSupabaseClient();
+    if (client) {
+      try {
+        const { data, error } = await client
+          .from('delay_reimburse_checklists')
+          .select('items')
+          .eq('roc_year', TEMPLATE_YEAR)
+          .eq('term', TEMPLATE_TERM)
+          .maybeSingle();
+        if (!error && data && Array.isArray(data.items) && data.items.length > 0) {
+          defaultTemplateItems = data.items;
+          try { localStorage.setItem(TEMPLATE_LS_KEY, JSON.stringify(data.items)); } catch (e) {}
+          return;
+        }
+      } catch (e) {}
+    }
+    try {
+      const raw = localStorage.getItem(TEMPLATE_LS_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.length > 0) defaultTemplateItems = arr;
+      }
+    } catch (e) {}
+  }
+
+  function buildInitialItems() {
+    return defaultTemplateItems ? cleanTemplateItems(defaultTemplateItems) : buildDefaultItems();
+  }
+
+  function currentChecklistForTemplate() {
+    migrateMirrorLabels();
+    return cleanTemplateItems([
+      ...visibleItems(MIRROR_LEFT_STAGE),
+      ...visibleItems(MIRROR_RIGHT_STAGE)
+    ]);
+  }
+
+  async function saveAsDefaultTemplate() {
+    if (!confirm('要把目前這份檢核表（含你刪除、新增、排序後的項目）設為預設表格嗎？\n\n之後第一次開啟尚未建立的期別，會直接使用這份表格。已建立的期別不受影響。')) return;
+    const items = currentChecklistForTemplate();
+    defaultTemplateItems = items;
+    try { localStorage.setItem(TEMPLATE_LS_KEY, JSON.stringify(items)); } catch (e) {}
+
+    const client = ensureSupabaseClient();
+    if (!client) {
+      setStatus('尚未連線雲端，預設表格只存在這台電腦', true);
+      alert('尚未連線雲端資料庫，預設表格目前只存在這台電腦。');
+      return;
+    }
+    try {
+      const { error } = await client
+        .from('delay_reimburse_checklists')
+        .upsert({
+          roc_year: TEMPLATE_YEAR,
+          term: TEMPLATE_TERM,
+          items,
+          important_notes: '',
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'roc_year,term' });
+      if (error) throw error;
+      setStatus('已將目前檢核表設為預設表格（雲端同步）');
+      alert('已設為預設表格。');
+    } catch (e) {
+      setStatus('預設表格寫入雲端失敗：' + (e.message || e), true);
+      alert('預設表格寫入雲端失敗（目前只存在這台電腦）：' + (e.message || e));
+    }
+  }
+
+  function applyDefaultTemplateToCurrent() {
+    if (!defaultTemplateItems) {
+      alert('尚未設定預設表格。請先把表格調整好，再按「設為預設表格」。');
+      return;
+    }
+    if (!confirm(`要把「預設表格」套用到 ${currentYear} 年延緩第 ${currentTerm} 期嗎？\n\n本期的檢核項目會被取代，名稱相同項目的勾選狀態會保留。`)) return;
+    const oldChecklist = checklistItems.filter(x => x.stage === MIRROR_LEFT_STAGE || x.stage === MIRROR_RIGHT_STAGE);
+    const others = checklistItems.filter(x => x.stage !== MIRROR_LEFT_STAGE && x.stage !== MIRROR_RIGHT_STAGE);
+    const fresh = cleanTemplateItems(defaultTemplateItems);
+    fresh.forEach(f => {
+      const old = oldChecklist.find(o => o.id === f.id);
+      if (old && old.checked) {
+        f.checked = true;
+        if (old.doneAt) f.doneAt = old.doneAt;
+      }
+    });
+    checklistItems = [...fresh, ...others];
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  // ===== 依今天日期與年度課程行事曆判斷目前是延緩第幾期 =====
+  async function detectCurrentTerm() {
+    const client = ensureSupabaseClient();
+    if (!client) return { term: 1, note: '' };
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const y = currentYear + 1911;
+    try {
+      const { data, error } = await client
+        .from('course_schedules')
+        .select('course_date, plan_type')
+        .or('plan_type.ilike.*延緩*,plan_type.ilike.*delay*')
+        .gte('course_date', `${y}-01-01`)
+        .lte('course_date', `${y}-12-31`)
+        .order('course_date', { ascending: true })
+        .limit(2000);
+      if (error) throw error;
+      const dates = [...new Set((data || []).map(r => String(r.course_date).slice(0, 10)))].sort();
+      if (dates.length === 0) return { term: 1, note: '行事曆查無延緩課程，預設顯示第 1 期' };
+      const termCount = Math.min(3, Math.ceil(dates.length / 12));
+      let term = 1;
+      for (let t = 1; t <= termCount; t++) {
+        if (dates[(t - 1) * 12] <= todayStr) term = t;
+      }
+      return { term, note: `依今天日期與行事曆自動判斷為第 ${term} 期（行事曆已排 ${termCount} 期）` };
+    } catch (e) {
+      return { term: 1, note: '' };
+    }
+  }
+
   function escHtml(s) {
     return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
@@ -574,7 +716,8 @@
     currentYear = parseInt(sel.value, 10) || 115;
   })();
 
-  async function selectTerm(termNum) {
+  async function selectTerm(termNum, isAuto = false) {
+    if (!isAuto) autoTermNote = '';
     currentTerm = termNum;
     document.querySelectorAll('.term-tab').forEach(btn => {
       btn.classList.toggle('active', parseInt(btn.dataset.term, 10) === termNum);
@@ -591,7 +734,7 @@
     const client = ensureSupabaseClient();
     if (!client) {
       setStatus('尚未連線至雲端資料庫（' + (supabaseInitError || '請確認 config.js') + '）', true);
-      checklistItems = buildDefaultItems();
+      checklistItems = buildInitialItems();
       importantNotesText = DEFAULT_IMPORTANT_NOTES;
       renderAll();
       return;
@@ -616,13 +759,13 @@
         renderAll();
         setStatus(`已載入 ${currentYear} 年延緩第 ${currentTerm} 期檢核表（雲端同步）`);
       } else {
-        checklistItems = buildDefaultItems();
+        checklistItems = buildInitialItems();
         importantNotesText = DEFAULT_IMPORTANT_NOTES;
         renderAll();
         await saveTermToCloud(true);
       }
     } catch (e) {
-      checklistItems = buildDefaultItems();
+      checklistItems = buildInitialItems();
       importantNotesText = DEFAULT_IMPORTANT_NOTES;
       renderAll();
       setStatus('讀取雲端資料表失敗（請確認已執行 delay_reimburse_checklists 建表 SQL）：' + (e.message || e), true);
@@ -708,6 +851,7 @@
         <div class="stat-lbl">目前檢核期別</div>
         <div class="stat-val">${currentYear} 年 延緩第 ${currentTerm} 期</div>
         <div class="stat-sub">共 3 份：縣府正本 1、社區 1、淑貞 1</div>
+        ${autoTermNote ? `<div class="stat-sub">${escHtml(autoTermNote)}</div>` : ''}
       </div>
       <div class="stat-box teal">
         <div class="stat-lbl">可先印好影本（暫存於資料夾）</div>
@@ -1034,7 +1178,10 @@
   }
 
   (async function init() {
-    await loadTermFromCloud(false);
+    await loadDefaultTemplate();
+    const auto = await detectCurrentTerm();
+    autoTermNote = auto.note;
+    await selectTerm(auto.term, true);
   })();
 </script>
 </body>
