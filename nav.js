@@ -222,6 +222,10 @@
       QUICK.forEach(function (g) {
         var o = el('option', '', g.label + '快速切換');
         o.value = g.key;
+        var oc = colorOf(g.zones && g.zones[0]);
+        o.style.color = oc.main;
+        o.style.background = oc.bg;
+        o.style.fontWeight = 'bold';
         if (g.key === viewGroup.key) o.selected = true;
         sel.appendChild(o);
       });
