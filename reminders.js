@@ -1,0 +1,620 @@
+/*
+ * 老庄社區照顧關懷據點 雲端系統：共用提醒中心
+ * 由 nav.js 自動載入，不需要在各頁另外加入。
+ *
+ * 提醒來源：
+ *  1. 年度課程安排行事曆：尚未指派講師的課程（course_schedules）
+ *  2. 年度課程安排行事曆：拖進日曆的「提醒」事項（course_schedules，plan_type = '提醒'）
+ *  3. 定期提醒：每 N 天／週／月要做的事，例如每 2 個月向菜攤拿收據（在「每日工作檢核表」設定）
+ *  4. 每月固定工作檢核：月底前或月初仍未勾選完成的項目
+ *
+ * 資料存放：沿用 daily_work_checklists（不必新增資料表）
+ *   定期提醒清單與提醒設定 : roc_year = 0, scope_type = 'recurring_tasks'
+ *   定期提醒完成紀錄       : scope_type = 'recurring_done', scope_key = 到期日, task_key = 提醒編號
+ */
+(function () {
+  'use strict';
+  if (window.LZ_REMIND) return;
+
+  var TABLE = 'daily_work_checklists';
+  var CAL_PAGE = '年度課程安排行事曆.html';
+  var CHK_PAGE = '每日工作檢核表.html';
+  var CFG_CACHE_KEY = 'lz_remind_cfg_v1';
+  var SNOOZE_KEY = 'lz_remind_snooze_v1';
+  var POPUP_KEY = 'lz_remind_last_popup';
+
+  /* 與「每日工作檢核表」的預設每月固定工作保持一致（key, 名稱） */
+  var MONTHLY_DEFAULTS = [
+    ['m_platform_course', '平台課程登錄'],
+    ['m_ltc_class_sheet', '長照核銷課表'],
+    ['m_ltc_lec_receipt', '長照核銷講師領據'],
+    ['m_platform_cal', '平台行事曆'],
+    ['m_case_signin_print', '個案簽到表列印'],
+    ['m_fulltime_signin', '專職人員簽到表'],
+    ['m_temp_signin', '臨時人員簽到表'],
+    ['m_vol_signin', '志工簽到表'],
+    ['m_lunch_fee_rec', '便當收費記錄表'],
+    ['m_petty_slip', '零用金小紙條'],
+    ['m_date_input', '日期輸入'],
+    ['m_elder_health', '長輩健康登記表'],
+    ['m_phone_visit', '電話問安'],
+    ['m_schedule_sheet', '期程表'],
+    ['m_rice_grain', '米糧需求表']
+  ];
+
+  var DEFAULT_SETTINGS = {
+    instructorMonths: 2,   // 未指派講師預警範圍：0 不提醒，1 本月，2 本月＋下月，3 再加下下月
+    calLeadDays: 3,        // 行事曆提醒事項：提前幾天開始提醒（0 = 不提醒）
+    monthEndDays: 7,       // 月底前幾天，提醒本月未完成的每月固定工作（0 = 不提醒）
+    prevMonthDays: 10,     // 月初幾天內，提醒上個月仍未完成的每月固定工作（0 = 不提醒）
+    popup: 'daily'         // daily 每天第一次開啟時彈出；every 每次開啟頁面都彈出；off 不自動彈出
+  };
+
+  /* ========== 日期工具（一律使用本機時間） ========== */
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function toISO(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function parseISO(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+  }
+  function today0() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
+  function diffDays(a, b) { return Math.round((a.getTime() - b.getTime()) / 86400000); }
+  function addMonthsClamp(anchor, months) {
+    var total = anchor.getFullYear() * 12 + anchor.getMonth() + months;
+    var y = Math.floor(total / 12), m = total % 12;
+    return new Date(y, m, Math.min(anchor.getDate(), daysInMonth(y, m + 1)));
+  }
+  var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+  function shortDate(d) { return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WEEK[d.getDay()] + '）'; }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  /* ========== 定期提醒：到期日計算 ========== */
+  // 回傳 [from, to]（含）區間內所有到期日（ISO 字串）
+  function occurrences(task, from, to) {
+    var a = parseISO(task.anchor);
+    if (!a) return [];
+    var n = Math.max(1, parseInt(task.interval, 10) || 1);
+    var out = [], d, k;
+    if (task.unit === 'month') {
+      for (k = 0; k < 600; k++) {
+        d = addMonthsClamp(a, k * n);
+        if (d > to) break;
+        if (d >= from) out.push(toISO(d));
+      }
+    } else {
+      var step = (task.unit === 'week' ? 7 : 1) * n;
+      var k0 = Math.max(0, Math.ceil(diffDays(from, a) / step));
+      for (k = k0; k < k0 + 2000; k++) {
+        d = addDays(a, k * step);
+        if (d > to) break;
+        out.push(toISO(d));
+      }
+    }
+    return out;
+  }
+  function cycleText(task) {
+    var n = Math.max(1, parseInt(task.interval, 10) || 1);
+    var u = task.unit === 'month' ? '個月' : (task.unit === 'week' ? '週' : '天');
+    return '每 ' + n + ' ' + u;
+  }
+  var LOOKBACK_DAYS = 90;
+
+  /* ========== Supabase ========== */
+  var sb = null;
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src; s.onload = resolve; s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+  async function getClient() {
+    if (sb) return sb;
+    if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_ANON_KEY === 'undefined') return null;
+    try {
+      if (!window.supabase) await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+      });
+    } catch (e) { sb = null; }
+    return sb;
+  }
+
+  /* ========== 設定與定期提醒清單（雲端 + 本機快取） ========== */
+  function emptyCfg() { return { tasks: [], settings: Object.assign({}, DEFAULT_SETTINGS) }; }
+  function readCache() {
+    try {
+      var c = JSON.parse(localStorage.getItem(CFG_CACHE_KEY) || 'null');
+      if (c && Array.isArray(c.tasks)) { c.settings = Object.assign({}, DEFAULT_SETTINGS, c.settings || {}); return c; }
+    } catch (e) {}
+    return emptyCfg();
+  }
+  function writeCache(cfg) { try { localStorage.setItem(CFG_CACHE_KEY, JSON.stringify(cfg)); } catch (e) {} }
+
+  async function loadConfig() {
+    var cfg = readCache();
+    var c = await getClient();
+    if (!c) return cfg;
+    try {
+      var res = await c.from(TABLE).select('scope_key,note')
+        .eq('roc_year', 0).eq('scope_type', 'recurring_tasks');
+      if (res.error) return cfg;
+      var fresh = emptyCfg();
+      (res.data || []).forEach(function (row) {
+        try {
+          var v = JSON.parse(row.note || 'null');
+          if (row.scope_key === 'items' && Array.isArray(v)) fresh.tasks = v;
+          if (row.scope_key === 'settings' && v && typeof v === 'object') {
+            fresh.settings = Object.assign({}, DEFAULT_SETTINGS, v);
+          }
+        } catch (e) {}
+      });
+      writeCache(fresh);
+      return fresh;
+    } catch (e) { return cfg; }
+  }
+
+  async function saveConfig(cfg) {
+    writeCache(cfg);
+    var c = await getClient();
+    if (!c) return { ok: false, error: '尚未連線 Supabase' };
+    var now = new Date().toISOString();
+    var rows = [
+      { roc_year: 0, scope_type: 'recurring_tasks', scope_key: 'items', task_key: 'items',
+        task_label: '定期提醒清單', is_done: true, note: JSON.stringify(cfg.tasks || []), updated_at: now },
+      { roc_year: 0, scope_type: 'recurring_tasks', scope_key: 'settings', task_key: 'settings',
+        task_label: '提醒規則設定', is_done: true, note: JSON.stringify(cfg.settings || DEFAULT_SETTINGS), updated_at: now }
+    ];
+    var res = await c.from(TABLE).upsert(rows, { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    if (res.error) return { ok: false, error: res.error.message };
+    return { ok: true };
+  }
+
+  async function fetchDoneRows(ids, from, to) {
+    var c = await getClient();
+    if (!c) return [];
+    var q = c.from(TABLE).select('scope_key,task_key,is_done').eq('scope_type', 'recurring_done').eq('is_done', true);
+    if (ids && ids.length) q = q.in('task_key', ids);
+    if (from) q = q.gte('scope_key', from);
+    if (to) q = q.lte('scope_key', to);
+    var res = await q;
+    return res.error ? [] : (res.data || []);
+  }
+
+  async function markDone(task, dueISO) {
+    var c = await getClient();
+    if (!c) return { ok: false, error: '尚未連線 Supabase' };
+    var t0 = today0();
+    var floor = addDays(t0, -LOOKBACK_DAYS);
+    var due = parseISO(dueISO);
+    var dates = occurrences(task, floor, due).filter(function (x) { return x <= dueISO; });
+    if (dates.indexOf(dueISO) < 0) dates.push(dueISO);
+    var now = new Date().toISOString();
+    var rows = dates.map(function (ds) {
+      return { roc_year: parseISO(ds).getFullYear() - 1911, scope_type: 'recurring_done', scope_key: ds,
+        task_key: task.id, task_label: task.label, is_done: true, note: '', updated_at: now };
+    });
+    var res = await c.from(TABLE).upsert(rows, { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    if (res.error) return { ok: false, error: res.error.message };
+    return { ok: true, count: dates.length };
+  }
+
+  // 每個定期提醒的「上次完成」與「下次待辦日」，供設定頁顯示
+  async function getStatuses(tasks) {
+    var t0 = today0();
+    var floorBase = addDays(t0, -LOOKBACK_DAYS);
+    var ids = tasks.map(function (t) { return t.id; });
+    var rows = ids.length ? await fetchDoneRows(ids, null, null) : [];
+    var out = {};
+    tasks.forEach(function (t) {
+      var mine = rows.filter(function (r) { return r.task_key === t.id; }).map(function (r) { return r.scope_key; });
+      mine.sort();
+      var anchor = parseISO(t.anchor);
+      var floor = anchor && anchor > floorBase ? anchor : floorBase;
+      var set = {}; mine.forEach(function (d) { set[d] = true; });
+      var horizon = addDays(t0, 800);
+      var next = occurrences(t, floor, horizon).filter(function (d) { return !set[d]; })[0] || null;
+      out[t.id] = { lastDone: mine.length ? mine[mine.length - 1] : null, nextDue: next };
+    });
+    return out;
+  }
+
+  /* ========== 略過（今天不再提醒） ========== */
+  function readSnooze() { try { return JSON.parse(localStorage.getItem(SNOOZE_KEY) || '{}'); } catch (e) { return {}; } }
+  function snoozeToday(key) {
+    var m = readSnooze(), td = toISO(today0());
+    Object.keys(m).forEach(function (k) { if (m[k] < td) delete m[k]; });
+    m[key] = td;
+    try { localStorage.setItem(SNOOZE_KEY, JSON.stringify(m)); } catch (e) {}
+  }
+  function isSnoozed(key) { var m = readSnooze(); return m[key] && m[key] >= toISO(today0()); }
+
+  /* ========== 前往行事曆／檢核表 ========== */
+  function goCalendar(iso, hash) {
+    var d = parseISO(iso) || today0();
+    try {
+      localStorage.setItem('lz_cal_roc_year', String(d.getFullYear() - 1911));
+      localStorage.setItem('lz_cal_month', String(d.getMonth() + 1));
+    } catch (e) {}
+    var cur = decodeURIComponent(location.pathname.split('/').pop() || '');
+    location.href = CAL_PAGE + (hash ? '#' + hash : '');
+    if (cur === CAL_PAGE) location.reload();
+  }
+  function goChecklist(hash) {
+    var cur = decodeURIComponent(location.pathname.split('/').pop() || '');
+    location.href = CHK_PAGE + (hash ? '#' + hash : '');
+    if (cur === CHK_PAGE) location.reload();
+  }
+
+  /* ========== 蒐集提醒 ========== */
+  var state = { items: [], visible: [], loading: false, error: '' };
+
+  async function collect() {
+    var cfg = await loadConfig();
+    var S = cfg.settings;
+    var c = await getClient();
+    var items = [];
+    var t0 = today0(), tISO = toISO(t0);
+
+    if (!c) {
+      state.error = '尚未連線資料庫，無法讀取雲端提醒';
+      return { items: items, cfg: cfg };
+    }
+    state.error = '';
+
+    /* --- 1 & 2. 行事曆（course_schedules） --- */
+    try {
+      var months = Math.max(0, Math.min(6, parseInt(S.instructorMonths, 10) || 0));
+      var lead = Math.max(0, parseInt(S.calLeadDays, 10) || 0);
+      var rangeEnd = addDays(t0, Math.max(lead, 0));
+      if (months > 0) {
+        var endM = new Date(t0.getFullYear(), t0.getMonth() + months, 0);
+        if (endM > rangeEnd) rangeEnd = endM;
+      }
+      if (months > 0 || lead > 0) {
+        var res = await c.from('course_schedules')
+          .select('id,course_date,course_name,plan_type,instructor_name,time_slot')
+          .gte('course_date', tISO).lte('course_date', toISO(rangeEnd))
+          .order('course_date', { ascending: true }).order('id', { ascending: true });
+        if (!res.error) {
+          var rows = res.data || [];
+          var flagFixed = (localStorage.getItem('lz_flag_care_fixed') === '1');
+          // 1. 未指派講師（依月份彙整）
+          if (months > 0) {
+            var byMonth = {};
+            rows.forEach(function (r) {
+              if (!r || r.plan_type === '提醒') return;
+              if (String(r.instructor_name || '').trim()) return;
+              if (!flagFixed && r.plan_type === '關懷' && String(r.course_name || '').indexOf('關懷常態活動') === 0) return;
+              var ym = String(r.course_date).slice(0, 7);
+              (byMonth[ym] = byMonth[ym] || []).push(r);
+            });
+            Object.keys(byMonth).sort().forEach(function (ym) {
+              var list = byMonth[ym];
+              var first = parseISO(list[0].course_date);
+              var days = diffDays(first, t0);
+              var mNum = parseInt(ym.slice(5, 7), 10);
+              var preview = list.slice(0, 4).map(function (r) {
+                var dd = parseISO(r.course_date);
+                return (dd.getMonth() + 1) + '/' + dd.getDate() + ' ' + String(r.course_name || '').replace('｜', ' - ');
+              }).join('、') + (list.length > 4 ? ' …等' : '');
+              items.push({
+                key: 'ins:' + ym, kind: 'instructor',
+                level: days <= 7 ? 'urgent' : 'soon', sort: days,
+                title: mNum + ' 月有 ' + list.length + ' 堂課尚未指派講師',
+                detail: '最近一堂：' + shortDate(first) + (days === 0 ? '（今天）' : '（' + days + ' 天後）') + '。' + preview,
+                goLabel: '前往指派講師',
+                go: function () { goCalendar(list[0].course_date, 'assign'); }
+              });
+            });
+          }
+          // 2. 行事曆提醒事項
+          if (lead > 0) {
+            var limit = addDays(t0, lead);
+            rows.forEach(function (r) {
+              if (!r || r.plan_type !== '提醒') return;
+              var dd = parseISO(r.course_date);
+              if (!dd || dd > limit) return;
+              var days2 = diffDays(dd, t0);
+              items.push({
+                key: 'cal:' + r.id, kind: 'calendar',
+                level: days2 <= 0 ? 'urgent' : 'soon', sort: days2,
+                title: String(r.course_name || '行事曆提醒'),
+                detail: shortDate(dd) + (days2 === 0 ? '（今天）' : '（' + days2 + ' 天後）') + (r.time_slot ? '。' + r.time_slot : ''),
+                goLabel: '開啟行事曆',
+                go: function () { goCalendar(r.course_date); }
+              });
+            });
+          }
+        }
+      }
+    } catch (e) {}
+
+    /* --- 3. 定期提醒 --- */
+    try {
+      var active = (cfg.tasks || []).filter(function (t) { return t && t.active !== false && parseISO(t.anchor); });
+      if (active.length) {
+        var maxLead = 0;
+        active.forEach(function (t) { maxLead = Math.max(maxLead, parseInt(t.lead, 10) || 0); });
+        var doneRows = await fetchDoneRows(active.map(function (t) { return t.id; }),
+          toISO(addDays(t0, -LOOKBACK_DAYS - 7)), toISO(addDays(t0, maxLead + 7)));
+        active.forEach(function (t) {
+          var lead2 = Math.max(0, parseInt(t.lead, 10) || 0);
+          var anchor = parseISO(t.anchor);
+          var floor = addDays(t0, -LOOKBACK_DAYS);
+          if (anchor > floor) floor = anchor;
+          var doneSet = {};
+          doneRows.forEach(function (r) { if (r.task_key === t.id) doneSet[r.scope_key] = true; });
+          var pending = occurrences(t, floor, addDays(t0, lead2)).filter(function (d) { return !doneSet[d]; });
+          if (!pending.length) return;
+          var latest = pending[pending.length - 1];
+          var ld = parseISO(latest);
+          var days3 = diffDays(ld, t0);
+          var missed = pending.length - 1;
+          var when = days3 < 0 ? '已逾期 ' + (-days3) + ' 天' : (days3 === 0 ? '今天到期' : days3 + ' 天後到期');
+          items.push({
+            key: 'rt:' + t.id + ':' + latest, kind: 'recurring',
+            level: days3 <= 0 ? 'urgent' : 'soon', sort: days3,
+            title: t.label,
+            detail: shortDate(ld) + ' ' + when + '（' + cycleText(t) + '）' +
+              (missed > 0 ? '，另有 ' + missed + ' 次更早的未完成' : '') + (t.note ? '。' + t.note : ''),
+            goLabel: '',
+            doneLabel: '已完成',
+            done: async function () {
+              var r = await markDone(t, latest);
+              return r;
+            }
+          });
+        });
+      }
+    } catch (e) {}
+
+    /* --- 4. 每月固定工作檢核 --- */
+    try {
+      var monthEnd = parseInt(S.monthEndDays, 10) || 0;
+      var prevDays = parseInt(S.prevMonthDays, 10) || 0;
+      var y = t0.getFullYear(), m = t0.getMonth() + 1, dd0 = t0.getDate();
+      var dim = daysInMonth(y, m);
+      var checks = [];
+      if (monthEnd > 0 && (dim - dd0) < monthEnd) checks.push({ y: y, m: m, prev: false, left: dim - dd0 });
+      if (prevDays > 0 && dd0 <= prevDays) {
+        var py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+        checks.push({ y: py, m: pm, prev: true, left: 0 });
+      }
+      for (var i = 0; i < checks.length; i++) {
+        var ck = checks[i], ry = ck.y - 1911;
+        var r1 = await c.from(TABLE).select('task_key,is_done')
+          .eq('roc_year', ry).eq('scope_type', 'monthly').eq('scope_key', 'M' + pad2(ck.m));
+        var r2 = await c.from(TABLE).select('note')
+          .eq('roc_year', ry).eq('scope_type', 'custom_tasks').eq('scope_key', 'items');
+        if (r1.error) continue;
+        var doneMap = {};
+        (r1.data || []).forEach(function (r) { if (r.is_done) doneMap[r.task_key] = true; });
+        var all = MONTHLY_DEFAULTS.map(function (x) { return { key: x[0], label: x[1] }; });
+        (r2.data || []).forEach(function (row) {
+          try {
+            var arr = JSON.parse(row.note || '[]');
+            if (Array.isArray(arr)) arr.forEach(function (t) {
+              if (t && t.group && String(t.group).indexOf('monthly_') === 0) all.push({ key: t.id, label: t.label });
+            });
+          } catch (e) {}
+        });
+        var undone = all.filter(function (x) { return !doneMap[x.key]; });
+        if (!undone.length) continue;
+        items.push({
+          key: 'mon:' + ry + '-' + pad2(ck.m), kind: 'monthly',
+          level: (ck.prev || ck.left <= 2) ? 'urgent' : 'soon', sort: ck.prev ? -1 : ck.left,
+          title: ck.m + ' 月每月固定工作還有 ' + undone.length + ' 項未完成',
+          detail: (ck.prev ? '上個月的項目，請補完成並勾選。' : '本月剩 ' + ck.left + ' 天。') +
+            undone.slice(0, 5).map(function (x) { return x.label; }).join('、') + (undone.length > 5 ? ' …等' : ''),
+          goLabel: '前往檢核表',
+          go: function () { goChecklist('monthly'); }
+        });
+      }
+    } catch (e) {}
+
+    items.sort(function (a, b) {
+      var la = a.level === 'urgent' ? 0 : 1, lb = b.level === 'urgent' ? 0 : 1;
+      return la - lb || a.sort - b.sort;
+    });
+    return { items: items, cfg: cfg };
+  }
+
+  /* ========== 畫面 ========== */
+  var CSS = [
+    '#lz-remind-btn{position:relative}',
+    '#lz-remind-btn .lz-badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#f59e0b;color:#1e293b;font-size:.8rem;line-height:1.5;text-align:center}',
+    '#lz-remind-btn.has-urgent .lz-badge{background:#dc2626;color:#fff}',
+    '#lz-remind-overlay{display:none;position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:1200;align-items:flex-start;justify-content:center;padding:70px 14px 20px 14px;overflow-y:auto}',
+    '#lz-remind-overlay.open{display:flex}',
+    '#lz-remind-overlay,#lz-remind-overlay *{box-sizing:border-box;font-family:"Microsoft JhengHei",sans-serif}',
+    '#lz-remind-box{background:#fff;border-radius:10px;width:100%;max-width:640px;box-shadow:0 12px 32px rgba(0,0,0,.3);overflow:hidden}',
+    '#lz-remind-box .rm-head{display:flex;justify-content:space-between;align-items:center;background:#2c5e4f;color:#fff;padding:12px 18px}',
+    '#lz-remind-box .rm-head h3{margin:0;font-size:1.08rem}',
+    '#lz-remind-box .rm-close{background:rgba(255,255,255,.18);color:#fff;border:none;border-radius:5px;padding:5px 12px;cursor:pointer;font-weight:bold}',
+    '#lz-remind-box .rm-body{padding:14px 18px;max-height:60vh;overflow-y:auto}',
+    '#lz-remind-box .rm-group{font-size:.84rem;font-weight:bold;color:#64748b;margin:10px 0 6px 0}',
+    '#lz-remind-box .rm-group:first-child{margin-top:0}',
+    '#lz-remind-box .rm-item{border:1px solid #e2e8f0;border-left:5px solid #f59e0b;border-radius:6px;padding:10px 12px;margin-bottom:8px;background:#fffbeb}',
+    '#lz-remind-box .rm-item.urgent{border-left-color:#dc2626;background:#fef2f2}',
+    '#lz-remind-box .rm-title{font-weight:bold;color:#1e293b;font-size:.96rem}',
+    '#lz-remind-box .rm-detail{font-size:.86rem;color:#475569;margin-top:3px;line-height:1.5}',
+    '#lz-remind-box .rm-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}',
+    '#lz-remind-box .rm-btn{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:5px;padding:4px 11px;font-size:.84rem;font-weight:bold;cursor:pointer}',
+    '#lz-remind-box .rm-btn:hover{background:#f1f5f9}',
+    '#lz-remind-box .rm-btn.primary{background:#2c5e4f;border-color:#2c5e4f;color:#fff}',
+    '#lz-remind-box .rm-btn.primary:hover{background:#1e4237}',
+    '#lz-remind-box .rm-empty{text-align:center;color:#64748b;padding:26px 8px}',
+    '#lz-remind-box .rm-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #e2e8f0;padding:10px 18px;background:#f8fafc;font-size:.84rem;color:#64748b}',
+    '#lz-remind-box .rm-foot a{color:#2c5e4f;font-weight:bold;text-decoration:none}',
+    '@media print{#lz-remind-overlay{display:none!important}}'
+  ].join('\n');
+
+  var ui = {};
+  function buildUi() {
+    if (ui.built) return;
+    ui.built = true;
+    var st = document.createElement('style');
+    st.textContent = CSS;
+    document.head.appendChild(st);
+
+    var ov = document.createElement('div');
+    ov.id = 'lz-remind-overlay';
+    ov.innerHTML = '<div id="lz-remind-box" role="dialog" aria-label="提醒事項">' +
+      '<div class="rm-head"><h3 id="rm-title">提醒事項</h3><button type="button" class="rm-close">關閉</button></div>' +
+      '<div class="rm-body" id="rm-body"></div>' +
+      '<div class="rm-foot"><span id="rm-note"></span><a href="' + CHK_PAGE + '#recurring">提醒設定與定期提醒管理</a></div>' +
+      '</div>';
+    document.body.appendChild(ov);
+    ui.overlay = ov;
+    ov.querySelector('.rm-close').addEventListener('click', closePanel);
+    ov.addEventListener('click', function (e) { if (e.target === ov) closePanel(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanel(); });
+
+    var menu = document.querySelector('#lz-nav .lz-menu');
+    if (menu) {
+      var item = document.createElement('div');
+      item.className = 'lz-item';
+      item.innerHTML = '<button type="button" class="lz-btn" id="lz-remind-btn">提醒<span class="lz-badge" style="display:none">0</span></button>';
+      menu.appendChild(item);
+      ui.btn = item.querySelector('#lz-remind-btn');
+      ui.badge = ui.btn.querySelector('.lz-badge');
+      ui.btn.addEventListener('click', function (e) { e.stopPropagation(); openPanel(); });
+    }
+  }
+
+  function updateBadge() {
+    if (!ui.btn) return;
+    var n = state.visible.length;
+    var urgent = state.visible.some(function (x) { return x.level === 'urgent'; });
+    ui.badge.textContent = n;
+    ui.badge.style.display = n > 0 ? 'inline-block' : 'none';
+    ui.btn.classList.toggle('has-urgent', urgent);
+  }
+
+  function renderPanel() {
+    var body = document.getElementById('rm-body');
+    if (!body) return;
+    var vis = state.visible;
+    document.getElementById('rm-title').textContent = '提醒事項（' + vis.length + '）';
+    document.getElementById('rm-note').textContent = state.error || '';
+    if (!vis.length) {
+      body.innerHTML = '<div class="rm-empty">目前沒有需要處理的提醒</div>';
+      return;
+    }
+    var urgent = vis.filter(function (x) { return x.level === 'urgent'; });
+    var soon = vis.filter(function (x) { return x.level !== 'urgent'; });
+    body.innerHTML = '';
+    function addGroup(label, list) {
+      if (!list.length) return;
+      var g = document.createElement('div');
+      g.className = 'rm-group'; g.textContent = label;
+      body.appendChild(g);
+      list.forEach(function (it) {
+        var el = document.createElement('div');
+        el.className = 'rm-item' + (it.level === 'urgent' ? ' urgent' : '');
+        el.innerHTML = '<div class="rm-title">' + esc(it.title) + '</div>' +
+          '<div class="rm-detail">' + esc(it.detail) + '</div><div class="rm-acts"></div>';
+        var acts = el.querySelector('.rm-acts');
+        if (it.go) {
+          var b = document.createElement('button');
+          b.type = 'button'; b.className = 'rm-btn primary'; b.textContent = it.goLabel || '前往處理';
+          b.addEventListener('click', it.go);
+          acts.appendChild(b);
+        }
+        if (it.done) {
+          var d = document.createElement('button');
+          d.type = 'button'; d.className = 'rm-btn primary'; d.textContent = it.doneLabel || '已完成';
+          d.addEventListener('click', async function () {
+            d.disabled = true; d.textContent = '儲存中…';
+            var r = await it.done();
+            if (!r || !r.ok) { d.disabled = false; d.textContent = it.doneLabel || '已完成'; alert('儲存失敗：' + (r && r.error ? r.error : '未知錯誤')); return; }
+            await refresh(true);
+          });
+          acts.appendChild(d);
+        }
+        var s = document.createElement('button');
+        s.type = 'button'; s.className = 'rm-btn'; s.textContent = '今天不再提醒';
+        s.addEventListener('click', function () {
+          snoozeToday(it.key);
+          applyVisible();
+          updateBadge();
+          renderPanel();
+        });
+        acts.appendChild(s);
+        body.appendChild(el);
+      });
+    }
+    addGroup('需要立即處理（已逾期、今天或 7 天內）', urgent);
+    addGroup('即將到來', soon);
+  }
+
+  function applyVisible() {
+    state.visible = state.items.filter(function (x) { return !isSnoozed(x.key); });
+  }
+
+  function openPanel() { buildUi(); renderPanel(); ui.overlay.classList.add('open'); }
+  function closePanel() { if (ui.overlay) ui.overlay.classList.remove('open'); }
+
+  var lastCfg = null;
+  async function refresh(keepOpen) {
+    if (state.loading) return;
+    state.loading = true;
+    try {
+      var r = await collect();
+      state.items = r.items; lastCfg = r.cfg;
+      applyVisible();
+      buildUi();
+      updateBadge();
+      if (keepOpen) renderPanel();
+    } finally { state.loading = false; }
+    return state.visible.length;
+  }
+
+  async function start() {
+    await refresh(false);
+    var mode = (lastCfg && lastCfg.settings && lastCfg.settings.popup) || 'daily';
+    if (state.visible.length === 0 || mode === 'off') return;
+    var td = toISO(today0());
+    var last = null;
+    try { last = localStorage.getItem(POPUP_KEY); } catch (e) {}
+    if (mode === 'every' || last !== td) {
+      try { localStorage.setItem(POPUP_KEY, td); } catch (e) {}
+      openPanel();
+    }
+  }
+
+  var readyResolve;
+  var ready = new Promise(function (res) { readyResolve = res; });
+
+  window.LZ_REMIND = {
+    ready: ready,
+    defaults: DEFAULT_SETTINGS,
+    monthlyDefaults: MONTHLY_DEFAULTS,
+    loadConfig: loadConfig,
+    saveConfig: saveConfig,
+    getStatuses: getStatuses,
+    markDone: markDone,
+    occurrences: occurrences,
+    collect: collect,
+    cycleText: cycleText,
+    refresh: function () { return refresh(true); },
+    open: openPanel,
+    close: closePanel
+  };
+  window.dispatchEvent(new Event('lz-remind-ready'));
+  readyResolve(window.LZ_REMIND);
+
+  function boot() {
+    if (document.body.getAttribute('data-lz-nav') === 'off') return;
+    start();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();

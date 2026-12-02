@@ -349,6 +349,14 @@
     if (window.ResizeObserver) new ResizeObserver(setH).observe(root);
     window.dispatchEvent(new Event('lz-nav-ready'));
 
+    // 載入共用提醒中心（未指派講師、定期提醒、每月固定工作未完成等）
+    if (!window.LZ_REMIND && !document.querySelector('script[data-lz-remind]')) {
+      var rs = document.createElement('script');
+      rs.src = 'reminders.js';
+      rs.setAttribute('data-lz-remind', '1');
+      document.head.appendChild(rs);
+    }
+
     hideOldBars();
     setTimeout(hideOldBars, 600);
     setTimeout(hideOldBars, 2000);

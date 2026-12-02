@@ -180,6 +180,19 @@
       white-space: pre;
     }
 
+    /* 定期提醒與提醒設定 */
+    .rem-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; }
+    .rem-form label { font-size: 0.9rem; font-weight: bold; color: #334155; display: inline-flex; align-items: center; gap: 6px; }
+    .rem-form input, .rem-form select {
+      padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem; background: #fff;
+    }
+    .rem-table td.rem-name { text-align: left; font-weight: bold; padding-left: 10px; }
+    .rem-table td.rem-name span { display: block; font-weight: normal; font-size: 0.78rem; color: #64748b; }
+    .rem-table .rem-acts { display: flex; gap: 5px; justify-content: center; flex-wrap: wrap; }
+    .rem-due-over { color: #be123c; font-weight: bold; }
+    .rem-paused { color: #94a3b8; }
+    .rem-hint { font-size: 0.84rem; color: #64748b; margin: 2px 0 10px 0; line-height: 1.6; }
+
     @media print {
       .toolbar, .mode-tabs, .custom-box, .no-print { display: none !important; }
       body { background: #fff; }
@@ -262,6 +275,7 @@
   <div class="mode-tabs">
     <button type="button" class="mode-tab active" id="tabDailyBtn" onclick="switchMode('daily')">一、每日固定工作檢核</button>
     <button type="button" class="mode-tab" id="tabMonthlyBtn" onclick="switchMode('monthly')">二、1–12 月固定工作檢核總表</button>
+    <button type="button" class="mode-tab" id="tabRecurringBtn" onclick="switchMode('recurring')">三、定期提醒與提醒設定</button>
   </div>
 
   <!-- 模式一：每日固定工作 -->
@@ -308,6 +322,72 @@
       </h2>
       <div class="table-wrap">
         <table class="matrix-table" id="tblGroupD"></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模式三：定期提醒與提醒設定 -->
+  <div id="panelRecurring" class="panel">
+    <div class="monthly-card">
+      <h2 class="monthly-card-title">
+        <span>定期提醒事項（例如：每 2 個月向特定菜攤拿收據）</span>
+        <span style="font-size:0.82rem;color:#64748b;font-weight:normal;">到期前會在系統各頁彈出提醒，完成後按「已完成」</span>
+      </h2>
+      <div class="rem-form">
+        <input type="text" id="remName" placeholder="提醒名稱（例如：向○○菜攤拿收據）" style="min-width:240px;">
+        <input type="text" id="remNote" placeholder="備註（選填，例如：攤位電話、收據用途）" style="min-width:220px;">
+        <label>每 <input type="number" id="remInterval" min="1" value="2" style="width:66px;">
+          <select id="remUnit">
+            <option value="day">天</option>
+            <option value="week">週</option>
+            <option value="month" selected>個月</option>
+          </select>
+        </label>
+        <label>首次到期日 <input type="date" id="remAnchor"></label>
+        <label>提前 <input type="number" id="remLead" min="0" value="3" style="width:66px;"> 天開始提醒</label>
+        <button type="button" class="btn btn-accent btn-sm" id="remSaveBtn" onclick="remSaveTask()">新增提醒</button>
+        <button type="button" class="btn btn-outline btn-sm" id="remCancelBtn" style="display:none;" onclick="remCancelEdit()">取消修改</button>
+      </div>
+      <div class="table-wrap">
+        <table class="matrix-table rem-table" id="tblRecurring"></table>
+      </div>
+      <div id="remMsg" class="rem-hint"></div>
+    </div>
+
+    <div class="monthly-card">
+      <h2 class="monthly-card-title">
+        <span>提醒規則設定</span>
+        <span style="font-size:0.82rem;color:#64748b;font-weight:normal;">設定後存入雲端，所有電腦共用</span>
+      </h2>
+      <div class="rem-form">
+        <label>講師未指派預警
+          <select id="remSetIns">
+            <option value="0">不提醒</option>
+            <option value="1">只看本月</option>
+            <option value="2">本月＋下個月</option>
+            <option value="3">本月＋後兩個月</option>
+          </select>
+        </label>
+        <label>行事曆提醒事項提前 <input type="number" id="remSetCalLead" min="0" style="width:66px;"> 天（0 為不提醒）</label>
+      </div>
+      <div class="rem-form">
+        <label>月底前 <input type="number" id="remSetMonthEnd" min="0" style="width:66px;"> 天，提醒本月未完成的固定工作（0 為不提醒）</label>
+        <label>月初 <input type="number" id="remSetPrevMonth" min="0" style="width:66px;"> 天內，提醒上個月未完成的固定工作（0 為不提醒）</label>
+      </div>
+      <div class="rem-form">
+        <label>彈出方式
+          <select id="remSetPopup">
+            <option value="daily">每天第一次開啟系統時彈出</option>
+            <option value="every">每次開啟頁面都彈出</option>
+            <option value="off">不自動彈出（僅顯示上方「提醒」按鈕）</option>
+          </select>
+        </label>
+        <button type="button" class="btn btn-primary btn-sm" onclick="remSaveSettings()">儲存提醒規則</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="remOpenPanel()">立即檢視目前提醒</button>
+      </div>
+      <div class="rem-hint">
+        提醒來源：1. 年度課程安排行事曆中尚未指派講師的課程；2. 行事曆上拖放的「提醒」事項；3. 上方的定期提醒；4. 「二、1–12 月固定工作檢核總表」中未勾選完成的項目。
+        每項提醒可按「今天不再提醒」暫時略過。
       </div>
     </div>
   </div>
@@ -449,11 +529,191 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   }
 
   function switchMode(mode) {
-    document.getElementById('tabDailyBtn').classList.toggle('active', mode === 'daily');
-    document.getElementById('tabMonthlyBtn').classList.toggle('active', mode === 'monthly');
-    document.getElementById('panelDaily').classList.toggle('active', mode === 'daily');
-    document.getElementById('panelMonthly').classList.toggle('active', mode === 'monthly');
+    ['Daily', 'Monthly', 'Recurring'].forEach(name => {
+      const on = (mode === name.toLowerCase());
+      document.getElementById('tab' + name + 'Btn').classList.toggle('active', on);
+      document.getElementById('panel' + name).classList.toggle('active', on);
+    });
+    if (mode === 'recurring') remOnShow();
   }
+
+  // ===== 定期提醒與提醒設定（資料與彈出提醒由 reminders.js 負責） =====
+  let remCfg = null;
+  let remEditingId = null;
+
+  function remWhenReady(fn) {
+    if (window.LZ_REMIND) fn(window.LZ_REMIND);
+    else window.addEventListener('lz-remind-ready', () => fn(window.LZ_REMIND), { once: true });
+  }
+
+  function remMsg(text, isErr) {
+    const el = document.getElementById('remMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.style.color = isErr ? '#be123c' : '#64748b';
+  }
+
+  function remOnShow() {
+    remWhenReady(async R => {
+      if (!remCfg) remCfg = await R.loadConfig();
+      remFillSettings();
+      if (!document.getElementById('remAnchor').value) document.getElementById('remAnchor').value = toDateStr(new Date());
+      await remRender();
+    });
+  }
+
+  function remFillSettings() {
+    const S = remCfg.settings;
+    document.getElementById('remSetIns').value = String(S.instructorMonths);
+    document.getElementById('remSetCalLead').value = S.calLeadDays;
+    document.getElementById('remSetMonthEnd').value = S.monthEndDays;
+    document.getElementById('remSetPrevMonth').value = S.prevMonthDays;
+    document.getElementById('remSetPopup').value = S.popup;
+  }
+
+  function remDueLabel(ds) {
+    if (!ds) return '—';
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const d = new Date(ds + 'T00:00:00');
+    const n = Math.round((d - t) / 86400000);
+    if (n < 0) return `<span class="rem-due-over">${ds}（已逾期 ${-n} 天）</span>`;
+    if (n === 0) return `<span class="rem-due-over">${ds}（今天）</span>`;
+    return `${ds}（${n} 天後）`;
+  }
+
+  async function remRender() {
+    const tbl = document.getElementById('tblRecurring');
+    const tasks = remCfg.tasks || [];
+    if (tasks.length === 0) {
+      tbl.innerHTML = '<tbody><tr><td style="padding:18px;color:#64748b;">尚未設定定期提醒。請在上方輸入名稱、週期與首次到期日後按「新增提醒」。</td></tr></tbody>';
+      return;
+    }
+    const R = window.LZ_REMIND;
+    const st = await R.getStatuses(tasks);
+    tbl.innerHTML = `<thead><tr>
+        <th>提醒名稱</th><th>週期</th><th>提前提醒</th><th>上次完成到期日</th><th>下次待辦</th><th>操作</th>
+      </tr></thead><tbody>` + tasks.map(t => {
+        const s = st[t.id] || {};
+        const paused = t.active === false;
+        return `<tr class="${paused ? 'rem-paused' : ''}">
+          <td class="rem-name">${escapeHtml(t.label)}${paused ? '（已暫停）' : ''}${t.note ? `<span>${escapeHtml(t.note)}</span>` : ''}</td>
+          <td>${escapeHtml(R.cycleText(t))}</td>
+          <td>${parseInt(t.lead, 10) || 0} 天</td>
+          <td>${s.lastDone || '—'}</td>
+          <td>${paused ? '—' : remDueLabel(s.nextDue)}</td>
+          <td><div class="rem-acts">
+            <button type="button" class="btn btn-primary btn-sm" onclick="remMarkDone('${escapeAttr(t.id)}')" ${paused ? 'disabled' : ''}>已完成</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="remEdit('${escapeAttr(t.id)}')">編輯</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="remTogglePause('${escapeAttr(t.id)}')">${paused ? '啟用' : '暫停'}</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="remDelete('${escapeAttr(t.id)}')">刪除</button>
+          </div></td>
+        </tr>`;
+      }).join('') + '</tbody>';
+  }
+
+  async function remPersist(okText) {
+    const R = window.LZ_REMIND;
+    const r = await R.saveConfig(remCfg);
+    if (!r.ok) { remMsg('儲存失敗：' + r.error + '（請確認 daily_work_checklists 資料表已建立）', true); return false; }
+    remMsg(okText || '已儲存至雲端');
+    R.refresh();
+    return true;
+  }
+
+  async function remSaveTask() {
+    const label = document.getElementById('remName').value.trim();
+    const note = document.getElementById('remNote').value.trim();
+    const interval = parseInt(document.getElementById('remInterval').value, 10);
+    const unit = document.getElementById('remUnit').value;
+    const anchor = document.getElementById('remAnchor').value;
+    const lead = Math.max(0, parseInt(document.getElementById('remLead').value, 10) || 0);
+    if (!label) { remMsg('請輸入提醒名稱', true); return; }
+    if (!interval || interval < 1) { remMsg('週期數字必須大於 0', true); return; }
+    if (!anchor) { remMsg('請選擇首次到期日', true); return; }
+    const tasks = remCfg.tasks;
+    if (remEditingId) {
+      const t = tasks.find(x => x.id === remEditingId);
+      if (t) Object.assign(t, { label, note, interval, unit, anchor, lead });
+    } else {
+      tasks.push({ id: 'rt_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), label, note, interval, unit, anchor, lead, active: true });
+    }
+    const wasEdit = !!remEditingId;
+    if (await remPersist(wasEdit ? '已更新提醒' : '已新增提醒')) {
+      remCancelEdit();
+      await remRender();
+    }
+  }
+
+  function remEdit(id) {
+    const t = remCfg.tasks.find(x => x.id === id);
+    if (!t) return;
+    remEditingId = id;
+    document.getElementById('remName').value = t.label;
+    document.getElementById('remNote').value = t.note || '';
+    document.getElementById('remInterval').value = t.interval;
+    document.getElementById('remUnit').value = t.unit;
+    document.getElementById('remAnchor').value = t.anchor;
+    document.getElementById('remLead').value = t.lead || 0;
+    document.getElementById('remSaveBtn').textContent = '儲存修改';
+    document.getElementById('remCancelBtn').style.display = '';
+    document.getElementById('remName').focus();
+  }
+
+  function remCancelEdit() {
+    remEditingId = null;
+    document.getElementById('remName').value = '';
+    document.getElementById('remNote').value = '';
+    document.getElementById('remInterval').value = 2;
+    document.getElementById('remUnit').value = 'month';
+    document.getElementById('remAnchor').value = toDateStr(new Date());
+    document.getElementById('remLead').value = 3;
+    document.getElementById('remSaveBtn').textContent = '新增提醒';
+    document.getElementById('remCancelBtn').style.display = 'none';
+  }
+
+  async function remTogglePause(id) {
+    const t = remCfg.tasks.find(x => x.id === id);
+    if (!t) return;
+    t.active = (t.active === false);
+    if (await remPersist(t.active ? '已啟用提醒' : '已暫停提醒')) await remRender();
+  }
+
+  async function remDelete(id) {
+    const t = remCfg.tasks.find(x => x.id === id);
+    if (!t || !confirm(`確定要刪除定期提醒「${t.label}」嗎？`)) return;
+    remCfg.tasks = remCfg.tasks.filter(x => x.id !== id);
+    if (remEditingId === id) remCancelEdit();
+    if (await remPersist('已刪除提醒')) await remRender();
+  }
+
+  async function remMarkDone(id) {
+    const t = remCfg.tasks.find(x => x.id === id);
+    if (!t) return;
+    const R = window.LZ_REMIND;
+    const st = await R.getStatuses([t]);
+    const due = st[id] && st[id].nextDue;
+    if (!due) { remMsg('找不到待辦的到期日', true); return; }
+    if (!confirm(`將「${t.label}」${due} 這一次標記為已完成？`)) return;
+    const r = await R.markDone(t, due);
+    if (!r.ok) { remMsg('儲存失敗：' + r.error, true); return; }
+    remMsg(`已標記完成：${t.label}（${due}）`);
+    R.refresh();
+    await remRender();
+  }
+
+  async function remSaveSettings() {
+    const num = (id, def) => { const v = parseInt(document.getElementById(id).value, 10); return isNaN(v) || v < 0 ? def : v; };
+    remCfg.settings = {
+      instructorMonths: num('remSetIns', 2),
+      calLeadDays: num('remSetCalLead', 3),
+      monthEndDays: num('remSetMonthEnd', 7),
+      prevMonthDays: num('remSetPrevMonth', 10),
+      popup: document.getElementById('remSetPopup').value
+    };
+    await remPersist('提醒規則已儲存');
+  }
+
+  function remOpenPanel() { remWhenReady(R => R.open()); }
 
   function setToday() {
     const today = new Date();
@@ -967,6 +1227,8 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     document.getElementById('rocYearInput').value = currentRocYear;
     renderAll();
     loadYearData(currentRocYear);
+    const hashMode = (location.hash || '').replace('#', '');
+    if (hashMode === 'monthly' || hashMode === 'recurring') switchMode(hashMode);
   })();
 </script>
 
