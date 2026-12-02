@@ -343,6 +343,12 @@
       display: flex; align-items: center; justify-content: flex-end; gap: 5px;
       font-size: 0.78rem; color: #9f1239; font-weight: bold;
     }
+    .excel-table .claim-include-row { display: flex; align-items: center; gap: 5px; font-size: 0.84rem; font-weight: bold; color: #0f766e; cursor: pointer; margin: 0 0 3px 0; }
+    .excel-table .claim-include-row input { width: auto; margin: 0; cursor: pointer; }
+    td.claim-excluded-cell { background: #f1f5f9; }
+    .claim-excluded-note { color: #64748b; font-weight: bold; font-size: 0.9rem; padding: 6px 0 2px 0; }
+    .claim-excluded-note span { font-weight: normal; font-size: 0.78rem; }
+    @media print { .receipt-preview-text { display: block !important; } }
     @media print { .section-subnav, .mini-copy-btn { display: none !important; } .sess-restore, .sess-manual { display: none !important; } }
 
   </style>
@@ -555,14 +561,10 @@
           </select>
         </div>
         <div class="toolbar-group">
-          <div class="picker-dropdown-wrap">
-            <button type="button" class="btn btn-outline btn-sm" id="ltcPickerBtn" onclick="togglePickerPanel(event, 'ltcPickerPanel')">勾選講師 ▾</button>
-            <div class="picker-panel" id="ltcPickerPanel" onclick="event.stopPropagation()"></div>
-          </div>
           <button type="button" class="btn btn-outline btn-sm" onclick="reloadCalendarDays(true)">重新讀取行事曆天數</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="resetLtcManualForCurrentView()">本表還原為行事曆天數</button>
         </div>
-        <span style="font-size:0.82rem; color:#64748b;">（核銷金額 ＝ 費用 × 時數 × 課堂天數；天數預設讀取行事曆，可直接手動修改，修改後按「儲存至資料庫」）</span>
+        <span style="font-size:0.82rem; color:#64748b;">（核銷金額 ＝ 費用 × 時數 × 課堂天數；天數預設讀取行事曆，可手動修改。每位講師每個月份格子左上角的「本月核銷」取消勾選，即該月不核銷、金額不計入合計；勾選變更會自動存入資料庫）</span>
         <div id="calDiag" style="width:100%; font-size:0.82rem; color:#9a3412; font-weight:bold;"></div>
       </div>
       <div id="ltcPeriodSheetContainer"></div>
@@ -581,13 +583,9 @@
           </select>
         </div>
         <div class="toolbar-group">
-          <div class="picker-dropdown-wrap">
-            <button type="button" class="btn btn-outline btn-sm" id="delayPickerBtn" onclick="togglePickerPanel(event, 'delayPickerPanel')">勾選講師 ▾</button>
-            <div class="picker-panel" id="delayPickerPanel" onclick="event.stopPropagation()"></div>
-          </div>
           <button type="button" class="btn btn-outline btn-sm" onclick="resetDelayManualForCurrentView()">本表還原為預設 12 堂</button>
         </div>
-        <span style="font-size:0.82rem; color:#64748b;">（核銷金額 ＝ 費用 × 時數 × 堂數；每期預設 12 堂，可直接手動修改，修改後按「儲存至資料庫」）</span>
+        <span style="font-size:0.82rem; color:#64748b;">（核銷金額 ＝ 費用 × 時數 × 堂數；每期預設 12 堂，可手動修改。格子左上角的「本期核銷」取消勾選，即該講師本期不核銷；勾選變更會自動存入資料庫）</span>
       </div>
       <div id="delayPeriodSheetContainer"></div>
     </div>
@@ -626,6 +624,9 @@
 
   let yearRateData = {};
   let claimData = {};
+  let excludedClaims = {};   // { 年度: { 'Q4__10月__講師': true } } 取消勾選＝該講師該月（期）不核銷
+  const EXCLUDE_SECTION_KEY = 'lecturer_claim_excluded_v1';
+  const collapsedReceiptPanels = new Set(); // 領據框預設展開，加入此集合者為收合
 
   const LTC_PERIOD_DEFS = {
     Q1: { program: 'LTC', periodKey: 'Q1', title: '第1季（1–3月）', defaultPlan: '長照課程', cols: ['1月', '2月', '3月'] },
@@ -867,13 +868,16 @@
     }
     // 直接依設定時數與天數/堂數算共幾堂（若單堂時數 > 1 則 days * hrsPerDay，否則直接以天數/堂數計）
     const sessionCount = Math.max(0, Math.round(Number(sess || 0) * (hrsPerDay > 1 ? hrsPerDay : 1) * 10) / 10);
+    const excluded = isClaimExcluded(blk.periodKey, colKey, instName);
     return {
       planName: pName,
       unitAmt,
       hours: hrsPerDay,
       sessionCount,
       sessions: sess,
-      amount: Math.round(unitAmt * sess),
+      grossAmount: Math.round(unitAmt * sess),
+      amount: excluded ? 0 : Math.round(unitAmt * sess),
+      excluded,
       manual: isManual,
       calendarDays: calDays
     };
@@ -940,16 +944,15 @@
     setStatus(`已將「${blk.title}」${cnt} 格手動堂數還原為預設 ${DELAY_DEFAULT_SESSIONS} 堂（請按「儲存至資料庫」保存）`);
   }
 
-  // ===== 各表格獨立「勾選講師」 =====
-  const pickerState = { ltc: { custom: false, set: [] }, delay: { custom: false, set: [] } };
-  const PICKER_IDS = { ltc: ['ltcPickerPanel', 'ltcPickerBtn'], delay: ['delayPickerPanel', 'delayPickerBtn'] };
-
+  // ===== 長照／延緩表格：每位講師每個月份（期別）的「本月核銷」勾選 =====
+  // 取消勾選 = 該講師該月不核銷：金額不計入合計，儲存時寫入 0 元，
+  // 每日菜單管理與長照核銷統計讀到的就是 0，不需再到別處重勾。
   function pickerBlocks(key) {
     if (key === 'ltc') return [getLtcPeriodDef()];
     return [getDelayPeriodDef()];
   }
 
-  // 預設：上方基準設定中，該計畫有設定費用的講師
+  // 列出有設定費用的講師（上方基準設定中，該計畫有費用者）
   function autoTeachersFor(key) {
     const blocks = pickerBlocks(key);
     const names = masterInstructors.map(m => m.name).filter(name =>
@@ -959,57 +962,25 @@
   }
 
   function getPickedTeachers(key) {
-    const st = pickerState[key];
-    return st.custom ? sortByMaster(st.set) : autoTeachersFor(key);
+    return autoTeachersFor(key);
   }
 
-  function renderPickerPanel(key) {
-    const [panelId, btnId] = PICKER_IDS[key];
-    const panel = document.getElementById(panelId);
-    const btn = document.getElementById(btnId);
-    const picked = getPickedTeachers(key);
-    if (btn) btn.textContent = `勾選講師 (${picked.length}) ▾`;
-    if (!panel) return;
-    const quickBar = `
-      <div style="display:flex; gap:6px; padding-bottom:8px; margin-bottom:8px; border-bottom:1px solid #e2e8f0;">
-        <button type="button" class="btn btn-outline btn-sm" style="flex:1; justify-content:center;" onclick="onPickerAll('${key}', true)">全選</button>
-        <button type="button" class="btn btn-outline btn-sm" style="flex:1; justify-content:center;" onclick="onPickerAll('${key}', false)">全不選</button>
-        <button type="button" class="btn btn-outline btn-sm" style="flex:1; justify-content:center;" onclick="onPickerAuto('${key}')">預設</button>
-      </div>`;
-    const items = masterInstructors.map(m => `
-      <div class="picker-item">
-        <label>
-          <input type="checkbox" ${picked.includes(m.name) ? 'checked' : ''} onchange="onPickerToggle('${key}', '${escapeAttr(m.name)}', this.checked)">
-          <span>${escapeHtml(m.name)}</span>
-        </label>
-        <span style="font-size:0.75rem; color:#64748b; font-weight:normal;">(${escapeHtml(m.status)})</span>
-      </div>`).join('');
-    panel.innerHTML = quickBar + items;
+  function isClaimExcluded(periodKey, colKey, instName) {
+    const st = excludedClaims[currentYear];
+    return !!(st && st[`${periodKey}__${colKey}__${instName}`]);
   }
 
-  function rerenderForPicker(key) {
-    if (key === 'ltc') renderLtcPeriodView();
-    else renderDelayPeriodView();
-  }
-
-  function onPickerToggle(key, name, checked) {
-    const st = pickerState[key];
-    if (!st.custom) { st.set = autoTeachersFor(key); st.custom = true; }
-    if (checked) { if (!st.set.includes(name)) st.set.push(name); }
-    else { st.set = st.set.filter(n => n !== name); }
-    rerenderForPicker(key);
-  }
-
-  function onPickerAll(key, selectAll) {
-    const st = pickerState[key];
-    st.custom = true;
-    st.set = selectAll ? masterInstructors.map(m => m.name) : [];
-    rerenderForPicker(key);
-  }
-
-  function onPickerAuto(key) {
-    pickerState[key] = { custom: false, set: [] };
-    rerenderForPicker(key);
+  function onClaimIncludeToggle(periodKey, colKey, instName, include) {
+    ensureYearStore(currentYear);
+    const key = `${periodKey}__${colKey}__${instName}`;
+    if (include) delete excludedClaims[currentYear][key];
+    else excludedClaims[currentYear][key] = true;
+    renderLtcPeriodView();
+    renderDelayPeriodView();
+    setStatus(include
+      ? `「${instName} ${colKey}」已恢復核銷，儲存中…`
+      : `「${instName} ${colKey}」設為不核銷，儲存中…`);
+    scheduleAutoSave();
   }
 
   function fmtNum(n) {
@@ -1086,6 +1057,9 @@
     }
     if (!claimData[yr]) {
       claimData[yr] = {};
+    }
+    if (!excludedClaims[yr]) {
+      excludedClaims[yr] = {};
     }
   }
 
@@ -1565,8 +1539,8 @@
         const cell = getLinkedCellData(blk, colKey, instName);
         rowSum += cell.amount;
         colSums[colKey] += cell.amount;
-        const amtText = withDays ? `${cell.sessions}天 ${cell.amount}元` : `${cell.sessions}堂 ${cell.amount}元`;
-        vals.push(amtText, numberToChineseUpper(cell.amount));
+        const amtText = cell.excluded ? '不核銷' : (withDays ? `${cell.sessions}天 ${cell.amount}元` : `${cell.sessions}堂 ${cell.amount}元`);
+        vals.push(amtText, cell.excluded ? '' : numberToChineseUpper(cell.amount));
       });
       grandSum += rowSum;
       lines.push(`${label} ${blk.title}\t${instName}\t${vals.join('\t')}\t${rowSum}\t${numberToChineseUpper(rowSum)}`);
@@ -1610,27 +1584,14 @@
         const upperStr = numberToChineseUpper(cell.amount);
         const panelKey = `${blk.periodKey}__${colKey}__${instName}`;
         const isExpanded = expandedDatePanels.has(panelKey);
+        const receiptOpen = !collapsedReceiptPanels.has(panelKey);
+        const includeHtml = `<label class="claim-include-row no-print"><input type="checkbox" ${cell.excluded ? '' : 'checked'} onchange="onClaimIncludeToggle(${args}, this.checked)"><span>${isLtc ? '本月核銷' : '本期核銷'}</span></label>`;
+        if (cell.excluded) {
+          return `<td class="claim-excluded-cell" style="min-width:195px;">${includeHtml}<div class="claim-excluded-note">${isLtc ? '本月' : '本期'}不核銷<br><span>（金額不計入合計）</span></div></td>`;
+        }
 
         let datesHtml = '';
-        if (isLtc) {
-          const isoList = getCalendarDateList(instName, colKey);
-          const formattedList = isoList.map(formatRocDateFull);
-          const countLabel = `上課日期（${formattedList.length}天）`;
-          const bodyContent = formattedList.length > 0
-            ? formattedList.map((d, idx) => `<div>${idx + 1}. ${escapeHtml(d)}</div>`).join('')
-            : '<div style="color:#64748b;">本月無行事曆上課日期</div>';
-          datesHtml = `
-            <div class="dates-box">
-              <div class="dates-header">
-                <span style="font-weight:bold; color:#0f766e;">${escapeHtml(countLabel)}</span>
-                <div style="display:inline-flex; gap:4px;">
-                  <button type="button" class="dates-toggle-btn no-print" onclick="toggleDatePanel('${escapeAttr(panelKey)}')">${isExpanded ? '收合' : '展開'}</button>
-                  <button type="button" class="dates-copy-btn no-print" onclick="copyLtcMonthDates('${escapeAttr(colKey)}', '${escapeAttr(instName)}')">複製日期</button>
-                </div>
-              </div>
-              <div class="dates-list" style="display:${isExpanded ? 'block' : 'none'};">${bodyContent}</div>
-            </div>`;
-        } else {
+        if (!isLtc) {
           const dList = getDelayDates(blk.periodKey, instName);
           const filledList = dList.filter(x => String(x || '').trim() !== '').map(normalizeShortMd);
           const filledCount = filledList.length;
@@ -1660,6 +1621,7 @@
 
         const inner = `
             <div style="display:flex; flex-direction:column; gap:4px; line-height:1.45;">
+              ${includeHtml}
               <div class="sess-row">
                 <span>${unitLabel}：</span>
                 <input type="text" inputmode="decimal" class="num-input sess-input" value="${escapeAttr(String(cell.sessions))}" title="${escapeAttr(tip)}" onchange="onSessionsInput(${args}, this.value)">
@@ -1674,13 +1636,16 @@
               <div class="receipt-box">
                 <div class="receipt-box-header">
                   <span style="font-weight:bold; color:#92400e;">共${escapeHtml(formatSessionCountText(cell.sessionCount))}堂</span>
+                  <div style="display:inline-flex; gap:4px;">
+                  <button type="button" class="dates-toggle-btn no-print" onclick="toggleReceiptPanel('${escapeAttr(panelKey)}')">${receiptOpen ? '收合' : '展開'}</button>
                   <button type="button" class="receipt-copy-btn no-print" onclick="${isLtc ? `copyLtcReceiptText('${escapeAttr(colKey)}', '${escapeAttr(instName)}')` : `copyDelayReceiptText('${escapeAttr(blk.periodKey)}', '${escapeAttr(colKey)}', '${escapeAttr(instName)}')`}">複製領據格式</button>
+                  </div>
                 </div>
-                <div class="receipt-time-row no-print">
+                <div class="receipt-time-row no-print" style="display:${receiptOpen ? 'flex' : 'none'};">
                   <span>時段：</span>
                   <input type="text" class="receipt-time-input" value="${escapeAttr(getReceiptTimeSlot(blk.program, blk.periodKey, colKey, instName))}" onchange="onReceiptTimeSlotChange('${escapeAttr(blk.program)}', '${escapeAttr(blk.periodKey)}', '${escapeAttr(colKey)}', '${escapeAttr(instName)}', this.value)">
                 </div>
-                <div class="receipt-preview-text">${escapeHtml(isLtc ? buildLtcReceiptText(colKey, instName, cell) : buildDelayReceiptText(blk.periodKey, colKey, instName, cell))}</div>
+                <div class="receipt-preview-text" style="display:${receiptOpen ? 'block' : 'none'};">${escapeHtml(isLtc ? buildLtcReceiptText(colKey, instName, cell) : buildDelayReceiptText(blk.periodKey, colKey, instName, cell))}</div>
               </div>
               ${datesHtml}
             </div>`;
@@ -1776,7 +1741,6 @@
     const wrap = document.getElementById('ltcPeriodSheetContainer');
     if (!wrap) return;
     const blk = getLtcPeriodDef();
-    renderPickerPanel('ltc');
     wrap.innerHTML = buildPeriodSheetHtml(blk, '長照核銷', '', getPickedTeachers('ltc'));
   }
 
@@ -1784,7 +1748,6 @@
     const wrap = document.getElementById('delayPeriodSheetContainer');
     if (!wrap) return;
     const blk = getDelayPeriodDef();
-    renderPickerPanel('delay');
     wrap.innerHTML = buildPeriodSheetHtml(blk, '延緩核銷', '#ffedd5', getPickedTeachers('delay'));
   }
 
@@ -1795,6 +1758,7 @@
       const vals = blk.cols.map(colKey => {
         const cell = getLinkedCellData(blk, colKey, instName);
         rowSum += cell.amount;
+        if (cell.excluded) return '不核銷';
         return withDays ? `${cell.sessions}天 ${cell.amount}元` : `${cell.sessions}堂 ${cell.amount}元`;
       });
       lines.push(`${instName}\t${vals.join('\t')}\t${rowSum}\t${numberToChineseUpper(rowSum)}`);
@@ -1837,8 +1801,6 @@
 
   async function onYearChange(val) {
     currentYear = parseInt(val, 10) || 115;
-    pickerState.ltc = { custom: false, set: [] };
-    pickerState.delay = { custom: false, set: [] };
     ensureYearStore(currentYear);
     loadSelectedTeachersForYear();
     await reloadAllFromCloud(true);
@@ -1848,6 +1810,7 @@
     ensureYearStore(currentYear);
     yearRateData[currentYear] = { yearDefault: JSON.parse(JSON.stringify(INITIAL_SEED_RATES)), months: {} };
     claimData[currentYear] = {};
+    excludedClaims[currentYear] = {};
     if (showMsg) setStatus('正在從資料庫讀取「鐘點費-核銷」設定...');
 
     if (supabaseClient) {
@@ -1902,6 +1865,17 @@
           });
         }
       } catch (e) {}
+
+      try {
+        const { data: exRows, error: exErr } = await supabaseClient
+          .from('ltc_delay_funding_records')
+          .select('*')
+          .eq('roc_year', currentYear)
+          .eq('section_key', EXCLUDE_SECTION_KEY);
+        if (!exErr && Array.isArray(exRows) && exRows[0] && exRows[0].payload && Array.isArray(exRows[0].payload.keys)) {
+          exRows[0].payload.keys.forEach(k => { excludedClaims[currentYear][k] = true; });
+        }
+      } catch (e) {}
     }
 
     await loadCalendarDays(false);
@@ -1913,7 +1887,23 @@
     }
   }
 
+  let cloudSaving = false, cloudSavePending = false, autoSaveTimer = null;
   async function saveAllToCloud() {
+    if (cloudSaving) { cloudSavePending = true; return; }
+    cloudSaving = true;
+    try {
+      await saveAllToCloudCore();
+    } finally {
+      cloudSaving = false;
+      if (cloudSavePending) { cloudSavePending = false; saveAllToCloud(); }
+    }
+  }
+  function scheduleAutoSave() {
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = setTimeout(saveAllToCloud, 700);
+  }
+
+  async function saveAllToCloudCore() {
     ensureYearStore(currentYear);
 
     if (!supabaseClient) {
@@ -1960,7 +1950,7 @@
           allNames.forEach(instName => {
             const entry = getClaimEntry(currentYear, blk.periodKey, colKey, instName, blk.defaultPlan);
             const amt = Number(entry.amount || 0);
-            if (amt !== 0 || entry.manual) {
+            if (amt !== 0 || entry.manual || (entry.excluded && Number(entry.sessions) > 0)) {
               claimPayload.push({
                 roc_year: currentYear,
                 program_type: blk.program,
@@ -1979,6 +1969,7 @@
 
       await supabaseClient.from('instructor_reimburse_claims').delete().eq('roc_year', currentYear);
       let sessionsColumnMissing = false;
+      let excludeSaveError = '';
       if (claimPayload.length > 0) {
         let ins = await supabaseClient.from('instructor_reimburse_claims').insert(claimPayload);
         if (ins.error && /sessions|column|schema/i.test(String(ins.error.message || ''))) {
@@ -1989,11 +1980,21 @@
         if (ins.error) throw ins.error;
       }
 
+      try {
+        const exKeys = Object.keys(excludedClaims[currentYear] || {}).filter(k => excludedClaims[currentYear][k]);
+        const { error: exErr } = await supabaseClient
+          .from('ltc_delay_funding_records')
+          .upsert([{ roc_year: currentYear, section_key: EXCLUDE_SECTION_KEY, payload: { keys: exKeys }, updated_at: new Date().toISOString() }], { onConflict: 'roc_year,section_key' });
+        if (exErr) excludeSaveError = exErr.message;
+      } catch (e) { excludeSaveError = e.message || String(e); }
+
       if (sessionsColumnMissing) {
         const msg = '核銷金額已儲存，但資料表缺少 sessions／sessions_manual 欄位，手動修改的天數無法保存。請先在 Supabase SQL Editor 執行：\n\nalter table instructor_reimburse_claims add column if not exists sessions numeric, add column if not exists sessions_manual boolean default false;';
         setStatus('已儲存金額，但手動天數未保存：資料表缺少 sessions、sessions_manual 欄位，請先執行新增欄位的 SQL', true);
+      } else if (excludeSaveError) {
+        setStatus('核銷金額已儲存，但「本月核銷」勾選記錄存入失敗：' + excludeSaveError, true);
       } else {
-        setStatus(`已直接儲存 ${currentYear} 年度鐘點費基準、核銷金額與手動天數至資料庫`);
+        setStatus(`已直接儲存 ${currentYear} 年度鐘點費基準、核銷金額與勾選的核銷講師至資料庫`);
       }
     } catch (e) {
       setStatus('儲存至資料庫失敗：' + (e.message || e), true);
@@ -2074,12 +2075,19 @@
     renderDelayPeriodView();
   }
 
+  function toggleReceiptPanel(panelKey) {
+    if (collapsedReceiptPanels.has(panelKey)) collapsedReceiptPanels.delete(panelKey);
+    else collapsedReceiptPanels.add(panelKey);
+    renderLtcPeriodView();
+    renderDelayPeriodView();
+  }
+
   function setAllDatePanelsInBlock(blk, teachers, expand) {
     (teachers || []).forEach(instName => {
       blk.cols.forEach(colKey => {
         const pKey = `${blk.periodKey}__${colKey}__${instName}`;
-        if (expand) expandedDatePanels.add(pKey);
-        else expandedDatePanels.delete(pKey);
+        if (expand) { expandedDatePanels.add(pKey); collapsedReceiptPanels.delete(pKey); }
+        else { expandedDatePanels.delete(pKey); collapsedReceiptPanels.add(pKey); }
       });
     });
     if (blk.program === 'LTC') renderLtcPeriodView();
@@ -2093,16 +2101,6 @@
     }).catch(() => {
       showToast('summaryCopyToast', toastMsg || '已準備上課日期');
     });
-  }
-
-  function copyLtcMonthDates(colKey, instName) {
-    const isoList = getCalendarDateList(instName, colKey);
-    if (!isoList.length) {
-      copyTextDirect('', `「${instName} ${colKey}」目前無行事曆上課日期`);
-      return;
-    }
-    const formatted = isoList.map(formatRocDateFull).join('\n');
-    copyTextDirect(formatted, `已複製「${instName} ${colKey}」${isoList.length} 堂上課日期`);
   }
 
   function copyDelayPeriodDates(periodKey, instName) {
