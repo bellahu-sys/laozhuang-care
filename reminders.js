@@ -46,7 +46,7 @@
     instructorMonths: 2,   // 未指派講師預警範圍：0 不提醒，1 本月，2 本月＋下月，3 再加下下月
     calLeadDays: 3,        // 行事曆提醒事項：提前幾天開始提醒（0 = 不提醒）
     monthEndDays: 7,       // 月底前幾天，提醒本月未完成的每月固定工作（0 = 不提醒）
-    prevMonthDays: 10,     // 月初幾天內，提醒上個月仍未完成的每月固定工作（0 = 不提醒）
+    prevMonthDays: 0,      // 月初幾天內，提醒上個月仍未完成的每月固定工作（0 = 不提醒）
     popup: 'daily'         // daily 每天第一次開啟時彈出；every 每次開啟頁面都彈出；off 不自動彈出
   };
 
@@ -238,13 +238,14 @@
   /* ========== 前往行事曆／檢核表 ========== */
   function goCalendar(iso, hash) {
     var d = parseISO(iso) || today0();
-    try {
-      localStorage.setItem('lz_cal_roc_year', String(d.getFullYear() - 1911));
-      localStorage.setItem('lz_cal_month', String(d.getMonth() + 1));
-    } catch (e) {}
+    var search = '?roc=' + (d.getFullYear() - 1911) + '&month=' + (d.getMonth() + 1);
     var cur = decodeURIComponent(location.pathname.split('/').pop() || '');
-    location.href = CAL_PAGE + (hash ? '#' + hash : '');
-    if (cur === CAL_PAGE) location.reload();
+    if (cur === CAL_PAGE && location.search === search) {
+      location.hash = hash || '';
+      location.reload();
+    } else {
+      location.href = CAL_PAGE + search + (hash ? '#' + hash : '');
+    }
   }
   function goChecklist(hash) {
     var cur = decodeURIComponent(location.pathname.split('/').pop() || '');
@@ -419,18 +420,16 @@
       }
     } catch (e) {}
 
+    var RANK = { instructor: 0, calendar: 1, recurring: 2, monthly: 3 };
     items.sort(function (a, b) {
       var la = a.level === 'urgent' ? 0 : 1, lb = b.level === 'urgent' ? 0 : 1;
-      return la - lb || a.sort - b.sort;
+      return la - lb || (RANK[a.kind] - RANK[b.kind]) || a.sort - b.sort;
     });
     return { items: items, cfg: cfg };
   }
 
   /* ========== 畫面 ========== */
   var CSS = [
-    '#lz-remind-btn{position:relative}',
-    '#lz-remind-btn .lz-badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#f59e0b;color:#1e293b;font-size:.8rem;line-height:1.5;text-align:center}',
-    '#lz-remind-btn.has-urgent .lz-badge{background:#dc2626;color:#fff}',
     '#lz-remind-overlay{display:none;position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:1200;align-items:flex-start;justify-content:center;padding:70px 14px 20px 14px;overflow-y:auto}',
     '#lz-remind-overlay.open{display:flex}',
     '#lz-remind-overlay,#lz-remind-overlay *{box-sizing:border-box;font-family:"Microsoft JhengHei",sans-serif}',
@@ -477,20 +476,13 @@
     ov.addEventListener('click', function (e) { if (e.target === ov) closePanel(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanel(); });
 
-    var menu = document.querySelector('#lz-nav .lz-menu');
-    if (menu) {
-      var item = document.createElement('div');
-      item.className = 'lz-item';
-      item.innerHTML = '<button type="button" class="lz-btn" id="lz-remind-btn">提醒<span class="lz-badge" style="display:none">0</span></button>';
-      menu.appendChild(item);
-      ui.btn = item.querySelector('#lz-remind-btn');
-      ui.badge = ui.btn.querySelector('.lz-badge');
-      ui.btn.addEventListener('click', function (e) { e.stopPropagation(); openPanel(); });
-    }
+    // 按鈕由 nav.js 建立（點擊事件也在 nav.js）；這裡只負責更新數字
+    ui.btn = document.getElementById('lz-remind-btn');
+    if (ui.btn) ui.badge = ui.btn.querySelector('.lz-badge');
   }
 
   function updateBadge() {
-    if (!ui.btn) return;
+    if (!ui.btn || !ui.badge) return;
     var n = state.visible.length;
     var urgent = state.visible.some(function (x) { return x.level === 'urgent'; });
     ui.badge.textContent = n;

@@ -214,6 +214,8 @@
     '#lz-nav .lz-item{position:relative}',
     '#lz-nav .lz-btn{color:#fff;text-decoration:none;padding:6px 13px;border-radius:5px;font-size:.93rem;background:rgba(255,255,255,.12);border:none;cursor:pointer;font-weight:bold;display:inline-block;line-height:1.4}',
     '#lz-nav .lz-btn:hover,#lz-nav .lz-item.open>.lz-btn,#lz-nav .lz-btn.active{background:rgba(255,255,255,.28)}',
+    '#lz-nav #lz-remind-btn .lz-badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#f59e0b;color:#1e293b;font-size:.8rem;line-height:1.5;text-align:center}',
+    '#lz-nav #lz-remind-btn.has-urgent .lz-badge{background:#dc2626;color:#fff}',
     '#lz-nav .lz-dd{display:none;position:absolute;top:100%;left:0;background:#fff;border-radius:6px;box-shadow:0 8px 20px rgba(0,0,0,.2);border:1px solid #cbd5e1;padding:6px 0;z-index:810;align-items:flex-start}',
     '#lz-nav .lz-item.open>.lz-dd{display:flex}',
     '@media (hover:hover){#lz-nav .lz-item:hover>.lz-dd{display:flex}}',
@@ -225,7 +227,7 @@
     '#lz-nav .lz-dd a:hover{background:#f0fdfa;color:#2c5e4f;font-weight:bold}',
     '#lz-nav .lz-dd a.cur{color:#2c5e4f;font-weight:bold;background:#ecfdf5}',
     '#lz-nav .lz-quick{background:#f1f5f9;border-bottom:1px solid #cbd5e1;padding:6px 20px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}',
-    '#lz-nav .lz-sel{border:1px solid #94a3b8;border-radius:5px;background:#fff;color:#2c5e4f;font-weight:bold;font-size:.88rem;padding:4px 8px;cursor:pointer;max-width:100%}',
+    '#lz-nav .lz-sel{width:auto;flex:none;border:1px solid #94a3b8;border-radius:5px;background:#fff;color:#2c5e4f;font-weight:bold;font-size:.88rem;padding:4px 8px;cursor:pointer;max-width:100%}',
     '#lz-nav .lz-pill{text-decoration:none;font-size:.86rem;font-weight:bold;padding:4px 11px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#1e293b}',
     '#lz-nav .lz-pill:hover{background:#ecfdf5;border-color:#2c5e4f;color:#2c5e4f}',
     '#lz-nav .lz-pill.cur{background:#2c5e4f;border-color:#2c5e4f;color:#fff}',
@@ -291,6 +293,23 @@
       });
       menu.appendChild(item);
     });
+    // 提醒按鈕：永遠顯示；提醒內容由 reminders.js 提供，載入失敗時點擊會說明原因
+    var rItem = el('div', 'lz-item');
+    var rBtn = el('button', 'lz-btn');
+    rBtn.type = 'button';
+    rBtn.id = 'lz-remind-btn';
+    rBtn.setAttribute('data-lz-owned', '1');
+    rBtn.appendChild(document.createTextNode('提醒'));
+    var rBadge = el('span', 'lz-badge');
+    rBadge.style.display = 'none';
+    rBtn.appendChild(rBadge);
+    rBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (window.LZ_REMIND) window.LZ_REMIND.open();
+      else alert('提醒功能尚未載入。\n請確認 reminders.js 與本頁放在同一個資料夾，並按 Ctrl+F5 重新整理。');
+    });
+    rItem.appendChild(rBtn);
+    menu.appendChild(rItem);
     top.appendChild(menu);
     root.appendChild(top);
 

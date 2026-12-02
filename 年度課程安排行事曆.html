@@ -514,9 +514,51 @@
     .modal-box h4 { margin: 0 0 14px 0; color: var(--primary); font-size: 1.1rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
+
+    /* ===== 版面精簡：把重點放在月曆與「待指派講師」 ===== */
+    .cal-header-bar { margin-bottom: 8px; }
+    .cal-header-bar h3 { font-size: 1.15rem; }
+    .sticky-month-banner { display: none; }
+    .sticky-cal-nav { padding: 6px 0; margin-bottom: 8px; }
+    .month-tab { padding: 6px 2px; font-size: 0.9rem; position: relative; }
+    .month-tab.is-now::after {
+      content: ''; position: absolute; left: 50%; bottom: 2px; width: 18px; height: 3px;
+      margin-left: -9px; border-radius: 2px; background: #0f766e;
+    }
+    .month-tab.is-now.active::after { background: #fff; }
+    #noInstBanner { margin: 0 0 8px 0; }
+    #noInstBanner .ni-box { padding: 6px 12px; font-size: 0.88rem; }
+    .batch-bar { background: transparent; border: none; padding: 0; margin-bottom: 8px; position: relative; }
+    .batch-bar .btn { padding: 6px 12px; }
+    details.tool-more { margin-left: auto; position: relative; }
+    details.tool-more > summary { list-style: none; cursor: pointer; display: inline-block; }
+    details.tool-more > summary::-webkit-details-marker { display: none; }
+    .tool-more-box {
+      position: absolute; right: 0; top: 100%; margin-top: 6px; z-index: 320;
+      width: 440px; max-width: 90vw; background: #fff; border: 1px solid #cbd5e1;
+      border-radius: 8px; box-shadow: 0 10px 24px rgba(0,0,0,0.18); padding: 12px;
+    }
+    .tool-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .tool-row + .tool-row { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0; }
+    .tool-label { width: 100%; font-size: 0.78rem; font-weight: bold; color: #64748b; }
+    .tool-row.danger .tool-label { color: #b91c1c; }
+    details.summary-fold { margin-top: 14px; border: 1px solid #99f6e4; border-radius: 8px; background: #f0fdfa; }
+    details.summary-fold > summary { cursor: pointer; padding: 9px 14px; font-weight: bold; color: #115e59; font-size: 0.95rem; }
+    details.summary-fold[open] > summary { border-bottom: 1px solid #99f6e4; }
+    details.summary-fold .summary-top-box { border: none; margin: 0; background: transparent; }
+    details.summary-fold .summary-top-title { display: none; }
+    .calendar-grid td.weekend-cell .day-num { color: #64748b; }
+    .calendar-grid td.holiday-cell .day-num { color: #b91c1c; }
+    .calendar-grid td.today-cell { background: #fffbeb; box-shadow: inset 0 0 0 2px #f59e0b; }
+    .calendar-grid td.today-cell .day-num { background: #f59e0b; color: #fff; border-radius: 999px; padding: 1px 8px; }
+    @media (hover: hover) {
+      .add-day-btn, .chip-copy-btn { opacity: 0; }
+      .calendar-grid td:hover .add-day-btn, .course-chip:hover .chip-copy-btn { opacity: 1; }
+    }
+
     @media print {
       @page { size: A4 landscape; margin: 8mm; }
-      .left-dock-panel, .summary-top-box, .sticky-cal-nav, .batch-bar, .no-print, .add-day-btn, .btn-link-report { display: none !important; }
+      .left-dock-panel, .summary-top-box, .summary-fold, .sticky-cal-nav, .batch-bar, .no-print, .add-day-btn, .btn-link-report { display: none !important; }
       body { background: #fff !important; }
       .page-wrap, .page-wrap.left-collapsed {
         display: block !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important;
@@ -658,7 +700,7 @@
   <div class="panel">
     <div class="cal-header-bar">
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <h3 style="margin:0; border:none; padding:0;">3. 年度課程安排行事曆</h3>
+        <h3 style="margin:0; border:none; padding:0;">年度課程安排行事曆</h3>
         <select id="rocYearSelect" style="width:auto; font-weight:bold;" onchange="onYearChange()">
           <option value="115">115 年 (2026)</option>
           <option value="116">116 年 (2027)</option>
@@ -673,7 +715,59 @@
       </div>
     </div>
 
-    <!-- 直接放在月曆最上方的「各計畫排定日期總覽＆一鍵複製盒（依計畫展開收合）」 -->
+    <!-- 1-12月分頁切換（捲動時固定置頂，隨時看清目前排課月份並快速切換） -->
+    <div class="sticky-cal-nav" id="stickyCalNav">
+      <div class="sticky-month-banner">
+        <div>目前排課月份：<strong id="currentViewingMonthLabel" style="font-size:1.05rem; color:#0f766e;">115 年 1 月</strong></div>
+      </div>
+      <div class="month-tabs" id="monthTabs"></div>
+    </div>
+
+    <div id="noInstBanner" class="no-print"></div>
+
+    <!-- 常用排課動作；改名與清除重排收進「更多排課工具」，避免誤按 -->
+    <div class="batch-bar">
+      <button type="button" class="btn btn-outline" onclick="openCareWeekdayModal()">設定關懷課表</button>
+      <button type="button" class="btn btn-outline" onclick="fillDefaultCareForMonth()">填滿本月課程</button>
+      <button type="button" class="btn btn-outline" onclick="fillDefaultCareForYear()">填滿全年課程</button>
+      <details class="tool-more" id="toolMore">
+        <summary class="btn btn-outline">更多排課工具</summary>
+        <div class="tool-more-box">
+          <div class="tool-row">
+            <div class="tool-label">課程名稱批次處理（填入原名稱；改名時再填新名稱）</div>
+            <input type="text" id="clearPrefixInput" placeholder="原名稱如：插花" style="width:125px; padding:6px 8px;">
+            <input type="text" id="renameNewPrefixInput" placeholder="新名稱如：藝術插花" style="width:135px; padding:6px 8px;">
+            <button type="button" class="btn btn-blue" onclick="renameCoursePrefixKeepNum()">一鍵修改課程名稱</button>
+            <button type="button" class="btn btn-amber" onclick="clearByPrefix()">清除指定計畫重排</button>
+          </div>
+          <div class="tool-row danger">
+            <div class="tool-label">清除重排（無法復原）</div>
+            <button type="button" class="btn btn-outline" style="color:#b91c1c; border-color:#fca5a5;" onclick="clearCurrentMonth()">清除本月重排</button>
+            <button type="button" class="btn btn-danger" onclick="clearWholeYear()">清除全年度重排</button>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- 月曆主體（星期一排第一、六日排最後） -->
+    <table class="calendar-grid">
+      <thead>
+        <tr>
+          <th>星期一</th>
+          <th>星期二</th>
+          <th>星期三</th>
+          <th>星期四</th>
+          <th>星期五</th>
+          <th class="weekend-th">星期六</th>
+          <th class="weekend-th">星期日</th>
+        </tr>
+      </thead>
+      <tbody id="calendarBody"></tbody>
+    </table>
+
+    <!-- 各計畫課程排定日期總覽（預設收合；展開後可複製各計畫日期供核銷使用） -->
+    <details class="summary-fold">
+      <summary>各計畫課程排定日期總覽（展開後可依計畫複製日期）</summary>
     <div class="summary-top-box">
       <div class="summary-top-header">
         <div class="summary-top-title">各計畫課程排定日期總覽</div>
@@ -699,47 +793,7 @@
       </div>
       <div id="scheduleSummaryContainer"></div>
     </div>
-
-    <!-- 1-12月分頁切換（捲動時固定置頂，隨時看清目前排課月份並快速切換） -->
-    <div class="sticky-cal-nav" id="stickyCalNav">
-      <div class="sticky-month-banner">
-        <div>目前排課月份：<strong id="currentViewingMonthLabel" style="font-size:1.05rem; color:#0f766e;">115 年 1 月</strong></div>
-      </div>
-      <div class="month-tabs" id="monthTabs"></div>
-    </div>
-
-    <div id="noInstBanner" class="no-print"></div>
-
-    <!-- 關懷固定課預設與清除重排工具列 -->
-    <div class="batch-bar">
-      <button type="button" class="btn btn-outline" onclick="openCareWeekdayModal()">設定關懷課表</button>
-      <button type="button" class="btn btn-outline" onclick="fillDefaultCareForMonth()">填滿本月課程</button>
-      <button type="button" class="btn btn-outline" onclick="fillDefaultCareForYear()">填滿全年課程</button>
-      <div style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-        <input type="text" id="clearPrefixInput" placeholder="原名稱如：插花" style="width:115px; padding:6px 8px;">
-        <input type="text" id="renameNewPrefixInput" placeholder="新名稱如：藝術插花" style="width:125px; padding:6px 8px;">
-        <button type="button" class="btn btn-blue" onclick="renameCoursePrefixKeepNum()">一鍵修改課程名稱</button>
-        <button type="button" class="btn btn-amber" onclick="clearByPrefix()">清除指定計畫重排</button>
-        <button type="button" class="btn btn-outline" style="color:#b91c1c; border-color:#fca5a5;" onclick="clearCurrentMonth()">清除本月重排</button>
-        <button type="button" class="btn btn-danger" onclick="clearWholeYear()">清除全年度重排</button>
-      </div>
-    </div>
-
-    <!-- 月曆主體（星期一排第一、六日排最後） -->
-    <table class="calendar-grid">
-      <thead>
-        <tr>
-          <th>星期一</th>
-          <th>星期二</th>
-          <th>星期三</th>
-          <th>星期四</th>
-          <th>星期五</th>
-          <th class="weekend-th">星期六</th>
-          <th class="weekend-th">星期日</th>
-        </tr>
-      </thead>
-      <tbody id="calendarBody"></tbody>
-    </table>
+    </details>
   </div>
 </div>
 
@@ -902,18 +956,21 @@
   }
 
   (async function initPage() {
-    const savedRoc = localStorage.getItem('lz_cal_roc_year');
-    const savedMonth = localStorage.getItem('lz_cal_month');
+    // 預設顯示「今天」所在的年度與月份；由提醒視窗連入時，可用 ?roc=115&month=12 指定
     const now = new Date();
-    const rocNow = savedRoc ? parseInt(savedRoc, 10) : (now.getFullYear() - 1911);
+    const qs = new URLSearchParams(location.search);
+    let rocNow = now.getFullYear() - 1911;
+    let monthNow = now.getMonth() + 1;
+    const qRoc = parseInt(qs.get('roc'), 10);
+    const qMonth = parseInt(qs.get('month'), 10);
+    if (qRoc) rocNow = qRoc;
+    if (qMonth >= 1 && qMonth <= 12) monthNow = qMonth;
     const ySel = document.getElementById('rocYearSelect');
     if ([...ySel.options].some(o => o.value === String(rocNow))) {
       ySel.value = String(rocNow);
       currentRocYear = rocNow;
     }
-    if (savedMonth) {
-      currentMonth = parseInt(savedMonth, 10) || currentMonth;
-    }
+    currentMonth = monthNow;
 
     const savedBlocks = localStorage.getItem('lz_drag_blocks_v3');
     if (savedBlocks) {
@@ -1888,7 +1945,6 @@
   async function onYearChange() {
     currentRocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
     planOpenState = {};
-    localStorage.setItem('lz_cal_roc_year', String(currentRocYear));
     await loadYearCourses();
   }
 
@@ -1932,6 +1988,10 @@
     });
   }
   window.addEventListener('lz-nav-ready', () => updateStickyOffsets());
+  document.addEventListener('click', (e) => {
+    const d = document.getElementById('toolMore');
+    if (d && d.open && !d.contains(e.target)) d.open = false;
+  });
 
   function renderMonthTabs() {
     const adYear = currentRocYear + 1911;
@@ -1946,7 +2006,9 @@
     for (let m = 1; m <= 12; m++) {
       const prefix = `${adYear}-${pad2(m)}-`;
       const cnt = yearCourses.filter(c => c.course_date.startsWith(prefix)).length;
-      const activeCls = (m === currentMonth) ? 'active' : '';
+      const nowD = new Date();
+      const activeCls = ((m === currentMonth) ? 'active' : '') +
+        ((adYear === nowD.getFullYear() && m === nowD.getMonth() + 1) ? ' is-now' : '');
       html += `
         <button type="button" class="month-tab ${activeCls}" onclick="switchMonth(${m})">
           ${m} 月${(() => { const n = yearCourses.filter(c => c.course_date.startsWith(prefix) && needsInstructor(c)).length; return n ? `<span class="tab-warn" title="尚有 ${n} 堂課未指派講師">${n}</span>` : ''; })()}
@@ -1960,7 +2022,6 @@
 
   function switchMonth(m) {
     currentMonth = m;
-    localStorage.setItem('lz_cal_month', String(currentMonth));
     const savedDockState = localStorage.getItem('lz_left_dock_collapsed');
     if (savedDockState === null || savedDockState === '1') {
       document.getElementById('pageWrap')?.classList.add('left-collapsed');
@@ -1984,6 +2045,9 @@
       courseMap[c.course_date].push(c);
     });
 
+    const _now = new Date();
+    const todayIso = `${_now.getFullYear()}-${pad2(_now.getMonth() + 1)}-${pad2(_now.getDate())}`;
+
     let rowsHtml = '';
     for (let idx = 0; idx < totalCells; idx++) {
       if (idx % 7 === 0) rowsHtml += '<tr>';
@@ -1999,7 +2063,8 @@
         const holidayName = TW_HOLIDAYS[isoDate] || '';
         const tdClasses = [
           isWeekend ? 'weekend-cell' : '',
-          holidayName ? 'holiday-cell' : ''
+          holidayName ? 'holiday-cell' : '',
+          isoDate === todayIso ? 'today-cell' : ''
         ].filter(Boolean).join(' ');
 
         const dayCourses = courseMap[isoDate] || [];
