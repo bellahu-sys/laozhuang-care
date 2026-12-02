@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>多元經費預算表 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="nav.js" defer></script>
+  <style>
+    :root {
+      --primary: #be123c;
+      --primary-dark: #9f1239;
+      --primary-bg: #fff1f2;
+      --primary-border: #fecdd3;
+      --slate: #1e293b;
+      --muted: #64748b;
+      --bg: #f8fafc;
+      --border: #cbd5e1;
+      --blue: #0369a1;
+      --green: #0f766e;
+      --amber: #b45309;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--slate); }
+    .container { max-width: 1260px; margin: 18px auto 48px auto; padding: 0 16px; }
+
+    .header-card {
+      background: #fff;
+      border: 1px solid var(--primary-border);
+      border-left: 6px solid var(--primary);
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .header-title { margin: 0; font-size: 1.32rem; color: var(--primary-dark); }
+    .header-sub { margin: 4px 0 0 0; font-size: 0.88rem; color: #475569; }
+    .sync-badge {
+      display: inline-block;
+      margin-top: 6px;
+      font-size: 0.82rem;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: bold;
+    }
+    .sync-badge.ok { background: #dcfce7; color: #166534; }
+    .sync-badge.err { background: #fee2e2; color: #991b1b; }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .btn {
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 0.9rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-green:hover { background: #115e59; }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-blue:hover { background: #075985; }
+    .btn-amber { background: #fffbeb; color: var(--amber); border-color: #fcd34d; }
+    .btn-amber:hover { background: #fef3c7; }
+    .btn-outline { background: #fff; color: #334155; border-color: #cbd5e1; }
+    .btn-outline:hover { background: #f1f5f9; }
+    .btn-danger { background: #fff1f2; color: #be123c; border-color: #fda4af; padding: 4px 9px; font-size: 0.82rem; }
+    .btn-danger:hover { background: #ffe4e6; }
+    .btn-sm { padding: 4px 10px; font-size: 0.83rem; }
+
+    .card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .card-head h2 {
+      margin: 0;
+      font-size: 1.08rem;
+      color: var(--primary-dark);
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .field-group { display: flex; flex-direction: column; gap: 4px; }
+    .field-group label { font-size: 0.84rem; font-weight: bold; color: #475569; }
+    .field-group input, .field-group select, .field-group textarea {
+      padding: 6px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 0.92rem;
+      color: var(--slate);
+      background: #fff;
+    }
+    .field-group input:focus, .field-group select:focus, .field-group textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(190,18,60,0.12);
+    }
+
+    /* 計劃書標準表格樣式 */
+    .table-wrap { overflow-x: auto; }
+    table.plan-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+      background: #fff;
+    }
+    table.plan-table th, table.plan-table td {
+      border: 1px solid #334155;
+      padding: 7px 8px;
+      vertical-align: middle;
+    }
+    table.plan-table th {
+      background: #f1f5f9;
+      font-weight: bold;
+      text-align: center;
+      color: #0f172a;
+    }
+    .td-center { text-align: center; }
+    .td-right { text-align: right; font-variant-numeric: tabular-nums; }
+    .td-bold { font-weight: bold; }
+    .row-subtotal td { background: #fffafb; font-weight: bold; }
+    .row-grand td { background: #fff1f2; font-weight: bold; color: #9f1239; font-size: 0.98rem; }
+
+    .cell-input {
+      width: 100%;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      padding: 4px 6px;
+      font-size: 0.9rem;
+      background: #fff;
+    }
+    .cell-input:focus {
+      outline: none;
+      border-color: var(--primary);
+      background: #fffafb;
+    }
+    .cell-num { text-align: right; }
+    .cell-center { text-align: center; }
+
+    .inline-flex-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+    }
+    .radio-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.84rem;
+      cursor: pointer;
+      user-select: none;
+    }
+    .summary-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      background: #fff1f2;
+      border: 1px solid #fecdd3;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-top: 12px;
+      font-size: 0.92rem;
+    }
+    .summary-strip span strong { color: #9f1239; font-size: 1.02rem; }
+
+    /* 列印專用排版（A4 直式完整計畫書表格） */
+    .print-only { display: none; }
+    @media print {
+      @page { size: A4 portrait; margin: 12mm 12mm 14mm 12mm; }
+      body { background: #fff; }
+      .no-print, nav, .nav-bar { display: none !important; }
+      .container { max-width: 100%; margin: 0; padding: 0; }
+      .card { border: none; box-shadow: none; padding: 0; margin-bottom: 18px; }
+      .card-head { border-bottom: none; margin-bottom: 6px; padding-bottom: 0; }
+      .print-only { display: block !important; }
+      .cell-input, select.cell-input, textarea.cell-input {
+        border: none !important;
+        background: transparent !important;
+        padding: 0 !important;
+        appearance: none;
+        -webkit-appearance: none;
+        resize: none;
+      }
+      table.plan-table th, table.plan-table td {
+        border: 1px solid #000 !important;
+        padding: 5px 6px !important;
+        font-size: 10.5pt !important;
+        color: #000 !important;
+      }
+      table.plan-table th { background: #f3f4f6 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .row-subtotal td, .row-grand td { background: #f9fafb !important; color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .page-break { page-break-before: always; break-before: page; }
+    }
+  </style>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <!-- 頂部控制列 -->
+  <div class="header-card no-print">
+    <div>
+      <h1 class="header-title">多元經費預算表（計畫書課程與經費編列）</h1>
+      <p class="header-sub">依序整合《01 經費預算表》與《02 經費總表》，手動安排各系列課程與講師／材料經費，支援一鍵複製貼上 Word 或直接列印送件。</p>
+      <div id="syncStatus" class="sync-badge">準備就緒（尚未連線雲端或使用本機儲存）</div>
+    </div>
+    <div class="toolbar">
+      <button type="button" class="btn btn-amber" onclick="resetToDefaultTemplate()">載入 115 年度預設範本</button>
+      <button type="button" class="btn btn-green" onclick="saveBudgetPlan()">儲存至資料庫</button>
+      <button type="button" class="btn btn-primary" onclick="window.print()">直接列印計畫書（A4）</button>
+    </div>
+  </div>
+
+  <!-- 基本設定列（不列印） -->
+  <div class="card no-print">
+    <div class="card-head">
+      <h2>一、計畫年度與總表基本資料設定</h2>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <label style="font-weight:bold; font-size:0.9rem;">選擇年度：
+          <select id="rocYearSelect" onchange="onYearChange()" style="padding:5px 10px; border-radius:6px; border:1px solid #cbd5e1; font-weight:bold;">
+            <option value="114">114 年度</option>
+            <option value="115" selected>115 年度</option>
+            <option value="116">116 年度</option>
+            <option value="117">117 年度</option>
+          </select>
+        </label>
+        <button type="button" class="btn btn-outline btn-sm" onclick="addCourseRow()">＋ 新增一門課程</button>
+      </div>
+    </div>
+    <div class="meta-grid">
+      <div class="field-group">
+        <label>總表標題（可依年度或縣市修改）</label>
+        <input type="text" id="summaryMainTitle" value="苗栗縣政府115年度社區照顧關懷據點辦理多元創新方案計畫課程(活動)經費總表" onchange="onMetaChange()">
+      </div>
+      <div class="field-group">
+        <label>聯絡電話</label>
+        <input type="text" id="contactPhone" value="04-25895602" onchange="onMetaChange()">
+      </div>
+      <div class="field-group">
+        <label>填表人（留白則列印空白簽名欄）</label>
+        <input type="text" id="preparerName" placeholder="選填，例如：胡小姐" onchange="onMetaChange()">
+      </div>
+      <div class="field-group">
+        <label>負責人（留白則列印空白簽名欄）</label>
+        <input type="text" id="directorName" placeholder="選填" onchange="onMetaChange()">
+      </div>
+    </div>
+    <div class="summary-strip" id="quickSummaryStrip"></div>
+  </div>
+
+  <!-- 區塊 1：五、經費預算表（對應 01 經費預算表.docx） -->
+  <div class="card">
+    <div class="card-head">
+      <h2 id="budgetSectionHeading">五、經費預算表</h2>
+      <div class="toolbar no-print">
+        <button type="button" class="btn btn-outline btn-sm" onclick="addCourseRow()">＋ 新增課程項目</button>
+        <button type="button" class="btn btn-blue btn-sm" onclick="copyBudgetTableToWord()">複製「五、經費預算表」貼上 Word</button>
+      </div>
+    </div>
+
+    <div class="table-wrap" id="budgetTableWrap">
+      <table class="plan-table" id="budgetPlanTable">
+        <thead>
+          <tr>
+            <th style="width:17%;">課程名稱</th>
+            <th style="width:9%;">科目</th>
+            <th style="width:7%;">單位</th>
+            <th style="width:8%;">數量</th>
+            <th style="width:9%;">單價</th>
+            <th style="width:10%;">小計</th>
+            <th style="width:33%;">說明（內外聘／週數時數／補助與自籌說明）</th>
+            <th class="no-print" style="width:7%;">順序/操作</th>
+          </tr>
+        </thead>
+        <tbody id="budgetTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 區塊 2：課程(活動)經費總表（對應 02 經費總表.docx） -->
+  <div class="card page-break">
+    <div class="card-head">
+      <h2 id="summarySectionHeading">苗栗縣政府115年度社區照顧關懷據點辦理多元創新方案計畫課程(活動)經費總表</h2>
+      <div class="toolbar no-print">
+        <span style="font-size:0.84rem; color:#64748b;">課程名稱與核銷金額自動連動上方預算表，亦可調整排序與核定金額</span>
+        <button type="button" class="btn btn-blue btn-sm" onclick="copySummaryTableToWord()">複製「經費總表」貼上 Word</button>
+      </div>
+    </div>
+
+    <div class="table-wrap" id="summaryTableWrap">
+      <table class="plan-table" id="summaryPlanTable">
+        <thead>
+          <tr>
+            <th style="width:18%;">系列</th>
+            <th style="width:36%;">課程(活動)名稱</th>
+            <th style="width:18%;">核定金額</th>
+            <th style="width:18%;">核銷金額</th>
+            <th class="no-print" style="width:10%;">總表排序</th>
+          </tr>
+        </thead>
+        <tbody id="summaryTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY_MULTI_BUDGET = 'laozhuang_multi_budget_plan_v1';
+  let supabaseClient = null;
+  let plansByYear = {};
+
+  const SERIES_OPTIONS = ['生活智慧', '食農教育', '多元文化', '靈性照顧', '運動保健', '其他系列'];
+
+  function createDefault115Plan(yr = '115') {
+    return {
+      summaryMainTitle: `苗栗縣政府${yr}年度社區照顧關懷據點辦理多元創新方案計畫課程(活動)經費總表`,
+      contactPhone: '04-25895602',
+      preparerName: '',
+      directorName: '',
+      notes: [
+        '1.講師鐘點費標準，請依計畫規定支給。',
+        '2.每項作品材料費單價200元以內。',
+        '3.本計畫係由社會福利基金公益彩券福利服務預算項下支應，無須編列自籌款。'
+      ],
+      courses: [
+        {
+          id: 'c1',
+          series: '靈性照顧',
+          summaryOrder: 4,
+          name: '跟著音樂放鬆伸展',
+          lecturerUnit: '節',
+          lecturerQty: 20,
+          lecturerPrice: 1500,
+          hireType: 'external',
+          lecturerScheduleNote: '共10週，一週2小時',
+          lecturerExtraNote: '',
+          materialUnit: '份',
+          materialQty: 0,
+          materialPrice: 0,
+          materialNote: '(備註材料項目)',
+          approvedAmount: 30000
+        },
+        {
+          id: 'c2',
+          series: '食農教育',
+          summaryOrder: 2,
+          name: '農業文化',
+          lecturerUnit: '節',
+          lecturerQty: 20,
+          lecturerPrice: 1500,
+          hireType: 'external',
+          lecturerScheduleNote: '共10週，一週2小時',
+          lecturerExtraNote: '',
+          materialUnit: '份',
+          materialQty: 0,
+          materialPrice: 0,
+          materialNote: '(備註材料項目)',
+          approvedAmount: 30000
+        },
+        {
+          id: 'c3',
+          series: '生活智慧',
+          summaryOrder: 1,
+          name: '創意環保DIY',
+          lecturerUnit: '節',
+          lecturerQty: 39,
+          lecturerPrice: 800,
+          hireType: 'internal',
+          lecturerScheduleNote: '共13週，一週3小時',
+          lecturerExtraNote: '縣政府補助3萬元，社區自籌1200元',
+          materialUnit: '份',
+          materialQty: 0,
+          materialPrice: 0,
+          materialNote: '(備註材料項目)',
+          approvedAmount: 30000
+        },
+        {
+          id: 'c4',
+          series: '運動保健',
+          summaryOrder: 5,
+          name: '運動有GO讚',
+          lecturerUnit: '節',
+          lecturerQty: 39,
+          lecturerPrice: 800,
+          hireType: 'internal',
+          lecturerScheduleNote: '共13週，一週3小時',
+          lecturerExtraNote: '縣政府補助3萬元，社區自籌1200元',
+          materialUnit: '份',
+          materialQty: 0,
+          materialPrice: 0,
+          materialNote: '(備註材料項目)',
+          approvedAmount: 30000
+        },
+        {
+          id: 'c5',
+          series: '多元文化',
+          summaryOrder: 3,
+          name: '多元手作創作',
+          lecturerUnit: '節',
+          lecturerQty: 20,
+          lecturerPrice: 1500,
+          hireType: 'external',
+          lecturerScheduleNote: '共10週，一週2小時',
+          lecturerExtraNote: '',
+          materialUnit: '份',
+          materialQty: 0,
+          materialPrice: 0,
+          materialNote: '(備註材料項目)',
+          approvedAmount: 30000
+        }
+      ]
+    };
+  }
+
+  function getYear() {
+    return document.getElementById('rocYearSelect').value || '115';
+  }
+
+  function ensurePlan(yr) {
+    if (!plansByYear[yr] || !Array.isArray(plansByYear[yr].courses)) {
+      plansByYear[yr] = createDefault115Plan(yr);
+    }
+    return plansByYear[yr];
+  }
+
+  function fmtNum(n) {
+    return (Number(n) || 0).toLocaleString('zh-TW');
+  }
+
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function setSyncStatus(msg, type = '') {
+    const el = document.getElementById('syncStatus');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'sync-badge' + (type ? ' ' + type : '');
+  }
+
+  function saveLocal() {
+    try {
+      localStorage.setItem(STORAGE_KEY_MULTI_BUDGET, JSON.stringify(plansByYear));
+    } catch (e) {}
+  }
+
+  function loadLocal() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_MULTI_BUDGET);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') plansByYear = parsed;
+      }
+    } catch (e) {}
+  }
+
+  function initSupabase() {
+    try {
+      if (window.supabase && typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined') {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      }
+    } catch (e) {}
+  }
+
+  async function loadFromDatabase(yr) {
+    ensurePlan(yr);
+    if (!supabaseClient) return;
+    try {
+      const { data, error } = await supabaseClient
+        .from('multi_plan_budgets')
+        .select('*')
+        .eq('roc_year', parseInt(yr, 10) || 115)
+        .maybeSingle();
+
+      if (!error && data && data.payload && Array.isArray(data.payload.courses)) {
+        plansByYear[yr] = data.payload;
+        saveLocal();
+        setSyncStatus(`已從雲端資料庫載入 ${yr} 年度多元經費預算表`, 'ok');
+      }
+    } catch (e) {}
+  }
+
+  async function saveBudgetPlan() {
+    const yr = getYear();
+    const yrNum = parseInt(yr, 10) || 115;
+    const plan = ensurePlan(yr);
+    saveLocal();
+
+    if (!supabaseClient) {
+      setSyncStatus(`已儲存 ${yr} 年度多元經費預算表至本機瀏覽器`, 'ok');
+      alert(`已儲存 ${yr} 年度多元經費預算表至本機！`);
+      return;
+    }
+
+    const { error } = await supabaseClient
+      .from('multi_plan_budgets')
+      .upsert({
+        roc_year: yrNum,
+        payload: plan,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'roc_year' });
+
+    if (error) {
+      setSyncStatus(`已存本機（雲端資料表尚待建立或同步異常：${error.message}）`, 'err');
+      alert(`已儲存於本機瀏覽器！\n（若需跨電腦雲端同步，請確認 Supabase 已建立 multi_plan_budgets 資料表：${error.message}）`);
+      return;
+    }
+    setSyncStatus(`已成功將 ${yr} 年度多元經費預算表儲存至雲端資料庫`, 'ok');
+    alert(`已將 ${yr} 年度多元經費預算表儲存至資料庫！`);
+  }
+
+  function onMetaChange() {
+    const yr = getYear();
+    const plan = ensurePlan(yr);
+    plan.summaryMainTitle = document.getElementById('summaryMainTitle').value;
+    plan.contactPhone = document.getElementById('contactPhone').value;
+    plan.preparerName = document.getElementById('preparerName').value;
+    plan.directorName = document.getElementById('directorName').value;
+    saveLocal();
+    renderAll();
+  }
+
+  function updateCourseField(idx, field, val) {
+    const plan = ensurePlan(getYear());
+    const c = plan.courses[idx];
+    if (!c) return;
+    if (['lecturerQty', 'lecturerPrice', 'materialQty', 'materialPrice', 'approvedAmount', 'summaryOrder'].includes(field)) {
+      c[field] = Number(String(val).replace(/,/g, '')) || 0;
+    } else {
+      c[field] = val;
+    }
+    saveLocal();
+    renderAll();
+  }
+
+  function updateNotesText(val) {
+    const plan = ensurePlan(getYear());
+    plan.notes = val.split('\n');
+    saveLocal();
+  }
+
+  function addCourseRow() {
+    const plan = ensurePlan(getYear());
+    const nextIdx = plan.courses.length + 1;
+    plan.courses.push({
+      id: 'c_' + Date.now(),
+      series: '生活智慧',
+      summaryOrder: nextIdx,
+      name: `新增課程 ${nextIdx}`,
+      lecturerUnit: '節',
+      lecturerQty: 20,
+      lecturerPrice: 1500,
+      hireType: 'external',
+      lecturerScheduleNote: '共10週，一週2小時',
+      lecturerExtraNote: '',
+      materialUnit: '份',
+      materialQty: 0,
+      materialPrice: 0,
+      materialNote: '(備註材料項目)',
+      approvedAmount: 30000
+    });
+    saveLocal();
+    renderAll();
+  }
+
+  function deleteCourseRow(idx) {
+    const plan = ensurePlan(getYear());
+    if (plan.courses.length <= 1) {
+      alert('至少需保留一門課程');
+      return;
+    }
+    if (!confirm(`確定要刪除「${plan.courses[idx].name}」嗎？`)) return;
+    plan.courses.splice(idx, 1);
+    saveLocal();
+    renderAll();
+  }
+
+  function moveCourseRow(idx, dir) {
+    const plan = ensurePlan(getYear());
+    const targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= plan.courses.length) return;
+    const temp = plan.courses[idx];
+    plan.courses[idx] = plan.courses[targetIdx];
+    plan.courses[targetIdx] = temp;
+    saveLocal();
+    renderAll();
+  }
+
+  function resetToDefaultTemplate() {
+    const yr = getYear();
+    if (!confirm(`確定要將 ${yr} 年度重設為預設 5 門課程範本嗎？`)) return;
+    plansByYear[yr] = createDefault115Plan(yr);
+    saveLocal();
+    renderAll();
+  }
+
+  function getHireDisplayText(hireType) {
+    return hireType === 'internal' ? '□外聘■內聘' : '■外聘□內聘';
+  }
+
+  function renderAll() {
+    const yr = getYear();
+    const plan = ensurePlan(yr);
+
+    document.getElementById('summaryMainTitle').value = plan.summaryMainTitle || '';
+    document.getElementById('contactPhone').value = plan.contactPhone || '';
+    document.getElementById('preparerName').value = plan.preparerName || '';
+    document.getElementById('directorName').value = plan.directorName || '';
+    document.getElementById('summarySectionHeading').textContent = plan.summaryMainTitle || `苗栗縣政府${yr}年度社區照顧關懷據點辦理多元創新方案計畫課程(活動)經費總表`;
+
+    let totalApproved = 0;
+    let totalReimburse = 0;
+
+    // 1. 渲染「五、經費預算表」
+    const tbody = document.getElementById('budgetTableBody');
+    let rowsHtml = '';
+
+    plan.courses.forEach((c, idx) => {
+      const lecSub = (Number(c.lecturerQty) || 0) * (Number(c.lecturerPrice) || 0);
+      const matSub = (Number(c.materialQty) || 0) * (Number(c.materialPrice) || 0);
+      const courseTotal = lecSub + matSub;
+      totalApproved += Number(c.approvedAmount) || 0;
+      totalReimburse += courseTotal;
+
+      const seriesOpts = SERIES_OPTIONS.map(s =>
+        `<option value="${esc(s)}" ${c.series === s ? 'selected' : ''}>${esc(s)}</option>`
+      ).join('');
+
+      rowsHtml += `
+        <tr>
+          <td rowspan="3" style="vertical-align:top;">
+            <input type="text" class="cell-input td-bold" value="${esc(c.name)}" onchange="updateCourseField(${idx}, 'name', this.value)" placeholder="課程名稱">
+            <div class="no-print" style="margin-top:6px;">
+              <label style="font-size:0.78rem; color:#64748b;">總表系列：</label>
+              <select class="cell-input" style="font-size:0.82rem; padding:2px 4px; margin-top:2px;" onchange="updateCourseField(${idx}, 'series', this.value)">
+                ${seriesOpts}
+              </select>
+            </div>
+            <div class="print-only" style="font-size:9pt; color:#475569; margin-top:4px;">（${esc(c.series)}）</div>
+          </td>
+          <td class="td-center">講師費</td>
+          <td class="td-center"><input type="text" class="cell-input cell-center" value="${esc(c.lecturerUnit || '節')}" onchange="updateCourseField(${idx}, 'lecturerUnit', this.value)"></td>
+          <td class="td-right"><input type="number" class="cell-input cell-num" min="0" value="${c.lecturerQty}" onchange="updateCourseField(${idx}, 'lecturerQty', this.value)"></td>
+          <td class="td-right"><input type="number" class="cell-input cell-num" min="0" value="${c.lecturerPrice}" onchange="updateCourseField(${idx}, 'lecturerPrice', this.value)"></td>
+          <td class="td-right td-bold">${fmtNum(lecSub)}</td>
+          <td>
+            <div class="no-print inline-flex-row">
+              <label class="radio-pill"><input type="radio" name="hire_${idx}" ${c.hireType !== 'internal' ? 'checked' : ''} onchange="updateCourseField(${idx}, 'hireType', 'external')"> 外聘</label>
+              <label class="radio-pill"><input type="radio" name="hire_${idx}" ${c.hireType === 'internal' ? 'checked' : ''} onchange="updateCourseField(${idx}, 'hireType', 'internal')"> 內聘</label>
+              <input type="text" class="cell-input" style="flex:1; min-width:130px;" value="${esc(c.lecturerScheduleNote)}" onchange="updateCourseField(${idx}, 'lecturerScheduleNote', this.value)" placeholder="如：共10週，一週2小時">
+            </div>
+            <input type="text" class="cell-input no-print" value="${esc(c.lecturerExtraNote || '')}" onchange="updateCourseField(${idx}, 'lecturerExtraNote', this.value)" placeholder="補助與自籌補充說明（選填）">
+            <div class="print-only">
+              ${getHireDisplayText(c.hireType)}<br>
+              ${esc(c.lecturerScheduleNote || '')}${c.lecturerExtraNote ? '<br>' + esc(c.lecturerExtraNote) : ''}
+            </div>
+          </td>
+          <td rowspan="3" class="td-center no-print">
+            <div style="display:flex; flex-direction:column; gap:4px; align-items:center;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="moveCourseRow(${idx}, -1)" title="上移">↑</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="moveCourseRow(${idx}, 1)" title="下移">↓</button>
+              <button type="button" class="btn btn-danger" onclick="deleteCourseRow(${idx})">刪除</button>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td class="td-center">材料費</td>
+          <td class="td-center"><input type="text" class="cell-input cell-center" value="${esc(c.materialUnit || '份')}" onchange="updateCourseField(${idx}, 'materialUnit', this.value)"></td>
+          <td class="td-right"><input type="number" class="cell-input cell-num" min="0" value="${c.materialQty}" onchange="updateCourseField(${idx}, 'materialQty', this.value)"></td>
+          <td class="td-right"><input type="number" class="cell-input cell-num" min="0" value="${c.materialPrice}" onchange="updateCourseField(${idx}, 'materialPrice', this.value)"></td>
+          <td class="td-right td-bold">${fmtNum(matSub)}</td>
+          <td>
+            <input type="text" class="cell-input" value="${esc(c.materialNote || '')}" onchange="updateCourseField(${idx}, 'materialNote', this.value)" placeholder="(備註材料項目)">
+          </td>
+        </tr>
+        <tr class="row-subtotal">
+          <td colspan="4" class="td-center">合計</td>
+          <td class="td-right">${fmtNum(courseTotal)}</td>
+          <td></td>
+        </tr>
+      `;
+    });
+
+    const notesStr = (plan.notes || []).join('\n');
+    rowsHtml += `
+      <tr class="row-grand">
+        <td colspan="5" class="td-center">申請補助經費</td>
+        <td class="td-right">${fmtNum(totalApproved)}</td>
+        <td colspan="2" style="font-size:0.85rem; font-weight:normal;">（全案編列預算總計：${fmtNum(totalReimburse)} 元，自籌：${fmtNum(Math.max(0, totalReimburse - totalApproved))} 元）</td>
+      </tr>
+      <tr>
+        <td class="td-center td-bold">備註</td>
+        <td colspan="7">
+          <textarea class="cell-input no-print" rows="3" style="width:100%; line-height:1.5;" onchange="updateNotesText(this.value)">${esc(notesStr)}</textarea>
+          <div class="print-only" style="line-height:1.55;">${esc(notesStr).replace(/\n/g, '<br>')}</div>
+        </td>
+      </tr>
+    `;
+    tbody.innerHTML = rowsHtml;
+
+    // 2. 渲染「課程(活動)經費總表」（依 summaryOrder 排序）
+    const indexedCourses = plan.courses.map((c, originalIdx) => ({
+      ...c,
+      originalIdx,
+      reimburseTotal: (Number(c.lecturerQty) || 0) * (Number(c.lecturerPrice) || 0) + (Number(c.materialQty) || 0) * (Number(c.materialPrice) || 0)
+    }));
+    indexedCourses.sort((a, b) => (Number(a.summaryOrder) || 99) - (Number(b.summaryOrder) || 99));
+
+    const sumBody = document.getElementById('summaryTableBody');
+    let sumHtml = '';
+    indexedCourses.forEach(item => {
+      sumHtml += `
+        <tr>
+          <td class="td-center">${esc(item.series)}</td>
+          <td>${esc(item.name)}</td>
+          <td class="td-right">
+            <input type="number" class="cell-input cell-num" value="${item.approvedAmount}" onchange="updateCourseField(${item.originalIdx}, 'approvedAmount', this.value)">
+          </td>
+          <td class="td-right td-bold">${fmtNum(item.reimburseTotal)}</td>
+          <td class="td-center no-print">
+            <input type="number" class="cell-input cell-center" style="width:60px;" min="1" value="${item.summaryOrder || 1}" onchange="updateCourseField(${item.originalIdx}, 'summaryOrder', this.value)">
+          </td>
+        </tr>
+      `;
+    });
+
+    const preparerDisp = plan.preparerName ? esc(plan.preparerName) : '　　　　　　　';
+    const directorDisp = plan.directorName ? esc(plan.directorName) : '　　　　　　　';
+
+    sumHtml += `
+      <tr class="row-grand">
+        <td colspan="2" class="td-center">合計</td>
+        <td class="td-right">${fmtNum(totalApproved)}</td>
+        <td class="td-right">${fmtNum(totalReimburse)}</td>
+        <td class="no-print"></td>
+      </tr>
+      <tr>
+        <td colspan="5" style="padding:10px 12px; line-height:1.8;">
+          填表人：${preparerDisp}　　　　負責人：${directorDisp}<br>
+          聯絡電話：${esc(plan.contactPhone || '')}
+        </td>
+      </tr>
+    `;
+    sumBody.innerHTML = sumHtml;
+
+    // 頂部統計摘要
+    const selfRaise = Math.max(0, totalReimburse - totalApproved);
+    document.getElementById('quickSummaryStrip').innerHTML = `
+      <span>課程總數：<strong>${plan.courses.length} 門</strong></span>
+      <span>申請／核定補助總額：<strong>${fmtNum(totalApproved)} 元</strong></span>
+      <span>預算／核銷編列總額：<strong>${fmtNum(totalReimburse)} 元</strong></span>
+      <span>社區自籌差額：<strong>${fmtNum(selfRaise)} 元</strong></span>
+    `;
+  }
+
+  function copyHtmlTable(htmlContent, label) {
+    const blob = new Blob([htmlContent], { type: 'text/html' });
+    const textBlob = new Blob([htmlContent.replace(/<[^>]+>/g, '\t')], { type: 'text/plain' });
+    if (navigator.clipboard && window.ClipboardItem) {
+      navigator.clipboard.write([
+        new ClipboardItem({ 'text/html': blob, 'text/plain': textBlob })
+      ]).then(() => {
+        alert(`已複製「${label}」表格！可直接開啟 Word 計畫書貼上（Ctrl + V）。`);
+      }).catch(() => fallbackCopy(htmlContent, label));
+    } else {
+      fallbackCopy(htmlContent, label);
+    }
+  }
+
+  function fallbackCopy(htmlContent, label) {
+    const box = document.createElement('div');
+    box.innerHTML = htmlContent;
+    box.style.position = 'fixed';
+    box.style.left = '-9999px';
+    document.body.appendChild(box);
+    const range = document.createRange();
+    range.selectNodeContents(box);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.execCommand('copy');
+    sel.removeAllRanges();
+    document.body.removeChild(box);
+    alert(`已複製「${label}」表格！可直接貼上 Word 計畫書。`);
+  }
+
+  function copyBudgetTableToWord() {
+    const plan = ensurePlan(getYear());
+    let totalApproved = 0;
+    let rows = '';
+    plan.courses.forEach(c => {
+      const lecSub = (Number(c.lecturerQty) || 0) * (Number(c.lecturerPrice) || 0);
+      const matSub = (Number(c.materialQty) || 0) * (Number(c.materialPrice) || 0);
+      const courseTotal = lecSub + matSub;
+      totalApproved += Number(c.approvedAmount) || 0;
+      const desc = `${getHireDisplayText(c.hireType)}<br>${esc(c.lecturerScheduleNote || '')}${c.lecturerExtraNote ? '<br>' + esc(c.lecturerExtraNote) : ''}`;
+      rows += `
+        <tr>
+          <td rowspan="3">${esc(c.name)}</td>
+          <td align="center">講師費</td>
+          <td align="center">${esc(c.lecturerUnit || '節')}</td>
+          <td align="right">${c.lecturerQty}</td>
+          <td align="right">${c.lecturerPrice}</td>
+          <td align="right">${lecSub}</td>
+          <td>${desc}</td>
+        </tr>
+        <tr>
+          <td align="center">材料費</td>
+          <td align="center">${esc(c.materialUnit || '份')}</td>
+          <td align="right">${c.materialQty}</td>
+          <td align="right">${c.materialPrice}</td>
+          <td align="right">${matSub}</td>
+          <td>${esc(c.materialNote || '')}</td>
+        </tr>
+        <tr>
+          <td colspan="4" align="center"><strong>合計</strong></td>
+          <td align="right"><strong>${courseTotal}</strong></td>
+          <td></td>
+        </tr>
+      `;
+    });
+    const notesHtml = esc((plan.notes || []).join('\n')).replace(/\n/g, '<br>');
+    const html = `
+      <p><strong>五、經費預算表</strong></p>
+      <table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse; width:100%; font-family:'標楷體','Microsoft JhengHei',serif; font-size:11pt;">
+        <thead>
+          <tr style="background:#f2f2f2;">
+            <th>課程名稱</th><th>科目</th><th>單位</th><th>數量</th><th>單價</th><th>小計</th><th>說明</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows}
+          <tr>
+            <td colspan="5" align="center"><strong>申請補助經費</strong></td>
+            <td align="right"><strong>${totalApproved}</strong></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td align="center"><strong>備註</strong></td>
+            <td colspan="6">${notesHtml}</td>
+          </tr>
+        </tbody>
+      </table>
+    `;
+    copyHtmlTable(html, '五、經費預算表');
+  }
+
+  function copySummaryTableToWord() {
+    const plan = ensurePlan(getYear());
+    const list = plan.courses.map(c => ({
+      ...c,
+      reimburseTotal: (Number(c.lecturerQty) || 0) * (Number(c.lecturerPrice) || 0) + (Number(c.materialQty) || 0) * (Number(c.materialPrice) || 0)
+    })).sort((a, b) => (Number(a.summaryOrder) || 99) - (Number(b.summaryOrder) || 99));
+
+    let totalApproved = 0;
+    let totalReimburse = 0;
+    const rows = list.map(item => {
+      totalApproved += Number(item.approvedAmount) || 0;
+      totalReimburse += item.reimburseTotal;
+      return `
+        <tr>
+          <td align="center">${esc(item.series)}</td>
+          <td>${esc(item.name)}</td>
+          <td align="right">${fmtNum(item.approvedAmount)}</td>
+          <td align="right">${fmtNum(item.reimburseTotal)}</td>
+        </tr>
+      `;
+    }).join('');
+
+    const preparerDisp = plan.preparerName ? esc(plan.preparerName) : '　　　　　　　';
+    const directorDisp = plan.directorName ? esc(plan.directorName) : '　　　　　　　';
+    const html = `
+      <p align="center"><strong>${esc(plan.summaryMainTitle)}</strong></p>
+      <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse; width:100%; font-family:'標楷體','Microsoft JhengHei',serif; font-size:12pt;">
+        <thead>
+          <tr style="background:#f2f2f2;">
+            <th>系列</th><th>課程(活動)名稱</th><th>核定金額</th><th>核銷金額</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows}
+          <tr>
+            <td colspan="2" align="center"><strong>合計</strong></td>
+            <td align="right"><strong>${fmtNum(totalApproved)}</strong></td>
+            <td align="right"><strong>${fmtNum(totalReimburse)}</strong></td>
+          </tr>
+        </tbody>
+      </table>
+      <p style="font-family:'標楷體','Microsoft JhengHei',serif; font-size:12pt;">
+        填表人：${preparerDisp}　　　　負責人：${directorDisp}<br>
+        聯絡電話：${esc(plan.contactPhone || '')}
+      </p>
+    `;
+    copyHtmlTable(html, '課程(活動)經費總表');
+  }
+
+  async function onYearChange() {
+    const yr = getYear();
+    await loadFromDatabase(yr);
+    renderAll();
+  }
+
+  (async function initPage() {
+    loadLocal();
+    initSupabase();
+    const yr = getYear();
+    await loadFromDatabase(yr);
+    renderAll();
+  })();
+</script>
+</body>
+</html>
