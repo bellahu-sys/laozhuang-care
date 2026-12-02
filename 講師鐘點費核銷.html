@@ -1590,34 +1590,7 @@
           return `<td class="claim-excluded-cell" style="min-width:195px;">${includeHtml}<div class="claim-excluded-note">${isLtc ? '本月' : '本期'}不核銷<br><span>（金額不計入合計）</span></div></td>`;
         }
 
-        let datesHtml = '';
-        if (!isLtc) {
-          const dList = getDelayDates(blk.periodKey, instName);
-          const filledList = dList.filter(x => String(x || '').trim() !== '').map(normalizeShortMd);
-          const filledCount = filledList.length;
-          const bulkStr = filledList.join('、');
-          const slotInputs = dList.map((dVal, idx) => `
-            <div style="display:flex; align-items:center; gap:4px; margin-bottom:3px;">
-              <span style="min-width:34px; font-size:0.72rem; color:#475569;">第${idx + 1}堂</span>
-              <input type="text" value="${escapeAttr(normalizeShortMd(dVal))}" placeholder="如 9/21" onchange="onDelaySingleDateChange('${escapeAttr(blk.periodKey)}', '${escapeAttr(instName)}', ${idx}, this.value)" style="padding:2px 5px; font-size:0.75rem; width:100%;">
-            </div>
-          `).join('');
-          datesHtml = `
-            <div class="dates-box" style="background:#fffaf5; border-color:#fed7aa;">
-              <div class="dates-header">
-                <span style="font-weight:bold; color:#9a3412;">12堂日期（已填${filledCount}/12，格式：月/日）</span>
-                <div style="display:inline-flex; gap:4px;">
-                  <button type="button" class="dates-toggle-btn no-print" onclick="resetDelayDatesFromCalendar('${escapeAttr(blk.periodKey)}', '${escapeAttr(instName)}')">帶入行事曆</button>
-                  <button type="button" class="dates-toggle-btn no-print" onclick="toggleDatePanel('${escapeAttr(panelKey)}')">${isExpanded ? '收合' : '展開'}</button>
-                  <button type="button" class="dates-copy-btn no-print" onclick="copyDelayPeriodDates('${escapeAttr(blk.periodKey)}', '${escapeAttr(instName)}')">複製日期</button>
-                </div>
-              </div>
-              <div class="no-print" style="margin-top:4px;">
-                <input type="text" value="${escapeAttr(bulkStr)}" placeholder="可整串輸入或貼上，如：9/21、10/5、10/12..." onchange="onDelayBulkDatesChange('${escapeAttr(blk.periodKey)}', '${escapeAttr(instName)}', this.value)" style="padding:3px 6px; font-size:0.76rem; width:100%;">
-              </div>
-              <div class="dates-list" style="display:${isExpanded ? 'block' : 'none'}; max-height:220px; overflow-y:auto;">${slotInputs}</div>
-            </div>`;
-        }
+        const datesHtml = '';
 
         const inner = `
             <div style="display:flex; flex-direction:column; gap:4px; line-height:1.45;">
@@ -2040,41 +2013,6 @@
     } catch (e) {}
   }
 
-  function onDelaySingleDateChange(periodKey, instName, idx, val) {
-    const list = getDelayDates(periodKey, instName);
-    list[idx] = String(val || '').trim();
-    setDelayDates(periodKey, instName, list);
-    renderDelayPeriodView();
-  }
-
-  function onDelayBulkDatesChange(periodKey, instName, rawStr) {
-    const tokens = String(rawStr || '')
-      .split(/[、,，;；\s\n]+/)
-      .map(s => s.trim())
-      .filter(Boolean);
-    const list = [];
-    for (let i = 0; i < DELAY_DEFAULT_SESSIONS; i++) {
-      list.push(tokens[i] || '');
-    }
-    setDelayDates(periodKey, instName, list);
-    renderDelayPeriodView();
-  }
-
-  function resetDelayDatesFromCalendar(periodKey, instName) {
-    try {
-      localStorage.removeItem(getDelayDateStorageKey(periodKey, instName));
-    } catch (e) {}
-    renderDelayPeriodView();
-    showToast('summaryCopyToast', `已從行事曆重新帶入「${instName}」延緩日期`);
-  }
-
-  function toggleDatePanel(panelKey) {
-    if (expandedDatePanels.has(panelKey)) expandedDatePanels.delete(panelKey);
-    else expandedDatePanels.add(panelKey);
-    renderLtcPeriodView();
-    renderDelayPeriodView();
-  }
-
   function toggleReceiptPanel(panelKey) {
     if (collapsedReceiptPanels.has(panelKey)) collapsedReceiptPanels.delete(panelKey);
     else collapsedReceiptPanels.add(panelKey);
@@ -2086,8 +2024,8 @@
     (teachers || []).forEach(instName => {
       blk.cols.forEach(colKey => {
         const pKey = `${blk.periodKey}__${colKey}__${instName}`;
-        if (expand) { expandedDatePanels.add(pKey); collapsedReceiptPanels.delete(pKey); }
-        else { expandedDatePanels.delete(pKey); collapsedReceiptPanels.add(pKey); }
+        if (expand) collapsedReceiptPanels.delete(pKey);
+        else collapsedReceiptPanels.add(pKey);
       });
     });
     if (blk.program === 'LTC') renderLtcPeriodView();
@@ -2103,18 +2041,6 @@
     });
   }
 
-  function copyDelayPeriodDates(periodKey, instName) {
-    const list = getDelayDates(periodKey, instName)
-      .map(s => normalizeShortMd(s))
-      .filter(Boolean);
-    if (!list.length) {
-      copyTextDirect('', `「${instName} ${periodKey}」尚未填寫上課日期`);
-      return;
-    }
-    copyTextDirect(list.join('、'), `已複製「${instName} ${periodKey}」${list.length} 筆上課日期（月/日）`);
-  }
-
-  
   const DEFAULT_LTC_TIME_SLOT = '早上9:30到11:30';
   const DEFAULT_DELAY_TIME_SLOT = '上午9:30到11:30';
 
