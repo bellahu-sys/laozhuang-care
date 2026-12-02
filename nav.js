@@ -37,7 +37,8 @@
         ['每日工作檢核表.html', '每日工作檢核表'],
         ['零用金管理中心.html', '零用金清點記錄'],
         ['每日菜單管理.html', '每日菜單管理'],
-        ['公文編號記錄.html', '公文編號記錄']
+        ['公文編號記錄.html', '公文編號記錄'],
+        ['資料庫臨時記錄.html', '資料庫臨時記錄']
       ] }
     ] },
     { key: 'course', label: '課程安排', cols: [
@@ -106,7 +107,8 @@
       ['每日工作檢核表.html', '每日工作檢核表'],
       ['零用金管理中心.html', '零用金清點記錄'],
       ['每日菜單管理.html', '每日菜單管理'],
-      ['公文編號記錄.html', '公文編號記錄']
+      ['公文編號記錄.html', '公文編號記錄'],
+      ['資料庫臨時記錄.html', '資料庫臨時記錄']
     ] },
     { key: 'course', label: '課程安排與報表套印', zones: ['course', 'print'], items: [
       ['年度課程安排行事曆.html', '年度排課行事曆'],
@@ -203,16 +205,16 @@
 
   /* ========== 樣式 ========== */
   var CSS = [
-    'html{scroll-padding-top:110px}',
+    'html{scroll-padding-top:calc(var(--lz-nav-h,90px) + 12px)}',
     '#lz-nav,#lz-nav *{box-sizing:border-box;font-family:"Microsoft JhengHei",sans-serif}',
-    '#lz-nav{position:sticky;top:0;z-index:2000;box-shadow:0 2px 6px rgba(0,0,0,.15)}',
+    '#lz-nav{position:sticky;top:0;z-index:800;box-shadow:0 2px 6px rgba(0,0,0,.15)}',
     '#lz-nav .lz-top{background:#2c5e4f;color:#fff;padding:8px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}',
     '#lz-nav .lz-brand{font-weight:bold;font-size:1.1rem;color:#fff;text-decoration:none}',
     '#lz-nav .lz-menu{display:flex;gap:6px;flex-wrap:wrap;align-items:center}',
     '#lz-nav .lz-item{position:relative}',
     '#lz-nav .lz-btn{color:#fff;text-decoration:none;padding:6px 13px;border-radius:5px;font-size:.93rem;background:rgba(255,255,255,.12);border:none;cursor:pointer;font-weight:bold;display:inline-block;line-height:1.4}',
     '#lz-nav .lz-btn:hover,#lz-nav .lz-item.open>.lz-btn,#lz-nav .lz-btn.active{background:rgba(255,255,255,.28)}',
-    '#lz-nav .lz-dd{display:none;position:absolute;top:100%;left:0;background:#fff;border-radius:6px;box-shadow:0 8px 20px rgba(0,0,0,.2);border:1px solid #cbd5e1;padding:6px 0;z-index:2100;align-items:flex-start}',
+    '#lz-nav .lz-dd{display:none;position:absolute;top:100%;left:0;background:#fff;border-radius:6px;box-shadow:0 8px 20px rgba(0,0,0,.2);border:1px solid #cbd5e1;padding:6px 0;z-index:810;align-items:flex-start}',
     '#lz-nav .lz-item.open>.lz-dd{display:flex}',
     '@media (hover:hover){#lz-nav .lz-item:hover>.lz-dd{display:flex}}',
     '#lz-nav .lz-item.right>.lz-dd{left:auto;right:0}',
@@ -338,6 +340,15 @@
     document.addEventListener('click', closeAll);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeAll(); });
 
+    // 把導覽列實際高度存成 CSS 變數，供各頁的 sticky 元素避開（--lz-nav-h）
+    var setH = function () {
+      document.documentElement.style.setProperty('--lz-nav-h', root.offsetHeight + 'px');
+    };
+    setH();
+    window.addEventListener('resize', setH);
+    if (window.ResizeObserver) new ResizeObserver(setH).observe(root);
+    window.dispatchEvent(new Event('lz-nav-ready'));
+
     hideOldBars();
     setTimeout(hideOldBars, 600);
     setTimeout(hideOldBars, 2000);
@@ -359,7 +370,7 @@
     var hits = [];
     while (walker.nextNode()) {
       var n = walker.currentNode;
-      if (/快速切換/.test(n.nodeValue) && n.parentElement && !root.contains(n.parentElement)) hits.push(n);
+      if (/快速切換[：:]\s*$/.test(n.nodeValue) && n.parentElement && !root.contains(n.parentElement)) hits.push(n);
     }
     hits.forEach(function (n) {
       var e = n.parentElement;
