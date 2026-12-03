@@ -2,6 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="UTF-8">
+  <meta name="lz-file" content="每日工作檢核表.html">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>每日工作檢核表 ｜ 老庄社區照顧關懷據點</title>
   <script src="config.js"></script>
@@ -193,8 +194,55 @@
     .rem-paused { color: #94a3b8; }
     .rem-hint { font-size: 0.84rem; color: #64748b; margin: 2px 0 10px 0; line-height: 1.6; }
 
+    /* ===== 重新設計：精簡頁首、分頁內管理、定期提醒排序 ===== */
+    .container { margin-top: 14px; }
+    .page-card { padding: 12px 18px; margin-bottom: 12px; }
+    .page-header { margin-bottom: 10px; }
+    .title-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .page-title { font-size: 1.22rem; }
+    .tb-field { font-size: 0.86rem; font-weight: bold; color: #334155; display: inline-flex; align-items: center; gap: 5px; }
+    .tb-field input { padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; background: #fff; }
+    .hdr-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .hdr-actions .status-msg { margin-left: 0; font-size: 0.82rem; }
+    .stat-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .stat-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 0.82rem; color: #475569; }
+    .stat-chip b { font-size: 1rem; color: var(--primary-dark); }
+    .stat-chip small { color: #94a3b8; font-size: 0.75rem; }
+
+    .mode-tabs { position: sticky; top: var(--lz-nav-h, 0px); z-index: 50; background: var(--bg); padding: 6px 0; margin-bottom: 10px; }
+    .tab-hint { font-size: 0.84rem; color: #64748b; margin: -2px 0 10px 2px; }
+
+    .monthly-card-title { font-size: 0.98rem; }
+    table.matrix-table th.cur-m, table.matrix-table td.cur-m { background: #fffbeb; }
+    table.matrix-table thead th.cur-m { background: #fde68a; }
+
+    details.manage-box { background: #fff; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 8px 14px; margin-top: 12px; }
+    details.manage-box > summary { cursor: pointer; font-weight: bold; font-size: 0.9rem; color: #475569; padding: 2px 0; }
+    details.manage-box[open] > summary { margin-bottom: 10px; }
+    .custom-form { margin-bottom: 8px; }
+
+    .rem-add { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+    .rem-add-title { font-size: 0.86rem; font-weight: bold; color: #92400e; margin-bottom: 8px; }
+    .rem-add .rem-form { margin-bottom: 0; }
+    .rem-add.editing { background: #eff6ff; border-color: #93c5fd; }
+    .rem-add.editing .rem-add-title { color: #1d4ed8; }
+    .rem-table th, .rem-table td { padding: 6px 6px; }
+    .rem-table td.rem-ord { width: 62px; white-space: nowrap; }
+    .ord-btn { width: 24px; height: 24px; border: 1px solid #cbd5e1; background: #fff; border-radius: 5px; cursor: pointer; font-size: 0.72rem; color: #334155; padding: 0; line-height: 1; }
+    .ord-btn:hover:not(:disabled) { background: #e2e8f0; }
+    .ord-btn:disabled { opacity: 0.3; cursor: default; }
+    .rem-table tr.rem-row-due td { background: #fff1f2; }
+    .rem-table tr.rem-paused td { background: #f8fafc; }
+    .rem-count { font-size: 0.8rem; font-weight: bold; color: #92400e; background: #fef3c7; padding: 2px 9px; border-radius: 999px; }
+    details.rule-box { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px; }
+    details.rule-box > summary { cursor: pointer; font-weight: bold; color: var(--primary-dark); font-size: 0.96rem; }
+    details.rule-box > summary small { font-weight: normal; color: #64748b; font-size: 0.8rem; margin-left: 8px; }
+    details.rule-box[open] > summary { margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; }
+    .page-foot { margin-top: 18px; font-size: 0.8rem; color: #94a3b8; }
+    .page-foot a { color: #64748b; cursor: pointer; text-decoration: underline; }
+
     @media print {
-      .toolbar, .mode-tabs, .custom-box, .no-print { display: none !important; }
+      .toolbar, .mode-tabs, .custom-box, .no-print, .manage-box, .rule-box, .rem-add, .rem-ord, .rem-acts, .page-foot { display: none !important; }
       body { background: #fff; }
       .page-card, .group-card, .monthly-card { box-shadow: none; border-color: #94a3b8; }
     }
@@ -219,134 +267,106 @@
 <div class="container">
   <div class="page-card">
     <div class="page-header">
-      <div>
+      <div class="title-group">
         <h1 class="page-title">每日工作檢核表</h1>
-        <p class="page-sub">彙整每日行政、簽到與收支記錄，以及 1–12 月課程核銷、個案簽到、行政單據與期程米糧固定工作；勾選後直接存入 Supabase 雲端資料庫（不使用暫存）。</p>
+        <label class="tb-field">日期 <input type="date" id="checkDateInput" onchange="onDateChange()"></label>
+        <label class="tb-field">年度 <input type="number" id="rocYearInput" style="width:72px;" min="110" max="150" onchange="onYearChange()"></label>
+        <button type="button" class="btn btn-outline btn-sm no-print" onclick="setToday()">回到今天</button>
       </div>
-      <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-outline" onclick="window.print()">列印檢核表</button>
-        <button type="button" class="btn btn-primary" onclick="saveAllToCloud()">儲存至雲端資料庫</button>
+      <div class="hdr-actions no-print">
+        <span id="cloudStatus" class="status-msg status-warn">正在連線雲端資料庫...</span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="saveAllToCloud()" title="勾選時已即時存檔；此按鈕會再把整年度重新存一次">全部重新儲存</button>
       </div>
     </div>
-
-    <div class="toolbar">
-      <label>
-        檢核日期：
-        <input type="date" id="checkDateInput" onchange="onDateChange()">
-      </label>
-      <label>
-        檢核年度（民國）：
-        <input type="number" id="rocYearInput" style="width:86px;" min="110" max="150" onchange="onYearChange()">
-      </label>
-      <button type="button" class="btn btn-outline btn-sm" onclick="setToday()">回到今天</button>
-      <button type="button" class="btn btn-outline btn-sm" onclick="toggleSqlGuide()">Supabase 建表 SQL</button>
-      <span id="cloudStatus" class="status-msg status-warn">正在連線雲端資料庫...</span>
-    </div>
-
-    <div id="sqlGuideBox" style="display:none;margin-top:10px;">
-      <div style="font-size:0.84rem;color:#475569;font-weight:bold;">若尚未建立 <code>daily_work_checklists</code> 資料表，請至 Supabase SQL Editor 執行以下語法：</div>
-      <div class="sql-box" id="sqlScriptText"></div>
+    <div class="stat-row">
+      <span class="stat-chip">今日 <b id="sumDailyRatio">0 / 0</b><small id="sumDailyDateText"></small></span>
+      <span class="stat-chip">本月 <b id="sumMonthRatio">0 / 0</b><small id="sumMonthText"></small></span>
+      <span class="stat-chip">全年 <b id="sumYearPercent">0%</b><small id="sumYearDetail"></small></span>
+      <span class="stat-chip"><small id="sumLastSaved">勾選後即時存入雲端</small></span>
     </div>
   </div>
 
-  <div class="summary-strip">
-    <div class="summary-box">
-      <div class="summary-label">當日固定工作完成進度</div>
-      <div class="summary-val" id="sumDailyRatio">0 / 0</div>
-      <div class="summary-sub" id="sumDailyDateText">檢核日期：-</div>
-    </div>
-    <div class="summary-box">
-      <div class="summary-label">當月固定工作完成進度</div>
-      <div class="summary-val" id="sumMonthRatio">0 / 0</div>
-      <div class="summary-sub" id="sumMonthText">年度月份：-</div>
-    </div>
-    <div class="summary-box">
-      <div class="summary-label">全年度（1–12月）月度檢核率</div>
-      <div class="summary-val" id="sumYearPercent">0%</div>
-      <div class="summary-sub" id="sumYearDetail">已完成 0 / 0 格</div>
-    </div>
-    <div class="summary-box">
-      <div class="summary-label">雲端儲存狀態</div>
-      <div class="summary-val" id="sumSaveState" style="font-size:1rem;">即時勾選＋雲端同步</div>
-      <div class="summary-sub" id="sumLastSaved">尚未儲存異動</div>
-    </div>
+  <div class="mode-tabs no-print">
+    <button type="button" class="mode-tab active" id="tabDailyBtn" onclick="switchMode('daily')">一、每日工作</button>
+    <button type="button" class="mode-tab" id="tabMonthlyBtn" onclick="switchMode('monthly')">二、1–12 月固定工作</button>
+    <button type="button" class="mode-tab" id="tabRecurringBtn" onclick="switchMode('recurring')">三、定期提醒</button>
   </div>
 
-  <div class="mode-tabs">
-    <button type="button" class="mode-tab active" id="tabDailyBtn" onclick="switchMode('daily')">一、每日固定工作檢核</button>
-    <button type="button" class="mode-tab" id="tabMonthlyBtn" onclick="switchMode('monthly')">二、1–12 月固定工作檢核總表</button>
-    <button type="button" class="mode-tab" id="tabRecurringBtn" onclick="switchMode('recurring')">三、定期提醒與提醒設定</button>
-  </div>
-
-  <!-- 模式一：每日固定工作 -->
+  <!-- 一、每日工作 -->
   <div id="panelDaily" class="panel active">
     <div class="daily-grid" id="dailyGroupsContainer"></div>
+    <details class="manage-box" id="manageDaily">
+      <summary>新增／刪除每日工作項目</summary>
+      <div class="custom-form">
+        <input type="text" id="newDailyName" placeholder="每日工作名稱（例如：冰箱溫度記錄）" style="min-width:240px;">
+        <input type="text" id="newDailyNote" placeholder="說明（選填）" style="min-width:180px;">
+        <button type="button" class="btn btn-accent btn-sm" onclick="addCustomTask('daily')">新增</button>
+      </div>
+      <div class="custom-list" id="customDailyList"></div>
+    </details>
   </div>
 
-  <!-- 模式二：1–12 月固定工作（分組呈現，清楚不擁擠） -->
+  <!-- 二、1–12 月固定工作 -->
   <div id="panelMonthly" class="panel">
+    <div class="tab-hint">勾選即存入雲端；黃底欄＝本月。</div>
     <div class="monthly-card">
-      <h2 class="monthly-card-title">
-        <span>甲、課程登錄與長照／行事曆核銷（以長照講師核銷領據時間為主）</span>
-        <span style="font-size:0.82rem;color:#64748b;font-weight:normal;">勾選即同步更新雲端</span>
-      </h2>
-      <div class="table-wrap">
-        <table class="matrix-table" id="tblGroupA"></table>
-      </div>
+      <h2 class="monthly-card-title"><span>甲、課程登錄與長照／行事曆核銷</span><small style="font-weight:normal;color:#64748b;">以長照講師核銷領據時間為主</small></h2>
+      <div class="table-wrap"><table class="matrix-table" id="tblGroupA"></table></div>
     </div>
-
     <div class="monthly-card">
-      <h2 class="monthly-card-title">
-        <span>乙、個案簽到表列印</span>
-        <span style="font-size:0.82rem;color:#64748b;font-weight:normal;">勾選即同步更新雲端</span>
-      </h2>
-      <div class="table-wrap">
-        <table class="matrix-table" id="tblGroupB"></table>
-      </div>
+      <h2 class="monthly-card-title"><span>乙、個案簽到表列印</span></h2>
+      <div class="table-wrap"><table class="matrix-table" id="tblGroupB"></table></div>
     </div>
-
     <div class="monthly-card">
-      <h2 class="monthly-card-title">
-        <span>丙、人員簽到、餐費零用金、日期輸入與長輩健康登記</span>
-        <span style="font-size:0.82rem;color:#64748b;font-weight:normal;">勾選即同步更新雲端</span>
-      </h2>
-      <div class="table-wrap">
-        <table class="matrix-table" id="tblGroupC"></table>
-      </div>
+      <h2 class="monthly-card-title"><span>丙、人員簽到、餐費零用金、日期輸入與長輩健康登記</span></h2>
+      <div class="table-wrap"><table class="matrix-table" id="tblGroupC"></table></div>
     </div>
-
     <div class="monthly-card">
-      <h2 class="monthly-card-title">
-        <span>丁、電話問安、期程表與米糧需求表</span>
-        <span style="font-size:0.82rem;color:#64748b;font-weight:normal;">勾選即同步更新雲端</span>
-      </h2>
-      <div class="table-wrap">
-        <table class="matrix-table" id="tblGroupD"></table>
-      </div>
+      <h2 class="monthly-card-title"><span>丁、電話問安、期程表與米糧需求表</span></h2>
+      <div class="table-wrap"><table class="matrix-table" id="tblGroupD"></table></div>
     </div>
+    <details class="manage-box" id="manageMonthly">
+      <summary>新增／刪除每月固定工作項目</summary>
+      <div class="custom-form">
+        <select id="newTaskCat">
+          <option value="monthly_a">甲、課程與長照核銷</option>
+          <option value="monthly_b">乙、個案簽到表列印</option>
+          <option value="monthly_c">丙、簽到／零用金／健康登記</option>
+          <option value="monthly_d">丁、電話問安／期程／米糧</option>
+        </select>
+        <input type="text" id="newTaskName" placeholder="每月工作名稱（例如：月底零用金結算）" style="min-width:240px;">
+        <input type="text" id="newTaskNote" placeholder="說明（選填）" style="min-width:180px;">
+        <button type="button" class="btn btn-accent btn-sm" onclick="addCustomTask('monthly')">新增</button>
+      </div>
+      <div class="custom-list" id="customMonthlyList"></div>
+    </details>
   </div>
 
-  <!-- 模式三：定期提醒與提醒設定 -->
+  <!-- 三、定期提醒 -->
   <div id="panelRecurring" class="panel">
     <div class="monthly-card">
       <h2 class="monthly-card-title">
-        <span>定期提醒事項（例如：每 2 個月向特定菜攤拿收據）</span>
-        <span style="font-size:0.82rem;color:#64748b;font-weight:normal;">到期前會在系統各頁彈出提醒，完成後按「已完成」</span>
+        <span>定期提醒事項</span>
+        <span id="remCount" class="rem-count"></span>
       </h2>
-      <div class="rem-form">
-        <input type="text" id="remName" placeholder="提醒名稱（例如：向○○菜攤拿收據）" style="min-width:240px;">
-        <input type="text" id="remNote" placeholder="備註（選填，例如：攤位電話、收據用途）" style="min-width:220px;">
-        <label>每 <input type="number" id="remInterval" min="1" value="2" style="width:66px;">
-          <select id="remUnit">
-            <option value="day">天</option>
-            <option value="week">週</option>
-            <option value="month" selected>個月</option>
-          </select>
-        </label>
-        <label>首次到期日 <input type="date" id="remAnchor"></label>
-        <label>提前 <input type="number" id="remLead" min="0" value="3" style="width:66px;"> 天開始提醒</label>
-        <button type="button" class="btn btn-accent btn-sm" id="remSaveBtn" onclick="remSaveTask()">新增提醒</button>
-        <button type="button" class="btn btn-outline btn-sm" id="remCancelBtn" style="display:none;" onclick="remCancelEdit()">取消修改</button>
+      <div class="rem-add" id="remAddBox">
+        <div class="rem-add-title" id="remAddTitle">＋ 新增定期提醒（例如：每 2 個月向菜攤拿收據）</div>
+        <div class="rem-form">
+          <input type="text" id="remName" placeholder="提醒名稱" style="min-width:200px;">
+          <input type="text" id="remNote" placeholder="備註（選填）" style="min-width:180px;">
+          <label>每 <input type="number" id="remInterval" min="1" value="2" style="width:60px;">
+            <select id="remUnit">
+              <option value="day">天</option>
+              <option value="week">週</option>
+              <option value="month" selected>個月</option>
+            </select>
+          </label>
+          <label>首次到期 <input type="date" id="remAnchor"></label>
+          <label>提前 <input type="number" id="remLead" min="0" value="3" style="width:56px;"> 天</label>
+          <button type="button" class="btn btn-accent btn-sm" id="remSaveBtn" onclick="remSaveTask()">新增提醒</button>
+          <button type="button" class="btn btn-outline btn-sm" id="remCancelBtn" style="display:none;" onclick="remCancelEdit()">取消修改</button>
+        </div>
       </div>
       <div class="table-wrap">
         <table class="matrix-table rem-table" id="tblRecurring"></table>
@@ -354,11 +374,8 @@
       <div id="remMsg" class="rem-hint"></div>
     </div>
 
-    <div class="monthly-card">
-      <h2 class="monthly-card-title">
-        <span>提醒規則設定</span>
-        <span style="font-size:0.82rem;color:#64748b;font-weight:normal;">設定後存入雲端，所有電腦共用</span>
-      </h2>
+    <details class="rule-box no-print" id="ruleBox">
+      <summary>提醒規則設定<small>講師預警、月底提醒、彈出方式（所有電腦共用）</small></summary>
       <div class="rem-form">
         <label>講師未指派預警
           <select id="remSetIns">
@@ -368,11 +385,11 @@
             <option value="3">本月＋後兩個月</option>
           </select>
         </label>
-        <label>行事曆提醒事項提前 <input type="number" id="remSetCalLead" min="0" style="width:66px;"> 天（0 為不提醒）</label>
+        <label>行事曆提醒事項提前 <input type="number" id="remSetCalLead" min="0" style="width:60px;"> 天</label>
       </div>
       <div class="rem-form">
-        <label>月底前 <input type="number" id="remSetMonthEnd" min="0" style="width:66px;"> 天，提醒本月未完成的固定工作（0 為不提醒）</label>
-        <label>月初 <input type="number" id="remSetPrevMonth" min="0" style="width:66px;"> 天內，提醒上個月未完成的固定工作（0 為不提醒）</label>
+        <label>月底前 <input type="number" id="remSetMonthEnd" min="0" style="width:60px;"> 天提醒本月未完成固定工作</label>
+        <label>月初 <input type="number" id="remSetPrevMonth" min="0" style="width:60px;"> 天內提醒上個月未完成</label>
       </div>
       <div class="rem-form">
         <label>彈出方式
@@ -382,32 +399,18 @@
             <option value="off">不自動彈出（僅顯示上方「提醒」按鈕）</option>
           </select>
         </label>
-        <button type="button" class="btn btn-primary btn-sm" onclick="remSaveSettings()">儲存提醒規則</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="remSaveSettings()">儲存規則</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="remOpenPanel()">立即檢視目前提醒</button>
       </div>
-      <div class="rem-hint">
-        提醒來源：1. 年度課程安排行事曆中尚未指派講師的課程；2. 行事曆上拖放的「提醒」事項；3. 上方的定期提醒；4. 「二、1–12 月固定工作檢核總表」中未勾選完成的項目。
-        每項提醒可按「今天不再提醒」暫時略過。
-      </div>
-    </div>
+      <div class="rem-hint">天數填 0 為不提醒。提醒來源：行事曆未指派講師的課程、行事曆上的「提醒」事項、本頁定期提醒、「二、1–12 月固定工作」未勾選的項目。每項提醒可按「今天不再提醒」暫時略過。</div>
+    </details>
   </div>
 
-  <!-- 自訂檢核項目管理 -->
-  <div class="custom-box">
-    <h3 class="custom-title">新增／管理固定檢核項目（存入雲端，避免日後新增工作遺忘）</h3>
-    <div class="custom-form">
-      <select id="newTaskCat">
-        <option value="daily">每日固定工作</option>
-        <option value="monthly_a">每月：課程與長照核銷</option>
-        <option value="monthly_b">每月：個案簽到表列印</option>
-        <option value="monthly_c">每月：簽到／零用金／健康登記</option>
-        <option value="monthly_d">每月：電話問安／期程／米糧</option>
-      </select>
-      <input type="text" id="newTaskName" placeholder="輸入固定工作名稱（例如：月底零用金結算）" style="min-width:240px;">
-      <input type="text" id="newTaskNote" placeholder="提醒說明（選填）" style="min-width:180px;">
-      <button type="button" class="btn btn-accent btn-sm" onclick="addCustomTask()">新增檢核項目</button>
+  <div class="page-foot no-print">
+    第一次使用、出現「尚未建立資料表」時：<a onclick="toggleSqlGuide()">顯示 Supabase 建表語法</a>
+    <div id="sqlGuideBox" style="display:none;margin-top:8px;">
+      <div class="sql-box" id="sqlScriptText"></div>
     </div>
-    <div class="custom-list" id="customTaskList"></div>
   </div>
 </div>
 
@@ -535,6 +538,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       document.getElementById('panel' + name).classList.toggle('active', on);
     });
     if (mode === 'recurring') remOnShow();
+    try { history.replaceState(null, '', mode === 'daily' ? location.pathname + location.search : '#' + mode); } catch (e) {}
   }
 
   // ===== 定期提醒與提醒設定（資料與彈出提醒由 reminders.js 負責） =====
@@ -584,18 +588,26 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   async function remRender() {
     const tbl = document.getElementById('tblRecurring');
     const tasks = remCfg.tasks || [];
+    const cnt = document.getElementById('remCount');
+    if (cnt) cnt.textContent = tasks.length ? `共 ${tasks.length} 項` : '';
     if (tasks.length === 0) {
       tbl.innerHTML = '<tbody><tr><td style="padding:18px;color:#64748b;">尚未設定定期提醒。請在上方輸入名稱、週期與首次到期日後按「新增提醒」。</td></tr></tbody>';
       return;
     }
+    const todayStr = toDateStr(new Date());
     const R = window.LZ_REMIND;
     const st = await R.getStatuses(tasks);
     tbl.innerHTML = `<thead><tr>
-        <th>提醒名稱</th><th>週期</th><th>提前提醒</th><th>上次完成到期日</th><th>下次待辦</th><th>操作</th>
-      </tr></thead><tbody>` + tasks.map(t => {
+        <th class="rem-ord">順序</th><th>提醒名稱</th><th>週期</th><th>提前</th><th>上次完成</th><th>下次待辦</th><th>操作</th>
+      </tr></thead><tbody>` + tasks.map((t, idx) => {
         const s = st[t.id] || {};
         const paused = t.active === false;
-        return `<tr class="${paused ? 'rem-paused' : ''}">
+        const due = !paused && s.nextDue && s.nextDue <= todayStr;
+        return `<tr class="${paused ? 'rem-paused' : ''}${due ? ' rem-row-due' : ''}">
+          <td class="rem-ord">
+            <button type="button" class="ord-btn" title="往上移" onclick="remMove('${escapeAttr(t.id)}', -1)" ${idx === 0 ? 'disabled' : ''}>▲</button>
+            <button type="button" class="ord-btn" title="往下移" onclick="remMove('${escapeAttr(t.id)}', 1)" ${idx === tasks.length - 1 ? 'disabled' : ''}>▼</button>
+          </td>
           <td class="rem-name">${escapeHtml(t.label)}${paused ? '（已暫停）' : ''}${t.note ? `<span>${escapeHtml(t.note)}</span>` : ''}</td>
           <td>${escapeHtml(R.cycleText(t))}</td>
           <td>${parseInt(t.lead, 10) || 0} 天</td>
@@ -656,6 +668,9 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     document.getElementById('remLead').value = t.lead || 0;
     document.getElementById('remSaveBtn').textContent = '儲存修改';
     document.getElementById('remCancelBtn').style.display = '';
+    document.getElementById('remAddBox').classList.add('editing');
+    document.getElementById('remAddTitle').textContent = `修改定期提醒：${t.label}`;
+    document.getElementById('remAddBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
     document.getElementById('remName').focus();
   }
 
@@ -669,6 +684,21 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     document.getElementById('remLead').value = 3;
     document.getElementById('remSaveBtn').textContent = '新增提醒';
     document.getElementById('remCancelBtn').style.display = 'none';
+    document.getElementById('remAddBox').classList.remove('editing');
+    document.getElementById('remAddTitle').textContent = '＋ 新增定期提醒（例如：每 2 個月向菜攤拿收據）';
+  }
+
+  let remMoving = false;
+  async function remMove(id, dir) {
+    if (remMoving) return;
+    const tasks = remCfg.tasks;
+    const i = tasks.findIndex(x => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= tasks.length) return;
+    [tasks[i], tasks[j]] = [tasks[j], tasks[i]];
+    remMoving = true;
+    await remRender();   // 先更新畫面，再存雲端
+    try { await remPersist('已調整順序'); } finally { remMoving = false; }
   }
 
   async function remTogglePause(id) {
@@ -1002,10 +1032,11 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     });
   }
 
-  async function addCustomTask() {
-    const cat = document.getElementById('newTaskCat').value;
-    const nameInput = document.getElementById('newTaskName');
-    const noteInput = document.getElementById('newTaskNote');
+  async function addCustomTask(scope) {
+    const isDaily = scope === 'daily';
+    const cat = isDaily ? 'daily' : document.getElementById('newTaskCat').value;
+    const nameInput = document.getElementById(isDaily ? 'newDailyName' : 'newTaskName');
+    const noteInput = document.getElementById(isDaily ? 'newDailyNote' : 'newTaskNote');
     const label = nameInput.value.trim();
     const note = noteInput.value.trim();
 
@@ -1096,9 +1127,10 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const tbl = document.getElementById(tableId);
     const items = getMonthlyItemsForYear(currentRocYear).filter(it => it.group === groupKey);
 
+    const curCls = m => (m === currentMonth ? ' class="cur-m"' : '');
     let thead = '<tr><th>固定工作項目</th>';
     for (let m = 1; m <= 12; m++) {
-      thead += `<th>${m}月</th>`;
+      thead += `<th${curCls(m)}>${m}月</th>`;
     }
     if (showNoteCol) thead += '<th>提醒／重點說明</th>';
     thead += '</tr>';
@@ -1111,7 +1143,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
         tbody += `<tr><td class="task-col">${escapeHtml(it.label)}</td>`;
         for (let m = 1; m <= 12; m++) {
           const st = ensureMonthlyEntry(currentRocYear, m, it.key);
-          tbody += `<td>
+          tbody += `<td${curCls(m)}>
             <input type="checkbox" class="m-check" ${st.done ? 'checked' : ''}
               title="${m}月 - ${escapeAttr(it.label)}"
               onchange="onMonthlyToggle(${m}, '${escapeAttr(it.key)}', '${escapeAttr(it.label)}', this.checked)">
@@ -1128,20 +1160,28 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   }
 
   function renderCustomList() {
-    const listEl = document.getElementById('customTaskList');
-    const list = getCustomTasks(currentRocYear);
-    if (list.length === 0) {
-      listEl.innerHTML = '<div style="font-size:0.84rem;color:#64748b;">尚未新增自訂檢核項目。</div>';
-      return;
-    }
+    const all = getCustomTasks(currentRocYear);
     const catMap = {
-      daily: { text: '每日固定工作', cls: 'daily' },
-      monthly_a: { text: '每月：課程與長照核銷', cls: 'monthly' },
-      monthly_b: { text: '每月：個案簽到表列印', cls: 'monthly' },
-      monthly_c: { text: '每月：簽到／零用金／健康登記', cls: 'monthly' },
-      monthly_d: { text: '每月：電話問安／期程／米糧', cls: 'monthly' }
+      daily: { text: '每日', cls: 'daily' },
+      monthly_a: { text: '甲、課程與長照核銷', cls: 'monthly' },
+      monthly_b: { text: '乙、個案簽到表列印', cls: 'monthly' },
+      monthly_c: { text: '丙、簽到／零用金／健康登記', cls: 'monthly' },
+      monthly_d: { text: '丁、電話問安／期程／米糧', cls: 'monthly' }
     };
-    listEl.innerHTML = list.map(t => {
+    [['customDailyList', all.filter(t => t.group === 'daily'), '每日'],
+     ['customMonthlyList', all.filter(t => t.group !== 'daily'), '每月']].forEach(([elId, list, word]) => {
+      const listEl = document.getElementById(elId);
+      if (!listEl) return;
+      if (list.length === 0) {
+        listEl.innerHTML = `<div style="font-size:0.84rem;color:#64748b;">尚未新增自訂${word}項目（上面的預設項目不在此列，不能刪除）。</div>`;
+        return;
+      }
+      listEl.innerHTML = renderCustomItems(list, catMap);
+    });
+  }
+
+  function renderCustomItems(list, catMap) {
+    return list.map(t => {
       const c = catMap[t.group] || { text: t.group, cls: 'monthly' };
       return `<div class="custom-item">
         <div>
@@ -1165,7 +1205,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       });
     });
     document.getElementById('sumDailyRatio').textContent = `${dDone} / ${dTotal}`;
-    document.getElementById('sumDailyDateText').textContent = `檢核日期：${currentDateStr}`;
+    document.getElementById('sumDailyDateText').textContent = currentDateStr.slice(5).replace('-', '/');
 
     // 2. 當月每月工作
     const mItems = getMonthlyItemsForYear(currentRocYear);
@@ -1175,7 +1215,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       if (ensureMonthlyEntry(currentRocYear, currentMonth, it.key).done) mDone++;
     });
     document.getElementById('sumMonthRatio').textContent = `${mDone} / ${mTotal}`;
-    document.getElementById('sumMonthText').textContent = `民國 ${currentRocYear} 年 ${currentMonth} 月`;
+    document.getElementById('sumMonthText').textContent = `${currentRocYear} 年 ${currentMonth} 月`;
 
     // 3. 全年 1-12 月總率
     const yearTotalCells = mTotal * 12;
@@ -1187,7 +1227,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     }
     const pct = yearTotalCells > 0 ? Math.round((yearDoneCells / yearTotalCells) * 100) : 0;
     document.getElementById('sumYearPercent').textContent = `${pct}%`;
-    document.getElementById('sumYearDetail').textContent = `已完成 ${yearDoneCells} / ${yearTotalCells} 格`;
+    document.getElementById('sumYearDetail').textContent = `${yearDoneCells} / ${yearTotalCells} 格`;
   }
 
   function renderAll() {
