@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>分享連結管理 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #1e293b; }
+    .container { max-width: 1180px; margin: 18px auto 50px auto; padding: 0 14px; }
+    .panel { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px 18px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    h1 { font-size: 1.25rem; color: #2c5e4f; margin: 0; }
+    h2 { font-size: 1.02rem; color: #2c5e4f; margin: 0 0 12px 0; border-bottom: 2px solid #2c5e4f; padding-bottom: 6px; }
+    .head-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .who { font-size: 0.86rem; color: #475569; }
+    .who a { color: #2563eb; font-weight: bold; margin-left: 6px; }
+    .hint { font-size: 0.84rem; color: #64748b; line-height: 1.6; margin: 0 0 12px 0; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; align-items: end; }
+    .fg label { display: block; font-size: 0.84rem; font-weight: bold; color: #334155; margin-bottom: 4px; }
+    select, input[type="text"], input[type="date"] { width: 100%; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem; background: #fff; }
+    .chk { display: flex; align-items: center; gap: 6px; font-size: 0.88rem; color: #334155; cursor: pointer; }
+    .btn { padding: 8px 14px; border: none; border-radius: 6px; font-weight: bold; font-size: 0.88rem; cursor: pointer; }
+    .btn-primary { background: #2c5e4f; color: #fff; }
+    .btn-primary:hover { background: #1e4237; }
+    .btn-outline { background: #fff; color: #1e293b; border: 1px solid #cbd5e1; }
+    .btn-outline:hover { background: #f8fafc; }
+    .btn-danger { background: #fff; color: #b91c1c; border: 1px solid #fca5a5; }
+    .btn-danger:hover { background: #fef2f2; }
+    .btn-sm { padding: 4px 9px; font-size: 0.8rem; }
+    .note { font-size: 0.85rem; font-weight: bold; border-radius: 6px; padding: 7px 10px; margin-top: 10px; }
+    .note.warn { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .note.ok { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+    .note.info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+    .new-link { margin-top: 14px; background: #f0fdfa; border: 1.5px solid #5eead4; border-radius: 8px; padding: 12px; }
+    .new-link .url { font-family: Consolas, monospace; font-size: 0.86rem; word-break: break-all; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 9px; margin: 6px 0 8px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th { background: #e2e8f0; color: #334155; text-align: left; padding: 7px 8px; border-bottom: 1px solid #cbd5e1; white-space: nowrap; }
+    td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+    tr.inactive td { color: #94a3b8; }
+    .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: bold; }
+    .pill.on { background: #dcfce7; color: #166534; }
+    .pill.off { background: #f1f5f9; color: #64748b; }
+    .pill.exp { background: #fef2f2; color: #b91c1c; }
+    .acts { display: flex; gap: 4px; flex-wrap: wrap; }
+    .status { font-size: 0.84rem; font-weight: bold; }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+<div class="container">
+  <div class="head-row">
+    <h1>分享連結管理</h1>
+    <div class="who"><span id="whoText"></span><a href="登入.html">帳號／登出</a></div>
+  </div>
+  <div id="adminWarn"></div>
+
+  <div class="panel">
+    <h2>新增唯讀分享連結</h2>
+    <p class="hint">對方拿到連結後，不用帳號密碼就能看到指定年度的報表，但<strong>不能修改任何資料</strong>，也看不到系統其他頁面。可以隨時停用或刪除連結。</p>
+    <div class="form-grid">
+      <div class="fg">
+        <label for="reportSel">要分享的報表</label>
+        <select id="reportSel" onchange="onFormChange()">
+          <option value="calendar">年度課程安排行事曆</option>
+          <option value="income_tax">個人所得稅彙總</option>
+        </select>
+      </div>
+      <div class="fg">
+        <label for="yearSel">年度</label>
+        <select id="yearSel" onchange="onFormChange()">
+          <option value="115">115 年</option>
+          <option value="116">116 年</option>
+          <option value="117">117 年</option>
+        </select>
+      </div>
+      <div class="fg">
+        <label for="labelInput">給誰看（備註）</label>
+        <input type="text" id="labelInput" placeholder="如：理事長、會計">
+      </div>
+      <div class="fg">
+        <label for="expirySel">有效期限</label>
+        <select id="expirySel" onchange="onFormChange()">
+          <option value="7">7 天</option>
+          <option value="30" selected>30 天</option>
+          <option value="90">90 天</option>
+          <option value="yearend">到該年度年底</option>
+          <option value="custom">自訂日期</option>
+          <option value="none">不限期（直到停用）</option>
+        </select>
+      </div>
+      <div class="fg" id="customDateBox" style="display:none;">
+        <label for="customDate">到期日（當天結束）</label>
+        <input type="date" id="customDate">
+      </div>
+      <div class="fg" id="reminderOptBox">
+        <label class="chk"><input type="checkbox" id="includeReminders"> 也顯示行事曆上的「提醒事項」</label>
+      </div>
+    </div>
+    <div id="sourceInfo"></div>
+    <div style="margin-top:14px;">
+      <button type="button" class="btn btn-primary" id="createBtn" onclick="createLink()">產生分享連結</button>
+      <span class="status" id="statusText"></span>
+    </div>
+    <div id="newLinkBox"></div>
+  </div>
+
+  <div class="panel">
+    <h2>已建立的分享連結</h2>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr><th>報表</th><th>年度</th><th>給誰看</th><th>狀態</th><th>到期</th><th>瀏覽次數</th><th>最後瀏覽</th><th>建立</th><th>動作</th></tr>
+        </thead>
+        <tbody id="linkTbody"><tr><td colspan="9" style="color:#64748b;">讀取中…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const REPORT_NAME = { calendar: '年度課程安排行事曆', income_tax: '個人所得稅彙總' };
+  let myEmail = '';
+  let links = [];
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function setStatus(msg, isErr) {
+    const el = document.getElementById('statusText');
+    el.style.color = isErr ? '#dc2626' : '#166534';
+    el.textContent = msg || '';
+  }
+  function fmtTime(t) {
+    if (!t) return '';
+    const d = new Date(t);
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear() - 1911}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function fmtDate(t) {
+    if (!t) return '';
+    const d = new Date(t);
+    return `${d.getFullYear() - 1911}/${d.getMonth() + 1}/${d.getDate()}`;
+  }
+  function linkUrl(token) {
+    return new URL('分享檢視.html?k=' + encodeURIComponent(token), location.href).href;
+  }
+  function copyText(text, okMsg) {
+    const done = () => setStatus(okMsg);
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+    } else fallbackCopy(text, done);
+  }
+  function fallbackCopy(text, done) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { prompt('請手動複製連結：', text); }
+    document.body.removeChild(ta);
+  }
+
+  function computeExpiry() {
+    const v = document.getElementById('expirySel').value;
+    const now = new Date();
+    if (v === 'none') return null;
+    if (v === 'yearend') {
+      const y = parseInt(document.getElementById('yearSel').value, 10) + 1911;
+      return new Date(y, 11, 31, 23, 59, 59).toISOString();
+    }
+    if (v === 'custom') {
+      const s = document.getElementById('customDate').value;
+      if (!s) return undefined;
+      const p = s.split('-').map(Number);
+      return new Date(p[0], p[1] - 1, p[2], 23, 59, 59).toISOString();
+    }
+    const d = new Date(now.getTime() + parseInt(v, 10) * 86400000);
+    return d.toISOString();
+  }
+
+  async function onFormChange() {
+    const report = document.getElementById('reportSel').value;
+    const year = parseInt(document.getElementById('yearSel').value, 10);
+    document.getElementById('customDateBox').style.display = document.getElementById('expirySel').value === 'custom' ? 'block' : 'none';
+    document.getElementById('reminderOptBox').style.display = report === 'calendar' ? 'block' : 'none';
+    const info = document.getElementById('sourceInfo');
+    if (report === 'income_tax') {
+      info.innerHTML = '<div class="note info">讀取這一年所得稅最後儲存時間…</div>';
+      const { data, error } = await sb.from('personal_income_tax_records')
+        .select('updated_at').eq('roc_year', year).order('updated_at', { ascending: false }).limit(1);
+      if (report !== document.getElementById('reportSel').value) return;
+      if (error) {
+        info.innerHTML = `<div class="note warn">讀不到所得稅資料：${esc(error.message)}</div>`;
+      } else if (!data || !data.length) {
+        info.innerHTML = `<div class="note warn">${year} 年所得稅還沒按過「儲存至資料庫」，對方打開會是空白。請先到「個人所得稅」頁按「儲存至資料庫」。</div>`;
+      } else {
+        info.innerHTML = `<div class="note ok">對方會看到 ${year} 年所得稅「最後一次儲存」的結果（${fmtTime(data[0].updated_at)} 儲存）。之後有修改，記得再按一次「儲存至資料庫」。</div>`;
+      }
+    } else {
+      info.innerHTML = '<div class="note info">對方看到的是行事曆的最新內容（你改了課表，對方重新整理就會看到）。</div>';
+    }
+  }
+
+  async function createLink() {
+    const report = document.getElementById('reportSel').value;
+    const roc_year = parseInt(document.getElementById('yearSel').value, 10);
+    const label = document.getElementById('labelInput').value.trim();
+    const expires_at = computeExpiry();
+    if (expires_at === undefined) { setStatus('請選擇到期日', true); return; }
+    const btn = document.getElementById('createBtn');
+    btn.disabled = true;
+    setStatus('產生中…');
+    const { data, error } = await sb.from('share_links').insert([{
+      report, roc_year, label: label || null,
+      include_reminders: report === 'calendar' && document.getElementById('includeReminders').checked,
+      expires_at, created_by: myEmail || null
+    }]).select().single();
+    btn.disabled = false;
+    if (error) { setStatus('產生失敗：' + error.message, true); return; }
+    const url = linkUrl(data.token);
+    document.getElementById('newLinkBox').innerHTML = `
+      <div class="new-link">
+        <strong>已產生：${esc(roc_year)} 年 ${esc(REPORT_NAME[report])}${label ? '（' + esc(label) + '）' : ''}</strong>
+        <div class="url">${esc(url)}</div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="copyText('${esc(url)}', '已複製連結，可以貼到 LINE 或 Email')">複製連結</button>
+        <a class="btn btn-outline btn-sm" href="${esc(url)}" target="_blank" rel="noopener" style="text-decoration:none;">先自己看看</a>
+      </div>`;
+    setStatus('已產生分享連結');
+    document.getElementById('labelInput').value = '';
+    await loadLinks();
+  }
+
+  function linkState(l) {
+    if (l.revoked) return { cls: 'off', text: '已停用', active: false };
+    if (l.expires_at && new Date(l.expires_at) < new Date()) return { cls: 'exp', text: '已過期', active: false };
+    return { cls: 'on', text: '有效', active: true };
+  }
+
+  async function loadLinks() {
+    const tb = document.getElementById('linkTbody');
+    const { data, error } = await sb.from('share_links').select('*').order('created_at', { ascending: false });
+    if (error) {
+      tb.innerHTML = `<tr><td colspan="9" style="color:#b91c1c; font-weight:bold;">讀取失敗：${esc(error.message)}（請確認已執行分享連結的 SQL，並用管理者帳號登入）</td></tr>`;
+      return;
+    }
+    links = data || [];
+    if (!links.length) {
+      tb.innerHTML = '<tr><td colspan="9" style="color:#64748b;">還沒有建立任何分享連結</td></tr>';
+      return;
+    }
+    tb.innerHTML = links.map((l, i) => {
+      const st = linkState(l);
+      return `
+        <tr class="${st.active ? '' : 'inactive'}">
+          <td><strong>${esc(REPORT_NAME[l.report] || l.report)}</strong>${l.report === 'calendar' && l.include_reminders ? '<br><span style="font-size:0.76rem;">含提醒事項</span>' : ''}</td>
+          <td>${esc(l.roc_year)} 年</td>
+          <td>${esc(l.label || '')}</td>
+          <td><span class="pill ${st.cls}">${st.text}</span></td>
+          <td>${l.expires_at ? fmtDate(l.expires_at) : '不限期'}</td>
+          <td>${esc(l.view_count || 0)}</td>
+          <td>${fmtTime(l.last_viewed_at)}</td>
+          <td>${fmtTime(l.created_at)}</td>
+          <td class="acts">
+            <button type="button" class="btn btn-outline btn-sm" onclick="copyLink(${i})">複製連結</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="toggleRevoke(${i})">${l.revoked ? '重新啟用' : '停用'}</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteLink(${i})">刪除</button>
+          </td>
+        </tr>`;
+    }).join('');
+  }
+
+  function copyLink(i) {
+    const l = links[i];
+    if (!l) return;
+    copyText(linkUrl(l.token), `已複製「${REPORT_NAME[l.report]} ${l.roc_year} 年${l.label ? '（' + l.label + '）' : ''}」的連結`);
+  }
+
+  async function toggleRevoke(i) {
+    const l = links[i];
+    if (!l) return;
+    if (!l.revoked && !confirm(`停用後，拿到這個連結的人就看不到了（之後可以重新啟用）。\n\n確定停用「${REPORT_NAME[l.report]} ${l.roc_year} 年${l.label ? '（' + l.label + '）' : ''}」嗎？`)) return;
+    const { error } = await sb.from('share_links').update({ revoked: !l.revoked }).eq('token', l.token);
+    if (error) { setStatus('更新失敗：' + error.message, true); return; }
+    setStatus(l.revoked ? '已重新啟用' : '已停用');
+    await loadLinks();
+  }
+
+  async function deleteLink(i) {
+    const l = links[i];
+    if (!l) return;
+    if (!confirm(`刪除後這個連結永久失效，無法復原。\n\n確定刪除「${REPORT_NAME[l.report]} ${l.roc_year} 年${l.label ? '（' + l.label + '）' : ''}」嗎？`)) return;
+    const { error } = await sb.from('share_links').delete().eq('token', l.token);
+    if (error) { setStatus('刪除失敗：' + error.message, true); return; }
+    setStatus('已刪除');
+    await loadLinks();
+  }
+
+  (async function init() {
+    const qs = new URLSearchParams(location.search);
+    const qReport = qs.get('report');
+    const qYear = qs.get('year');
+    if (qReport && REPORT_NAME[qReport]) document.getElementById('reportSel').value = qReport;
+    const ySel = document.getElementById('yearSel');
+    const defaultYear = qYear || String(new Date().getFullYear() - 1911);
+    if ([...ySel.options].some(o => o.value === defaultYear)) ySel.value = defaultYear;
+
+    const { data } = await sb.auth.getSession();
+    const session = data && data.session;
+    if (!session) { location.replace('登入.html?next=' + encodeURIComponent('分享連結管理.html' + location.search)); return; }
+    myEmail = session.user.email || '';
+    document.getElementById('whoText').textContent = '登入帳號：' + myEmail;
+    const adm = await sb.rpc('is_app_admin');
+    if (adm.error || adm.data !== true) {
+      document.getElementById('adminWarn').innerHTML = '<div class="note warn" style="margin-bottom:14px;">這個帳號不在管理者名單（app_admins）裡，無法建立或管理分享連結。</div>';
+    }
+    onFormChange();
+    loadLinks();
+  })();
+</script>
+</body>
+</html>

@@ -147,6 +147,7 @@
     <div class="no-print" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
       <span id="statusText" style="font-size:0.86rem; font-weight:bold; color:#0f766e;"></span>
       <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="shareTaxReport()" title="產生唯讀連結，對方看到的是最後一次「儲存至資料庫」的結果，不能修改">分享唯讀連結</button>
     </div>
   </div>
 
@@ -1057,7 +1058,7 @@
   async function saveTaxSummaryToCloud() {
     if (!supabaseClient) {
       setStatus('尚未連線至 Supabase 資料庫，請確認 config.js 設定', true);
-      return;
+      return false;
     }
     try {
       const mainTeachers = getMainTeachers();
@@ -1128,9 +1129,21 @@
       }
 
       setStatus(`已儲存 ${currentYear} 年度個人所得稅資料至資料庫（personal_income_tax_records）`);
+      return true;
     } catch (e) {
       setStatus('儲存至資料庫失敗（請確認已執行 personal_income_tax_records 建表 SQL）：' + (e.message || e), true);
+      return false;
     }
+  }
+
+  // 唯讀分享：對方看到的是資料庫裡「最後一次儲存」的結果，所以分享前先問要不要把目前畫面存起來
+  async function shareTaxReport() {
+    const goSave = confirm(`對方看到的是「最後一次儲存至資料庫」的 ${currentYear} 年度所得稅。\n\n要先把目前畫面儲存到資料庫，再去產生分享連結嗎？\n（按「取消」則不儲存，直接去產生連結）`);
+    if (goSave) {
+      const ok = await saveTaxSummaryToCloud();
+      if (!ok) { alert('儲存失敗，請看畫面上方的錯誤訊息。'); return; }
+    }
+    location.href = `分享連結管理.html?report=income_tax&year=${currentYear}`;
   }
 
   async function loadInstructorsFromHr() {
