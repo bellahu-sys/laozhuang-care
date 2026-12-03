@@ -126,6 +126,37 @@
       display: flex; justify-content: space-between; align-items: center; gap: 10px;
     }
     .modal-body { padding: 16px 20px; overflow-y: auto; flex: 1; }
+
+    /* 目前電訪長輩＋操作區 */
+    .case-head {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 18px;
+      background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 14px; margin-bottom: 10px;
+    }
+    .case-head-main { display: flex; align-items: baseline; gap: 10px; }
+    .case-head-label { font-size: 0.85rem; color: #475569; font-weight: bold; }
+    .case-head-name { font-size: 1.2rem; font-weight: bold; color: #1d4ed8; }
+    .case-meta { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.9rem; color: #475569; }
+    .case-meta strong { color: #1e293b; }
+    .case-meta .case-phone { color: #b45309; }
+
+    .action-panel { border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; margin-bottom: 12px; overflow: hidden; }
+    .action-row {
+      display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: center;
+      padding: 9px 12px; border-bottom: 1px solid #e2e8f0;
+    }
+    .action-row-preset { background: #fffbeb; }
+    .action-label { font-weight: bold; font-size: 0.86rem; color: var(--primary-dark); }
+    .action-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .action-hint { padding: 7px 12px; font-size: 0.82rem; color: #92400e; background: #fffbeb; }
+    .dt-input { width: 190px; font-weight: bold; }
+    .btn.btn-sm { padding: 6px 12px; font-size: 0.85rem; margin: 0; }
+    .btn-outline { background: #fff; color: #334155; border: 1px solid #cbd5e1 !important; }
+    .btn-outline:hover { background: #f1f5f9; }
+    .mode-pill-right { margin-left: auto; }
+    @media (max-width: 720px) {
+      .action-row { grid-template-columns: 1fr; gap: 6px; }
+      .mode-pill-right { margin-left: 0; }
+    }
   </style>
   <script src="nav.js" defer></script>
 </head>
@@ -254,32 +285,47 @@
       </div>
 
       <div class="form-panel">
-        <div class="selected-banner">
-          <div><strong>目前電訪長輩：</strong><span id="selCaseName" style="color:#1d4ed8; font-weight:bold; font-size:1.05rem;">請先從左側點選長輩</span></div>
-          <div><strong>系統編號：</strong><span id="selCaseCode">-</span></div>
-          <div><strong>性別：</strong><span id="selCaseGender">-</span></div>
-          <div><strong>電話／手機：</strong><span id="selCasePhone" style="color:#b45309; font-weight:bold;">-</span></div>
+        <div class="case-head">
+          <div class="case-head-main">
+            <span class="case-head-label">目前電訪長輩</span>
+            <span id="selCaseName" class="case-head-name">請先從左側點選長輩</span>
+          </div>
+          <div class="case-meta">
+            <span>系統編號：<strong id="selCaseCode">-</strong></span>
+            <span>性別：<strong id="selCaseGender">-</strong></span>
+            <span>電話／手機：<strong id="selCasePhone" class="case-phone">-</strong></span>
+          </div>
         </div>
 
-        <div class="toolbar" style="margin-bottom:10px;">
-          <span id="formFillModePill" class="mode-pill mode-pill-blank">目前：空白表單模式</span>
-          <label><strong>電訪日期時間：</strong>
-            <input type="text" id="callDatetimeInput" style="width:185px; font-weight:bold;" placeholder="115/11/26 14:20:00">
-          </label>
-          <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:0.84rem;" onclick="setNowRocDatetime()">重設為現在時間</button>
-          <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:0.84rem;" onclick="clearFormToBlank()">清空為空白表單</button>
-          <button type="button" class="btn btn-blue" style="padding:6px 10px; font-size:0.84rem;" onclick="applyNormalPreset()">一鍵帶入「一切正常」</button>
-        </div>
-
-        <div class="toolbar" style="margin-bottom:12px; background:#fffbeb; border-color:#fde68a;">
-          <button type="button" class="btn btn-amber" style="padding:6px 12px; font-size:0.85rem;" onclick="openPresetListModal()">已有電話問安記錄名單（<span id="presetCountBadge">0</span> 人）</button>
-          <button type="button" class="btn btn-blue" style="padding:6px 12px; font-size:0.85rem;" onclick="applyCasePresetToForm(false)">套用該個案原始設定</button>
-          <label class="btn btn-gray" style="padding:6px 11px; font-size:0.84rem; margin:0; cursor:pointer;">
-            上傳設定 Excel (.xlsx)
-            <input type="file" accept=".xlsx,.xls" style="display:none;" onchange="handlePresetExcelUpload(event)">
-          </label>
-          <button type="button" class="btn btn-amber" style="padding:6px 12px; font-size:0.85rem;" onclick="saveCurrentFormAsPreset()">儲存問安設定</button>
-          <span id="presetMatchInfo" style="font-size:0.82rem; color:#92400e;">未去電時維持空白表單；3 天到據點說明原因時可套用原始設定。</span>
+        <div class="action-panel">
+          <div class="action-row">
+            <div class="action-label">電訪時間</div>
+            <div class="action-btns">
+              <input type="text" id="callDatetimeInput" class="dt-input" placeholder="115/11/26 14:20:00">
+              <button type="button" class="btn btn-outline btn-sm" onclick="setNowRocDatetime()">設為現在時間</button>
+            </div>
+          </div>
+          <div class="action-row">
+            <div class="action-label">帶入內容</div>
+            <div class="action-btns">
+              <button type="button" class="btn btn-blue btn-sm" onclick="applyNormalPreset()">一鍵帶入「一切正常」</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="applyCasePresetToForm(false)">套用該個案原始設定</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="clearFormToBlank()">清空為空白表單</button>
+              <span id="formFillModePill" class="mode-pill mode-pill-blank mode-pill-right">目前：空白表單模式</span>
+            </div>
+          </div>
+          <div class="action-row action-row-preset">
+            <div class="action-label">問安設定</div>
+            <div class="action-btns">
+              <button type="button" class="btn btn-amber btn-sm" onclick="saveCurrentFormAsPreset()">儲存問安設定</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="openPresetListModal()">已有電話問安記錄名單（<span id="presetCountBadge">0</span> 人）</button>
+              <label class="btn btn-outline btn-sm">
+                上傳設定 Excel (.xlsx)
+                <input type="file" accept=".xlsx,.xls" style="display:none;" onchange="handlePresetExcelUpload(event)">
+              </label>
+            </div>
+          </div>
+          <div class="action-hint" id="presetMatchInfo">未去電時維持空白表單；3 天到據點說明原因時可套用原始設定。</div>
         </div>
 
         <div class="q-grid">
