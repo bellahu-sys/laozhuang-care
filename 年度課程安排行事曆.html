@@ -729,11 +729,14 @@
           <summary>自訂提醒（可直接拖曳，不一定要存）</summary>
           <div class="f-row">
             <label class="f-lbl" for="reminderTitleInput">標題</label>
-            <input type="text" id="reminderTitleInput" oninput="autoMatchPresetColor(this.value); renderOneoffChip();" placeholder="如：12月代課老師確認">
+            <div class="f-inline">
+              <input type="text" id="reminderTitleInput" autocomplete="off" oninput="onReminderTitleTyping()" onchange="onReminderTitleTyping()" onkeyup="renderOneoffChip()" oncompositionend="onReminderTitleTyping()" placeholder="如：12月代課老師確認">
+              <button type="button" class="link-btn" onclick="clearReminderForm()" title="清空標題與備註，輸入新的提醒">清空</button>
+            </div>
           </div>
           <div class="f-row">
             <label class="f-lbl" for="reminderNoteInput">備註</label>
-            <input type="text" id="reminderNoteInput" oninput="renderOneoffChip()" placeholder="選填，如：每月5日前送件">
+            <input type="text" id="reminderNoteInput" autocomplete="off" oninput="renderOneoffChip()" onchange="renderOneoffChip()" onkeyup="renderOneoffChip()" placeholder="選填，如：每月5日前送件">
           </div>
           <div class="f-row">
             <label class="f-lbl">顏色</label>
@@ -1080,10 +1083,8 @@
     }
 
     // 先用本機畫面立即繪製 1-12 月分頁與當月月曆格子，避免網路延遲或連線異常時畫面空白
-    const savedDockState = localStorage.getItem('lz_left_dock_collapsed');
-    if (savedDockState === null || savedDockState === '1') {
-      document.getElementById('pageWrap')?.classList.add('left-collapsed');
-    }
+    // 每次開啟頁面，課程與提醒積木區一律先收合，需要時再按左側「⇥」展開
+    document.getElementById('pageWrap')?.classList.add('left-collapsed');
     renderPlanSelectOptions();
     renderMonthTabs();
     renderCalendar();
@@ -1437,6 +1438,20 @@
     setStatus(`已將「${title}」加入常用提醒清單，可直接拖進日曆！`);
   }
 
+  function onReminderTitleTyping() {
+    const el = document.getElementById('reminderTitleInput');
+    autoMatchPresetColor(el ? el.value : '');
+    renderOneoffChip();
+  }
+  function clearReminderForm() {
+    const t = document.getElementById('reminderTitleInput');
+    const n = document.getElementById('reminderNoteInput');
+    if (t) t.value = '';
+    if (n) n.value = '';
+    renderOneoffChip();
+    if (t) t.focus();
+  }
+
   // 單次提醒：輸入標題後直接拖曳，不存進常用清單
   function getOneoffReminder() {
     const title = (document.getElementById('reminderTitleInput')?.value || '').trim();
@@ -1479,6 +1494,9 @@
     const box = document.getElementById('reminderEditBox');
     if (box) box.open = true;
     renderOneoffChip();
+    // 帶入後直接反白標題，打字即可改成新的提醒
+    const t = document.getElementById('reminderTitleInput');
+    if (t) { t.focus(); t.select(); }
   }
 
   function autoMatchPresetColor(typedTitle) {
@@ -2091,10 +2109,6 @@
     }
     yearCourses = data || [];
     setStatus(`已同步 ${currentRocYear} 年度雲端課表（共 ${yearCourses.length} 堂）`);
-    const savedDockState = localStorage.getItem('lz_left_dock_collapsed');
-    if (savedDockState === null || savedDockState === '1') {
-      document.getElementById('pageWrap')?.classList.add('left-collapsed');
-    }
     renderPlanSelectOptions();
     renderMonthTabs();
     renderCalendar();
@@ -2148,10 +2162,6 @@
 
   function switchMonth(m) {
     currentMonth = m;
-    const savedDockState = localStorage.getItem('lz_left_dock_collapsed');
-    if (savedDockState === null || savedDockState === '1') {
-      document.getElementById('pageWrap')?.classList.add('left-collapsed');
-    }
     renderPlanSelectOptions();
     renderMonthTabs();
     renderCalendar();
