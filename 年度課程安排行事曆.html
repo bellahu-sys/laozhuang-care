@@ -612,6 +612,11 @@
     .dock-more[open] > summary { margin-bottom: 8px; }
     .color-input { width: 30px; height: 26px; padding: 1px; border: 1px solid #cbd5e1; border-radius: 4px; cursor: pointer; }
     .color-swatch { width: 18px; height: 18px; }
+    .oneoff-box { margin: 4px 0 8px 0; padding: 8px; border: 1.5px dashed #f59e0b; border-radius: 7px; background: #fff; text-align: center; }
+    .oneoff-chip { max-width: 100%; justify-content: center; font-size: 0.86rem; padding: 6px 12px; }
+    .oneoff-chip.is-empty { cursor: not-allowed; color: #94a3b8; }
+    .oneoff-chip > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .oneoff-hint { font-size: 0.75rem; color: #92400e; margin-top: 4px; }
 
     /* ===== 右側上方：標題、月份、工具列 ===== */
     .cal-header-bar { margin-bottom: 8px; }
@@ -718,22 +723,22 @@
 
       <!-- 提醒積木 -->
       <div class="dock-pane" id="dockPaneReminder" style="display:none;">
-        <div class="dock-hint">按住提醒拖到日期即可加入；點一下可在下方修改。</div>
+        <div class="dock-hint">常用提醒：按住拖到日期即可加入；點一下可帶到下方修改。</div>
         <div class="preset-chip-wrap" id="reminderPresetChips"></div>
-        <details class="dock-more" id="reminderEditBox">
-          <summary>新增／修改常用提醒</summary>
+        <details class="dock-more" id="reminderEditBox" open>
+          <summary>自訂提醒（可直接拖曳，不一定要存）</summary>
           <div class="f-row">
             <label class="f-lbl" for="reminderTitleInput">標題</label>
-            <input type="text" id="reminderTitleInput" oninput="autoMatchPresetColor(this.value)" placeholder="如：課程提醒">
+            <input type="text" id="reminderTitleInput" oninput="autoMatchPresetColor(this.value); renderOneoffChip();" placeholder="如：12月代課老師確認">
           </div>
           <div class="f-row">
             <label class="f-lbl" for="reminderNoteInput">備註</label>
-            <input type="text" id="reminderNoteInput" placeholder="選填，如：每月5日前送件">
+            <input type="text" id="reminderNoteInput" oninput="renderOneoffChip()" placeholder="選填，如：每月5日前送件">
           </div>
           <div class="f-row">
             <label class="f-lbl">顏色</label>
             <div class="color-picker-row">
-              <input type="color" id="reminderColorInput" value="#0284c7" class="color-input">
+              <input type="color" id="reminderColorInput" value="#0284c7" class="color-input" oninput="renderOneoffChip()">
               <button type="button" class="color-swatch" style="background:#e11d48;" onclick="setReminderColor('#e11d48')" title="玫紅（核銷類統一色）"></button>
               <button type="button" class="color-swatch" style="background:#0284c7;" onclick="setReminderColor('#0284c7')" title="天藍（課程提醒）"></button>
               <button type="button" class="color-swatch" style="background:#0d9488;" onclick="setReminderColor('#0d9488')" title="青綠（活動／訪視）"></button>
@@ -742,7 +747,13 @@
               <button type="button" class="color-swatch" style="background:#475569;" onclick="setReminderColor('#475569')" title="深灰（每月固定事項）"></button>
             </div>
           </div>
-          <button type="button" class="btn btn-amber btn-block" onclick="addOrUpdateReminderPreset()">儲存到常用提醒</button>
+          <div class="oneoff-box">
+            <div id="oneoffChip" class="preset-chip-btn oneoff-chip is-empty" draggable="true" ondragstart="onOneoffDragStart(event)" title="按住拖到日期，只加這一次，不會存進常用清單">
+              <span class="preset-dot" id="oneoffDot"></span><span id="oneoffText">請先輸入標題</span>
+            </div>
+            <div class="oneoff-hint">↑ 按住拖到日期（單次使用）</div>
+          </div>
+          <button type="button" class="btn btn-outline btn-block btn-sm" onclick="addOrUpdateReminderPreset()">另存到常用提醒（以後重複使用）</button>
         </details>
         <button type="button" class="token-mini-btn" style="margin-top:8px;" onclick="openPresetManagerModal()">管理清單（修改、刪除）</button>
       </div>
@@ -1422,7 +1433,41 @@
     document.getElementById('reminderNoteInput').value = '';
     saveReminderPresetsLocal();
     renderReminderPresets();
+    renderOneoffChip();
     setStatus(`已將「${title}」加入常用提醒清單，可直接拖進日曆！`);
+  }
+
+  // 單次提醒：輸入標題後直接拖曳，不存進常用清單
+  function getOneoffReminder() {
+    const title = (document.getElementById('reminderTitleInput')?.value || '').trim();
+    const note = (document.getElementById('reminderNoteInput')?.value || '').trim();
+    const color = document.getElementById('reminderColorInput')?.value || '#0284c7';
+    return { title, note, color };
+  }
+  function renderOneoffChip() {
+    const chip = document.getElementById('oneoffChip');
+    if (!chip) return;
+    const r = getOneoffReminder();
+    const empty = !r.title;
+    chip.classList.toggle('is-empty', empty);
+    chip.style.borderColor = empty ? '#cbd5e1' : r.color;
+    chip.style.background = empty ? '#f8fafc' : hexToRgbaBg(r.color, 0.12);
+    document.getElementById('oneoffDot').style.background = empty ? '#cbd5e1' : r.color;
+    document.getElementById('oneoffText').textContent = empty ? '請先輸入標題' : (r.title + (r.note ? '（' + r.note + '）' : ''));
+  }
+  function onOneoffDragStart(ev) {
+    const r = getOneoffReminder();
+    if (!r.title) {
+      ev.preventDefault();
+      setStatus('請先輸入提醒標題，再拖到日期', true);
+      document.getElementById('reminderTitleInput')?.focus();
+      return;
+    }
+    activeDraggedBlock = null;
+    activeDraggedCalendarCourse = null;
+    activeDraggedReminder = { title: r.title, note: r.note, color: r.color };
+    ev.dataTransfer.effectAllowed = 'copy';
+    ev.dataTransfer.setData('text/plain', 'oneoff_reminder');
   }
 
   function applyReminderPreset(presetId) {
@@ -1433,6 +1478,7 @@
     document.getElementById('reminderColorInput').value = p.color || '#e11d48';
     const box = document.getElementById('reminderEditBox');
     if (box) box.open = true;
+    renderOneoffChip();
   }
 
   function autoMatchPresetColor(typedTitle) {
@@ -1445,6 +1491,7 @@
         document.getElementById('reminderNoteInput').value = found.note;
       }
     }
+    renderOneoffChip();
   }
 
   function openPresetManagerModal() {
@@ -1517,6 +1564,7 @@
 
   function setReminderColor(hex) {
     document.getElementById('reminderColorInput').value = hex;
+    renderOneoffChip();
   }
 
   function hexToRgbaBg(hex, alpha = 0.12) {
@@ -1792,6 +1840,7 @@
     return r ? r.value : 'series';
   }
   try { switchDockTab(localStorage.getItem('lz_dock_tab') || 'course'); } catch (e) {}
+  try { renderOneoffChip(); } catch (e) {}
 
   const assignState = { mode: 'batch', singleId: null, selected: new Set(), scope: 'month', days: [true, true, true, true, true, true, true] };
   const WEEK_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
