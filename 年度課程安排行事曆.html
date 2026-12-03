@@ -639,6 +639,19 @@
     .btn-warn { background: #dc2626; color: #fff; }
     .btn-warn:hover { background: #b91c1c; }
     .action-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .action-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+    #recurringStrip { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    #recurringStrip .rc-lbl { font-size: 0.78rem; font-weight: bold; color: #64748b; }
+    .rc-chip { display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px; border-radius: 999px; font-size: 0.8rem; font-weight: bold; text-decoration: none; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; white-space: nowrap; }
+    .rc-chip:hover { filter: brightness(0.96); }
+    .rc-chip.rc-done { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+    .rc-chip.rc-done .rc-txt { text-decoration: line-through; }
+    .rc-chip.rc-soon { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+    .rc-chip.rc-over { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+    .rc-day-tag { font-size: 0.72rem; font-weight: bold; border: 1px dashed #d97706; color: #92400e; background: #fffbeb; border-radius: 4px; padding: 1px 5px; margin-bottom: 4px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rc-day-tag.rc-done { border-color: #86efac; color: #166534; background: #f0fdf4; text-decoration: line-through; }
+    .rc-day-tag.rc-over { border-color: #f87171; color: #b91c1c; background: #fef2f2; }
+    @media print { .rc-day-tag { display: none !important; } }
     .action-btns details.tool-more { margin-left: 0; }
 
     @media print {
@@ -798,7 +811,10 @@
 
     <!-- 一列工具：左邊待指派講師狀態，右邊排課動作 -->
     <div class="action-row no-print">
-      <div id="noInstBanner"></div>
+      <div class="action-left">
+        <div id="noInstBanner"></div>
+        <div id="recurringStrip"></div>
+      </div>
       <div class="action-btns">
         <button type="button" class="btn btn-outline btn-sm" onclick="openCareWeekdayModal()">設定關懷課表</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="fillDefaultCareForMonth()">填滿本月</button>
@@ -2122,6 +2138,79 @@
     renderReminderPresets();
     renderReminderPool();
     renderScheduleSummary();
+    loadRecurringForMonth();
+  }
+
+  // ===== 定期提醒（在「每日工作檢核表 → 三、定期提醒」設定）：本月到期事項 =====
+  let recurringItems = [];        // 目前月份的到期事項 [{date, label, note, status}]
+  let recurringLoadSeq = 0;
+  function waitRemindModule() {
+    if (window.LZ_REMIND) return Promise.resolve(window.LZ_REMIND);
+    return new Promise(res => {
+      window.addEventListener('lz-remind-ready', () => res(window.LZ_REMIND), { once: true });
+      setTimeout(() => res(window.LZ_REMIND || null), 6000);
+    });
+  }
+  async function loadRecurringForMonth() {
+    const seq = ++recurringLoadSeq;
+    const R = await waitRemindModule();
+    if (!R || seq !== recurringLoadSeq) return;
+    let tasks = [];
+    try { const cfg = await R.loadConfig(); tasks = (cfg.tasks || []).filter(t => t && t.active !== false && t.anchor); } catch (e) {}
+    const adYear = currentRocYear + 1911;
+    const from = new Date(adYear, currentMonth - 1, 1);
+    const to = new Date(adYear, currentMonth, 0);
+    const fromIso = `${adYear}-${pad2(currentMonth)}-01`;
+    const toIso = `${adYear}-${pad2(currentMonth)}-${pad2(to.getDate())}`;
+    const done = new Set();
+    if (tasks.length) {
+      try {
+        const { data } = await supabaseClient.from('daily_work_checklists')
+          .select('scope_key,task_key').eq('scope_type', 'recurring_done').eq('is_done', true)
+          .gte('scope_key', fromIso).lte('scope_key', toIso);
+        (data || []).forEach(r => done.add(r.task_key + '|' + r.scope_key));
+      } catch (e) {}
+    }
+    if (seq !== recurringLoadSeq) return;
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    const items = [];
+    tasks.forEach(t => {
+      let dates = [];
+      try { dates = R.occurrences(t, from, to) || []; } catch (e) {}
+      const lead = Math.max(0, parseInt(t.lead, 10) || 0);
+      dates.forEach(d => {
+        const isDone = done.has(t.id + '|' + d);
+        const p = d.split('-').map(Number);
+        const left = Math.round((new Date(p[0], p[1] - 1, p[2]) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+        const status = isDone ? 'done' : (d < todayIso ? 'over' : (left <= lead ? 'soon' : 'todo'));
+        items.push({ date: d, label: t.label || '定期提醒', note: t.note || '', status, left });
+      });
+    });
+    items.sort((a, b) => a.date.localeCompare(b.date));
+    recurringItems = items;
+    renderRecurringStrip();
+    renderCalendar();
+  }
+  function recurringTitle(it) {
+    const st = it.status === 'done' ? '已完成' : it.status === 'over' ? `已過期 ${-it.left} 天，尚未完成` : it.left === 0 ? '今天到期' : `還有 ${it.left} 天`;
+    return `${it.label}｜${it.date}｜${st}${it.note ? '｜' + it.note : ''}｜點一下到「每日工作檢核表」按已完成`;
+  }
+  function renderRecurringStrip() {
+    const el = document.getElementById('recurringStrip');
+    if (!el) return;
+    if (!recurringItems.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<span class="rc-lbl">本月定期：</span>' + recurringItems.map(it => {
+      const p = it.date.split('-');
+      const md = `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
+      const mark = it.status === 'done' ? '✓' : it.status === 'over' ? '逾期' : '';
+      return `<a class="rc-chip rc-${it.status}" href="每日工作檢核表.html#recurring" title="${escapeHtml(recurringTitle(it))}">${md} <span class="rc-txt">${escapeHtml(it.label)}</span>${mark ? ' ' + mark : ''}</a>`;
+    }).join('');
+  }
+  function recurringDayTags(isoDate) {
+    return recurringItems.filter(it => it.date === isoDate).map(it =>
+      `<span class="rc-day-tag rc-${it.status}" title="${escapeHtml(recurringTitle(it))}" onclick="event.stopPropagation(); location.href='每日工作檢核表.html#recurring';">定期｜${escapeHtml(it.label)}</span>`
+    ).join('');
   }
 
   function updateStickyOffsets() {
@@ -2168,9 +2257,12 @@
 
   function switchMonth(m) {
     currentMonth = m;
+    recurringItems = [];
+    renderRecurringStrip();
     renderPlanSelectOptions();
     renderMonthTabs();
     renderCalendar();
+    loadRecurringForMonth();
   }
 
   function renderCalendar() {
@@ -2261,6 +2353,7 @@
               </div>
               <button type="button" class="add-day-btn" title="手動新增單堂課程">＋</button>
             </div>
+            ${recurringDayTags(isoDate)}
             ${chipsHtml}
           </td>
         `;
