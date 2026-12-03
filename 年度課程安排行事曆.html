@@ -654,6 +654,48 @@
     @media print { .rc-day-tag { display: none !important; } }
     .action-btns details.tool-more { margin-left: 0; }
 
+    /* ===== 調課與停課 ===== */
+    .course-chip.is-cancelled { background: #f1f5f9 !important; border-left-color: #94a3b8 !important; outline: 1.5px dashed #94a3b8; outline-offset: 0; cursor: pointer; }
+    .course-chip.is-cancelled .chip-title, .course-chip.is-cancelled .chip-topic,
+    .course-chip.is-cancelled .chip-reimburse-time, .course-chip.is-cancelled .chip-actual-time,
+    .course-chip.is-cancelled .chip-instructor { color: #94a3b8; text-decoration: line-through; }
+    .chip-cancel-badge { display: inline-block; font-size: 0.7rem; font-weight: bold; padding: 0 5px; border-radius: 3px; background: #475569; color: #fff; margin-right: 3px; }
+    .chip-cancel-reason { font-size: 0.74rem; font-weight: bold; color: #b91c1c; margin-top: 2px; }
+    .course-chip.is-swapped { outline: 2px dashed #f97316; outline-offset: 0; }
+    .chip-swap-badge { display: inline-block; font-size: 0.7rem; font-weight: bold; padding: 0 5px; border-radius: 3px; background: #ea580c; color: #fff; margin-right: 3px; }
+    .chip-swap { font-size: 0.74rem; font-weight: bold; color: #c2410c; margin-top: 2px; }
+    .course-chip.is-swap-src { box-shadow: 0 0 0 3px #f97316; }
+    body.swap-picking .course-chip:not(.is-cancelled):not(.is-swap-src) { cursor: copy; }
+    body.swap-picking .course-chip:not(.is-cancelled):not(.is-swap-src):hover { box-shadow: 0 0 0 3px #fdba74; }
+    .day-cancel-tag { font-size: 0.72rem; background: #475569; color: #fff; padding: 1px 6px; border-radius: 4px; font-weight: bold; margin-left: 4px; }
+    #pasteCtxMenu .ctx-item.ctx-swap { color: #c2410c; }
+    #pasteCtxMenu .ctx-item.ctx-sep { border-top: 1px solid #e2e8f0; }
+    #swapBar {
+      position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 9001;
+      display: none; align-items: center; gap: 12px; max-width: 92vw;
+      background: #c2410c; color: #fff; padding: 10px 16px; border-radius: 10px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.3); font-size: 0.9rem;
+    }
+    #swapBar button { background: #fff; color: #c2410c; border: none; border-radius: 6px; padding: 4px 10px; font-weight: bold; cursor: pointer; }
+    .swap-pair { display: grid; grid-template-columns: 1fr 34px 1fr; gap: 6px; align-items: center; margin-bottom: 12px; }
+    .swap-card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; background: #f8fafc; font-size: 0.86rem; line-height: 1.5; }
+    .swap-card .swap-date { font-weight: bold; color: #c2410c; }
+    .swap-arrow { text-align: center; font-size: 1.3rem; color: #c2410c; font-weight: bold; }
+    .swap-choices { display: flex; flex-direction: column; gap: 8px; }
+    .swap-choice { text-align: left; border: 1.5px solid #fdba74; background: #fff7ed; border-radius: 8px; padding: 9px 12px; cursor: pointer; }
+    .swap-choice:hover:not(:disabled) { background: #ffedd5; }
+    .swap-choice:disabled { opacity: 0.45; cursor: not-allowed; }
+    .swap-choice b { display: block; color: #9a3412; font-size: 0.95rem; }
+    .swap-choice span { display: block; font-size: 0.8rem; color: #475569; margin-top: 2px; }
+    .reason-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+    .reason-chip { border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 4px 11px; font-size: 0.82rem; font-weight: bold; cursor: pointer; }
+    .reason-chip:hover { background: #f1f5f9; }
+    .modal-change-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #cbd5e1; }
+    .modal-change-info { width: 100%; font-size: 0.84rem; font-weight: bold; color: #334155; }
+    .btn-swap { background: #fff7ed; color: #c2410c; border: 1px solid #fdba74; }
+    .btn-swap:hover { background: #ffedd5; }
+    @media print { #swapBar { display: none !important; } .course-chip.is-swap-src { box-shadow: none; } }
+
     @media print {
       @page { size: A4 landscape; margin: 8mm; }
       .left-dock-panel, .summary-top-box, .summary-fold, .summary-panel, .sticky-cal-nav, .batch-bar, .action-row, .cal-actions, .no-print, .add-day-btn, .btn-link-report { display: none !important; }
@@ -941,6 +983,7 @@
       <label>授課講師</label>
       <input type="text" id="modalInstructor" list="instructorDatalist" placeholder="選填">
     </div>
+    <div class="modal-change-box" id="modalChangeBox" style="display:none;"></div>
     <div class="modal-actions">
       <button type="button" class="btn btn-danger" id="modalDeleteBtn" style="margin-right:auto;" onclick="deleteSingleCourse()">刪除此堂</button>
       <button type="button" class="btn btn-outline" onclick="closeModal()">取消</button>
@@ -991,6 +1034,14 @@
   let activeDraggedBlock = null;
   let activeDraggedReminder = null;
   let activeDraggedCalendarCourse = null;
+
+  // ===== 調課與停課：狀態 =====
+  // 停課：course_schedules.plan_type 改為「停課」→ 核銷、鐘點費、所得稅、期程表自動不列入
+  // 調課／停課的原始資料（原計畫、原日期、原講師、原因）存在 daily_work_checklists（scope_type = 'course_change'）
+  let courseChanges = {};   // { 課程id: { kind: 'swap' | 'cancel', ... } }
+  let swapState = null;     // 調課選取中：{ srcId }
+  let swapPending = null;   // 確認視窗：{ aId, bId }
+  let cancelState = null;   // 停課視窗：{ ids, dateIso, others }
 
   function parseCourseNameParts(rawName) {
     const str = String(rawName || '').trim();
@@ -1146,8 +1197,9 @@
       const allVals = new Map();
       coursePlans.forEach(p => allVals.set(p.value, p.value));
       yearCourses.forEach(c => {
-        if (c.plan_type && c.plan_type !== '提醒' && !allVals.has(c.plan_type)) {
-          allVals.set(c.plan_type, c.plan_type);
+        const pt = isCancelled(c) ? origPlanOf(c) : c.plan_type;
+        if (pt && pt !== '提醒' && !allVals.has(pt)) {
+          allVals.set(pt, pt);
         }
       });
       sumSel.innerHTML = `<option value="ALL">全部計畫</option>` +
@@ -1161,8 +1213,9 @@
       const allModalPlans = new Map();
       coursePlans.forEach(p => allModalPlans.set(p.value, p.label));
       yearCourses.forEach(c => {
-        if (c.plan_type && c.plan_type !== '提醒' && !allModalPlans.has(c.plan_type)) {
-          allModalPlans.set(c.plan_type, c.plan_type + '計畫');
+        const pt = isCancelled(c) ? origPlanOf(c) : c.plan_type;
+        if (pt && pt !== '提醒' && !allModalPlans.has(pt)) {
+          allModalPlans.set(pt, pt + '計畫');
         }
       });
       modalSel.innerHTML = [...allModalPlans.entries()]
@@ -1723,7 +1776,7 @@
     activeDraggedBlock = null;
     activeDraggedReminder = null;
     const found = yearCourses.find(c => c.id === courseId);
-    activeDraggedCalendarCourse = found ? { ...found } : null;
+    activeDraggedCalendarCourse = (found && !isCancelled(found)) ? { ...found } : null;
     ev.dataTransfer.effectAllowed = 'copy';
     ev.dataTransfer.setData('text/plain', 'cal_course_' + courseId);
   }
@@ -1791,7 +1844,8 @@
 
   // 空白日期格：只有已複製課程時才接管右鍵（貼上）
   function onCellContextMenu(ev, isoDate) {
-    if (!courseClipboard) return; // 未複製時維持瀏覽器原本右鍵選單
+    const hasCourses = yearCourses.some(c => c.course_date === isoDate && c.plan_type !== '提醒');
+    if (!courseClipboard && !hasCourses) return; // 沒事可做時維持瀏覽器原本右鍵選單
     showCourseMenu(ev, isoDate, null);
   }
 
@@ -1814,8 +1868,22 @@
       html += `<div class="ctx-item" onclick="pasteCourseToDate('${isoDate}', true)">貼上到 ${isoDate}（講師留空，待指派）</div>`;
     }
     if (course && !isReminder) {
-      html += `<div class="ctx-item" onclick="openAssignModal(${course.id})">${course.instructor_name ? '更換講師…' : '指派講師…'}</div>`;
-      html += `<div class="ctx-item" onclick="copyCourseToClipboard(null, ${course.id})">複製此課程</div>`;
+      if (isCancelled(course)) {
+        html += `<div class="ctx-item" onclick="restoreCancelled([${course.id}])">恢復上課（重新列入核銷）</div>`;
+      } else {
+        html += `<div class="ctx-item" onclick="openAssignModal(${course.id})">${course.instructor_name ? '更換講師…' : '指派講師…'}</div>`;
+        html += `<div class="ctx-item ctx-swap" onclick="startSwap(${course.id})">調課（與另一堂互換）…</div>`;
+        html += `<div class="ctx-item" onclick="openCancelModal(${course.id})">停課（颱風、請假）…</div>`;
+        if (swapOf(course)) html += `<div class="ctx-item" onclick="undoSwap(${course.id})">還原這次調課</div>`;
+        html += `<div class="ctx-item" onclick="copyCourseToClipboard(null, ${course.id})">複製此課程</div>`;
+      }
+    }
+    if (!course && isoDate) {
+      const dayList = yearCourses.filter(c => c.course_date === isoDate && c.plan_type !== '提醒');
+      const activeN = dayList.filter(c => !isCancelled(c)).length;
+      const cancIds = dayList.filter(isCancelled).map(c => c.id);
+      if (activeN) html += `<div class="ctx-item${html ? ' ctx-sep' : ''}" onclick="openCancelModal(null, '${isoDate}')">整天停課（颱風等）…　${activeN} 堂</div>`;
+      if (cancIds.length) html += `<div class="ctx-item" onclick="restoreCancelled(${JSON.stringify(cancIds)})">整天恢復上課　${cancIds.length} 堂</div>`;
     }
     if (course) {
       const label = isReminder ? String(course.course_name || '') : courseLabel(course);
@@ -1831,11 +1899,298 @@
     m.style.top = Math.max(4, Math.min(ev.clientY, window.innerHeight - h - 8)) + 'px';
   }
 
+  // ===== 調課與停課 =====
+  function isCancelled(c) { return !!c && c.plan_type === '停課'; }
+  function findCourse(id) { return yearCourses.find(x => String(x.id) === String(id)) || null; }
+  function changeOf(c) { return c ? (courseChanges[String(c.id)] || null) : null; }
+  function origPlanOf(c) {
+    if (!c) return '關懷';
+    if (!isCancelled(c)) return c.plan_type || '關懷';
+    const ch = changeOf(c);
+    return (ch && ch.origPlan) || '關懷';
+  }
+  function swapOf(c) { const ch = changeOf(c); return ch && ch.kind === 'swap' ? ch : null; }
+  function fmtMDW(iso) {
+    const p = String(iso || '').split('-').map(Number);
+    if (p.length !== 3) return iso || '';
+    const w = ['日', '一', '二', '三', '四', '五', '六'][new Date(p[0], p[1] - 1, p[2]).getDay()];
+    return `${p[1]}/${p[2]}（${w}）`;
+  }
+  function courseShortName(c) { return String((c && c.course_name) || '').replace('｜', ' - '); }
+
+  async function loadCourseChanges() {
+    courseChanges = {};
+    try {
+      const { data, error } = await supabaseClient.from('daily_work_checklists')
+        .select('scope_key,note').eq('roc_year', currentRocYear).eq('scope_type', 'course_change');
+      if (error) return;
+      (data || []).forEach(r => { try { courseChanges[String(r.scope_key)] = JSON.parse(r.note || '{}'); } catch (e) {} });
+    } catch (e) {}
+  }
+  async function upsertChanges(rows) {
+    if (!rows.length) return null;
+    const now = new Date().toISOString();
+    const payload = rows.map(r => ({
+      roc_year: currentRocYear, scope_type: 'course_change', scope_key: String(r.id), task_key: 'change',
+      task_label: String(r.label || '').slice(0, 200), is_done: true, note: JSON.stringify(r.obj), updated_at: now
+    }));
+    const { error } = await supabaseClient.from('daily_work_checklists')
+      .upsert(payload, { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    return error || null;
+  }
+  async function removeChanges(ids) {
+    if (!ids.length) return null;
+    const { error } = await supabaseClient.from('daily_work_checklists').delete()
+      .eq('roc_year', currentRocYear).eq('scope_type', 'course_change').in('scope_key', ids.map(String));
+    return error || null;
+  }
+
+  // ---- 停課 ----
+  function openCancelModal(courseId, isoDate) {
+    hidePasteMenu();
+    closeModal();
+    let dateIso = isoDate;
+    let ids = [];
+    if (courseId) {
+      const c = findCourse(courseId);
+      if (!c || isCancelled(c) || c.plan_type === '提醒') return;
+      ids = [c.id];
+      dateIso = c.course_date;
+    }
+    const dayActive = yearCourses.filter(c => c.course_date === dateIso && c.plan_type !== '提醒' && !isCancelled(c));
+    if (!courseId) ids = dayActive.map(c => c.id);
+    if (!ids.length) return;
+    const others = dayActive.filter(c => !ids.some(id => String(id) === String(c.id)));
+    cancelState = { ids, dateIso, others: others.map(c => c.id) };
+    const single = courseId ? findCourse(courseId) : null;
+    document.getElementById('cancelTitle').textContent = single
+      ? `停課：${fmtMDW(dateIso)} ${courseShortName(single)}`
+      : `整天停課：${fmtMDW(dateIso)}（共 ${ids.length} 堂課）`;
+    const row = document.getElementById('cancelWholeDayRow');
+    const chk = document.getElementById('cancelWholeDayChk');
+    chk.checked = false;
+    if (single && others.length) {
+      row.style.display = 'flex';
+      document.getElementById('cancelWholeDayText').textContent = `同一天其他 ${others.length} 堂課也一起停課（颱風、天災時勾選）`;
+    } else {
+      row.style.display = 'none';
+    }
+    document.getElementById('cancelReasonInput').value = '颱風停課';
+    document.getElementById('cancelModal').classList.add('open');
+  }
+  function closeCancelModal() {
+    document.getElementById('cancelModal').classList.remove('open');
+    cancelState = null;
+  }
+  function pickCancelReason(r) {
+    document.getElementById('cancelReasonInput').value = r;
+    if (r === '颱風停課' || r === '天災停課' || r === '據點休息') {
+      const chk = document.getElementById('cancelWholeDayChk');
+      if (document.getElementById('cancelWholeDayRow').style.display !== 'none') chk.checked = true;
+    }
+  }
+  async function applyCancel() {
+    if (!cancelState) return;
+    const reason = document.getElementById('cancelReasonInput').value.trim() || '停課';
+    let ids = [...cancelState.ids];
+    if (document.getElementById('cancelWholeDayChk').checked) ids = ids.concat(cancelState.others);
+    const targets = ids.map(findCourse).filter(c => c && !isCancelled(c) && c.plan_type !== '提醒');
+    if (!targets.length) { closeCancelModal(); return; }
+    const now = new Date().toISOString();
+    const prev = {};
+    targets.forEach(c => { prev[c.id] = changeOf(c); });
+    setStatus('正在標示停課...');
+    const err1 = await upsertChanges(targets.map(c => ({
+      id: c.id, label: c.course_name,
+      obj: { kind: 'cancel', reason, origPlan: c.plan_type || '關懷', at: now, prevSwap: swapOf(c) || null }
+    })));
+    if (err1) { alert('停課紀錄儲存失敗（課程沒有變更）：' + err1.message); setStatus('停課失敗', true); return; }
+    const { error } = await supabaseClient.from('course_schedules').update({ plan_type: '停課' }).in('id', targets.map(c => c.id));
+    if (error) {
+      // 還原紀錄
+      const back = targets.filter(c => prev[c.id]).map(c => ({ id: c.id, label: c.course_name, obj: prev[c.id] }));
+      await upsertChanges(back);
+      await removeChanges(targets.filter(c => !prev[c.id]).map(c => c.id));
+      alert('停課失敗：' + error.message);
+      setStatus('停課失敗', true);
+      return;
+    }
+    closeCancelModal();
+    await loadYearCourses();
+    setStatus(`已將 ${fmtMDW(targets[0].course_date)} ${targets.length} 堂課標示為「${reason}」，不列入核銷與鐘點費`);
+  }
+  async function restoreCancelled(ids) {
+    hidePasteMenu();
+    closeModal();
+    const targets = (ids || []).map(findCourse).filter(isCancelled);
+    if (!targets.length) return;
+    const names = targets.map(c => courseShortName(c)).slice(0, 4).join('、') + (targets.length > 4 ? '…' : '');
+    if (!confirm(`確定要將 ${fmtMDW(targets[0].course_date)} 的 ${targets.length} 堂課恢復上課嗎？\n${names}\n\n恢復後會重新列入核銷與鐘點費。`)) return;
+    setStatus('正在恢復上課...');
+    const byPlan = {};
+    targets.forEach(c => { const p = origPlanOf(c); (byPlan[p] = byPlan[p] || []).push(c.id); });
+    for (const p of Object.keys(byPlan)) {
+      const { error } = await supabaseClient.from('course_schedules').update({ plan_type: p }).in('id', byPlan[p]);
+      if (error) { alert('恢復失敗：' + error.message); setStatus('恢復失敗', true); await loadYearCourses(); return; }
+    }
+    const keepSwap = targets.filter(c => changeOf(c) && changeOf(c).prevSwap);
+    await upsertChanges(keepSwap.map(c => ({ id: c.id, label: c.course_name, obj: changeOf(c).prevSwap })));
+    await removeChanges(targets.filter(c => !(changeOf(c) && changeOf(c).prevSwap)).map(c => c.id));
+    await loadYearCourses();
+    setStatus(`已恢復 ${targets.length} 堂課`);
+  }
+
+  // ---- 調課 ----
+  function renderSwapBar() {
+    let bar = document.getElementById('swapBar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'swapBar';
+      bar.className = 'no-print';
+      document.body.appendChild(bar);
+    }
+    document.body.classList.toggle('swap-picking', !!swapState);
+    if (!swapState) { bar.style.display = 'none'; return; }
+    const c = findCourse(swapState.srcId);
+    bar.innerHTML = `<span>調課：已選 <strong>${escapeHtml(c ? fmtMDW(c.course_date) + ' ' + courseShortName(c) + (c.instructor_name ? '（' + c.instructor_name + '）' : '') : '')}</strong>，請點選要互換的另一堂課（可切換月份）</span><button type="button" onclick="cancelSwapPick()">取消調課</button>`;
+    bar.style.display = 'flex';
+  }
+  function startSwap(courseId) {
+    hidePasteMenu();
+    closeModal();
+    const c = findCourse(courseId);
+    if (!c || isCancelled(c) || c.plan_type === '提醒') return;
+    if (courseClipboard) { courseClipboard = null; renderPasteBar(); }
+    swapState = { srcId: c.id };
+    renderSwapBar();
+    renderCalendar();
+    setStatus('調課：請點選要互換的另一堂課');
+  }
+  function cancelSwapPick() {
+    swapState = null;
+    renderSwapBar();
+    renderCalendar();
+  }
+  function onCourseChipClick(courseId) {
+    if (swapState) {
+      if (String(courseId) === String(swapState.srcId)) { cancelSwapPick(); return; }
+      const t = findCourse(courseId);
+      if (!t || isCancelled(t)) { setStatus('停課的課程不能調課，請點選其他課程', true); return; }
+      openSwapConfirm(swapState.srcId, courseId);
+      return;
+    }
+    openEditModal(courseId);
+  }
+  function openSwapConfirm(aId, bId) {
+    const A = findCourse(aId), B = findCourse(bId);
+    if (!A || !B) return;
+    swapPending = { aId: A.id, bId: B.id };
+    const card = c => `<div class="swap-card"><div class="swap-date">${fmtMDW(c.course_date)}</div><div><b>${escapeHtml(courseShortName(c))}</b></div><div>${escapeHtml(c.time_slot || '')}</div><div>講師：${escapeHtml(c.instructor_name || '未指派')}</div></div>`;
+    document.getElementById('swapPair').innerHTML = card(A) + '<div class="swap-arrow">⇄</div>' + card(B);
+    const iA = A.instructor_name || '未指派', iB = B.instructor_name || '未指派';
+    const sameDay = A.course_date === B.course_date;
+    document.getElementById('swapByDateBtn').disabled = sameDay;
+    document.getElementById('swapByDateText').textContent = sameDay
+      ? '兩堂課在同一天，不需要互換日期'
+      : `${courseShortName(A)}（${iA}）改到 ${fmtMDW(B.course_date)}；${courseShortName(B)}（${iB}）改到 ${fmtMDW(A.course_date)}`;
+    document.getElementById('swapByInstBtn').disabled = (A.instructor_name || '') === (B.instructor_name || '');
+    document.getElementById('swapByInstText').textContent = (A.instructor_name || '') === (B.instructor_name || '')
+      ? '兩堂課是同一位講師，不需要互換講師'
+      : `${fmtMDW(A.course_date)} 改由 ${iB} 上課；${fmtMDW(B.course_date)} 改由 ${iA} 上課`;
+    document.getElementById('swapModal').classList.add('open');
+  }
+  function closeSwapModal() {
+    document.getElementById('swapModal').classList.remove('open');
+    swapPending = null;
+  }
+  async function applySwap(mode) {
+    if (!swapPending) return;
+    const A = findCourse(swapPending.aId), B = findCourse(swapPending.bId);
+    if (!A || !B) { closeSwapModal(); return; }
+    const sa = swapOf(A), sb = swapOf(B);
+    const isUndo = sa && sb && sa.mode === mode && String(sa.partnerId) === String(B.id) && String(sb.partnerId) === String(A.id);
+    setStatus('正在調課...');
+    const upd = mode === 'date'
+      ? [[A.id, { course_date: B.course_date }], [B.id, { course_date: A.course_date }]]
+      : [[A.id, { instructor_name: B.instructor_name || null }], [B.id, { instructor_name: A.instructor_name || null }]];
+    for (const [id, patch] of upd) {
+      const { error } = await supabaseClient.from('course_schedules').update(patch).eq('id', id);
+      if (error) { alert('調課失敗：' + error.message); setStatus('調課失敗', true); closeSwapModal(); await loadYearCourses(); return; }
+    }
+    if (isUndo) {
+      await removeChanges([A.id, B.id]);
+    } else {
+      const now = new Date().toISOString();
+      const err = await upsertChanges([
+        { id: A.id, label: A.course_name, obj: { kind: 'swap', mode, partnerId: B.id, origDate: A.course_date, origInstructor: A.instructor_name || '', partnerLabel: courseShortName(B), at: now } },
+        { id: B.id, label: B.course_name, obj: { kind: 'swap', mode, partnerId: A.id, origDate: B.course_date, origInstructor: B.instructor_name || '', partnerLabel: courseShortName(A), at: now } }
+      ]);
+      if (err) alert('課程已互換，但「調課」標示儲存失敗：' + err.message);
+    }
+    closeSwapModal();
+    swapState = null;
+    renderSwapBar();
+    await loadYearCourses();
+    setStatus(isUndo ? '已還原成原本的安排' : (mode === 'date' ? `已互換日期：${fmtMDW(A.course_date)} ⇄ ${fmtMDW(B.course_date)}` : `已互換講師：${A.instructor_name || '未指派'} ⇄ ${B.instructor_name || '未指派'}`));
+  }
+  async function undoSwap(courseId) {
+    hidePasteMenu();
+    closeModal();
+    const c = findCourse(courseId);
+    const sw = swapOf(c);
+    if (!c || !sw) return;
+    const p = findCourse(sw.partnerId);
+    const psw = swapOf(p);
+    const partnerOk = p && psw && String(psw.partnerId) === String(c.id);
+    const what = sw.mode === 'date' ? `日期還原為 ${fmtMDW(sw.origDate)}` : `講師還原為 ${sw.origInstructor || '未指派'}`;
+    if (!confirm(`確定要還原這次調課嗎？\n${courseShortName(c)}：${what}${partnerOk ? `\n${courseShortName(p)}：${psw.mode === 'date' ? '日期還原為 ' + fmtMDW(psw.origDate) : '講師還原為 ' + (psw.origInstructor || '未指派')}` : ''}`)) return;
+    const patchOf = (rec) => rec.mode === 'date' ? { course_date: rec.origDate } : { instructor_name: rec.origInstructor || null };
+    const list = [[c, sw]];
+    if (partnerOk) list.push([p, psw]);
+    for (const [course, rec] of list) {
+      const { error } = await supabaseClient.from('course_schedules').update(patchOf(rec)).eq('id', course.id);
+      if (error) { alert('還原失敗：' + error.message); await loadYearCourses(); return; }
+    }
+    await removeChanges(list.map(([course]) => course.id));
+    await loadYearCourses();
+    setStatus('已還原調課');
+  }
+  function changeLine(c) {
+    if (isCancelled(c)) {
+      const ch = changeOf(c);
+      return `<div class="chip-cancel-reason">${escapeHtml((ch && ch.reason) || '停課')}・不列核銷</div>`;
+    }
+    const sw = swapOf(c);
+    if (sw) {
+      return `<div class="chip-swap">⇄ 調課・${sw.mode === 'date' ? '原 ' + escapeHtml(fmtMDW(sw.origDate)) : '原講師 ' + escapeHtml(sw.origInstructor || '未指派')}</div>`;
+    }
+    return '';
+  }
+  function renderModalChangeBox(c) {
+    const box = document.getElementById('modalChangeBox');
+    if (!box) return;
+    if (!c || c.plan_type === '提醒') { box.style.display = 'none'; box.innerHTML = ''; return; }
+    const ch = changeOf(c);
+    let html = '';
+    if (isCancelled(c)) {
+      html += `<div class="modal-change-info"><span class="chip-cancel-badge">停課</span>${escapeHtml((ch && ch.reason) || '停課')}・此堂不列入核銷、鐘點費</div>`;
+      html += `<button type="button" class="btn btn-primary btn-sm" onclick="restoreCancelled([${c.id}])">恢復上課</button>`;
+    } else {
+      const sw = swapOf(c);
+      if (sw) html += `<div class="modal-change-info"><span class="chip-swap-badge">調</span>${sw.mode === 'date' ? '原本在 ' + escapeHtml(fmtMDW(sw.origDate)) : '原講師 ' + escapeHtml(sw.origInstructor || '未指派')}，與「${escapeHtml(sw.partnerLabel || '')}」互調</div>`;
+      html += `<button type="button" class="btn btn-swap btn-sm" onclick="startSwap(${c.id})">調課（與另一堂互換）</button>`;
+      html += `<button type="button" class="btn btn-outline btn-sm" onclick="openCancelModal(${c.id})">停課（颱風、請假）</button>`;
+      if (sw) html += `<button type="button" class="btn btn-outline btn-sm" onclick="undoSwap(${c.id})">還原調課</button>`;
+    }
+    box.innerHTML = html;
+    box.style.display = 'flex';
+  }
+
   // ===== 未指派講師提醒與批次指派 =====
   let flagFixedCare = (localStorage.getItem('lz_flag_care_fixed') === '1');
 
   function needsInstructor(c) {
-    if (!c || c.plan_type === '提醒') return false;
+    if (!c || c.plan_type === '提醒' || c.plan_type === '停課') return false;
     if (String(c.instructor_name || '').trim()) return false;
     if (!flagFixedCare && c.plan_type === '關懷' && String(c.course_name || '').startsWith('關懷常態活動')) return false;
     return true;
@@ -2060,6 +2415,7 @@
       courseClipboard = null;
       renderPasteBar();
     }
+    await removeChanges([courseId]);
     await loadYearCourses();
     setStatus(`已刪除 ${c.course_date}「${label}」`);
   }
@@ -2078,6 +2434,7 @@
     if (e.key === 'Escape') {
       hidePasteMenu();
       if (courseClipboard) clearCourseClipboard();
+      if (swapState) cancelSwapPick();
     }
   });
 
@@ -2130,7 +2487,9 @@
       return;
     }
     yearCourses = data || [];
-    setStatus(`已同步 ${currentRocYear} 年度雲端課表（共 ${yearCourses.length} 堂）`);
+    await loadCourseChanges();
+    const cancelN = yearCourses.filter(isCancelled).length;
+    setStatus(`已同步 ${currentRocYear} 年度雲端課表（共 ${yearCourses.length} 堂${cancelN ? `，其中停課 ${cancelN} 堂` : ''}）`);
     renderPlanSelectOptions();
     renderMonthTabs();
     renderCalendar();
@@ -2321,20 +2680,32 @@
             `;
           }
           const nameParts = parseCourseNameParts(c.course_name);
+          const cancelled = isCancelled(c);
+          const swapped = !cancelled && !!swapOf(c);
+          const showPlan = cancelled ? origPlanOf(c) : pType;
+          const chipCls = [
+            'course-chip', 'type-' + showPlan,
+            courseClipboard && courseClipboard.id === c.id ? 'is-copied' : '',
+            needsInstructor(c) ? 'no-instructor' : '',
+            cancelled ? 'is-cancelled' : '',
+            swapped ? 'is-swapped' : '',
+            swapState && String(swapState.srcId) === String(c.id) ? 'is-swap-src' : ''
+          ].filter(Boolean).join(' ');
           return `
-            <div class="course-chip type-${pType}${courseClipboard && courseClipboard.id === c.id ? ' is-copied' : ''}${needsInstructor(c) ? ' no-instructor' : ''}"
-                 draggable="true"
+            <div class="${chipCls}"
+                 draggable="${cancelled ? 'false' : 'true'}"
                  ondragstart="onCalendarCourseDragStart(event, ${c.id})"
-                 style="border-left-color:${escapeHtml(getPlanColor(pType))}; background:${hexToRgbaBg(getPlanColor(pType), 0.1)};"
-                 onclick="openEditModal(${c.id}); event.stopPropagation();"
+                 style="border-left-color:${escapeHtml(getPlanColor(showPlan))}; background:${hexToRgbaBg(getPlanColor(showPlan), 0.1)};"
+                 onclick="onCourseChipClick(${c.id}); event.stopPropagation();"
                  oncontextmenu="onChipContextMenu(event, ${c.id})"
-                 title="點擊編輯，或直接按住拖曳到其他日期格子複製">
-              <button type="button" class="chip-copy-btn no-print" onclick="copyCourseToClipboard(event, ${c.id})" title="複製此課程，再到想要的日期按右鍵貼上（也可直接按住卡片拖曳到目標日期）">複製</button>
-              <div><span class="chip-plan-badge">${escapeHtml(pType)}</span><span class="chip-title">${escapeHtml(nameParts.category)}</span></div>
+                 title="${cancelled ? '已停課，不列入核銷與鐘點費。點擊或按右鍵可恢復上課' : swapped ? '調課的課程。點擊編輯，按右鍵可還原調課' : '點擊編輯；按右鍵可調課、停課；按住拖曳到其他日期可複製'}">
+              ${cancelled ? '' : `<button type="button" class="chip-copy-btn no-print" onclick="copyCourseToClipboard(event, ${c.id})" title="複製此課程，再到想要的日期按右鍵貼上（也可直接按住卡片拖曳到目標日期）">複製</button>`}
+              <div>${cancelled ? '<span class="chip-cancel-badge">停課</span>' : ''}${swapped ? '<span class="chip-swap-badge">調</span>' : ''}<span class="chip-plan-badge">${escapeHtml(showPlan)}</span><span class="chip-title">${escapeHtml(nameParts.category)}</span></div>
               ${nameParts.topic ? `<div class="chip-topic">${escapeHtml(nameParts.topic)}</div>` : ''}
               ${c.time_slot ? `<div class="chip-reimburse-time">${escapeHtml(c.time_slot)}</div>` : ''}
               ${c.actual_time_slot ? `<div class="chip-actual-time">實際：${escapeHtml(c.actual_time_slot)}</div>` : ''}
               ${c.instructor_name ? `<div class="chip-instructor">${escapeHtml(c.instructor_name)}</div>` : (needsInstructor(c) ? `<div class="chip-no-instructor">待指派講師</div>` : '')}
+              ${changeLine(c)}
             </div>
           `;
         }).join('');
@@ -2350,6 +2721,7 @@
               <div>
                 <span class="day-num">${dayNum}</span>
                 ${holidayName ? `<span class="holiday-tag">${holidayName}</span>` : ''}
+                ${(() => { const act = dayCourses.filter(x => x.plan_type !== '提醒'); if (!act.length || !act.every(isCancelled)) return ''; const ch = changeOf(act[0]); return `<span class="day-cancel-tag">${escapeHtml((ch && ch.reason) || '停課')}</span>`; })()}
               </div>
               <button type="button" class="add-day-btn" title="手動新增單堂課程">＋</button>
             </div>
@@ -2538,7 +2910,7 @@
 
     const filtered = yearCourses.filter(c => {
       const p = c.plan_type || '關懷';
-      if (p === '提醒') return false; // 提醒事項不混入課程核銷日期總覽
+      if (p === '提醒' || p === '停課') return false; // 提醒事項與停課不混入課程核銷日期總覽
       if (planFilter !== 'ALL' && p !== planFilter) return false;
       const m = parseInt(c.course_date.split('-')[1], 10);
       if (qFilter === 'Q1' && !(m >= 1 && m <= 3)) return false;
@@ -2738,6 +3110,7 @@
   }
 
   function openNewModal(isoDate) {
+    if (swapState) { setStatus('調課中：請點選要互換的課程，或按「取消調課」', true); return; }
     document.getElementById('modalTitle').textContent = `新增課程或提醒（${isoDate}）`;
     document.getElementById('modalCourseId').value = '';
     document.getElementById('modalDateIso').value = isoDate;
@@ -2749,6 +3122,7 @@
     document.getElementById('modalReminderColor').value = '#e11d48';
     document.getElementById('modalInstructor').value = '';
     document.getElementById('modalDeleteBtn').style.display = 'none';
+    renderModalChangeBox(null);
     onModalPlanTypeChange();
     document.getElementById('courseModal').classList.add('open');
   }
@@ -2761,7 +3135,7 @@
     document.getElementById('modalTitle').textContent = isReminder ? `編輯提醒事項（${c.course_date}）` : `編輯課程（${c.course_date}）`;
     document.getElementById('modalCourseId').value = c.id;
     document.getElementById('modalDateIso').value = c.course_date;
-    document.getElementById('modalPlanType').value = c.plan_type || '關懷';
+    document.getElementById('modalPlanType').value = isCancelled(c) ? origPlanOf(c) : (c.plan_type || '關懷');
     document.getElementById('modalCourseName').value = isReminder ? (c.course_name || '') : parts.category;
     document.getElementById('modalCourseTopic').value = isReminder ? '' : parts.topic;
     document.getElementById('modalReimburseTime').value = isReminder ? (c.time_slot || '') : (c.time_slot || '09:00-11:00');
@@ -2770,6 +3144,7 @@
     document.getElementById('modalInstructor').value = c.instructor_name || '';
     document.getElementById('modalDeleteBtn').textContent = isReminder ? '刪除此提醒' : '刪除此堂';
     document.getElementById('modalDeleteBtn').style.display = 'inline-block';
+    renderModalChangeBox(c);
     onModalPlanTypeChange();
     document.getElementById('courseModal').classList.add('open');
   }
@@ -2803,6 +3178,13 @@
       instructor_name: instructorName || null
     };
 
+    const editing = id ? findCourse(id) : null;
+    if (editing && isCancelled(editing) && !isReminder) {
+      // 停課中的課程：仍維持停課，只更新記錄裡的原計畫
+      const ch = Object.assign({ kind: 'cancel', reason: '停課' }, changeOf(editing) || {}, { origPlan: planType });
+      await upsertChanges([{ id: editing.id, label: courseName, obj: ch }]);
+      payload.plan_type = '停課';
+    }
     if (id) {
       const { error } = await supabaseClient.from('course_schedules').update(payload).eq('id', id);
       if (error) { alert('更新失敗：' + error.message); return; }
@@ -2821,6 +3203,7 @@
     if (!confirm('確定要刪除這堂課程嗎？')) return;
     const { error } = await supabaseClient.from('course_schedules').delete().eq('id', id);
     if (error) { alert('刪除失敗：' + error.message); return; }
+    await removeChanges([id]);
     closeModal();
     await loadYearCourses();
   }
@@ -3141,6 +3524,45 @@
   </div>
 </div>
 
+
+<!-- 調課：兩堂課互換 -->
+<div class="modal-backdrop" id="swapModal">
+  <div class="modal-box" style="max-width: 540px;">
+    <h4>調課：兩堂課互換</h4>
+    <div class="swap-pair" id="swapPair"></div>
+    <div class="swap-choices">
+      <button type="button" class="swap-choice" id="swapByDateBtn" onclick="applySwap('date')"><b>互換日期（老師連同課程一起換日子）</b><span id="swapByDateText"></span></button>
+      <button type="button" class="swap-choice" id="swapByInstBtn" onclick="applySwap('inst')"><b>只互換講師（日期、課程不動）</b><span id="swapByInstText"></span></button>
+    </div>
+    <div class="care-hint" style="margin:10px 0 0 0;">調課後兩堂課都會標示橘色「調」。核銷、鐘點費依調整後的日期與講師計算；之後可隨時「還原調課」。</div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeSwapModal()">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 停課（颱風、請假） -->
+<div class="modal-backdrop" id="cancelModal">
+  <div class="modal-box" style="max-width: 470px;">
+    <h4 id="cancelTitle">停課</h4>
+    <div class="form-group">
+      <label>停課原因</label>
+      <div class="reason-chips">
+        <button type="button" class="reason-chip" onclick="pickCancelReason('颱風停課')">颱風停課</button>
+        <button type="button" class="reason-chip" onclick="pickCancelReason('天災停課')">天災停課</button>
+        <button type="button" class="reason-chip" onclick="pickCancelReason('講師請假')">講師請假</button>
+        <button type="button" class="reason-chip" onclick="pickCancelReason('據點休息')">據點休息</button>
+      </div>
+      <input type="text" id="cancelReasonInput" placeholder="也可自行輸入，如：防疫停課">
+    </div>
+    <label class="f-check" id="cancelWholeDayRow"><input type="checkbox" id="cancelWholeDayChk"> <span id="cancelWholeDayText"></span></label>
+    <div class="care-hint" style="margin:4px 0 0 0;">停課的課程仍留在行事曆上（灰色、刪除線），但<strong>不列入核銷、講師鐘點費與所得稅統計，也不印簽到表</strong>。可隨時按「恢復上課」。</div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeCancelModal()">取消</button>
+      <button type="button" class="btn btn-amber" onclick="applyCancel()">確定停課</button>
+    </div>
+  </div>
+</div>
 
 <!-- 設定週一至週五固定關懷課程名稱與講師彈窗（免拖曳積木） -->
 <div class="modal-backdrop" id="careWeekdayModal">
