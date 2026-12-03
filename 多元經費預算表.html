@@ -2,6 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="UTF-8">
+  <meta name="lz-file" content="多元經費預算表.html">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>多元經費預算表 ｜ 老庄社區照顧關懷據點</title>
   <script src="config.js"></script>
@@ -272,6 +273,11 @@
       background: #fffafb;
     }
     .cell-num { text-align: right; }
+    .lecturer-pick { display: flex; align-items: center; gap: 5px; margin-top: 6px; }
+    .lecturer-pick .lp-label { font-size: 0.78rem; font-weight: bold; color: #475569; white-space: nowrap; }
+    .lecturer-pick .cell-input { font-size: 0.86rem; padding: 3px 6px; }
+    .lecturer-pick .cell-input.is-empty { background: #fff7ed; border-color: #fdba74; }
+    .lp-hire { font-size: 0.72rem; color: #64748b; white-space: nowrap; }
     .cell-center { text-align: center; }
 
     .inline-flex-row {
@@ -350,7 +356,7 @@
   <!-- 頂部控制列 -->
   <div class="header-card no-print">
     <div>
-      <h1 class="header-title">多元經費預算表（計畫書課程與經費編列）</h1>
+      <h1 class="header-title">多元經費預算表</h1>
       <p class="header-sub">依序整合《01 經費預算表》與《02 經費總表》，區隔「據點核心課程（8-10時段上限4門）」與「其他自主規劃課程（上限1門）」，支援雲端同步儲存與一鍵複製貼上 Word。</p>
       <div id="syncStatus" class="sync-badge">準備就緒（尚未連線雲端或使用本機儲存）</div>
     </div>
@@ -469,6 +475,8 @@
     </div>
   </div>
 </div>
+
+<datalist id="lecturerDatalist"></datalist>
 
 <script>
   const STORAGE_KEY_MULTI_BUDGET = 'laozhuang_multi_budget_plan_v2';
@@ -831,6 +839,62 @@
     alert(`已將 ${yr} 年度多元經費預算表同步儲存至雲端資料庫！`);
   }
 
+  // ===== 講師名單（讀取「講師資料」的 instructors 資料表） =====
+  let lecturerList = [];
+  const FALLBACK_LECTURERS = [
+    { name: '林熙鈴', hire_type: '外聘', status: '服務中' },
+    { name: '張國堂', hire_type: '外聘', status: '服務中' },
+    { name: '鄧美續', hire_type: '內聘', status: '服務中' },
+    { name: '蔡牡連', hire_type: '內聘', status: '服務中' },
+    { name: '黃仲慧', hire_type: '外聘', status: '服務中' }
+  ];
+  async function loadLecturers() {
+    lecturerList = [];
+    if (supabaseClient) {
+      try {
+        const { data, error } = await supabaseClient
+          .from('instructors')
+          .select('name, status, hire_type, staff_number')
+          .order('staff_number', { ascending: true });
+        if (!error && Array.isArray(data)) {
+          lecturerList = data.filter(r => r.name && String(r.name).trim()).map(r => ({
+            name: String(r.name).trim(), hire_type: r.hire_type || '', status: r.status || '服務中'
+          }));
+        }
+      } catch (e) {}
+    }
+    if (lecturerList.length === 0) lecturerList = FALLBACK_LECTURERS.slice();
+    // 服務中的排前面
+    lecturerList.sort((a, b) => (a.status === '服務中' ? 0 : 1) - (b.status === '服務中' ? 0 : 1));
+    const dl = document.getElementById('lecturerDatalist');
+    if (dl) {
+      dl.innerHTML = lecturerList.map(l => {
+        const tag = [l.hire_type, l.status !== '服務中' ? l.status : ''].filter(Boolean).join('・');
+        return `<option value="${esc(l.name)}">${esc(tag)}</option>`;
+      }).join('');
+    }
+  }
+  function findLecturer(name) {
+    const n = String(name || '').trim();
+    return lecturerList.find(l => l.name === n) || null;
+  }
+  function lecturerHireLabel(name) {
+    const l = findLecturer(name);
+    return l && l.hire_type ? `<span class="lp-hire">${esc(l.hire_type)}</span>` : '';
+  }
+  // 選講師：記錄在課程上，並依講師資料的內／外聘自動切換說明欄的內外聘
+  function onInstructorPick(idx, val) {
+    const plan = ensurePlan(getYear());
+    const c = plan.courses[idx];
+    if (!c) return;
+    c.instructor = String(val || '').trim();
+    const l = findLecturer(c.instructor);
+    if (l && l.hire_type.includes('內聘')) c.hireType = 'internal';
+    else if (l && l.hire_type.includes('外聘')) c.hireType = 'external';
+    saveLocal();
+    renderAll();
+  }
+
   function toggleRefChart() {
     refChartVisible = !refChartVisible;
     document.getElementById('refChartBody').style.display = refChartVisible ? 'block' : 'none';
@@ -1070,7 +1134,11 @@
             </div>
             <input type="text" list="${datalistId}" class="cell-input td-bold" value="${esc(c.name)}" onchange="updateCourseField(${idx}, 'name', this.value)" placeholder="輸入或從下拉選單選課程">
             ${datalistHtml}
-            <div class="no-print" style="font-size:0.75rem; color:#64748b; margin-top:4px;">點擊上方框可選「${esc(c.series)}」主題或自訂名稱</div>
+            <div class="no-print lecturer-pick">
+              <span class="lp-label">講師</span>
+              <input type="text" list="lecturerDatalist" class="cell-input ${c.instructor ? '' : 'is-empty'}" value="${esc(c.instructor || '')}" placeholder="選擇或輸入講師" onchange="onInstructorPick(${idx}, this.value)">
+              ${lecturerHireLabel(c.instructor)}
+            </div>
             <div class="print-only" style="font-size:8.8pt; color:#334155; margin-top:4px;">【${esc(typeLabel)}／${esc(c.series)}】</div>
           </td>
           <td class="td-center">講師費</td>
@@ -1159,7 +1227,7 @@
           <tr>
             <td class="td-center"><span class="${badgeClass}">${esc(typeShort)}</span></td>
             <td class="td-center">${esc(item.series)}</td>
-            <td>${esc(item.name)}</td>
+            <td>${esc(item.name)}${item.instructor ? `<span class="no-print" style="color:#64748b; font-size:0.8rem;">（${esc(item.instructor)}）</span>` : ''}</td>
             <td class="td-right">
               <input type="number" class="cell-input cell-num" value="${item.approvedAmount}" onchange="updateCourseField(${item.originalIdx}, 'approvedAmount', this.value)">
             </td>
@@ -1386,6 +1454,7 @@
     renderReferenceChart();
     loadLocal();
     initSupabase();
+    await loadLecturers();
     const yr = getYear();
     await loadFromDatabase(yr);
     renderAll();
