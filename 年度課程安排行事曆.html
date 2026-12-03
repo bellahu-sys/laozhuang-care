@@ -612,6 +612,12 @@
     .dock-more[open] > summary { margin-bottom: 8px; }
     .color-input { width: 30px; height: 26px; padding: 1px; border: 1px solid #cbd5e1; border-radius: 4px; cursor: pointer; }
     .color-swatch { width: 18px; height: 18px; }
+    .care-hint { font-size: 0.8rem; color: #64748b; margin: -6px 0 10px 0; line-height: 1.5; }
+    .care-grid { display: grid; grid-template-columns: 56px 1.4fr 1fr 118px 128px; gap: 6px; align-items: center; background: #f8fafc; padding: 7px 8px; border-radius: 6px; border: 1px solid #cbd5e1; }
+    .care-grid-head { background: transparent; border: none; padding: 0 8px; font-size: 0.78rem; font-weight: bold; color: #475569; }
+    .care-grid input { padding: 6px 8px !important; font-size: 0.86rem !important; }
+    .care-grid input.care-reimburse { color: #1e3a8a; font-weight: bold; }
+    .care-grid input.care-actual { color: #64748b; }
     .oneoff-box { margin: 4px 0 8px 0; padding: 8px; border: 1.5px dashed #f59e0b; border-radius: 7px; background: #fff; text-align: center; }
     .oneoff-chip { max-width: 100%; justify-content: center; font-size: 0.86rem; padding: 6px 12px; }
     .oneoff-chip.is-empty { cursor: not-allowed; color: #94a3b8; }
@@ -2759,14 +2765,19 @@
     const cfg = getCareWeekdayConfig();
     const dayLabels = { 1: '星期一', 2: '星期二', 3: '星期三', 4: '星期四', 5: '星期五' };
     const rowsEl = document.getElementById('careWeekdayRows');
-    rowsEl.innerHTML = [1, 2, 3, 4, 5].map(dow => {
+    const head = `
+        <div class="care-grid care-grid-head">
+          <div></div><div>課程名稱</div><div>授課講師</div><div>核銷時間</div><div>實際上課時間</div>
+        </div>`;
+    rowsEl.innerHTML = head + [1, 2, 3, 4, 5].map(dow => {
       const item = cfg[dow] || { course_name: '關懷常態活動', instructor_name: '', time_slot: '09:00-11:00' };
       return `
-        <div style="display:grid; grid-template-columns: 78px 1.4fr 1fr 110px; gap:6px; align-items:center; background:#f8fafc; padding:8px; border-radius:6px; border:1px solid #cbd5e1;">
+        <div class="care-grid">
           <div style="font-weight:bold; color:#1e293b;">${dayLabels[dow]}</div>
           <input type="text" id="care_name_${dow}" value="${escapeHtml(item.course_name)}" placeholder="課程名稱">
           <input type="text" id="care_inst_${dow}" list="instructorDatalist" value="${escapeHtml(item.instructor_name)}" placeholder="授課講師">
-          <input type="text" id="care_time_${dow}" value="${escapeHtml(item.time_slot || '09:00-11:00')}" placeholder="時間">
+          <input type="text" id="care_time_${dow}" class="care-reimburse" value="${escapeHtml(item.time_slot || '09:00-11:00')}" placeholder="如：09:00-11:00" title="核銷時間（月曆上藍字主顯示）">
+          <input type="text" id="care_actual_${dow}" class="care-actual" value="${escapeHtml(item.actual_time_slot || '')}" placeholder="選填" title="實際上課時間（月曆上灰字顯示）">
         </div>
       `;
     }).join('');
@@ -2783,7 +2794,8 @@
       const cName = document.getElementById(`care_name_${dow}`)?.value.trim() || '關懷常態活動';
       const inst = document.getElementById(`care_inst_${dow}`)?.value.trim() || '';
       const tSlot = document.getElementById(`care_time_${dow}`)?.value.trim() || '09:00-11:00';
-      cfg[dow] = { course_name: cName, instructor_name: inst, time_slot: tSlot };
+      const aSlot = document.getElementById(`care_actual_${dow}`)?.value.trim() || '';
+      cfg[dow] = { course_name: cName, instructor_name: inst, time_slot: tSlot, actual_time_slot: aSlot };
     });
     localStorage.setItem(CARE_WEEKDAY_STORAGE_KEY, JSON.stringify(cfg));
     closeCareWeekdayModal();
@@ -2801,6 +2813,7 @@
       plan_type: '關懷',
       course_name: dayCfg.course_name || '關懷常態活動',
       time_slot: dayCfg.time_slot || '09:00-11:00',
+      actual_time_slot: dayCfg.actual_time_slot || null,
       instructor_name: dayCfg.instructor_name || null
     };
   }
@@ -3039,8 +3052,9 @@
 
 <!-- 設定週一至週五固定關懷課程名稱與講師彈窗（免拖曳積木） -->
 <div class="modal-backdrop" id="careWeekdayModal">
-  <div class="modal-box" style="max-width: 580px;">
+  <div class="modal-box" style="max-width: 760px;">
     <h4>設定週一至週五固定關懷課程</h4>
+    <div class="care-hint">核銷時間在月曆上用藍字顯示；實際上課時間用灰字顯示「實際：…」，和課程積木相同。設定只套用到之後「填滿本月／全年」新排入的關懷課。</div>
     <div id="careWeekdayRows" style="display:flex; flex-direction:column; gap:8px;"></div>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" onclick="closeCareWeekdayModal()">取消</button>
