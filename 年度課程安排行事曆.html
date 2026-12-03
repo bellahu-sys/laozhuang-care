@@ -556,9 +556,37 @@
       .calendar-grid td:hover .add-day-btn, .course-chip:hover .chip-copy-btn { opacity: 1; }
     }
 
+    /* ===== 各計畫課程排定日期（直接展開的精簡版） ===== */
+    .summary-panel { margin-top: 14px; border: 1px solid #99f6e4; border-radius: 8px; background: #f0fdfa; padding: 8px 10px; }
+    .summary-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+    .summary-head-title { font-weight: bold; color: #115e59; font-size: 0.95rem; }
+    #scheduleSummaryContainer { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 6px; align-items: start; }
+    .plan-row {
+      display: grid; grid-template-columns: 118px 1fr; gap: 8px; align-items: start;
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 7px; padding: 6px 8px;
+    }
+    .plan-row-head { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding-top: 2px; }
+    .plan-row-meta { font-size: 0.74rem; color: #475569; font-weight: bold; line-height: 1.3; }
+    .plan-row-items { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+    .sum-item {
+      flex: 1 1 200px; max-width: 100%; min-width: 180px;
+      border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 7px; background: #f8fafc;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .sum-item-title { font-size: 0.82rem; line-height: 1.3; }
+    .sum-item-title .muted { color: #64748b; font-size: 0.74rem; }
+    .sum-item-dates {
+      font-size: 0.8rem; font-weight: bold; color: #0f172a; line-height: 1.35; cursor: pointer;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .sum-item-dates.expanded { display: block; }
+    .sum-item-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+    .sum-item-btns .btn-copy-sm { padding: 1px 6px; font-size: 0.72rem; }
+    @media (max-width: 700px) { #scheduleSummaryContainer { grid-template-columns: 1fr; } .plan-row { grid-template-columns: 1fr; } }
+
     @media print {
       @page { size: A4 landscape; margin: 8mm; }
-      .left-dock-panel, .summary-top-box, .summary-fold, .sticky-cal-nav, .batch-bar, .no-print, .add-day-btn, .btn-link-report { display: none !important; }
+      .left-dock-panel, .summary-top-box, .summary-fold, .summary-panel, .sticky-cal-nav, .batch-bar, .no-print, .add-day-btn, .btn-link-report { display: none !important; }
       body { background: #fff !important; }
       .page-wrap, .page-wrap.left-collapsed {
         display: block !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important;
@@ -765,12 +793,10 @@
       <tbody id="calendarBody"></tbody>
     </table>
 
-    <!-- 各計畫課程排定日期總覽（預設收合；展開後可複製各計畫日期供核銷使用） -->
-    <details class="summary-fold">
-      <summary>各計畫課程排定日期總覽（展開後可依計畫複製日期）</summary>
-    <div class="summary-top-box">
-      <div class="summary-top-header">
-        <div class="summary-top-title">各計畫課程排定日期總覽</div>
+    <!-- 各計畫課程排定日期總覽（直接展開，依計畫一列一列排，可直接複製日期） -->
+    <section class="summary-panel" id="summaryPanel">
+      <div class="summary-head">
+        <span class="summary-head-title">各計畫課程排定日期</span>
         <div class="summary-top-controls">
           <select id="summaryPlanFilter" style="width:auto; padding:4px 8px; font-size:0.84rem;" onchange="renderScheduleSummary()">
             <option value="ALL">全部計畫</option>
@@ -786,14 +812,11 @@
             <input type="checkbox" id="mergeSeriesCheckbox" checked onchange="renderScheduleSummary()">
             合併同系列堂次
           </label>
-          <button type="button" class="btn btn-outline" style="padding:4px 8px; font-size:0.8rem;" onclick="toggleAllPlanCards(true)">全部展開</button>
-          <button type="button" class="btn btn-outline" style="padding:4px 8px; font-size:0.8rem;" onclick="toggleAllPlanCards(false)">全部收合</button>
-          <button type="button" class="btn btn-primary" style="padding:5px 10px; font-size:0.82rem;" onclick="copyAllFilteredSummary()">複製全部總覽</button>
+          <button type="button" class="btn btn-primary" style="padding:5px 10px; font-size:0.82rem;" onclick="copyAllFilteredSummary()">複製全部</button>
         </div>
       </div>
       <div id="scheduleSummaryContainer"></div>
-    </div>
-    </details>
+    </section>
   </div>
 </div>
 
@@ -2362,57 +2385,47 @@
       }
     });
 
-    const cardsHtml = planKeys.map(planName => {
+    const fmtShort = (it) => {
+      const p = it.course_date.split('-');
+      return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
+    };
+
+    const rowsHtml = planKeys.map(planName => {
       const groups = byPlan.get(planName);
       const totalLessons = groups.reduce((sum, g) => sum + g.items.length, 0);
-      const isOpen = Boolean(planOpenState[planName]);
+      const color = getPlanColor(planName);
+      const planArg = escapeHtml(planName).replace(/'/g, '&#39;');
 
-      const stripItemsHtml = groups.map(g => {
-        const shortDates = g.items.map(it => {
-          const p = it.course_date.split('-');
-          return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
-        }).join('、');
-
+      const itemsHtml = groups.map(g => {
+        const shortDates = g.items.map(fmtShort).join('、');
         const instStr = [...g.instructors].join('、');
-
         return `
-          <div class="horizontal-course-item">
-            <div class="horizontal-course-top">
-              <div>
-                <strong>${escapeHtml(g.title)}</strong>
-                <span style="color:#64748b; font-size:0.76rem;">(${g.items.length}堂)</span>
-                ${instStr ? `<span style="color:#475569; font-size:0.75rem;">· ${escapeHtml(instStr)}</span>` : ''}
-              </div>
+          <div class="sum-item">
+            <div class="sum-item-title">
+              <strong>${escapeHtml(g.title)}</strong>
+              <span class="muted">${g.items.length}堂${instStr ? '・' + escapeHtml(instStr) : ''}</span>
             </div>
-            <div class="dates-text-box" title="${escapeHtml(shortDates)}">${escapeHtml(shortDates)}</div>
-            <div class="copy-btn-group">
-              <button type="button" class="btn-copy-sm primary-copy" onclick="copyGroupDates(${g.globalIdx}, 'short')">複製課程日期</button>
-              <button type="button" class="btn-copy-sm" onclick="copyGroupDates(${g.globalIdx}, 'roc')" title="複製為 116年01月06日 換行格式">民國日期</button>
+            <div class="sum-item-dates" title="點一下可展開／收合全部日期" onclick="this.classList.toggle('expanded')">${escapeHtml(shortDates)}</div>
+            <div class="sum-item-btns">
+              <button type="button" class="btn-copy-sm primary-copy" onclick="copyGroupDates(${g.globalIdx}, 'short')">複製日期</button>
+              <button type="button" class="btn-copy-sm" onclick="copyGroupDates(${g.globalIdx}, 'roc')" title="複製為 115年01月06日 換行格式">民國日期</button>
               <button type="button" class="btn-copy-sm" onclick="copyGroupDates(${g.globalIdx}, 'full')" title="複製計畫＋課程名稱＋日期">含標題</button>
             </div>
-          </div>
-        `;
+          </div>`;
       }).join('');
 
       return `
-        <div class="plan-accordion-card ${isOpen ? 'is-open' : ''}" id="plan_card_${planName}" data-plan="${planName}">
-          <div class="plan-accordion-header" onclick="togglePlanCard('${planName}')">
-            <div class="plan-accordion-left">
-              <span class="plan-arrow">▼</span>
-              <div class="plan-label-col">
-                <span class="plan-pill p-${planName}" style="background:${hexToRgbaBg(getPlanColor(planName), 0.16)}; color:${escapeHtml(getPlanColor(planName))};">${escapeHtml(planName)}計畫</span>
-                <span class="plan-date-sub">${escapeHtml(getPlanDateRange(groups))}</span>
-              </div>
-            </div>
+        <div class="plan-row" style="border-left:4px solid ${escapeHtml(color)};">
+          <div class="plan-row-head">
+            <span class="plan-pill" style="background:${hexToRgbaBg(color, 0.16)}; color:${escapeHtml(color)};">${escapeHtml(planName)}計畫</span>
+            <span class="plan-row-meta">${escapeHtml(getPlanDateRange(groups))}<br>共 ${totalLessons} 堂</span>
+            <button type="button" class="btn-copy-sm" onclick="copyPlanSummary('${planArg}')">複製本計畫</button>
           </div>
-          <div class="plan-accordion-body">
-            <div class="horizontal-course-strip">${stripItemsHtml}</div>
-          </div>
-        </div>
-      `;
+          <div class="plan-row-items">${itemsHtml}</div>
+        </div>`;
     }).join('');
 
-    container.innerHTML = `<div class="plan-accordion-list">${cardsHtml}</div>`;
+    container.innerHTML = rowsHtml;
   }
 
   function copyTextToClipboard(text, successMsg) {
@@ -2858,19 +2871,6 @@
       <body>
         <h2>${escapeHtml(titleText)}</h2>
         ${calTableHtml}
-      
-<!-- 設定週一至週五固定關懷課程名稱與講師彈窗（免拖曳積木） -->
-<div class="modal-backdrop" id="careWeekdayModal">
-  <div class="modal-box" style="max-width: 580px;">
-    <h4>設定週一至週五固定關懷課程</h4>
-    <div id="careWeekdayRows" style="display:flex; flex-direction:column; gap:8px;"></div>
-    <div class="modal-actions">
-      <button type="button" class="btn btn-outline" onclick="closeCareWeekdayModal()">取消</button>
-      <button type="button" class="btn btn-primary" onclick="saveCareWeekdaySchedule()">儲存設定</button>
-    </div>
-  </div>
-</div>
-
 </body></html>
     `;
     const blob = new Blob(['\ufeff', docContent], { type: 'application/msword;charset=utf-8' });
