@@ -7,6 +7,7 @@
   <title>年度課程安排行事曆 ｜ 老庄社區照顧關懷據點</title>
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="office-calendar.js"></script>
   <style>
     :root {
       --primary: #2c5e4f;
@@ -696,6 +697,21 @@
     .btn-swap:hover { background: #ffedd5; }
     @media print { #swapBar { display: none !important; } .course-chip.is-swap-src { box-shadow: none; } }
 
+    /* ===== 政府辦公日曆：國定假日（紅）、補行上班（藍）、照常服務 ===== */
+    .oc-toggle { cursor: pointer; }
+    .oc-toggle:hover { filter: brightness(0.94); text-decoration: underline; }
+    .holiday-tag.is-open { background: #fff; color: #b91c1c; border: 1px dashed #f87171; }
+    .makeup-tag { font-size: 0.72rem; background: #dbeafe; color: #1d4ed8; padding: 1px 5px; border-radius: 4px; font-weight: bold; }
+    .makeup-tag.is-open { background: #fff; color: #1d4ed8; border: 1px dashed #60a5fa; }
+    .calendar-grid td.makeup-cell { background: #eff6ff; }
+    .calendar-grid td.makeup-cell .day-num { color: #1d4ed8; }
+    .calendar-grid td.open-override-cell { box-shadow: inset 0 0 0 2px #86efac; }
+    .course-chip.on-closed-day { outline: 2px dashed #dc2626; outline-offset: 0; }
+    .chip-closed-badge { display: inline-block; font-size: 0.7rem; font-weight: bold; padding: 0 5px; border-radius: 3px; background: #dc2626; color: #fff; margin-right: 3px; }
+    .month-tab.oc-miss { background: #fef2f2; color: #b91c1c; border-color: #dc2626; }
+    .month-tab.oc-miss.active { background: #dc2626; color: #fff; border-color: #dc2626; }
+    @media print { .holiday-tag.is-open, .makeup-tag.is-open { border: none; } }
+
     @media print {
       @page { size: A4 landscape; margin: 8mm; }
       .left-dock-panel, .summary-top-box, .summary-fold, .summary-panel, .sticky-cal-nav, .batch-bar, .action-row, .cal-actions, .no-print, .add-day-btn, .btn-link-report { display: none !important; }
@@ -842,6 +858,9 @@
         <a href="月報表套印中心.html" class="btn btn-outline btn-sm" style="text-decoration:none;">套表列印</a>
       </div>
     </div>
+
+    <!-- 政府辦公日曆：已匯入年份＋匯入按鈕（資料來源：行政院人事行政總處） -->
+    <div id="officeCalBar" class="no-print"></div>
 
     <!-- 1-12 月分頁（捲動時固定置頂） -->
     <div class="sticky-cal-nav" id="stickyCalNav">
@@ -1005,26 +1024,8 @@
 
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-  const TW_HOLIDAYS = {
-    '2026-01-01': '元旦',
-    '2026-02-16': '除夕', '2026-02-17': '春節', '2026-02-18': '初二', '2026-02-19': '初三', '2026-02-20': '春節補假',
-    '2026-02-27': '228補假', '2026-02-28': '和平紀念日',
-    '2026-04-03': '兒童節補假', '2026-04-04': '兒童節', '2026-04-05': '清明節', '2026-04-06': '清明補假',
-    '2026-05-01': '勞動節',
-    '2026-06-19': '端午節',
-    '2026-09-25': '中秋節', '2026-09-28': '教師節',
-    '2026-10-09': '國慶補假', '2026-10-10': '國慶日',
-    '2026-10-26': '光復節補假',
-    '2026-12-25': '行憲紀念日',
-    '2027-01-01': '元旦',
-    '2027-02-05': '除夕', '2027-02-06': '春節', '2027-02-07': '初二', '2027-02-08': '初三', '2027-02-09': '春節補假', '2027-02-10': '春節補假',
-    '2027-02-28': '和平紀念日', '2027-03-01': '228補假',
-    '2027-04-04': '兒童節', '2027-04-05': '清明節',
-    '2027-05-01': '勞動節',
-    '2027-06-09': '端午節',
-    '2027-09-15': '中秋節',
-    '2027-10-10': '國慶日', '2027-10-11': '國慶補假'
-  };
+  // 假日、補行上班一律從資料庫 office_calendar 讀取（office-calendar.js），程式裡不寫死任何假日
+  let officeBar = null;
 
   let currentRocYear = 115;
   let currentMonth = new Date().getMonth() + 1;
@@ -1103,6 +1104,75 @@
     el.textContent = msg;
   }
 
+  // ===== 政府辦公日曆（office-calendar.js）：假日、補行上班、照常服務 =====
+  window.addEventListener('office-calendar-loaded', () => { renderMonthTabs(); renderCalendar(); });
+  window.addEventListener('office-calendar-changed', () => { renderMonthTabs(); renderCalendar(); });
+
+  // 排課撞到據點不開的日子（國定假日、補行上班日）時提醒；可照排
+  function confirmClosedDay(iso, what) {
+    const reason = OfficeCal.closedReason(iso);
+    if (!reason) return true;
+    return confirm(`${fmtMDW(iso)}：${reason}。\n\n確定仍要把${what || '這堂課'}排在這天嗎？\n（如果這天據點照常服務，可先點月曆上的假日標籤，改成「照常服務」）`);
+  }
+
+  // 批次排課（填滿本月／全年、連續排課）前檢查辦公日曆是否可信
+  function officeCalGuard(fromIso, toIso, actionLabel) {
+    if (OfficeCal.error) {
+      alert(`${OfficeCal.error}\n\n無法判斷國定假日，已停止「${actionLabel}」。`);
+      return false;
+    }
+    if (!OfficeCal.loaded) {
+      alert('辦公日曆還在讀取中，請等幾秒再試一次。');
+      return false;
+    }
+    const miss = OfficeCal.missingYears(fromIso, toIso);
+    if (miss.length) {
+      const yrs = miss.map(y => (y - 1911) + ' 年').join('、');
+      return confirm(`${yrs}辦公日曆尚未匯入，天數不可信：國定假日、補行上班都不會被排除。\n\n建議先按上方「匯入辦公日曆 CSV」。確定仍要「${actionLabel}」嗎？`);
+    }
+    return true;
+  }
+
+  // 點月曆上的紅色假日／藍色補行上班標籤：切換「據點不開」⇄「照常服務」
+  async function toggleDayOpen(ev, iso) {
+    ev.stopPropagation();
+    ev.preventDefault();
+    if (OfficeCal.error) { alert(OfficeCal.error); return; }
+    const h = OfficeCal.holiday(iso);
+    const m = OfficeCal.makeup(iso);
+    if (!h && !m) return;
+    const open = OfficeCal.isOpenOverride(iso);
+    const what = h ? `國定假日「${h.note || '放假'}」` : `星期${['日','一','二','三','四','五','六'][m.weekday]}補行上班`;
+    const msg = open
+      ? `${fmtMDW(iso)} ${what}\n\n改回「據點不開」嗎？`
+      : `${fmtMDW(iso)} ${what}\n\n改成「據點照常服務」嗎？\n改了之後，「填滿本月／全年」會在這天排關懷課，排課也不再提醒撞假日。`;
+    if (!confirm(msg)) return;
+    setStatus('正在儲存...');
+    try {
+      await OfficeCal.setStationOpen(iso, !open);
+      setStatus(`${fmtMDW(iso)} 已改成「${open ? '據點不開' : '照常服務'}」`);
+    } catch (e) {
+      alert('儲存失敗：' + (e.message || e));
+      setStatus('儲存失敗', true);
+    }
+  }
+
+  function dayTagHtml(iso, h, m, open) {
+    if (h) {
+      const name = escapeHtml(h.note || '放假');
+      return open
+        ? `<span class="holiday-tag is-open oc-toggle" onclick="toggleDayOpen(event, '${iso}')" title="國定假日，已改成據點照常服務。點一下改回放假">${name}・照常服務</span>`
+        : `<span class="holiday-tag oc-toggle" onclick="toggleDayOpen(event, '${iso}')" title="國定假日，據點不開。點一下可改成照常服務">${name}</span>`;
+    }
+    if (m) {
+      const tip = escapeHtml(m.note || '補行上班');
+      return open
+        ? `<span class="makeup-tag is-open oc-toggle" onclick="toggleDayOpen(event, '${iso}')" title="${tip}：已改成據點照常服務。點一下改回不開">補行上班・照常服務</span>`
+        : `<span class="makeup-tag oc-toggle" onclick="toggleDayOpen(event, '${iso}')" title="${tip}：據點預設不開。點一下可改成照常服務">補行上班・據點不開</span>`;
+    }
+    return '';
+  }
+
   (async function initPage() {
     // 預設顯示「今天」所在的年度與月份；由提醒視窗連入時，可用 ?roc=115&month=12 指定
     const now = new Date();
@@ -1166,7 +1236,14 @@
     renderReminderPool();
     renderScheduleSummary();
 
+    // 政府辦公日曆：掛上匯入工具列，並和課表同時讀取；讀完會觸發 office-calendar-loaded 重畫月曆
+    officeBar = OfficeCal.mountBar(document.getElementById('officeCalBar'), {
+      range: () => { const y = currentRocYear + 1911; return [`${y}-01-01`, `${y}-12-31`]; }
+    });
+    const officeCalReady = OfficeCal.load().catch(() => null);
+
     await loadYearCourses();
+    await officeCalReady;
 
     // 由「提醒」視窗連入時，直接開啟批次指派講師視窗
     if (location.hash === '#assign') openAssignModal();
@@ -2212,12 +2289,16 @@
     const mPrefix = `${adYear}-${pad2(currentMonth)}-`;
     const all = yearCourses.filter(needsInstructor);
     const inMonth = all.filter(c => c.course_date.startsWith(mPrefix));
+    const onClosed = yearCourses.filter(c => c.course_date.startsWith(mPrefix) && c.plan_type !== '提醒' && !isCancelled(c) && OfficeCal.closedReason(c.course_date));
+    const closedHtml = onClosed.length
+      ? `<span class="ni-chip ni-warn" title="${escapeHtml([...new Set(onClosed.map(c => fmtMDW(c.course_date) + ' ' + OfficeCal.closedReason(c.course_date)))].join('\n'))}">排在假日：本月 ${onClosed.length} 堂</span>`
+      : '';
     if (all.length === 0) {
-      el.innerHTML = '<span class="ni-chip ni-ok">講師都已指派</span>';
+      el.innerHTML = '<span class="ni-chip ni-ok">講師都已指派</span>' + closedHtml;
       return;
     }
     el.innerHTML = `<span class="ni-chip ni-warn" title="月份分頁上的紅色數字＝各月待指派堂數">待指派講師：本月 ${inMonth.length} 堂／全年 ${all.length} 堂</span>
-      <button type="button" class="btn btn-sm btn-warn" onclick="openAssignModal()">批次指派</button>`;
+      <button type="button" class="btn btn-sm btn-warn" onclick="openAssignModal()">批次指派</button>${closedHtml}`;
   }
 
   // 左側積木區：課程／提醒分頁
@@ -2439,6 +2520,7 @@
   });
 
   async function copySingleCourseToDate(srcCourse, targetIsoDate, opts) {
+    if (srcCourse.plan_type !== '提醒' && !confirmClosedDay(targetIsoDate, `「${courseShortName(srcCourse)}」`)) return;
     const replaceCare = document.getElementById('replaceCareCheckbox')?.checked;
     setStatus(`正在複製課程至 ${targetIsoDate}...`);
     if (replaceCare && srcCourse.plan_type && srcCourse.plan_type !== '關懷' && srcCourse.plan_type !== '提醒') {
@@ -2468,6 +2550,7 @@
   async function onYearChange() {
     currentRocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
     planOpenState = {};
+    if (officeBar) officeBar.refresh();
     await loadYearCourses();
   }
 
@@ -2596,6 +2679,8 @@
       lblEl.textContent = `${currentRocYear} 年 (${adYear}) ${currentMonth} 月`;
     }
     const tabsEl = document.getElementById('monthTabs');
+    const ocBad = OfficeCal.error ? '辦公日曆讀取失敗，假日不可信'
+      : (OfficeCal.loaded && !OfficeCal.hasYear(adYear) ? `${currentRocYear} 年辦公日曆尚未匯入，天數不可信` : '');
     let html = '';
     for (let m = 1; m <= 12; m++) {
       const prefix = `${adYear}-${pad2(m)}-`;
@@ -2604,7 +2689,7 @@
       const activeCls = ((m === currentMonth) ? 'active' : '') +
         ((adYear === nowD.getFullYear() && m === nowD.getMonth() + 1) ? ' is-now' : '');
       html += `
-        <button type="button" class="month-tab ${activeCls}" onclick="switchMonth(${m})">
+        <button type="button" class="month-tab ${activeCls}${ocBad ? ' oc-miss' : ''}" onclick="switchMonth(${m})"${ocBad ? ` title="${ocBad}"` : ''}>
           ${m} 月${(() => { const n = yearCourses.filter(c => c.course_date.startsWith(prefix) && needsInstructor(c)).length; return n ? `<span class="tab-warn" title="尚有 ${n} 堂課未指派講師">${n}</span>` : ''; })()}
         </button>
       `;
@@ -2653,10 +2738,15 @@
         rowsHtml += `<td class="other-month"></td>`;
       } else {
         const isoDate = `${adYear}-${pad2(currentMonth)}-${pad2(dayNum)}`;
-        const holidayName = TW_HOLIDAYS[isoDate] || '';
+        const ocH = OfficeCal.holiday(isoDate);
+        const ocM = ocH ? null : OfficeCal.makeup(isoDate);
+        const ocOpen = (ocH || ocM) ? OfficeCal.isOpenOverride(isoDate) : false;
+        const closedHere = !!(ocH || ocM) && !ocOpen;
         const tdClasses = [
           isWeekend ? 'weekend-cell' : '',
-          holidayName ? 'holiday-cell' : '',
+          ocH && !ocOpen ? 'holiday-cell' : '',
+          ocM && !ocOpen ? 'makeup-cell' : '',
+          (ocH || ocM) && ocOpen ? 'open-override-cell' : '',
           isoDate === todayIso ? 'today-cell' : ''
         ].filter(Boolean).join(' ');
 
@@ -2687,6 +2777,7 @@
             'course-chip', 'type-' + showPlan,
             courseClipboard && courseClipboard.id === c.id ? 'is-copied' : '',
             needsInstructor(c) ? 'no-instructor' : '',
+            closedHere && !cancelled ? 'on-closed-day' : '',
             cancelled ? 'is-cancelled' : '',
             swapped ? 'is-swapped' : '',
             swapState && String(swapState.srcId) === String(c.id) ? 'is-swap-src' : ''
@@ -2700,7 +2791,7 @@
                  oncontextmenu="onChipContextMenu(event, ${c.id})"
                  title="${cancelled ? '已停課，不列入核銷與鐘點費。點擊或按右鍵可恢復上課' : swapped ? '調課的課程。點擊編輯，按右鍵可還原調課' : '點擊編輯；按右鍵可調課、停課；按住拖曳到其他日期可複製'}">
               ${cancelled ? '' : `<button type="button" class="chip-copy-btn no-print" onclick="copyCourseToClipboard(event, ${c.id})" title="複製此課程，再到想要的日期按右鍵貼上（也可直接按住卡片拖曳到目標日期）">複製</button>`}
-              <div>${cancelled ? '<span class="chip-cancel-badge">停課</span>' : ''}${swapped ? '<span class="chip-swap-badge">調</span>' : ''}<span class="chip-plan-badge">${escapeHtml(showPlan)}</span><span class="chip-title">${escapeHtml(nameParts.category)}</span></div>
+              <div>${closedHere && !cancelled ? `<span class="chip-closed-badge" title="${escapeHtml(OfficeCal.closedReason(isoDate))}">撞假日</span>` : ''}${cancelled ? '<span class="chip-cancel-badge">停課</span>' : ''}${swapped ? '<span class="chip-swap-badge">調</span>' : ''}<span class="chip-plan-badge">${escapeHtml(showPlan)}</span><span class="chip-title">${escapeHtml(nameParts.category)}</span></div>
               ${nameParts.topic ? `<div class="chip-topic">${escapeHtml(nameParts.topic)}</div>` : ''}
               ${c.time_slot ? `<div class="chip-reimburse-time">${escapeHtml(c.time_slot)}</div>` : ''}
               ${c.actual_time_slot ? `<div class="chip-actual-time">實際：${escapeHtml(c.actual_time_slot)}</div>` : ''}
@@ -2720,7 +2811,7 @@
             <div class="day-top">
               <div>
                 <span class="day-num">${dayNum}</span>
-                ${holidayName ? `<span class="holiday-tag">${holidayName}</span>` : ''}
+                ${dayTagHtml(isoDate, ocH, ocM, ocOpen)}
                 ${(() => { const act = dayCourses.filter(x => x.plan_type !== '提醒'); if (!act.length || !act.every(isCancelled)) return ''; const ch = changeOf(act[0]); return `<span class="day-cancel-tag">${escapeHtml((ch && ch.reason) || '停課')}</span>`; })()}
               </div>
               <button type="button" class="add-day-btn" title="手動新增單堂課程">＋</button>
@@ -2796,15 +2887,21 @@
     const yearEndIso = `${adYear}-12-31`;
 
     let scheduledDates = [];
+    const skippedHolidays = [];
     if (blk.mode === 'single') {
+      if (!confirmClosedDay(startIsoDate, `「${blk.singleName || blk.prefix}」`)) return;
       scheduledDates = [startIsoDate];
     } else {
+      if (!officeCalGuard(startIsoDate, yearEndIso, '連續排課')) return;
       const parts = startIsoDate.split('-').map(Number);
       let cursor = new Date(parts[0], parts[1] - 1, parts[2]);
       while (scheduledDates.length < blk.count) {
         const iso = `${cursor.getFullYear()}-${pad2(cursor.getMonth() + 1)}-${pad2(cursor.getDate())}`;
         if (iso > yearEndIso) break;
-        if (!TW_HOLIDAYS[iso]) {
+        const h = OfficeCal.holiday(iso);
+        if (h && !OfficeCal.isOpenOverride(iso)) {
+          skippedHolidays.push(`${fmtMDW(iso)} ${h.note || '放假'}`);
+        } else {
           scheduledDates.push(iso);
         }
         cursor.setDate(cursor.getDate() + 7);
@@ -2855,7 +2952,7 @@
     } else {
       const firstM = parseInt(scheduledDates[0].split('-')[1], 10);
       const lastM = parseInt(scheduledDates[scheduledDates.length - 1].split('-')[1], 10);
-      setStatus(`已成功連續排入 ${scheduledDates.length} 堂（${firstM}月～${lastM}月）！`);
+      setStatus(`已成功連續排入 ${scheduledDates.length} 堂（${firstM}月～${lastM}月）！${skippedHolidays.length ? `已跳過假日：${skippedHolidays.join('、')}` : ''}${scheduledDates.length < blk.count ? `　注意：排到年底只排了 ${scheduledDates.length} 堂，少 ${blk.count - scheduledDates.length} 堂` : ''}`);
     }
   }
 
@@ -3168,6 +3265,7 @@
     const instructorName = isReminder ? '' : document.getElementById('modalInstructor').value.trim();
 
     if (!rawCategory) { alert(isReminder ? '請輸入提醒標題！' : '請輸入課程分類！'); return; }
+    if (!id && !isReminder && !confirmClosedDay(courseDate, `「${rawCategory}」`)) return;
 
     const payload = {
       course_date: courseDate,
@@ -3293,22 +3391,26 @@
     };
   }
 
+  // 據點服務日：週一～五扣掉國定假日（改成照常服務的除外），再加上改成照常服務的補行上班日
   function getWorkdaysInMonth(adYear, month) {
     const daysInMonth = new Date(adYear, month, 0).getDate();
     const dates = [];
     for (let d = 1; d <= daysInMonth; d++) {
-      const dt = new Date(adYear, month - 1, d);
-      const dow = dt.getDay();
-      if (dow === 0 || dow === 6) continue;
       const iso = `${adYear}-${pad2(month)}-${pad2(d)}`;
-      if (TW_HOLIDAYS[iso]) continue;
-      dates.push(iso);
+      const open = OfficeCal.isServiceDay(iso);
+      if (open === true) { dates.push(iso); continue; }
+      if (open === null) {
+        // 辦公日曆無法讀取時（呼叫前已被 officeCalGuard 擋下），保守只算週一～五
+        const dow = new Date(adYear, month - 1, d).getDay();
+        if (dow >= 1 && dow <= 5) dates.push(iso);
+      }
     }
     return dates;
   }
 
   async function fillDefaultCareForMonth() {
     const adYear = currentRocYear + 1911;
+    if (!officeCalGuard(adYear, adYear, `填滿 ${currentMonth} 月`)) return;
     const workdays = getWorkdaysInMonth(adYear, currentMonth);
     const existingDates = new Set(yearCourses.map(c => c.course_date));
     const toInsert = workdays.filter(d => !existingDates.has(d)).map(d => buildCareInsertItem(d));
@@ -3325,8 +3427,9 @@
   }
 
   async function fillDefaultCareForYear() {
-    if (!confirm(`確定要為 ${currentRocYear} 年（1-12月）尚未排課的所有週一至週五上班日，依設定鋪設固定「關懷」課嗎？`)) return;
     const adYear = currentRocYear + 1911;
+    if (!officeCalGuard(adYear, adYear, '填滿全年')) return;
+    if (!confirm(`確定要為 ${currentRocYear} 年（1-12月）尚未排課的所有據點服務日（週一至週五扣掉國定假日），依設定鋪設固定「關懷」課嗎？`)) return;
     const existingDates = new Set(yearCourses.map(c => c.course_date));
     const toInsert = [];
     for (let m = 1; m <= 12; m++) {
