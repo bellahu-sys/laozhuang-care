@@ -238,6 +238,14 @@
     details.rule-box > summary { cursor: pointer; font-weight: bold; color: var(--primary-dark); font-size: 0.96rem; }
     details.rule-box > summary small { font-weight: normal; color: #64748b; font-size: 0.8rem; margin-left: 8px; }
     details.rule-box[open] > summary { margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; }
+    .rem-tpl-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .rem-tpl-row select { padding: 6px 10px; border: 1px solid #fcd34d; border-radius: 6px; font-size: 0.9rem; background: #fff; min-width: 220px; }
+    .rem-tpl-row .tpl-label { font-size: 0.86rem; font-weight: bold; color: #92400e; }
+    .tpl-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .tpl-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border: 1px solid #fde68a; background: #fff; border-radius: 999px; font-size: 0.82rem; color: #78350f; }
+    .tpl-chip button { border: none; background: #fef3c7; color: #92400e; border-radius: 999px; width: 20px; height: 20px; cursor: pointer; font-size: 0.8rem; line-height: 1; padding: 0; }
+    .tpl-chip button:hover { background: #fde68a; }
+    .rem-title-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
     .page-foot { margin-top: 18px; font-size: 0.8rem; color: #94a3b8; }
     .page-foot a { color: #64748b; cursor: pointer; text-decoration: underline; }
 
@@ -348,10 +356,23 @@
     <div class="monthly-card">
       <h2 class="monthly-card-title">
         <span>定期提醒事項</span>
-        <span id="remCount" class="rem-count"></span>
+        <span class="rem-title-acts no-print">
+          <span id="remCount" class="rem-count"></span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="remExportExcel()" title="匯出成 Excel 可開啟的表格，方便閱讀與列印">匯出 Excel</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="remExportBackup()" title="下載完整備份檔，之後可用「匯入還原」恢復">下載備份檔</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('remImportFile').click()" title="用先前下載的備份檔恢復定期提醒">匯入還原</button>
+          <input type="file" id="remImportFile" accept=".json,application/json" style="display:none;" onchange="remImportBackup(this)">
+        </span>
       </h2>
       <div class="rem-add" id="remAddBox">
         <div class="rem-add-title" id="remAddTitle">＋ 新增定期提醒（例如：每 2 個月向菜攤拿收據）</div>
+        <div class="rem-tpl-row">
+          <span class="tpl-label">常用範本</span>
+          <select id="remTplSelect" onchange="remApplyTemplate(this.value)">
+            <option value="">（選擇範本自動帶入）</option>
+          </select>
+          <button type="button" class="btn btn-outline btn-sm" onclick="remSaveTemplate()" title="把目前填寫的名稱、備註、週期、提前天數存成範本">把目前內容存為範本</button>
+        </div>
         <div class="rem-form">
           <input type="text" id="remName" placeholder="提醒名稱" style="min-width:200px;">
           <input type="text" id="remNote" placeholder="備註（選填）" style="min-width:180px;">
@@ -367,6 +388,7 @@
           <button type="button" class="btn btn-accent btn-sm" id="remSaveBtn" onclick="remSaveTask()">新增提醒</button>
           <button type="button" class="btn btn-outline btn-sm" id="remCancelBtn" style="display:none;" onclick="remCancelEdit()">取消修改</button>
         </div>
+        <div class="tpl-list" id="remTplList"></div>
       </div>
       <div class="table-wrap">
         <table class="matrix-table rem-table" id="tblRecurring"></table>
@@ -560,7 +582,9 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   function remOnShow() {
     remWhenReady(async R => {
       if (!remCfg) remCfg = await R.loadConfig();
+      if (!Array.isArray(remCfg.settings.templates)) remCfg.settings.templates = [];
       remFillSettings();
+      remRenderTemplates();
       if (!document.getElementById('remAnchor').value) document.getElementById('remAnchor').value = toDateStr(new Date());
       await remRender();
     });
@@ -738,9 +762,156 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       calLeadDays: num('remSetCalLead', 3),
       monthEndDays: num('remSetMonthEnd', 7),
       prevMonthDays: num('remSetPrevMonth', 10),
-      popup: document.getElementById('remSetPopup').value
+      popup: document.getElementById('remSetPopup').value,
+      templates: remTemplates()   // 常用範本一併保留，不可被規則設定蓋掉
     };
     await remPersist('提醒規則已儲存');
+  }
+
+  // ===== 常用提醒範本（存在提醒規則設定內，所有電腦共用） =====
+  function remTemplates() {
+    if (!remCfg) return [];
+    if (!Array.isArray(remCfg.settings.templates)) remCfg.settings.templates = [];
+    return remCfg.settings.templates;
+  }
+
+  function remUnitText(u) { return u === 'month' ? '個月' : (u === 'week' ? '週' : '天'); }
+
+  function remRenderTemplates() {
+    const list = remTemplates();
+    const sel = document.getElementById('remTplSelect');
+    sel.innerHTML = '<option value="">' + (list.length ? '（選擇範本自動帶入）' : '（尚無範本，請先填好內容按右邊按鈕）') + '</option>' +
+      list.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.label)}｜每 ${parseInt(t.interval, 10) || 1} ${remUnitText(t.unit)}</option>`).join('');
+    document.getElementById('remTplList').innerHTML = list.length
+      ? '<span class="tpl-label" style="font-size:0.8rem;color:#92400e;font-weight:bold;align-self:center;">已存範本：</span>' +
+        list.map(t => `<span class="tpl-chip">${escapeHtml(t.label)}<button type="button" title="刪除這個範本" onclick="remDeleteTemplate('${escapeAttr(t.id)}')">✕</button></span>`).join('')
+      : '';
+  }
+
+  function remApplyTemplate(id) {
+    if (!id) return;
+    const t = remTemplates().find(x => x.id === id);
+    if (!t) return;
+    document.getElementById('remName').value = t.label || '';
+    document.getElementById('remNote').value = t.note || '';
+    document.getElementById('remInterval').value = parseInt(t.interval, 10) || 1;
+    document.getElementById('remUnit').value = t.unit || 'month';
+    document.getElementById('remLead').value = parseInt(t.lead, 10) || 0;
+    document.getElementById('remTplSelect').value = '';
+    remMsg(`已帶入範本「${t.label}」，請確認首次到期日後按「${remEditingId ? '儲存修改' : '新增提醒'}」`);
+    document.getElementById('remAnchor').focus();
+  }
+
+  async function remSaveTemplate() {
+    const label = document.getElementById('remName').value.trim();
+    if (!label) { remMsg('請先在「提醒名稱」填好內容，再存為範本', true); return; }
+    const tpl = {
+      label,
+      note: document.getElementById('remNote').value.trim(),
+      interval: Math.max(1, parseInt(document.getElementById('remInterval').value, 10) || 1),
+      unit: document.getElementById('remUnit').value,
+      lead: Math.max(0, parseInt(document.getElementById('remLead').value, 10) || 0)
+    };
+    const list = remTemplates();
+    const same = list.find(x => x.label === label);
+    if (same) {
+      if (!confirm(`已有名為「${label}」的範本，要用目前內容覆蓋嗎？`)) return;
+      Object.assign(same, tpl);
+    } else {
+      list.push(Object.assign({ id: 'tp_' + Date.now().toString(36) }, tpl));
+    }
+    remRenderTemplates();
+    await remPersist(`已存為常用範本：${label}`);
+  }
+
+  async function remDeleteTemplate(id) {
+    const list = remTemplates();
+    const t = list.find(x => x.id === id);
+    if (!t || !confirm(`確定要刪除範本「${t.label}」嗎？（已建立的提醒不受影響）`)) return;
+    remCfg.settings.templates = list.filter(x => x.id !== id);
+    remRenderTemplates();
+    await remPersist('已刪除範本');
+  }
+
+  // ===== 匯出與備份 =====
+  function remStamp() {
+    const d = new Date();
+    return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') +
+      '_' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  function remDownload(content, filename, type) {
+    const blob = new Blob([content], { type });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  // Excel 2007 也能直接開啟、中文不亂碼的表格檔（.xls）
+  async function remExportExcel() {
+    if (!remCfg) { remMsg('提醒資料尚未載入', true); return; }
+    const tasks = remCfg.tasks || [];
+    if (!tasks.length) { remMsg('目前沒有定期提醒可以匯出', true); return; }
+    const R = window.LZ_REMIND;
+    const st = await R.getStatuses(tasks);
+    const td = s => `<td style="border:1px solid #999;padding:4px 8px;mso-number-format:'\\@';">${escapeHtml(s)}</td>`;
+    const th = s => `<th style="border:1px solid #999;padding:4px 8px;background:#fde68a;">${s}</th>`;
+    const rows = tasks.map((t, i) => {
+      const s = st[t.id] || {};
+      return '<tr>' + td(String(i + 1)) + td(t.label) + td(t.note || '') + td(R.cycleText(t)) + td(t.anchor || '') +
+        td((parseInt(t.lead, 10) || 0) + ' 天') + td(t.active === false ? '暫停' : '啟用') +
+        td(s.lastDone || '') + td(t.active === false ? '' : (s.nextDue || '')) + '</tr>';
+    }).join('');
+    const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">' +
+      '<head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>' +
+      `<h3>老庄據點 定期提醒清單（匯出時間：${new Date().toLocaleString('zh-TW')}）</h3>` +
+      '<table style="border-collapse:collapse;font-family:Microsoft JhengHei;"><tr>' +
+      ['順序', '提醒名稱', '備註', '週期', '首次到期', '提前', '狀態', '上次完成', '下次待辦'].map(th).join('') +
+      '</tr>' + rows + '</table></body></html>';
+    remDownload('\ufeff' + html, `定期提醒清單_${remStamp()}.xls`, 'application/vnd.ms-excel;charset=utf-8');
+    remMsg(`已匯出 ${tasks.length} 項提醒（Excel 開啟時若出現格式提示，按「是」即可）`);
+  }
+
+  // 完整備份檔：含提醒清單、提醒規則、常用範本，可用「匯入還原」恢復
+  function remExportBackup() {
+    if (!remCfg) { remMsg('提醒資料尚未載入', true); return; }
+    const data = {
+      type: 'lz_recurring_backup', version: 1,
+      exported_at: new Date().toISOString(),
+      tasks: remCfg.tasks || [],
+      settings: remCfg.settings || {}
+    };
+    remDownload(JSON.stringify(data, null, 2), `定期提醒備份_${remStamp()}.json`, 'application/json;charset=utf-8');
+    remMsg(`已下載備份檔（${(remCfg.tasks || []).length} 項提醒、${remTemplates().length} 個範本），請存放在安全的資料夾`);
+  }
+
+  function remImportBackup(input) {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      let data;
+      try { data = JSON.parse(String(reader.result).replace(/^\ufeff/, '')); }
+      catch (e) { remMsg('無法讀取這個檔案，請選擇「下載備份檔」產生的 .json 檔', true); return; }
+      const tasks = Array.isArray(data) ? data : data && data.tasks;
+      if (!Array.isArray(tasks) || tasks.some(t => !t || !t.id || !t.label)) {
+        remMsg('這不是定期提醒的備份檔', true); return;
+      }
+      const when = data.exported_at ? new Date(data.exported_at).toLocaleString('zh-TW') : '不明時間';
+      if (!confirm(`備份時間：${when}\n內含 ${tasks.length} 項提醒。\n\n還原後會「取代」目前的 ${(remCfg.tasks || []).length} 項提醒，確定要還原嗎？\n（建議先按「下載備份檔」保存目前狀態）`)) return;
+      remCfg.tasks = tasks;
+      if (data.settings && typeof data.settings === 'object') {
+        remCfg.settings = Object.assign({}, remCfg.settings, data.settings);
+      }
+      remRenderTemplates();
+      remFillSettings();
+      if (await remPersist(`已從備份還原 ${tasks.length} 項提醒`)) await remRender();
+    };
+    reader.readAsText(file, 'utf-8');
   }
 
   function remOpenPanel() { remWhenReady(R => R.open()); }
