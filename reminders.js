@@ -7,6 +7,8 @@
  *  2. 年度課程安排行事曆：拖進日曆的「提醒」事項（course_schedules，plan_type = '提醒'）
  *  3. 定期提醒：每 N 天／週／月要做的事，例如每 2 個月向菜攤拿收據（在「每日工作檢核表」設定）
  *  4. 每月固定工作檢核：月底前或月初仍未勾選完成的項目
+ *  5. 物品採購清單：急用或 3 天內要用的待購物品、依補貨週期該補貨的常購物品
+ *  6. 設備報修：緊急、尚未聯絡廠商或超過 7 天未修好的報修，以及修好但收據未收
  *
  * 資料存放：沿用 daily_work_checklists（不必新增資料表）
  *   定期提醒清單與提醒設定 : roc_year = 0, scope_type = 'recurring_tasks'
@@ -424,7 +426,86 @@
       }
     } catch (e) {}
 
-    var RANK = { instructor: 0, calendar: 1, recurring: 2, monthly: 3 };
+    /* --- 5. 物品採購清單（supply_requests／supply_catalog；資料表未建立時略過） --- */
+    try {
+      var sr = await c.from('supply_requests').select('item_name,need_by,urgent').eq('status', 'pending');
+      var sc = await c.from('supply_catalog').select('name,cycle_days,last_bought');
+      if (!sr.error) {
+        var pend = sr.data || [];
+        var soonLimit = toISO(addDays(t0, 3));
+        var hot = pend.filter(function (x) { return x.urgent || (x.need_by && x.need_by <= soonLimit); });
+        var pendNames = {};
+        pend.forEach(function (x) { pendNames[x.item_name] = true; });
+        var dueCat = sc.error ? [] : (sc.data || []).filter(function (x) {
+          var cyc = parseInt(x.cycle_days, 10) || 0;
+          var lb = parseISO(x.last_bought);
+          return cyc > 0 && lb && !pendNames[x.name] && toISO(addDays(lb, cyc)) <= soonLimit;
+        });
+        if (pend.length) {
+          // 急用或 3 天內要用的排前面並列為「立即處理」，其餘列在「即將到來」
+          var overdue = hot.some(function (x) { return x.urgent || (x.need_by && x.need_by <= tISO); });
+          var showList = hot.concat(pend.filter(function (x) { return hot.indexOf(x) < 0; }));
+          items.push({
+            key: 'sup:need:' + tISO + ':' + pend.length, kind: 'supply',
+            level: overdue ? 'urgent' : 'soon', sort: hot.length ? 0 : 5,
+            title: hot.length ? '待購清單有 ' + pend.length + ' 項，其中 ' + hot.length + ' 項急用或快要用到' : '待購清單有 ' + pend.length + ' 項還沒買',
+            detail: showList.slice(0, 6).map(function (x) { return x.item_name + (x.urgent ? '（急）' : ''); }).join('、') +
+              (showList.length > 6 ? ' …等' : ''),
+            goLabel: '開啟待購清單',
+            go: function () { location.href = '物品採購清單.html'; }
+          });
+        }
+        if (dueCat.length) {
+          items.push({
+            key: 'sup:due:' + dueCat.map(function (x) { return x.name; }).sort().join(','), kind: 'supply',
+            level: 'soon', sort: 1,
+            title: dueCat.length + ' 項常購物品該補貨了',
+            detail: dueCat.slice(0, 6).map(function (x) { return x.name; }).join('、') + (dueCat.length > 6 ? ' …等' : '') + '。到採購清單點一下即可加入待購',
+            goLabel: '前往補貨',
+            go: function () { location.href = '物品採購清單.html'; }
+          });
+        }
+      }
+    } catch (e) {}
+
+    /* --- 6. 設備報修（repair_tickets；資料表未建立時略過） --- */
+    try {
+      var rt = await c.from('repair_tickets').select('equipment,report_date,urgency,status,cost,receipt_ok')
+        .in('status', ['reported', 'contacted', 'repairing', 'done']);
+      if (!rt.error) {
+        var openT = (rt.data || []).filter(function (x) { return x.status !== 'done'; });
+        var needAct = openT.filter(function (x) {
+          var rd = parseISO(x.report_date);
+          return x.urgency === 'high' || x.status === 'reported' || (rd && diffDays(t0, rd) > 7);
+        });
+        if (needAct.length) {
+          var hasHigh = needAct.some(function (x) { return x.urgency === 'high'; });
+          var oldest = needAct.reduce(function (m, x) { return !m || x.report_date < m ? x.report_date : m; }, '');
+          items.push({
+            key: 'rep:open:' + tISO + ':' + needAct.length, kind: 'repair',
+            level: hasHigh || diffDays(t0, parseISO(oldest)) > 7 ? 'urgent' : 'soon', sort: 0,
+            title: needAct.length + ' 件設備報修需要追蹤' + (hasHigh ? '（含緊急）' : ''),
+            detail: needAct.slice(0, 5).map(function (x) {
+              return x.equipment + '（' + (x.status === 'reported' ? '尚未聯絡廠商' : '已 ' + diffDays(t0, parseISO(x.report_date)) + ' 天') + '）';
+            }).join('、') + (needAct.length > 5 ? ' …等' : ''),
+            goLabel: '開啟報修記錄',
+            go: function () { location.href = '設備報修記錄.html'; }
+          });
+        }
+        var noRcpt = (rt.data || []).filter(function (x) { return x.status === 'done' && !x.receipt_ok && (parseFloat(x.cost) || 0) > 0; });
+        if (noRcpt.length) {
+          items.push({
+            key: 'rep:rcpt:' + noRcpt.length, kind: 'repair', level: 'soon', sort: 1,
+            title: noRcpt.length + ' 件已修好的設備還沒拿到收據',
+            detail: noRcpt.slice(0, 5).map(function (x) { return x.equipment; }).join('、') + '。拿到後請到維修履歷按「編輯」勾選收據已收',
+            goLabel: '開啟維修履歷',
+            go: function () { location.href = '設備報修記錄.html#history'; }
+          });
+        }
+      }
+    } catch (e) {}
+
+    var RANK = { instructor: 0, calendar: 1, repair: 2, supply: 3, recurring: 4, monthly: 5 };
     items.sort(function (a, b) {
       var la = a.level === 'urgent' ? 0 : 1, lb = b.level === 'urgent' ? 0 : 1;
       return la - lb || (RANK[a.kind] - RANK[b.kind]) || a.sort - b.sort;

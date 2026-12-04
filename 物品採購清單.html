@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="物品採購清單.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>物品採購清單 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #2c5e4f; --primary-dark: #1e4237;
+      --accent: #b45309; --accent-dark: #92400e; --accent-bg: #fffbeb; --accent-border: #fde68a;
+      --bg: #eef2f6; --border: #cbd5e1; --text: #1e293b; --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .container { max-width: 1280px; margin: 14px auto 50px auto; padding: 0 16px; }
+    .page-card { background: #fff; border-radius: 10px; padding: 12px 18px; border: 1px solid var(--border); border-left: 6px solid var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.05); margin-bottom: 12px; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .page-title { margin: 0; font-size: 1.22rem; color: var(--accent-dark); }
+    .hdr-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .status-msg { font-size: .82rem; font-weight: bold; }
+    .status-ok { color: #0f766e; } .status-warn { color: #b45309; } .status-err { color: #be123c; }
+    .stat-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .stat-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: .82rem; color: #475569; }
+    .stat-chip b { font-size: 1rem; color: var(--primary-dark); }
+    .stat-chip.warn b { color: #be123c; }
+
+    .btn { padding: 7px 14px; border-radius: 6px; border: 1px solid transparent; font-size: .9rem; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+    .btn-primary { background: var(--primary); color: #fff; } .btn-primary:hover { background: var(--primary-dark); }
+    .btn-accent { background: var(--accent); color: #fff; } .btn-accent:hover { background: var(--accent-dark); }
+    .btn-outline { background: #fff; color: #334155; border-color: #cbd5e1; } .btn-outline:hover { background: #f1f5f9; }
+    .btn-sm { padding: 4px 10px; font-size: .82rem; }
+    .btn:disabled { opacity: .5; cursor: default; }
+
+    .mode-tabs { display: flex; gap: 8px; flex-wrap: wrap; position: sticky; top: var(--lz-nav-h, 0px); z-index: 50; background: var(--bg); padding: 6px 0; margin-bottom: 10px; }
+    .mode-tab { padding: 8px 16px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-weight: bold; font-size: .93rem; cursor: pointer; }
+    .mode-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .panel { display: none; } .panel.active { display: block; }
+
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.04); }
+    .card-title { font-size: .98rem; font-weight: bold; color: var(--primary-dark); margin: 0 0 10px 0; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .card-title small { font-weight: normal; color: var(--muted); font-size: .8rem; }
+
+    .form-box { background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+    .form-box.editing { background: #eff6ff; border-color: #93c5fd; }
+    .form-box-title { font-size: .86rem; font-weight: bold; color: var(--accent-dark); margin-bottom: 8px; }
+    .form-box.editing .form-box-title { color: #1d4ed8; }
+    .form-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+    .form-row + .form-row { margin-top: 8px; }
+    .form-row label { font-size: .86rem; font-weight: bold; color: #334155; display: inline-flex; align-items: center; gap: 5px; }
+    .form-row input, .form-row select { padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: .9rem; background: #fff; }
+    .hint { font-size: .8rem; color: var(--muted); }
+
+    .chip-zone { display: flex; flex-direction: column; gap: 6px; }
+    .chip-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip-cat { font-size: .8rem; font-weight: bold; color: var(--muted); min-width: 64px; }
+    .chip { border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 3px 11px; font-size: .84rem; cursor: pointer; color: #334155; }
+    .chip:hover { border-color: var(--accent); background: var(--accent-bg); }
+    .chip.due { border-color: #f59e0b; background: #fef3c7; color: #92400e; font-weight: bold; }
+    .chip.in-list { opacity: .45; cursor: default; }
+
+    .table-wrap { overflow-x: auto; }
+    table.data { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    table.data th, table.data td { border: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; vertical-align: middle; }
+    table.data thead th { background: #f1f5f9; white-space: nowrap; }
+    table.data td.num { text-align: right; white-space: nowrap; }
+    table.data td.acts { white-space: nowrap; }
+    table.data td.acts .btn { margin: 1px; }
+    table.data tr.urgent td { background: #fff1f2; }
+    table.data tr.due td { background: #fffbeb; }
+    .tag { display: inline-block; font-size: .74rem; font-weight: bold; padding: 1px 8px; border-radius: 999px; background: #e2e8f0; color: #334155; }
+    .tag.red { background: #ffe4e6; color: #be123c; }
+    .tag.amber { background: #fef3c7; color: #92400e; }
+    .over { color: #be123c; font-weight: bold; }
+    .empty { color: var(--muted); padding: 16px; text-align: center; }
+    .sum-row td { background: #f8fafc; font-weight: bold; }
+
+    .modal-ov { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.5); z-index: 1300; align-items: flex-start; justify-content: center; padding: 80px 14px 20px; }
+    .modal-ov.open { display: flex; }
+    .modal { background: #fff; border-radius: 10px; width: 100%; max-width: 460px; box-shadow: 0 12px 32px rgba(0,0,0,.3); overflow: hidden; }
+    .modal-head { background: var(--primary); color: #fff; padding: 11px 16px; font-weight: bold; }
+    .modal-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+    .modal-body label { font-size: .88rem; font-weight: bold; color: #334155; display: flex; align-items: center; gap: 8px; }
+    .modal-body input[type=text], .modal-body input[type=number], .modal-body input[type=date] { flex: 1; padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: .92rem; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; background: #f8fafc; border-top: 1px solid #e2e8f0; }
+
+    .setup-box { background: #fff1f2; border: 1px solid #fecdd3; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; display: none; }
+    .setup-box.show { display: block; }
+    .sql-box { background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 8px; font-family: Consolas, monospace; font-size: .78rem; overflow-x: auto; white-space: pre; margin-top: 8px; max-height: 320px; }
+    .page-foot { margin-top: 18px; font-size: .8rem; color: #94a3b8; }
+    .page-foot a { color: #64748b; cursor: pointer; text-decoration: underline; }
+
+    @media print {
+      .mode-tabs, .no-print, .form-box, .chip-card, .page-foot, td.acts, th.acts { display: none !important; }
+      body { background: #fff; }
+      .panel { display: none !important; } .panel.active { display: block !important; }
+      .card, .page-card { box-shadow: none; }
+    }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="page-card">
+    <div class="page-header">
+      <h1 class="page-title">物品採購清單</h1>
+      <div class="hdr-actions no-print">
+        <span id="cloudStatus" class="status-msg status-warn">正在連線雲端資料庫...</span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="loadAll()">重新整理</button>
+      </div>
+    </div>
+    <div class="stat-row">
+      <span class="stat-chip" id="chipPending">待購 <b>0</b></span>
+      <span class="stat-chip" id="chipDue">該補貨 <b>0</b></span>
+      <span class="stat-chip">本月已花費 <b id="chipMonthCost">0</b> 元</span>
+      <span class="stat-chip">常購物品 <b id="chipCatalog">0</b> 項</span>
+    </div>
+  </div>
+
+  <div class="setup-box" id="setupBox">
+    <b style="color:#be123c;">雲端尚未建立採購清單的資料表。</b>
+    <div class="hint" style="margin-top:4px;">請到 Supabase → SQL Editor，貼上下面整段後按 Run，完成後按本頁「重新整理」。</div>
+    <div class="sql-box" id="setupSql"></div>
+    <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="copyText(SQL_SETUP, '已複製建表語法')">複製建表語法</button>
+  </div>
+
+  <div class="mode-tabs no-print">
+    <button type="button" class="mode-tab active" id="tabListBtn" onclick="switchMode('list')">一、待購清單</button>
+    <button type="button" class="mode-tab" id="tabCatalogBtn" onclick="switchMode('catalog')">二、常購物品</button>
+    <button type="button" class="mode-tab" id="tabHistoryBtn" onclick="switchMode('history')">三、購買記錄</button>
+  </div>
+
+  <!-- 一、待購清單 -->
+  <div id="panelList" class="panel active">
+    <div class="form-box" id="reqForm">
+      <div class="form-box-title" id="reqFormTitle">＋ 新增要買的東西</div>
+      <div class="form-row">
+        <input type="text" id="reqName" list="catalogNames" placeholder="品名（例如：衛生紙）" style="min-width:200px;" oninput="onReqNameInput()">
+        <label>數量 <input type="number" id="reqQty" min="0" step="any" value="1" style="width:70px;"></label>
+        <input type="text" id="reqUnit" placeholder="單位（串、盒）" style="width:100px;">
+        <select id="reqCat"></select>
+        <label>需要日期 <input type="date" id="reqNeedBy"></label>
+        <label><input type="checkbox" id="reqUrgent"> 急用</label>
+      </div>
+      <div class="form-row">
+        <input type="text" id="reqNote" placeholder="備註（規格、品牌、誰要用…）" style="min-width:260px;flex:1;">
+        <button type="button" class="btn btn-accent btn-sm" id="reqSaveBtn" onclick="saveRequest()">加入待購</button>
+        <button type="button" class="btn btn-outline btn-sm" id="reqCancelBtn" style="display:none;" onclick="resetReqForm()">取消修改</button>
+        <span class="hint" id="reqHint"></span>
+      </div>
+    </div>
+
+    <div class="card chip-card">
+      <h2 class="card-title"><span>常購物品一鍵加入</span><small>黃色＝依補貨週期該買了；淡色＝已在待購清單</small></h2>
+      <div class="chip-zone" id="chipZone"></div>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">
+        <span>待購清單 <small id="pendingCountText"></small></span>
+        <span class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="copyShoppingText()" title="複製成文字，可貼到 LINE 給要去買的人">複製購物清單</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
+        </span>
+      </h2>
+      <div class="table-wrap"><table class="data" id="tblPending"></table></div>
+    </div>
+  </div>
+
+  <!-- 二、常購物品 -->
+  <div id="panelCatalog" class="panel">
+    <div class="form-box" id="catForm">
+      <div class="form-box-title" id="catFormTitle">＋ 新增常購物品</div>
+      <div class="form-row">
+        <input type="text" id="catName" placeholder="品名" style="min-width:180px;">
+        <select id="catCat"></select>
+        <input type="text" id="catUnit" placeholder="單位" style="width:90px;">
+        <input type="text" id="catStore" list="storeNames" placeholder="常買店家" style="width:140px;">
+        <label>參考單價 <input type="number" id="catPrice" min="0" step="any" style="width:90px;"></label>
+        <label>每 <input type="number" id="catCycle" min="0" style="width:64px;"> 天補貨一次</label>
+      </div>
+      <div class="form-row">
+        <input type="text" id="catNote" placeholder="備註（規格、品牌）" style="min-width:260px;flex:1;">
+        <button type="button" class="btn btn-accent btn-sm" id="catSaveBtn" onclick="saveCatalog()">新增</button>
+        <button type="button" class="btn btn-outline btn-sm" id="catCancelBtn" style="display:none;" onclick="resetCatForm()">取消修改</button>
+      </div>
+      <div class="hint" style="margin-top:6px;">補貨週期填 0 或空白＝不自動提醒。有填的話，距離上次購買滿這個天數前 3 天，會在上方「提醒」和待購清單中提醒該補貨。</div>
+    </div>
+    <div class="card">
+      <h2 class="card-title"><span>常購物品清單</span><small>在待購清單按「已購買」時，可順手把新物品加進這裡</small></h2>
+      <div class="table-wrap"><table class="data" id="tblCatalog"></table></div>
+    </div>
+  </div>
+
+  <!-- 三、購買記錄 -->
+  <div id="panelHistory" class="panel">
+    <div class="card">
+      <h2 class="card-title">
+        <span>購買記錄</span>
+        <span class="no-print" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select id="histRange" onchange="renderHistory()" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;"></select>
+          <button type="button" class="btn btn-outline btn-sm" onclick="exportHistoryExcel()">匯出 Excel</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
+        </span>
+      </h2>
+      <div class="table-wrap"><table class="data" id="tblHistory"></table></div>
+      <div id="histSummary" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <div class="page-foot no-print">
+    第一次使用時：<a onclick="toggleSql()">顯示 Supabase 建表語法</a>
+    <div id="sqlGuide" style="display:none;"><div class="sql-box" id="sqlGuideText"></div></div>
+  </div>
+</div>
+
+<datalist id="catalogNames"></datalist>
+<datalist id="storeNames"></datalist>
+
+<!-- 已購買視窗 -->
+<div class="modal-ov" id="buyModal">
+  <div class="modal">
+    <div class="modal-head" id="buyTitle">記錄已購買</div>
+    <div class="modal-body">
+      <label>購買日期 <input type="date" id="buyDate"></label>
+      <label>實買數量 <input type="number" id="buyQty" min="0" step="any"></label>
+      <label>總金額 <input type="number" id="buyCost" min="0" step="any" placeholder="可不填"></label>
+      <label>店家 <input type="text" id="buyStore" list="storeNames" placeholder="可不填"></label>
+      <label id="buyAddCatWrap" style="font-weight:normal;"><input type="checkbox" id="buyAddCat" checked> 這是常會買的東西，順便加入「常購物品」</label>
+      <label id="buyCycleWrap" style="font-weight:normal;">大約每 <input type="number" id="buyCycle" min="0" style="flex:none;width:70px;"> 天要補一次（不確定可空白）</label>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-outline btn-sm" onclick="closeBuy()">取消</button>
+      <button type="button" class="btn btn-primary btn-sm" id="buyOkBtn" onclick="confirmBuy()">確定已購買</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SQL_SETUP = `-- 物品採購清單：常購物品與待購／已購記錄
+CREATE TABLE IF NOT EXISTS supply_catalog (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  category TEXT DEFAULT '其他',
+  unit TEXT DEFAULT '',
+  store TEXT DEFAULT '',
+  price NUMERIC,
+  cycle_days INTEGER DEFAULT 0,
+  last_bought DATE,
+  note TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS supply_requests (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  item_name TEXT NOT NULL,
+  category TEXT DEFAULT '其他',
+  qty NUMERIC DEFAULT 1,
+  unit TEXT DEFAULT '',
+  need_by DATE,
+  urgent BOOLEAN NOT NULL DEFAULT FALSE,
+  status TEXT NOT NULL DEFAULT 'pending',  -- pending 待購 | bought 已購 | cancelled 取消
+  note TEXT DEFAULT '',
+  bought_date DATE,
+  bought_qty NUMERIC,
+  bought_cost NUMERIC,
+  bought_store TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- 與其他資料表相同：登入且為管理員才能讀寫
+ALTER TABLE supply_catalog ENABLE ROW LEVEL SECURITY;
+ALTER TABLE supply_requests ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS lz_admin_all ON supply_catalog;
+DROP POLICY IF EXISTS lz_admin_all ON supply_requests;
+CREATE POLICY lz_admin_all ON supply_catalog FOR ALL TO authenticated USING (is_app_admin()) WITH CHECK (is_app_admin());
+CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is_app_admin()) WITH CHECK (is_app_admin());`;
+
+  const CATEGORIES = ['文具', '清潔用品', '廚房用品', '衛生用品', '活動耗材', '其他'];
+
+  let sb = null;
+  let ready = false;
+  let catalog = [];
+  let requests = [];
+  let editingReqId = null;
+  let editingCatId = null;
+  let buyingId = null;
+
+  /* ---------- 工具 ---------- */
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function toISO(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function today() { return toISO(new Date()); }
+  function addDaysISO(iso, n) { const p = iso.split('-').map(Number); return toISO(new Date(p[0], p[1] - 1, p[2] + n)); }
+  function daysBetween(a, b) { const pa = a.split('-').map(Number), pb = b.split('-').map(Number); return Math.round((new Date(pb[0], pb[1] - 1, pb[2]) - new Date(pa[0], pa[1] - 1, pa[2])) / 86400000); }
+  function shortDate(iso) { if (!iso) return ''; const p = iso.split('-'); return parseInt(p[1], 10) + '/' + parseInt(p[2], 10); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function num(v) { const n = parseFloat(v); return isNaN(n) ? null : n; }
+  function fmtNum(n) { return n == null ? '' : (Math.round(n * 100) / 100).toLocaleString('zh-TW'); }
+  function norm(s) { return String(s || '').trim(); }
+
+  function setStatus(text, type) {
+    const el = document.getElementById('cloudStatus');
+    el.textContent = text;
+    el.className = 'status-msg ' + (type === 'err' ? 'status-err' : type === 'warn' ? 'status-warn' : 'status-ok');
+  }
+  function copyText(text, okMsg) {
+    const done = () => setStatus(okMsg || '已複製', 'ok');
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+  function fallbackCopy(text, done) {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { alert('無法自動複製，請手動選取'); }
+    ta.remove();
+  }
+  function toggleSql() { const b = document.getElementById('sqlGuide'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; }
+  function isMissingTable(err) { return err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|schema cache/i.test(err.message || '')); }
+
+  function switchMode(mode) {
+    ['List', 'Catalog', 'History'].forEach(n => {
+      const on = mode === n.toLowerCase();
+      document.getElementById('tab' + n + 'Btn').classList.toggle('active', on);
+      document.getElementById('panel' + n).classList.toggle('active', on);
+    });
+    try { history.replaceState(null, '', mode === 'list' ? location.pathname + location.search : '#' + mode); } catch (e) {}
+  }
+
+  /* ---------- 讀取 ---------- */
+  async function loadAll() {
+    if (!sb) { setStatus('未設定 Supabase 連線（config.js）', 'err'); return; }
+    setStatus('正在讀取雲端資料...', 'warn');
+    const [c, r] = await Promise.all([
+      sb.from('supply_catalog').select('*').order('category').order('name'),
+      sb.from('supply_requests').select('*').order('created_at', { ascending: true })
+    ]);
+    const err = c.error || r.error;
+    if (err) {
+      ready = false;
+      if (isMissingTable(err)) {
+        document.getElementById('setupBox').classList.add('show');
+        setStatus('尚未建立資料表', 'err');
+      } else {
+        setStatus('讀取失敗：' + err.message, 'err');
+      }
+      renderAll();
+      return;
+    }
+    document.getElementById('setupBox').classList.remove('show');
+    ready = true;
+    catalog = c.data || [];
+    requests = r.data || [];
+    setStatus('已載入雲端資料', 'ok');
+    renderAll();
+  }
+
+  function catByName(name) { const n = norm(name); return catalog.find(x => x.name === n) || null; }
+  function pendingList() { return requests.filter(x => x.status === 'pending'); }
+  function isPending(name) { const n = norm(name); return pendingList().some(x => x.item_name === n); }
+
+  // 依補貨週期判斷：距上次購買滿週期前 3 天起算「該補貨」
+  function nextRestock(item) {
+    const cyc = parseInt(item.cycle_days, 10) || 0;
+    if (cyc <= 0 || !item.last_bought) return null;
+    return addDaysISO(item.last_bought, cyc);
+  }
+  function isDue(item) {
+    const nx = nextRestock(item);
+    return !!nx && nx <= addDaysISO(today(), 3);
+  }
+
+  /* ---------- 畫面 ---------- */
+  function fillSelects() {
+    const opts = CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+    ['reqCat', 'catCat'].forEach(id => {
+      const el = document.getElementById(id);
+      const keep = el.value;
+      el.innerHTML = opts;
+      el.value = keep && CATEGORIES.includes(keep) ? keep : '其他';
+    });
+    document.getElementById('catalogNames').innerHTML = catalog.map(x => `<option value="${esc(x.name)}">`).join('');
+    const stores = new Set();
+    catalog.forEach(x => { if (norm(x.store)) stores.add(norm(x.store)); });
+    requests.forEach(x => { if (norm(x.bought_store)) stores.add(norm(x.bought_store)); });
+    document.getElementById('storeNames').innerHTML = [...stores].map(s => `<option value="${esc(s)}">`).join('');
+  }
+
+  function renderAll() {
+    fillSelects();
+    renderChips();
+    renderPending();
+    renderCatalog();
+    renderHistoryRange();
+    renderHistory();
+    renderStats();
+  }
+
+  function renderStats() {
+    const pend = pendingList();
+    const due = catalog.filter(x => isDue(x) && !isPending(x.name));
+    const ym = today().slice(0, 7);
+    const cost = requests.filter(x => x.status === 'bought' && String(x.bought_date || '').slice(0, 7) === ym)
+      .reduce((s, x) => s + (num(x.bought_cost) || 0), 0);
+    const cp = document.getElementById('chipPending');
+    cp.innerHTML = `待購 <b>${pend.length}</b>` + (pend.some(x => x.urgent) ? ' <small style="color:#be123c;">含急用</small>' : '');
+    cp.classList.toggle('warn', pend.some(x => x.urgent));
+    const cd = document.getElementById('chipDue');
+    cd.innerHTML = `該補貨 <b>${due.length}</b>`;
+    cd.classList.toggle('warn', due.length > 0);
+    document.getElementById('chipMonthCost').textContent = fmtNum(cost);
+    document.getElementById('chipCatalog').textContent = catalog.length;
+  }
+
+  function renderChips() {
+    const zone = document.getElementById('chipZone');
+    if (!catalog.length) {
+      zone.innerHTML = '<div class="hint">還沒有常購物品。到「二、常購物品」新增，或在待購清單按「已購買」時順手加入。</div>';
+      return;
+    }
+    const groups = {};
+    catalog.forEach(x => { (groups[x.category || '其他'] = groups[x.category || '其他'] || []).push(x); });
+    const order = CATEGORIES.concat(Object.keys(groups).filter(k => !CATEGORIES.includes(k)));
+    zone.innerHTML = order.filter(k => groups[k]).map(k => {
+      const items = groups[k].slice().sort((a, b) => (isDue(b) - isDue(a)) || a.name.localeCompare(b.name, 'zh-Hant'));
+      return `<div class="chip-line"><span class="chip-cat">${esc(k)}</span>` + items.map(x => {
+        const inList = isPending(x.name);
+        const due = !inList && isDue(x);
+        const tip = inList ? '已在待購清單' : (due ? `該補貨了（上次 ${x.last_bought}，每 ${x.cycle_days} 天）` : '點一下加入待購清單');
+        return `<button type="button" class="chip${due ? ' due' : ''}${inList ? ' in-list' : ''}" title="${esc(tip)}" ${inList ? 'disabled' : `onclick="quickAdd(${x.id})"`}>${esc(x.name)}</button>`;
+      }).join('') + '</div>';
+    }).join('');
+  }
+
+  function renderPending() {
+    const tbl = document.getElementById('tblPending');
+    const list = pendingList().slice().sort((a, b) =>
+      (b.urgent - a.urgent) || String(a.need_by || '9999').localeCompare(String(b.need_by || '9999')) || (a.id - b.id));
+    document.getElementById('pendingCountText').textContent = list.length ? `（${list.length} 項）` : '';
+    if (!list.length) { tbl.innerHTML = '<tbody><tr><td class="empty">目前沒有要買的東西。</td></tr></tbody>'; return; }
+    const t = today();
+    tbl.innerHTML = '<thead><tr><th>品名</th><th>數量</th><th>分類</th><th>需要日期</th><th>常買店家</th><th>備註</th><th class="acts">操作</th></tr></thead><tbody>' +
+      list.map(x => {
+        const c = catByName(x.item_name);
+        let need = x.need_by ? shortDate(x.need_by) : '';
+        if (x.need_by) {
+          const d = daysBetween(t, x.need_by);
+          need += d < 0 ? ` <span class="over">（已過 ${-d} 天）</span>` : d === 0 ? ' <span class="over">（今天）</span>' : `（${d} 天後）`;
+        }
+        return `<tr class="${x.urgent ? 'urgent' : ''}">
+          <td><b>${esc(x.item_name)}</b>${x.urgent ? ' <span class="tag red">急用</span>' : ''}</td>
+          <td class="num">${fmtNum(num(x.qty))} ${esc(x.unit || '')}</td>
+          <td>${esc(x.category || '')}</td>
+          <td>${need}</td>
+          <td>${esc(c && c.store || '')}</td>
+          <td>${esc(x.note || '')}</td>
+          <td class="acts">
+            <button type="button" class="btn btn-primary btn-sm" onclick="openBuy(${x.id})">已購買</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="editRequest(${x.id})">編輯</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="cancelRequest(${x.id})">不買了</button>
+          </td></tr>`;
+      }).join('') + '</tbody>';
+  }
+
+  function renderCatalog() {
+    const tbl = document.getElementById('tblCatalog');
+    if (!catalog.length) { tbl.innerHTML = '<tbody><tr><td class="empty">尚無常購物品。</td></tr></tbody>'; return; }
+    const t = today();
+    const list = catalog.slice().sort((a, b) => (CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category)) || a.name.localeCompare(b.name, 'zh-Hant'));
+    tbl.innerHTML = '<thead><tr><th>品名</th><th>分類</th><th>單位</th><th>常買店家</th><th>參考單價</th><th>補貨週期</th><th>上次購買</th><th>下次建議</th><th class="acts">操作</th></tr></thead><tbody>' +
+      list.map(x => {
+        const nx = nextRestock(x);
+        const inList = isPending(x.name);
+        let nxText = '—';
+        if (nx) { const d = daysBetween(t, nx); nxText = shortDate(nx) + (d < 0 ? ` <span class="over">（逾 ${-d} 天）</span>` : d <= 3 ? ` <span class="tag amber">${d === 0 ? '今天' : d + ' 天後'}</span>` : `（${d} 天後）`); }
+        return `<tr class="${!inList && isDue(x) ? 'due' : ''}">
+          <td><b>${esc(x.name)}</b>${x.note ? `<div class="hint">${esc(x.note)}</div>` : ''}</td>
+          <td>${esc(x.category || '')}</td>
+          <td>${esc(x.unit || '')}</td>
+          <td>${esc(x.store || '')}</td>
+          <td class="num">${x.price != null ? fmtNum(num(x.price)) : ''}</td>
+          <td>${(parseInt(x.cycle_days, 10) || 0) > 0 ? '每 ' + x.cycle_days + ' 天' : '—'}</td>
+          <td>${x.last_bought || '—'}</td>
+          <td>${nxText}</td>
+          <td class="acts">
+            <button type="button" class="btn btn-accent btn-sm" ${inList ? 'disabled title="已在待購清單"' : ''} onclick="quickAdd(${x.id})">${inList ? '已在清單' : '加入待購'}</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="editCatalog(${x.id})">編輯</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="deleteCatalog(${x.id})">刪除</button>
+          </td></tr>`;
+      }).join('') + '</tbody>';
+  }
+
+  function renderHistoryRange() {
+    const sel = document.getElementById('histRange');
+    const keep = sel.value;
+    const months = new Set([today().slice(0, 7)]);
+    requests.forEach(x => { if (x.status === 'bought' && x.bought_date) months.add(String(x.bought_date).slice(0, 7)); });
+    const years = new Set([...months].map(m => m.slice(0, 4)));
+    const mList = [...months].sort().reverse();
+    sel.innerHTML = mList.map(m => `<option value="${m}">${parseInt(m.slice(0, 4), 10) - 1911} 年 ${parseInt(m.slice(5), 10)} 月</option>`).join('') +
+      [...years].sort().reverse().map(y => `<option value="Y${y}">${parseInt(y, 10) - 1911} 年全年</option>`).join('') +
+      '<option value="ALL">全部記錄</option>';
+    sel.value = keep && [...sel.options].some(o => o.value === keep) ? keep : today().slice(0, 7);
+  }
+
+  function historyRows() {
+    const v = document.getElementById('histRange').value || today().slice(0, 7);
+    return requests.filter(x => x.status === 'bought' && x.bought_date)
+      .filter(x => v === 'ALL' ? true : v.startsWith('Y') ? String(x.bought_date).slice(0, 4) === v.slice(1) : String(x.bought_date).slice(0, 7) === v)
+      .sort((a, b) => String(b.bought_date).localeCompare(String(a.bought_date)) || (b.id - a.id));
+  }
+
+  function renderHistory() {
+    const tbl = document.getElementById('tblHistory');
+    const rows = historyRows();
+    if (!rows.length) {
+      tbl.innerHTML = '<tbody><tr><td class="empty">這段期間沒有購買記錄。</td></tr></tbody>';
+      document.getElementById('histSummary').innerHTML = '';
+      return;
+    }
+    let total = 0;
+    const byCat = {};
+    tbl.innerHTML = '<thead><tr><th>購買日期</th><th>品名</th><th>分類</th><th>數量</th><th>金額</th><th>店家</th><th>備註</th><th class="acts">操作</th></tr></thead><tbody>' +
+      rows.map(x => {
+        const cost = num(x.bought_cost);
+        if (cost != null) { total += cost; byCat[x.category || '其他'] = (byCat[x.category || '其他'] || 0) + cost; }
+        return `<tr><td>${esc(x.bought_date)}</td><td><b>${esc(x.item_name)}</b></td><td>${esc(x.category || '')}</td>
+          <td class="num">${fmtNum(num(x.bought_qty != null ? x.bought_qty : x.qty))} ${esc(x.unit || '')}</td>
+          <td class="num">${cost != null ? fmtNum(cost) : ''}</td><td>${esc(x.bought_store || '')}</td><td>${esc(x.note || '')}</td>
+          <td class="acts"><button type="button" class="btn btn-outline btn-sm" onclick="undoBought(${x.id})" title="誤按已購買時，改回待購">改回待購</button></td></tr>`;
+      }).join('') +
+      `<tr class="sum-row"><td colspan="4">合計（${rows.length} 筆）</td><td class="num">${fmtNum(total)}</td><td colspan="3"></td></tr></tbody>`;
+    document.getElementById('histSummary').innerHTML = Object.keys(byCat).length
+      ? '<div class="stat-row">' + Object.keys(byCat).map(k => `<span class="stat-chip">${esc(k)} <b>${fmtNum(byCat[k])}</b> 元</span>`).join('') + '</div>'
+      : '';
+  }
+
+  /* ---------- 待購清單操作 ---------- */
+  function onReqNameInput() {
+    const c = catByName(document.getElementById('reqName').value);
+    const hint = document.getElementById('reqHint');
+    if (c) {
+      document.getElementById('reqCat').value = CATEGORIES.includes(c.category) ? c.category : '其他';
+      if (c.unit) document.getElementById('reqUnit').value = c.unit;
+      hint.textContent = '常購物品' + (c.store ? '，常買：' + c.store : '') + (c.last_bought ? '，上次買：' + c.last_bought : '');
+    } else hint.textContent = '';
+  }
+
+  function resetReqForm() {
+    editingReqId = null;
+    ['reqName', 'reqUnit', 'reqNeedBy', 'reqNote'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('reqQty').value = 1;
+    document.getElementById('reqCat').value = '其他';
+    document.getElementById('reqUrgent').checked = false;
+    document.getElementById('reqHint').textContent = '';
+    document.getElementById('reqSaveBtn').textContent = '加入待購';
+    document.getElementById('reqCancelBtn').style.display = 'none';
+    document.getElementById('reqForm').classList.remove('editing');
+    document.getElementById('reqFormTitle').textContent = '＋ 新增要買的東西';
+  }
+
+  async function saveRequest() {
+    if (!ready) { alert('雲端資料表尚未就緒'); return; }
+    const name = norm(document.getElementById('reqName').value);
+    if (!name) { alert('請輸入品名'); document.getElementById('reqName').focus(); return; }
+    if (!editingReqId && isPending(name) && !confirm(`「${name}」已經在待購清單中，還要再加一筆嗎？`)) return;
+    const row = {
+      item_name: name,
+      qty: num(document.getElementById('reqQty').value) ?? 1,
+      unit: norm(document.getElementById('reqUnit').value),
+      category: document.getElementById('reqCat').value,
+      need_by: document.getElementById('reqNeedBy').value || null,
+      urgent: document.getElementById('reqUrgent').checked,
+      note: norm(document.getElementById('reqNote').value),
+      updated_at: new Date().toISOString()
+    };
+    const res = editingReqId
+      ? await sb.from('supply_requests').update(row).eq('id', editingReqId)
+      : await sb.from('supply_requests').insert(Object.assign({ status: 'pending' }, row));
+    if (res.error) { setStatus('儲存失敗：' + res.error.message, 'err'); return; }
+    setStatus(editingReqId ? '已更新' : `已加入待購：${name}`, 'ok');
+    resetReqForm();
+    await loadAll();
+    refreshRemind();
+  }
+
+  async function quickAdd(catId) {
+    if (!ready) return;
+    const c = catalog.find(x => x.id === catId);
+    if (!c || isPending(c.name)) return;
+    const res = await sb.from('supply_requests').insert({
+      item_name: c.name, category: c.category || '其他', qty: 1, unit: c.unit || '', status: 'pending', note: ''
+    });
+    if (res.error) { setStatus('加入失敗：' + res.error.message, 'err'); return; }
+    setStatus(`已加入待購：${c.name}（數量 1，可按「編輯」修改）`, 'ok');
+    await loadAll();
+    refreshRemind();
+  }
+
+  function editRequest(id) {
+    const x = requests.find(r => r.id === id);
+    if (!x) return;
+    editingReqId = id;
+    document.getElementById('reqName').value = x.item_name;
+    document.getElementById('reqQty').value = x.qty ?? 1;
+    document.getElementById('reqUnit').value = x.unit || '';
+    document.getElementById('reqCat').value = CATEGORIES.includes(x.category) ? x.category : '其他';
+    document.getElementById('reqNeedBy').value = x.need_by || '';
+    document.getElementById('reqUrgent').checked = !!x.urgent;
+    document.getElementById('reqNote').value = x.note || '';
+    document.getElementById('reqSaveBtn').textContent = '儲存修改';
+    document.getElementById('reqCancelBtn').style.display = '';
+    document.getElementById('reqForm').classList.add('editing');
+    document.getElementById('reqFormTitle').textContent = '修改待購：' + x.item_name;
+    switchMode('list');
+    document.getElementById('reqForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async function cancelRequest(id) {
+    const x = requests.find(r => r.id === id);
+    if (!x || !confirm(`「${x.item_name}」不買了，從待購清單移除？`)) return;
+    const res = await sb.from('supply_requests').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', id);
+    if (res.error) { setStatus('操作失敗：' + res.error.message, 'err'); return; }
+    await loadAll();
+    refreshRemind();
+  }
+
+  async function undoBought(id) {
+    const x = requests.find(r => r.id === id);
+    if (!x || !confirm(`把「${x.item_name}」（${x.bought_date}）改回待購？`)) return;
+    const res = await sb.from('supply_requests').update({
+      status: 'pending', bought_date: null, bought_qty: null, bought_cost: null, bought_store: '', updated_at: new Date().toISOString()
+    }).eq('id', id);
+    if (res.error) { setStatus('操作失敗：' + res.error.message, 'err'); return; }
+    await loadAll();
+    refreshRemind();
+  }
+
+  /* ---------- 已購買 ---------- */
+  function openBuy(id) {
+    const x = requests.find(r => r.id === id);
+    if (!x) return;
+    buyingId = id;
+    const c = catByName(x.item_name);
+    document.getElementById('buyTitle').textContent = '已購買：' + x.item_name;
+    document.getElementById('buyDate').value = today();
+    document.getElementById('buyQty').value = x.qty ?? '';
+    document.getElementById('buyCost').value = '';
+    document.getElementById('buyStore').value = c && c.store || '';
+    document.getElementById('buyAddCatWrap').style.display = c ? 'none' : '';
+    document.getElementById('buyCycleWrap').style.display = c ? 'none' : '';
+    document.getElementById('buyAddCat').checked = true;
+    document.getElementById('buyCycle').value = '';
+    document.getElementById('buyModal').classList.add('open');
+    document.getElementById('buyCost').focus();
+  }
+  function closeBuy() { buyingId = null; document.getElementById('buyModal').classList.remove('open'); }
+
+  async function confirmBuy() {
+    const x = requests.find(r => r.id === buyingId);
+    if (!x) { closeBuy(); return; }
+    const date = document.getElementById('buyDate').value || today();
+    const qty = num(document.getElementById('buyQty').value);
+    const cost = num(document.getElementById('buyCost').value);
+    const store = norm(document.getElementById('buyStore').value);
+    const btn = document.getElementById('buyOkBtn');
+    btn.disabled = true;
+    try {
+      const res = await sb.from('supply_requests').update({
+        status: 'bought', bought_date: date, bought_qty: qty, bought_cost: cost, bought_store: store, updated_at: new Date().toISOString()
+      }).eq('id', x.id);
+      if (res.error) { setStatus('儲存失敗：' + res.error.message, 'err'); return; }
+
+      // 同步常購物品：已有則更新上次購買日、店家、單價；沒有且勾選則新增
+      const c = catByName(x.item_name);
+      const unitPrice = (cost != null && qty) ? Math.round(cost / qty * 100) / 100 : null;
+      if (c) {
+        const upd = { updated_at: new Date().toISOString() };
+        if (!c.last_bought || date > c.last_bought) upd.last_bought = date;
+        if (store && !c.store) upd.store = store;
+        if (unitPrice != null) upd.price = unitPrice;
+        await sb.from('supply_catalog').update(upd).eq('id', c.id);
+      } else if (document.getElementById('buyAddCat').checked) {
+        await sb.from('supply_catalog').insert({
+          name: x.item_name, category: x.category || '其他', unit: x.unit || '', store,
+          price: unitPrice, cycle_days: parseInt(document.getElementById('buyCycle').value, 10) || 0,
+          last_bought: date, note: ''
+        });
+      }
+      setStatus(`已記錄購買：${x.item_name}`, 'ok');
+      closeBuy();
+      await loadAll();
+      refreshRemind();
+    } finally { btn.disabled = false; }
+  }
+
+  /* ---------- 常購物品操作 ---------- */
+  function resetCatForm() {
+    editingCatId = null;
+    ['catName', 'catUnit', 'catStore', 'catPrice', 'catCycle', 'catNote'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('catCat').value = '其他';
+    document.getElementById('catSaveBtn').textContent = '新增';
+    document.getElementById('catCancelBtn').style.display = 'none';
+    document.getElementById('catForm').classList.remove('editing');
+    document.getElementById('catFormTitle').textContent = '＋ 新增常購物品';
+  }
+
+  async function saveCatalog() {
+    if (!ready) { alert('雲端資料表尚未就緒'); return; }
+    const name = norm(document.getElementById('catName').value);
+    if (!name) { alert('請輸入品名'); return; }
+    const dup = catByName(name);
+    if (dup && dup.id !== editingCatId) { alert(`常購物品裡已經有「${name}」`); return; }
+    const row = {
+      name, category: document.getElementById('catCat').value,
+      unit: norm(document.getElementById('catUnit').value),
+      store: norm(document.getElementById('catStore').value),
+      price: num(document.getElementById('catPrice').value),
+      cycle_days: parseInt(document.getElementById('catCycle').value, 10) || 0,
+      note: norm(document.getElementById('catNote').value),
+      updated_at: new Date().toISOString()
+    };
+    const old = editingCatId ? catalog.find(x => x.id === editingCatId) : null;
+    const res = editingCatId
+      ? await sb.from('supply_catalog').update(row).eq('id', editingCatId)
+      : await sb.from('supply_catalog').insert(row);
+    if (res.error) { setStatus('儲存失敗：' + res.error.message, 'err'); return; }
+    // 改了品名時，待購中的同名項目一起改
+    if (old && old.name !== name) {
+      await sb.from('supply_requests').update({ item_name: name }).eq('item_name', old.name).eq('status', 'pending');
+    }
+    setStatus(editingCatId ? '已更新常購物品' : `已新增常購物品：${name}`, 'ok');
+    resetCatForm();
+    await loadAll();
+    refreshRemind();
+  }
+
+  function editCatalog(id) {
+    const x = catalog.find(c => c.id === id);
+    if (!x) return;
+    editingCatId = id;
+    document.getElementById('catName').value = x.name;
+    document.getElementById('catCat').value = CATEGORIES.includes(x.category) ? x.category : '其他';
+    document.getElementById('catUnit').value = x.unit || '';
+    document.getElementById('catStore').value = x.store || '';
+    document.getElementById('catPrice').value = x.price ?? '';
+    document.getElementById('catCycle').value = x.cycle_days || '';
+    document.getElementById('catNote').value = x.note || '';
+    document.getElementById('catSaveBtn').textContent = '儲存修改';
+    document.getElementById('catCancelBtn').style.display = '';
+    document.getElementById('catForm').classList.add('editing');
+    document.getElementById('catFormTitle').textContent = '修改常購物品：' + x.name;
+    document.getElementById('catForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async function deleteCatalog(id) {
+    const x = catalog.find(c => c.id === id);
+    if (!x || !confirm(`確定從常購物品刪除「${x.name}」？（購買記錄會保留）`)) return;
+    const res = await sb.from('supply_catalog').delete().eq('id', id);
+    if (res.error) { setStatus('刪除失敗：' + res.error.message, 'err'); return; }
+    if (editingCatId === id) resetCatForm();
+    await loadAll();
+    refreshRemind();
+  }
+
+  /* ---------- 複製購物清單、匯出 ---------- */
+  function copyShoppingText() {
+    const list = pendingList();
+    if (!list.length) { setStatus('目前沒有待購物品', 'warn'); return; }
+    const groups = {};
+    list.forEach(x => {
+      const c = catByName(x.item_name);
+      const key = (c && norm(c.store)) || '其他店家';
+      (groups[key] = groups[key] || []).push(x);
+    });
+    const keys = Object.keys(groups).sort((a, b) => (a === '其他店家') - (b === '其他店家') || a.localeCompare(b, 'zh-Hant'));
+    const lines = [`【老庄據點 待購清單 ${shortDate(today())}】`];
+    keys.forEach(k => {
+      lines.push('', '▍' + k);
+      groups[k].forEach(x => lines.push('□ ' + x.item_name + ' ' + fmtNum(num(x.qty)) + (x.unit || '') + (x.urgent ? '（急）' : '') + (x.note ? '｜' + x.note : '')));
+    });
+    copyText(lines.join('\n'), '已複製購物清單，可貼到 LINE');
+  }
+
+  function exportHistoryExcel() {
+    const rows = historyRows();
+    if (!rows.length) { setStatus('這段期間沒有記錄可匯出', 'warn'); return; }
+    const sel = document.getElementById('histRange');
+    const title = sel.options[sel.selectedIndex].text;
+    const td = s => `<td style="border:1px solid #999;padding:4px 8px;mso-number-format:'\\@';">${esc(s)}</td>`;
+    const tdn = n => `<td style="border:1px solid #999;padding:4px 8px;">${n == null ? '' : n}</td>`;
+    const th = s => `<th style="border:1px solid #999;padding:4px 8px;background:#fde68a;">${s}</th>`;
+    let total = 0;
+    const body = rows.map(x => {
+      const cost = num(x.bought_cost); if (cost != null) total += cost;
+      return '<tr>' + td(x.bought_date) + td(x.item_name) + td(x.category || '') + tdn(num(x.bought_qty != null ? x.bought_qty : x.qty)) +
+        td(x.unit || '') + tdn(cost) + td(x.bought_store || '') + td(x.note || '') + '</tr>';
+    }).join('');
+    const html = '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>' +
+      `<h3>老庄據點 物品購買記錄（${esc(title)}）</h3><table style="border-collapse:collapse;font-family:Microsoft JhengHei;"><tr>` +
+      ['購買日期', '品名', '分類', '數量', '單位', '金額', '店家', '備註'].map(th).join('') + '</tr>' + body +
+      `<tr><td colspan="5" style="border:1px solid #999;padding:4px 8px;font-weight:bold;">合計</td>${tdn(total)}<td colspan="2" style="border:1px solid #999;"></td></tr></table></body></html>`;
+    const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `物品購買記錄_${title.replace(/\s/g, '')}.xls`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    setStatus('已匯出（Excel 開啟時若出現格式提示，按「是」即可）', 'ok');
+  }
+
+  function refreshRemind() { try { if (window.LZ_REMIND) window.LZ_REMIND.refresh(); } catch (e) {} }
+
+  /* ---------- 初始化 ---------- */
+  (function init() {
+    document.getElementById('setupSql').textContent = SQL_SETUP;
+    document.getElementById('sqlGuideText').textContent = SQL_SETUP;
+    if (typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined' && window.supabase) {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+    document.getElementById('buyModal').addEventListener('click', e => { if (e.target.id === 'buyModal') closeBuy(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBuy(); });
+    document.getElementById('reqName').addEventListener('keydown', e => { if (e.key === 'Enter') saveRequest(); });
+    const h = (location.hash || '').replace('#', '');
+    if (h === 'catalog' || h === 'history') switchMode(h);
+    renderAll();
+    loadAll();
+  })();
+</script>
+
+</body>
+</html>

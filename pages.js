@@ -40,6 +40,8 @@ window.LZ_REGISTRY = {
     pettyCash: { file: '零用金管理中心.html', name: '零用金管理中心', desc: '記錄每日餐費收入、支出、現鈔硬幣盤點與月底結算列印。', badge: '每日記錄' },
     menu: { file: '每日菜單管理.html', name: '每日菜單管理', desc: '登錄每日供餐菜色與人數，組裝關懷／長照採購估算指令。', badge: '每日記錄' },
     docNo: { file: '公文編號記錄.html', name: '公文編號記錄', desc: '登錄與查詢各年度公文號、發文日期、使用文件與備註（雲端資料庫儲存）。', badge: '公文號查詢' },
+    supplies: { file: '物品採購清單.html', name: '物品採購清單', desc: '記錄要買的文具、清潔與廚房用品，常購物品一鍵加入、依補貨週期提醒，並保留購買記錄與花費統計。', badge: '待購清單 ＋ 補貨提醒' },
+    repairs: { file: '設備報修記錄.html', name: '設備報修記錄', desc: '登記故障設備、追蹤聯絡廠商到修好的進度，統計各設備維修次數與費用，附報修流程建議。', badge: '報修追蹤 ＋ 維修履歷' },
     calendar: { file: '年度課程安排行事曆.html', name: '年度課程安排行事曆', desc: '1-12 月跨月拖曳排課、各計畫排定日期總覽與一鍵複製。', badge: '課程安排' },
     courseSheet: { file: '課程活動表.html', name: '課程活動表', desc: '依年度／月份編排週一至週五課程活動表、講師與時間，支援資料庫儲存與列印。', badge: '課程安排' },
     lecturerFee: { file: '講師鐘點費記錄.html', name: '講師鐘點費記錄', desc: '講師鐘點費設定（薪資／核銷）、鐘點費計算、個人所得稅計算（講師／臨時人員）。', badge: '課程安排', hot: true },
@@ -68,7 +70,6 @@ window.LZ_REGISTRY = {
     multiBudget: { file: '多元經費預算表.html', name: '多元經費預算表', desc: '手動安排多元計畫各系列課程與講師費、材料費預算，整合「五、經費預算表」與「課程（活動）經費總表」，支援雲端儲存、一鍵複製貼上 Word 及直接列印計畫書。', badge: '計畫書編列＋套表／直接列印', hot: true },
     multiCheck: { file: '多元核銷檢核表.html', name: '多元核銷檢核表', desc: '依期別保存事前影印預留、政府送件排列順序與成果照片檢核，並提供可編輯的講師費上限與注意事項說明區。', badge: '多元・送件順序檢核＋雲端儲存', hot: true },
     bogongCheck: { file: '伯公核銷檢核表.html', name: '伯公核銷檢核表', desc: '依期別保存事前影印預留、政府送件排列順序與成果照片檢核，並提供可編輯的核銷上限與注意事項說明區。', badge: '伯公・送件順序檢核＋雲端儲存', hot: true },
-    dbTemp: { file: '資料庫臨時記錄.html', name: '資料庫臨時記錄', homeHidden: true },
   },
 
   /* ===== 三、首頁區塊與分頁（也是導覽列下拉選單的來源） ===== */
@@ -98,7 +99,8 @@ window.LZ_REGISTRY = {
           'pettyCash',
           'menu',
           'docNo',
-          'dbTemp',
+          'supplies',
+          'repairs',
         ] },
       ]
     },

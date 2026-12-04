@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="設備報修記錄.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>設備報修記錄 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #2c5e4f; --primary-dark: #1e4237;
+      --accent: #b45309; --accent-dark: #92400e; --accent-bg: #fffbeb; --accent-border: #fde68a;
+      --bg: #eef2f6; --border: #cbd5e1; --text: #1e293b; --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .container { max-width: 1280px; margin: 14px auto 50px auto; padding: 0 16px; }
+    .page-card { background: #fff; border-radius: 10px; padding: 12px 18px; border: 1px solid var(--border); border-left: 6px solid var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.05); margin-bottom: 12px; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .page-title { margin: 0; font-size: 1.22rem; color: var(--accent-dark); }
+    .hdr-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .status-msg { font-size: .82rem; font-weight: bold; }
+    .status-ok { color: #0f766e; } .status-warn { color: #b45309; } .status-err { color: #be123c; }
+    .stat-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .stat-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: .82rem; color: #475569; }
+    .stat-chip b { font-size: 1rem; color: var(--primary-dark); }
+    .stat-chip.warn b { color: #be123c; }
+
+    .btn { padding: 7px 14px; border-radius: 6px; border: 1px solid transparent; font-size: .9rem; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+    .btn-primary { background: var(--primary); color: #fff; } .btn-primary:hover { background: var(--primary-dark); }
+    .btn-accent { background: var(--accent); color: #fff; } .btn-accent:hover { background: var(--accent-dark); }
+    .btn-outline { background: #fff; color: #334155; border-color: #cbd5e1; } .btn-outline:hover { background: #f1f5f9; }
+    .btn-sm { padding: 4px 10px; font-size: .82rem; }
+    .btn:disabled { opacity: .5; cursor: default; }
+
+    .mode-tabs { display: flex; gap: 8px; flex-wrap: wrap; position: sticky; top: var(--lz-nav-h, 0px); z-index: 50; background: var(--bg); padding: 6px 0; margin-bottom: 10px; }
+    .mode-tab { padding: 8px 16px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-weight: bold; font-size: .93rem; cursor: pointer; }
+    .mode-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .panel { display: none; } .panel.active { display: block; }
+
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.04); }
+    .card-title { font-size: .98rem; font-weight: bold; color: var(--primary-dark); margin: 0 0 10px 0; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .card-title small { font-weight: normal; color: var(--muted); font-size: .8rem; }
+
+    .form-box { background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+    .form-box.editing { background: #eff6ff; border-color: #93c5fd; }
+    .form-box-title { font-size: .86rem; font-weight: bold; color: var(--accent-dark); margin-bottom: 8px; }
+    .form-box.editing .form-box-title { color: #1d4ed8; }
+    .form-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+    .form-row + .form-row { margin-top: 8px; }
+    .form-row label { font-size: .86rem; font-weight: bold; color: #334155; display: inline-flex; align-items: center; gap: 5px; }
+    .form-row input, .form-row select, .form-row textarea { padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: .9rem; background: #fff; }
+    .form-row textarea { resize: vertical; min-height: 54px; flex: 1; min-width: 260px; }
+    .hint { font-size: .8rem; color: var(--muted); }
+    .hint.warn { color: #b45309; font-weight: bold; }
+
+    .ticket-list { display: flex; flex-direction: column; gap: 10px; }
+    .ticket { border: 1px solid #e2e8f0; border-left: 5px solid #94a3b8; border-radius: 8px; padding: 10px 14px; background: #fff; }
+    .ticket.u-high { border-left-color: #dc2626; background: #fff7f7; }
+    .ticket.u-mid { border-left-color: #f59e0b; }
+    .t-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+    .t-name { font-weight: bold; font-size: 1rem; }
+    .t-meta { font-size: .82rem; color: var(--muted); margin-top: 2px; }
+    .t-problem { margin-top: 6px; font-size: .92rem; white-space: pre-wrap; }
+    .t-info { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .84rem; color: #334155; margin-top: 6px; }
+    .t-log { margin-top: 8px; border-top: 1px dashed #e2e8f0; padding-top: 6px; font-size: .82rem; color: #475569; }
+    .t-log div { margin: 2px 0; }
+    .t-log b { color: #334155; }
+    .t-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+    .t-acts input { padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: .84rem; min-width: 220px; flex: 1; }
+
+    .steps { display: flex; gap: 4px; flex-wrap: wrap; }
+    .step { font-size: .74rem; font-weight: bold; padding: 2px 8px; border-radius: 999px; background: #f1f5f9; color: #94a3b8; }
+    .step.on { background: #0f766e; color: #fff; }
+    .step.cur { background: #b45309; color: #fff; }
+    .tag { display: inline-block; font-size: .74rem; font-weight: bold; padding: 1px 8px; border-radius: 999px; background: #e2e8f0; color: #334155; }
+    .tag.red { background: #ffe4e6; color: #be123c; }
+    .tag.amber { background: #fef3c7; color: #92400e; }
+    .tag.green { background: #ccfbf1; color: #0f766e; }
+    .over { color: #be123c; font-weight: bold; }
+    .empty { color: var(--muted); padding: 16px; text-align: center; }
+
+    .table-wrap { overflow-x: auto; }
+    table.data { width: 100%; border-collapse: collapse; font-size: .86rem; }
+    table.data th, table.data td { border: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; vertical-align: top; }
+    table.data thead th { background: #f1f5f9; white-space: nowrap; }
+    table.data td.num { text-align: right; white-space: nowrap; }
+    table.data td.acts { white-space: nowrap; }
+    .sum-row td { background: #f8fafc; font-weight: bold; }
+    .equip-sum { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .equip-box { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; background: #f8fafc; font-size: .84rem; }
+    .equip-box b { font-size: .92rem; }
+    .equip-box.many { border-color: #fda4af; background: #fff1f2; }
+
+    .guide { font-size: .92rem; line-height: 1.75; }
+    .guide h3 { font-size: 1rem; color: var(--primary-dark); margin: 14px 0 6px 0; }
+    .guide h3:first-child { margin-top: 0; }
+    .guide ol, .guide ul { margin: 4px 0; padding-left: 22px; }
+    .guide .box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 14px; margin: 8px 0; }
+
+    .setup-box { background: #fff1f2; border: 1px solid #fecdd3; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; display: none; }
+    .setup-box.show { display: block; }
+    .sql-box { background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 8px; font-family: Consolas, monospace; font-size: .78rem; overflow-x: auto; white-space: pre; margin-top: 8px; max-height: 320px; }
+    .page-foot { margin-top: 18px; font-size: .8rem; color: #94a3b8; }
+    .page-foot a { color: #64748b; cursor: pointer; text-decoration: underline; }
+
+    @media print {
+      .mode-tabs, .no-print, .form-box, .t-acts, .page-foot, td.acts, th.acts { display: none !important; }
+      body { background: #fff; }
+      .panel { display: none !important; } .panel.active { display: block !important; }
+      .card, .page-card { box-shadow: none; }
+    }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="page-card">
+    <div class="page-header">
+      <h1 class="page-title">設備報修記錄</h1>
+      <div class="hdr-actions no-print">
+        <span id="cloudStatus" class="status-msg status-warn">正在連線雲端資料庫...</span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="loadAll()">重新整理</button>
+      </div>
+    </div>
+    <div class="stat-row">
+      <span class="stat-chip" id="chipOpen">處理中 <b>0</b> 件</span>
+      <span class="stat-chip" id="chipStale">超過 7 天未完成 <b>0</b> 件</span>
+      <span class="stat-chip" id="chipReceipt">已修好但收據未收 <b>0</b> 件</span>
+      <span class="stat-chip">今年維修花費 <b id="chipYearCost">0</b> 元</span>
+    </div>
+  </div>
+
+  <div class="setup-box" id="setupBox">
+    <b style="color:#be123c;">雲端尚未建立報修記錄的資料表。</b>
+    <div class="hint" style="margin-top:4px;">請到 Supabase → SQL Editor，貼上下面整段後按 Run，完成後按本頁「重新整理」。</div>
+    <div class="sql-box" id="setupSql"></div>
+    <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="copyText(SQL_SETUP, '已複製建表語法')">複製建表語法</button>
+  </div>
+
+  <div class="mode-tabs no-print">
+    <button type="button" class="mode-tab active" id="tabOpenBtn" onclick="switchMode('open')">一、報修中</button>
+    <button type="button" class="mode-tab" id="tabHistoryBtn" onclick="switchMode('history')">二、維修履歷</button>
+    <button type="button" class="mode-tab" id="tabGuideBtn" onclick="switchMode('guide')">三、報修流程建議</button>
+  </div>
+
+  <!-- 一、報修中 -->
+  <div id="panelOpen" class="panel active">
+    <div class="form-box" id="tkForm">
+      <div class="form-box-title" id="tkFormTitle">＋ 新增報修</div>
+      <div class="form-row">
+        <label>發現日期 <input type="date" id="tkDate"></label>
+        <input type="text" id="tkEquip" list="equipNames" placeholder="設備名稱（例如：廚房冰箱）" style="min-width:200px;" oninput="onEquipInput()">
+        <input type="text" id="tkLoc" list="locNames" placeholder="位置（例如：廚房、活動室）" style="width:160px;">
+        <select id="tkCat"></select>
+        <select id="tkUrg">
+          <option value="normal">一般</option>
+          <option value="mid">盡快處理</option>
+          <option value="high">緊急（影響安全／供餐）</option>
+        </select>
+        <input type="text" id="tkReporter" placeholder="發現人" style="width:110px;">
+      </div>
+      <div class="form-row">
+        <textarea id="tkProblem" placeholder="故障情形：哪裡壞、什麼症狀、何時開始（例如：冷藏室不冷，溫度 15 度，昨天下午開始）"></textarea>
+      </div>
+      <div class="form-row">
+        <input type="text" id="tkVendor" list="vendorNames" placeholder="維修廠商（可之後再填）" style="width:180px;" oninput="onVendorInput()">
+        <input type="text" id="tkPhone" placeholder="廠商電話" style="width:140px;">
+        <label><input type="checkbox" id="tkWarranty"> 還在保固內</label>
+        <input type="text" id="tkNote" placeholder="備註（財產編號、購買年份、照片放哪…）" style="min-width:240px;flex:1;">
+      </div>
+      <div class="form-row" id="tkEditExtra" style="display:none;">
+        <label>估價 <input type="number" id="tkQuote" min="0" style="width:100px;"></label>
+        <label>實際費用 <input type="number" id="tkCost" min="0" style="width:100px;"></label>
+        <label>經費來源 <select id="tkFund"></select></label>
+        <label><input type="checkbox" id="tkReceipt"> 收據／發票已收</label>
+        <label>完成日期 <input type="date" id="tkDone"></label>
+      </div>
+      <div class="form-row">
+        <button type="button" class="btn btn-accent btn-sm" id="tkSaveBtn" onclick="saveTicket()">新增報修</button>
+        <button type="button" class="btn btn-outline btn-sm" id="tkCancelBtn" style="display:none;" onclick="resetForm()">取消修改</button>
+        <span class="hint" id="tkHint"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">
+        <span>報修中 <small id="openCountText"></small></span>
+        <span class="no-print" style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="copyOpenText()" title="複製成文字，可貼到 LINE 回報理事長或廠商">複製報修清單</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
+        </span>
+      </h2>
+      <div class="ticket-list" id="openList"></div>
+    </div>
+  </div>
+
+  <!-- 二、維修履歷 -->
+  <div id="panelHistory" class="panel">
+    <div class="card">
+      <h2 class="card-title">
+        <span>各設備維修次數 <small>同一設備一年修 3 次以上會標紅，可考慮汰換</small></span>
+        <span class="no-print" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select id="histYear" onchange="renderHistory()" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;"></select>
+          <button type="button" class="btn btn-outline btn-sm" onclick="exportExcel()">匯出 Excel</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
+        </span>
+      </h2>
+      <div class="equip-sum" id="equipSum"></div>
+      <div class="table-wrap"><table class="data" id="tblHistory"></table></div>
+    </div>
+  </div>
+
+  <!-- 三、報修流程建議 -->
+  <div id="panelGuide" class="panel">
+    <div class="card guide">
+      <h3>一、發現故障當下（5 分鐘內）</h3>
+      <ol>
+        <li><b>先確保安全</b>：漏電、冒煙、瓦斯味、漏水的設備先斷電、關瓦斯或關水，並貼上「故障勿用」紙條。</li>
+        <li><b>拍照或錄影</b>：拍下故障情形、設備銘牌（廠牌、型號、序號）和財產標籤。廠商報價、核銷、報廢都會用到。</li>
+        <li><b>在本頁登記</b>：寫清楚「什麼症狀、何時開始」，緊急程度照實選。登記後，上方「提醒」會一直追蹤到修好為止。</li>
+      </ol>
+
+      <h3>二、決定找誰修</h3>
+      <ul>
+        <li><b>還在保固內</b>：先找原購買店家或原廠，通常免費。保固卡和發票請和財產清冊放一起。</li>
+        <li><b>政府補助購置的設備</b>（冰箱、血壓計、運動器材、電腦等）：先確認補助單位對維修、報廢有沒有規定。有些財產要報備後才能報廢或更換。</li>
+        <li><b>水電、門窗等房屋問題</b>：場地若是借用的（活動中心、社區建物），先通知管理單位，確認由誰負責修。</li>
+        <li><b>一般小修</b>：找曾經合作過的廠商，本頁會自動帶出之前用過的廠商和電話。</li>
+      </ul>
+
+      <h3>三、修之前先問清楚</h3>
+      <div class="box">
+        ☐ 大約多少錢？超過零用金能付的金額，要先請理事長同意<br>
+        ☐ 能不能開<b>收據或發票</b>，抬頭寫協會名稱（核銷要用）<br>
+        ☐ 要修多久？期間需不需要借替代設備（例如暫時用保冷箱）<br>
+        ☐ 修理費和買新的差多少？舊設備修了還能撐多久
+      </div>
+
+      <h3>四、修好之後</h3>
+      <ol>
+        <li>在本頁按「已修好」，填上實際費用、經費來源，並勾選「收據已收」。</li>
+        <li>收據影本和照片一起歸檔。要放進核銷的，記得放到當月業務費。</li>
+        <li>同一台設備一年修 3 次以上，「維修履歷」會標紅提醒，可以考慮編列汰換預算。</li>
+      </ol>
+
+      <h3>五、平常可以先做的事</h3>
+      <ul>
+        <li>每台主要設備貼一張小標籤，寫上<b>購買日期、保固到期日、維修廠商電話</b>。</li>
+        <li>冰箱、冷氣、飲水機、熱水器這類要定期保養的設備，可在「每日工作檢核表 → 三、定期提醒」設一個提醒，例如每 3 個月換濾心、每 6 個月清冷氣濾網。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="page-foot no-print">
+    第一次使用時：<a onclick="toggleSql()">顯示 Supabase 建表語法</a>
+    <div id="sqlGuide" style="display:none;"><div class="sql-box" id="sqlGuideText"></div></div>
+  </div>
+</div>
+
+<datalist id="equipNames"></datalist>
+<datalist id="locNames"></datalist>
+<datalist id="vendorNames"></datalist>
+
+<script>
+  const SQL_SETUP = `-- 設備報修記錄
+CREATE TABLE IF NOT EXISTS repair_tickets (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  report_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  equipment TEXT NOT NULL,
+  location TEXT DEFAULT '',
+  category TEXT DEFAULT '其他',
+  problem TEXT DEFAULT '',
+  urgency TEXT NOT NULL DEFAULT 'normal',     -- normal 一般 | mid 盡快 | high 緊急
+  reporter TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'reported',    -- reported 已登記 | contacted 已聯絡 | repairing 維修中 | done 已修好 | scrapped 報廢不修
+  vendor TEXT DEFAULT '',
+  vendor_phone TEXT DEFAULT '',
+  warranty BOOLEAN NOT NULL DEFAULT FALSE,
+  quote NUMERIC,
+  cost NUMERIC,
+  fund_source TEXT DEFAULT '',
+  receipt_ok BOOLEAN NOT NULL DEFAULT FALSE,
+  done_date DATE,
+  note TEXT DEFAULT '',
+  log JSONB NOT NULL DEFAULT '[]'::jsonb,     -- 處理進度 [{d:日期, t:內容}]
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- 與其他資料表相同：登入且為管理員才能讀寫
+ALTER TABLE repair_tickets ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS lz_admin_all ON repair_tickets;
+CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_app_admin()) WITH CHECK (is_app_admin());`;
+
+  const CATEGORIES = ['廚房設備', '電器', '水電', '冷氣空調', '資訊設備', '健康量測器材', '運動器材', '桌椅家具', '門窗建物', '其他'];
+  const FUNDS = ['', '零用金', '關懷業務費', '長照業務費', '協會自籌', '保固免費', '房東／場地單位負擔', '其他'];
+  const STATUS = [
+    { key: 'reported', text: '已登記' },
+    { key: 'contacted', text: '已聯絡廠商' },
+    { key: 'repairing', text: '維修中' },
+    { key: 'done', text: '已修好' }
+  ];
+  const URG = { normal: '一般', mid: '盡快處理', high: '緊急' };
+  const OPEN = s => s !== 'done' && s !== 'scrapped';
+
+  let sb = null;
+  let ready = false;
+  let tickets = [];
+  let editingId = null;
+
+  /* ---------- 工具 ---------- */
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function toISO(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function today() { return toISO(new Date()); }
+  function daysBetween(a, b) { const pa = a.split('-').map(Number), pb = b.split('-').map(Number); return Math.round((new Date(pb[0], pb[1] - 1, pb[2]) - new Date(pa[0], pa[1] - 1, pa[2])) / 86400000); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function num(v) { const n = parseFloat(v); return isNaN(n) ? null : n; }
+  function fmtNum(n) { return n == null ? '' : Math.round(n).toLocaleString('zh-TW'); }
+  function norm(s) { return String(s || '').trim(); }
+  function statusText(k) { return k === 'scrapped' ? '報廢不修' : (STATUS.find(s => s.key === k) || { text: k }).text; }
+  function logOf(t) { return Array.isArray(t.log) ? t.log : []; }
+
+  function setStatus(text, type) {
+    const el = document.getElementById('cloudStatus');
+    el.textContent = text;
+    el.className = 'status-msg ' + (type === 'err' ? 'status-err' : type === 'warn' ? 'status-warn' : 'status-ok');
+  }
+  function copyText(text, okMsg) {
+    const done = () => setStatus(okMsg || '已複製', 'ok');
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+  function fallbackCopy(text, done) {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { alert('無法自動複製，請手動選取'); }
+    ta.remove();
+  }
+  function toggleSql() { const b = document.getElementById('sqlGuide'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; }
+  function isMissingTable(err) { return err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|schema cache/i.test(err.message || '')); }
+  function refreshRemind() { try { if (window.LZ_REMIND) window.LZ_REMIND.refresh(); } catch (e) {} }
+
+  function switchMode(mode) {
+    ['Open', 'History', 'Guide'].forEach(n => {
+      const on = mode === n.toLowerCase();
+      document.getElementById('tab' + n + 'Btn').classList.toggle('active', on);
+      document.getElementById('panel' + n).classList.toggle('active', on);
+    });
+    try { history.replaceState(null, '', mode === 'open' ? location.pathname + location.search : '#' + mode); } catch (e) {}
+  }
+
+  /* ---------- 讀取 ---------- */
+  async function loadAll() {
+    if (!sb) { setStatus('未設定 Supabase 連線（config.js）', 'err'); return; }
+    setStatus('正在讀取雲端資料...', 'warn');
+    const r = await sb.from('repair_tickets').select('*').order('report_date', { ascending: false }).order('id', { ascending: false });
+    if (r.error) {
+      ready = false;
+      if (isMissingTable(r.error)) { document.getElementById('setupBox').classList.add('show'); setStatus('尚未建立資料表', 'err'); }
+      else setStatus('讀取失敗：' + r.error.message, 'err');
+      renderAll();
+      return;
+    }
+    document.getElementById('setupBox').classList.remove('show');
+    ready = true;
+    tickets = r.data || [];
+    setStatus('已載入雲端資料', 'ok');
+    renderAll();
+  }
+
+  /* ---------- 畫面 ---------- */
+  function fillLists() {
+    const cat = document.getElementById('tkCat'), keepC = cat.value;
+    cat.innerHTML = CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+    cat.value = keepC || '其他';
+    const fund = document.getElementById('tkFund'), keepF = fund.value;
+    fund.innerHTML = FUNDS.map(f => `<option value="${f}">${f || '（經費來源）'}</option>`).join('');
+    fund.value = keepF;
+    const uniq = key => [...new Set(tickets.map(t => norm(t[key])).filter(Boolean))];
+    document.getElementById('equipNames').innerHTML = uniq('equipment').map(s => `<option value="${esc(s)}">`).join('');
+    document.getElementById('locNames').innerHTML = uniq('location').map(s => `<option value="${esc(s)}">`).join('');
+    document.getElementById('vendorNames').innerHTML = uniq('vendor').map(s => `<option value="${esc(s)}">`).join('');
+  }
+
+  function renderAll() {
+    fillLists();
+    renderOpen();
+    renderYearOptions();
+    renderHistory();
+    renderStats();
+  }
+
+  function renderStats() {
+    const t = today();
+    const open = tickets.filter(x => OPEN(x.status));
+    const stale = open.filter(x => daysBetween(x.report_date, t) > 7);
+    const noReceipt = tickets.filter(x => x.status === 'done' && (num(x.cost) || 0) > 0 && !x.receipt_ok);
+    const y = t.slice(0, 4);
+    const cost = tickets.filter(x => String(x.done_date || x.report_date).slice(0, 4) === y).reduce((s, x) => s + (num(x.cost) || 0), 0);
+    const set = (id, label, n, unit) => { const el = document.getElementById(id); el.innerHTML = `${label} <b>${n}</b> ${unit}`; el.classList.toggle('warn', n > 0); };
+    set('chipOpen', '處理中', open.length, '件');
+    set('chipStale', '超過 7 天未完成', stale.length, '件');
+    set('chipReceipt', '已修好但收據未收', noReceipt.length, '件');
+    document.getElementById('chipYearCost').textContent = fmtNum(cost);
+  }
+
+  function stepsHtml(status) {
+    const idx = STATUS.findIndex(s => s.key === status);
+    return '<div class="steps">' + STATUS.map((s, i) => `<span class="step${i < idx ? ' on' : i === idx ? ' cur' : ''}">${s.text}</span>`).join('') + '</div>';
+  }
+
+  function renderOpen() {
+    const box = document.getElementById('openList');
+    const rank = { high: 0, mid: 1, normal: 2 };
+    const list = tickets.filter(x => OPEN(x.status)).sort((a, b) => (rank[a.urgency] - rank[b.urgency]) || String(a.report_date).localeCompare(String(b.report_date)));
+    document.getElementById('openCountText').textContent = list.length ? `（${list.length} 件）` : '';
+    if (!list.length) { box.innerHTML = '<div class="empty">目前沒有待處理的報修。</div>'; return; }
+    const t = today();
+    box.innerHTML = list.map(x => {
+      const d = daysBetween(x.report_date, t);
+      const prev = tickets.filter(o => o.id !== x.id && o.equipment === x.equipment).length;
+      const idx = STATUS.findIndex(s => s.key === x.status);
+      const nextS = STATUS[idx + 1];
+      const log = logOf(x);
+      return `<div class="ticket ${x.urgency === 'high' ? 'u-high' : x.urgency === 'mid' ? 'u-mid' : ''}">
+        <div class="t-head">
+          <div>
+            <div class="t-name">${esc(x.equipment)}${x.location ? `<span class="hint">（${esc(x.location)}）</span>` : ''}
+              ${x.urgency !== 'normal' ? `<span class="tag ${x.urgency === 'high' ? 'red' : 'amber'}">${URG[x.urgency]}</span>` : ''}
+              ${x.warranty ? '<span class="tag green">保固內</span>' : ''}
+              ${prev ? `<span class="tag" title="這台設備之前的報修次數">之前修過 ${prev} 次</span>` : ''}</div>
+            <div class="t-meta">${esc(x.report_date)} 登記${x.reporter ? '，' + esc(x.reporter) + ' 發現' : ''}，<span class="${d > 7 ? 'over' : ''}">已 ${d} 天</span>｜${esc(x.category || '')}</div>
+          </div>
+          ${stepsHtml(x.status)}
+        </div>
+        ${x.problem ? `<div class="t-problem">${esc(x.problem)}</div>` : ''}
+        <div class="t-info">
+          ${x.vendor ? `<span>廠商：<b>${esc(x.vendor)}</b>${x.vendor_phone ? ' ' + esc(x.vendor_phone) : ''}</span>` : '<span class="hint">尚未指定廠商</span>'}
+          ${x.quote != null ? `<span>估價：${fmtNum(num(x.quote))} 元</span>` : ''}
+          ${x.note ? `<span class="hint">備註：${esc(x.note)}</span>` : ''}
+        </div>
+        ${log.length ? '<div class="t-log">' + log.map(l => `<div><b>${esc(l.d)}</b>　${esc(l.t)}</div>`).join('') + '</div>' : ''}
+        <div class="t-acts">
+          ${nextS && nextS.key !== 'done' ? `<button type="button" class="btn btn-outline btn-sm" onclick="advance(${x.id}, '${nextS.key}')">→ ${nextS.text}</button>` : ''}
+          <button type="button" class="btn btn-primary btn-sm" onclick="markDone(${x.id})">已修好</button>
+          <input type="text" id="logIn_${x.id}" placeholder="記一筆進度（例如：已打電話，週五來看）" onkeydown="if(event.key==='Enter')addLog(${x.id})">
+          <button type="button" class="btn btn-outline btn-sm" onclick="addLog(${x.id})">記進度</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="editTicket(${x.id})">編輯</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="scrap(${x.id})">報廢不修</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderYearOptions() {
+    const sel = document.getElementById('histYear'), keep = sel.value;
+    const years = new Set([today().slice(0, 4)]);
+    tickets.forEach(x => years.add(String(x.report_date).slice(0, 4)));
+    sel.innerHTML = [...years].sort().reverse().map(y => `<option value="${y}">${parseInt(y, 10) - 1911} 年</option>`).join('') + '<option value="ALL">全部年度</option>';
+    sel.value = keep && [...sel.options].some(o => o.value === keep) ? keep : today().slice(0, 4);
+  }
+
+  function historyRows() {
+    const y = document.getElementById('histYear').value || today().slice(0, 4);
+    return tickets.filter(x => y === 'ALL' || String(x.report_date).slice(0, 4) === y);
+  }
+
+  function renderHistory() {
+    const rows = historyRows();
+    const tbl = document.getElementById('tblHistory');
+    const sum = document.getElementById('equipSum');
+    if (!rows.length) { tbl.innerHTML = '<tbody><tr><td class="empty">這段期間沒有報修記錄。</td></tr></tbody>'; sum.innerHTML = ''; return; }
+    const byEq = {};
+    rows.forEach(x => {
+      const e = byEq[x.equipment] = byEq[x.equipment] || { n: 0, cost: 0, last: '', loc: x.location };
+      e.n++; e.cost += num(x.cost) || 0; if (x.report_date > e.last) e.last = x.report_date;
+    });
+    sum.innerHTML = Object.keys(byEq).sort((a, b) => byEq[b].n - byEq[a].n || byEq[b].cost - byEq[a].cost).map(k => {
+      const e = byEq[k];
+      return `<div class="equip-box${e.n >= 3 ? ' many' : ''}"><b>${esc(k)}</b>${e.loc ? `<span class="hint">（${esc(e.loc)}）</span>` : ''}<br>
+        報修 ${e.n} 次｜花費 ${fmtNum(e.cost)} 元｜最近 ${esc(e.last)}${e.n >= 3 ? '<br><span class="over">維修頻繁，可考慮汰換</span>' : ''}</div>`;
+    }).join('');
+    let total = 0;
+    tbl.innerHTML = '<thead><tr><th>發現日期</th><th>設備</th><th>故障情形</th><th>狀態</th><th>廠商</th><th>費用</th><th>經費來源</th><th>收據</th><th>完成日期</th><th class="acts">操作</th></tr></thead><tbody>' +
+      rows.map(x => {
+        const c = num(x.cost); if (c != null) total += c;
+        return `<tr><td>${esc(x.report_date)}</td><td><b>${esc(x.equipment)}</b>${x.location ? `<div class="hint">${esc(x.location)}</div>` : ''}</td>
+          <td>${esc(x.problem || '')}</td><td>${statusText(x.status)}</td><td>${esc(x.vendor || '')}</td>
+          <td class="num">${c != null ? fmtNum(c) : ''}</td><td>${esc(x.fund_source || '')}</td>
+          <td>${x.receipt_ok ? '已收' : (x.status === 'done' && (c || 0) > 0 ? '<span class="over">未收</span>' : '')}</td>
+          <td>${esc(x.done_date || '')}</td>
+          <td class="acts"><button type="button" class="btn btn-outline btn-sm" onclick="editTicket(${x.id})">編輯</button>
+            ${!OPEN(x.status) ? `<button type="button" class="btn btn-outline btn-sm" onclick="reopen(${x.id})" title="又壞了或誤按時，改回處理中">重新開啟</button>` : ''}
+            <button type="button" class="btn btn-outline btn-sm" onclick="deleteTicket(${x.id})">刪除</button></td></tr>`;
+      }).join('') +
+      `<tr class="sum-row"><td colspan="5">合計（${rows.length} 件）</td><td class="num">${fmtNum(total)}</td><td colspan="4"></td></tr></tbody>`;
+  }
+
+  /* ---------- 表單 ---------- */
+  function onEquipInput() {
+    const name = norm(document.getElementById('tkEquip').value);
+    const hint = document.getElementById('tkHint');
+    const prev = tickets.filter(x => x.equipment === name && x.id !== editingId);
+    if (!name || !prev.length) { hint.textContent = ''; hint.className = 'hint'; return; }
+    const last = prev.slice().sort((a, b) => String(b.report_date).localeCompare(String(a.report_date)))[0];
+    hint.textContent = `這台設備之前報修過 ${prev.length} 次，上次 ${last.report_date}` + (last.vendor ? `（${last.vendor}）` : '');
+    hint.className = prev.length >= 2 ? 'hint warn' : 'hint';
+    if (!editingId) {
+      if (!document.getElementById('tkLoc').value && last.location) document.getElementById('tkLoc').value = last.location;
+      if (last.category) document.getElementById('tkCat').value = last.category;
+      if (!document.getElementById('tkVendor').value && last.vendor) {
+        document.getElementById('tkVendor').value = last.vendor;
+        document.getElementById('tkPhone').value = last.vendor_phone || '';
+      }
+    }
+  }
+  function onVendorInput() {
+    const v = norm(document.getElementById('tkVendor').value);
+    const hit = tickets.find(x => x.vendor === v && x.vendor_phone);
+    if (hit && !document.getElementById('tkPhone').value) document.getElementById('tkPhone').value = hit.vendor_phone;
+  }
+
+  function resetForm() {
+    editingId = null;
+    ['tkEquip', 'tkLoc', 'tkReporter', 'tkProblem', 'tkVendor', 'tkPhone', 'tkNote', 'tkQuote', 'tkCost', 'tkDone'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('tkDate').value = today();
+    document.getElementById('tkCat').value = '其他';
+    document.getElementById('tkUrg').value = 'normal';
+    document.getElementById('tkFund').value = '';
+    document.getElementById('tkWarranty').checked = false;
+    document.getElementById('tkReceipt').checked = false;
+    document.getElementById('tkEditExtra').style.display = 'none';
+    document.getElementById('tkHint').textContent = '';
+    document.getElementById('tkSaveBtn').textContent = '新增報修';
+    document.getElementById('tkCancelBtn').style.display = 'none';
+    document.getElementById('tkForm').classList.remove('editing');
+    document.getElementById('tkFormTitle').textContent = '＋ 新增報修';
+  }
+
+  async function saveTicket() {
+    if (!ready) { alert('雲端資料表尚未就緒'); return; }
+    const equipment = norm(document.getElementById('tkEquip').value);
+    if (!equipment) { alert('請輸入設備名稱'); document.getElementById('tkEquip').focus(); return; }
+    const row = {
+      report_date: document.getElementById('tkDate').value || today(),
+      equipment,
+      location: norm(document.getElementById('tkLoc').value),
+      category: document.getElementById('tkCat').value,
+      urgency: document.getElementById('tkUrg').value,
+      reporter: norm(document.getElementById('tkReporter').value),
+      problem: norm(document.getElementById('tkProblem').value),
+      vendor: norm(document.getElementById('tkVendor').value),
+      vendor_phone: norm(document.getElementById('tkPhone').value),
+      warranty: document.getElementById('tkWarranty').checked,
+      note: norm(document.getElementById('tkNote').value),
+      updated_at: new Date().toISOString()
+    };
+    if (editingId) {
+      Object.assign(row, {
+        quote: num(document.getElementById('tkQuote').value),
+        cost: num(document.getElementById('tkCost').value),
+        fund_source: document.getElementById('tkFund').value,
+        receipt_ok: document.getElementById('tkReceipt').checked,
+        done_date: document.getElementById('tkDone').value || null
+      });
+    }
+    const res = editingId
+      ? await sb.from('repair_tickets').update(row).eq('id', editingId)
+      : await sb.from('repair_tickets').insert(Object.assign({ status: 'reported', log: [] }, row));
+    if (res.error) { setStatus('儲存失敗：' + res.error.message, 'err'); return; }
+    setStatus(editingId ? '已更新報修' : `已登記報修：${equipment}`, 'ok');
+    resetForm();
+    await loadAll();
+    refreshRemind();
+  }
+
+  function editTicket(id) {
+    const x = tickets.find(t => t.id === id);
+    if (!x) return;
+    editingId = id;
+    const set = (k, v) => document.getElementById(k).value = v == null ? '' : v;
+    set('tkDate', x.report_date); set('tkEquip', x.equipment); set('tkLoc', x.location); set('tkCat', x.category || '其他');
+    set('tkUrg', x.urgency || 'normal'); set('tkReporter', x.reporter); set('tkProblem', x.problem); set('tkVendor', x.vendor);
+    set('tkPhone', x.vendor_phone); set('tkNote', x.note); set('tkQuote', x.quote); set('tkCost', x.cost);
+    set('tkFund', x.fund_source || ''); set('tkDone', x.done_date);
+    document.getElementById('tkWarranty').checked = !!x.warranty;
+    document.getElementById('tkReceipt').checked = !!x.receipt_ok;
+    document.getElementById('tkEditExtra').style.display = '';
+    document.getElementById('tkHint').textContent = '';
+    document.getElementById('tkSaveBtn').textContent = '儲存修改';
+    document.getElementById('tkCancelBtn').style.display = '';
+    document.getElementById('tkForm').classList.add('editing');
+    document.getElementById('tkFormTitle').textContent = '修改報修：' + x.equipment;
+    switchMode('open');
+    document.getElementById('tkForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  /* ---------- 進度操作 ---------- */
+  async function updateTicket(id, patch, msg) {
+    patch.updated_at = new Date().toISOString();
+    const res = await sb.from('repair_tickets').update(patch).eq('id', id);
+    if (res.error) { setStatus('儲存失敗：' + res.error.message, 'err'); return false; }
+    setStatus(msg || '已更新', 'ok');
+    await loadAll();
+    refreshRemind();
+    return true;
+  }
+  function withLog(x, text) { return logOf(x).concat([{ d: today(), t: text }]); }
+
+  async function addLog(id) {
+    const x = tickets.find(t => t.id === id);
+    const inp = document.getElementById('logIn_' + id);
+    const text = norm(inp && inp.value);
+    if (!x || !text) { if (inp) inp.focus(); return; }
+    await updateTicket(id, { log: withLog(x, text) }, '已記錄進度');
+  }
+
+  async function advance(id, key) {
+    const x = tickets.find(t => t.id === id);
+    if (!x) return;
+    const extra = norm((document.getElementById('logIn_' + id) || {}).value);
+    const patch = { status: key, log: withLog(x, statusText(key) + (extra ? '：' + extra : '')) };
+    if (key === 'contacted' && !x.vendor) {
+      const v = prompt('聯絡的是哪家廠商？（可空白）', '');
+      if (v === null) return;
+      if (norm(v)) patch.vendor = norm(v);
+    }
+    await updateTicket(id, patch, `已更新為「${statusText(key)}」`);
+  }
+
+  async function markDone(id) {
+    const x = tickets.find(t => t.id === id);
+    if (!x) return;
+    const costStr = prompt(`「${x.equipment}」已修好。\n實際維修費用是多少元？（免費填 0，不清楚可空白）`, x.cost != null ? x.cost : (x.quote != null ? x.quote : ''));
+    if (costStr === null) return;
+    const cost = num(costStr);
+    let receipt = !!x.receipt_ok;
+    if ((cost || 0) > 0) receipt = confirm('收據或發票已經拿到了嗎？\n\n按「確定」＝已拿到\n按「取消」＝還沒拿到（會持續提醒）');
+    const extra = norm((document.getElementById('logIn_' + id) || {}).value);
+    await updateTicket(id, {
+      status: 'done', cost, receipt_ok: receipt, done_date: today(),
+      log: withLog(x, '已修好' + (cost != null ? `，費用 ${fmtNum(cost)} 元` : '') + (extra ? '：' + extra : ''))
+    }, `已完成：${x.equipment}。可到「維修履歷」按「編輯」補填經費來源`);
+  }
+
+  async function scrap(id) {
+    const x = tickets.find(t => t.id === id);
+    if (!x) return;
+    const why = prompt(`「${x.equipment}」決定報廢不修？\n請簡單寫原因（例如：修理費比買新的貴）`, '');
+    if (why === null) return;
+    await updateTicket(id, { status: 'scrapped', done_date: today(), log: withLog(x, '報廢不修' + (norm(why) ? '：' + norm(why) : '')) },
+      '已標記報廢。若為政府補助購置的財產，記得依規定辦理報廢');
+  }
+
+  async function reopen(id) {
+    const x = tickets.find(t => t.id === id);
+    if (!x || !confirm(`把「${x.equipment}」（${x.report_date}）改回處理中？`)) return;
+    await updateTicket(id, { status: 'repairing', done_date: null, log: withLog(x, '重新開啟') }, '已改回處理中');
+  }
+
+  async function deleteTicket(id) {
+    const x = tickets.find(t => t.id === id);
+    if (!x || !confirm(`確定刪除「${x.equipment}」（${x.report_date}）這筆報修記錄？刪除後無法復原。`)) return;
+    const res = await sb.from('repair_tickets').delete().eq('id', id);
+    if (res.error) { setStatus('刪除失敗：' + res.error.message, 'err'); return; }
+    if (editingId === id) resetForm();
+    await loadAll();
+    refreshRemind();
+  }
+
+  /* ---------- 複製、匯出 ---------- */
+  function copyOpenText() {
+    const list = tickets.filter(x => OPEN(x.status));
+    if (!list.length) { setStatus('目前沒有待處理的報修', 'warn'); return; }
+    const t = today();
+    const lines = [`【老庄據點 設備報修狀況 ${t.slice(5).replace('-', '/')}】`];
+    list.forEach((x, i) => {
+      lines.push('', `${i + 1}. ${x.equipment}${x.location ? '（' + x.location + '）' : ''}${x.urgency === 'high' ? '【緊急】' : ''}`);
+      if (x.problem) lines.push('   情形：' + x.problem);
+      lines.push(`   狀態：${statusText(x.status)}，${x.report_date} 登記，已 ${daysBetween(x.report_date, t)} 天` + (x.vendor ? `，廠商：${x.vendor}` : ''));
+    });
+    copyText(lines.join('\n'), '已複製報修清單，可貼到 LINE');
+  }
+
+  function exportExcel() {
+    const rows = historyRows();
+    if (!rows.length) { setStatus('這段期間沒有記錄可匯出', 'warn'); return; }
+    const sel = document.getElementById('histYear');
+    const title = sel.options[sel.selectedIndex].text;
+    const td = s => `<td style="border:1px solid #999;padding:4px 8px;mso-number-format:'\\@';vertical-align:top;">${esc(s)}</td>`;
+    const tdn = n => `<td style="border:1px solid #999;padding:4px 8px;vertical-align:top;">${n == null ? '' : n}</td>`;
+    const th = s => `<th style="border:1px solid #999;padding:4px 8px;background:#fde68a;">${s}</th>`;
+    let total = 0;
+    const body = rows.map(x => {
+      const c = num(x.cost); if (c != null) total += c;
+      return '<tr>' + td(x.report_date) + td(x.equipment) + td(x.location || '') + td(x.category || '') + td(x.problem || '') +
+        td(statusText(x.status)) + td(x.vendor || '') + td(x.vendor_phone || '') + tdn(num(x.quote)) + tdn(c) + td(x.fund_source || '') +
+        td(x.receipt_ok ? '已收' : '') + td(x.done_date || '') + td(logOf(x).map(l => l.d + ' ' + l.t).join('；')) + '</tr>';
+    }).join('');
+    const html = '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>' +
+      `<h3>老庄據點 設備報修記錄（${esc(title)}）</h3><table style="border-collapse:collapse;font-family:Microsoft JhengHei;"><tr>` +
+      ['發現日期', '設備', '位置', '分類', '故障情形', '狀態', '廠商', '廠商電話', '估價', '實際費用', '經費來源', '收據', '完成日期', '處理進度'].map(th).join('') +
+      '</tr>' + body + `<tr><td colspan="9" style="border:1px solid #999;padding:4px 8px;font-weight:bold;">合計</td>${tdn(total)}<td colspan="4" style="border:1px solid #999;"></td></tr></table></body></html>`;
+    const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `設備報修記錄_${title.replace(/\s/g, '')}.xls`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    setStatus('已匯出（Excel 開啟時若出現格式提示，按「是」即可）', 'ok');
+  }
+
+  /* ---------- 初始化 ---------- */
+  (function init() {
+    document.getElementById('setupSql').textContent = SQL_SETUP;
+    document.getElementById('sqlGuideText').textContent = SQL_SETUP;
+    if (typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined' && window.supabase) {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+    fillLists();
+    resetForm();
+    const h = (location.hash || '').replace('#', '');
+    if (h === 'history' || h === 'guide') switchMode(h);
+    renderAll();
+    loadAll();
+  })();
+</script>
+
+</body>
+</html>
