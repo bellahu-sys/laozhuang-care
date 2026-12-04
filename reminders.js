@@ -119,8 +119,10 @@
     if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_ANON_KEY === 'undefined') return null;
     try {
       if (!window.supabase) await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
+      // 沿用本頁已登入的帳號（讀取同一份登入資料），否則資料表權限會擋下、讀到 0 筆
+      // 權杖更新交給頁面本身的連線處理，這裡不自動更新，避免兩邊同時更新互相衝突
       sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+        auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false }
       });
     } catch (e) { sb = null; }
     return sb;
@@ -145,6 +147,8 @@
       var res = await c.from(TABLE).select('scope_key,note')
         .eq('roc_year', 0).eq('scope_type', 'recurring_tasks');
       if (res.error) return cfg;
+      // 讀到 0 筆通常是尚未登入或權限擋下，不可用空白蓋掉本機已有的清單
+      if (!res.data || !res.data.length) return cfg;
       var fresh = emptyCfg();
       (res.data || []).forEach(function (row) {
         try {
