@@ -139,7 +139,8 @@
       <div class="hdr-actions no-print">
         <span id="statusMsg" class="status-msg"></span>
         <button type="button" class="btn btn-outline" id="btnEdit" onclick="toggleEdit()">修改內容</button>
-        <button type="button" class="btn btn-primary" id="btnSave" onclick="saveDirty()" disabled>儲存到雲端</button>
+        <button type="button" class="btn btn-primary" id="btnSave" onclick="saveDirty()" disabled>立即儲存</button>
+        <button type="button" class="btn btn-outline" onclick="openSql()">建表 SQL</button>
         <button type="button" class="btn btn-outline" onclick="printPlan(false)">列印本頁</button>
         <button type="button" class="btn btn-outline" onclick="printPlan(true)">列印全部計畫</button>
       </div>
@@ -155,6 +156,18 @@
   </div>
 
   <div id="planPanels"></div>
+</div>
+
+<div class="modal-mask" id="sqlModal">
+  <div class="modal" style="width:min(720px,94vw)">
+    <h3>Supabase 建表 SQL（計畫核銷說明）</h3>
+    <p style="font-size:.85rem;color:#475569;margin:0 0 8px 0">到 Supabase → SQL Editor → New query，貼上後按 Run，執行一次即可。執行後重新整理本頁，Excel 整理的內容會自動寫入雲端。</p>
+    <textarea id="sqlText" readonly style="width:100%;height:230px;font-family:Consolas,monospace;font-size:.82rem;padding:8px;border:1px solid #cbd5e1;border-radius:6px"></textarea>
+    <div class="row">
+      <button type="button" class="btn btn-outline" onclick="document.getElementById('sqlModal').classList.remove('show')">關閉</button>
+      <button type="button" class="btn btn-primary" onclick="copySql()">複製 SQL</button>
+    </div>
+  </div>
 </div>
 
 <div class="modal-mask" id="planModal">
@@ -174,19 +187,28 @@
 <script>
   /* =====================================================================
    * 計畫核銷說明
-   * 資料存在 Supabase 既有資料表 daily_work_checklists（不必另外建表）：
-   *   roc_year = 0、scope_type = 'plan_guide'
-   *   scope_key = 計畫代號、task_key = 'data'，內容（JSON）放在 note
-   *   scope_key = '_meta' 存分頁順序
-   * 雲端還沒有資料時，顯示整理自「計畫核銷說明.xlsx」的預設內容。
+   * 資料存在 Supabase 專用資料表 plan_reimburse_guides（建表 SQL 見下方 SQL_SETUP，
+   *   頁面右上「建表 SQL」按鈕也可複製）：一個計畫一列
+   *   plan_key = 計畫代號、title = 分頁名稱、content = 內容（JSONB）、sort_order = 分頁順序
+   * 修改後停止打字約 1.5 秒會自動存到雲端（即時同步）。
+   * 雲端還沒有資料時，自動把整理自「計畫核銷說明.xlsx」的預設內容寫入雲端。
    *
    * 內文寫法（修改時照這個規則，畫面會自動排版）：
    *   ## 小標題　　! 重要提醒（紅字）　　? 待確認事項（黃標籤）
    *   其他每一行都是一個項目；網址會自動變成連結
    * ===================================================================== */
 
-  const TABLE = 'daily_work_checklists';
-  const SCOPE = 'plan_guide';
+  const TABLE = 'plan_reimburse_guides';
+  const SQL_SETUP = `-- 計畫核銷說明.html 專用資料表（在 Supabase → SQL Editor 貼上執行一次即可）
+CREATE TABLE IF NOT EXISTS plan_reimburse_guides (
+  plan_key   TEXT PRIMARY KEY,                 -- 計畫代號（care、ltc、delay…）
+  title      TEXT NOT NULL DEFAULT '',         -- 分頁名稱
+  content    JSONB NOT NULL DEFAULT '{}'::jsonb, -- 計畫全名、重點摘要、各段落內容
+  sort_order INTEGER NOT NULL DEFAULT 0,       -- 分頁順序
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE plan_reimburse_guides DISABLE ROW LEVEL SECURITY;
+GRANT ALL ON TABLE plan_reimburse_guides TO anon, authenticated;`;
 
   const SUM_FIELDS = [
     ['unit', '所屬單位'],
@@ -642,7 +664,6 @@
   let plans = {};            // 代號 → 計畫資料
   let cloudKeys = new Set(); // 已存在雲端的計畫
   const dirty = new Set();   // 有修改未儲存的計畫
-  let orderDirty = false;
   let editMode = false;
   let current = 'overview';
 
@@ -762,7 +783,7 @@
     h += '</div>';
 
     if (editMode) {
-      h += '<div class="legend">修改方式：每一行是一個項目。開頭寫 <code>##</code> 是小標題、<code>!</code> 是重要提醒（紅字）、<code>?</code> 是待確認事項（黃色標籤）；網址會自動變成連結。改完按上方「儲存到雲端」。</div>';
+      h += '<div class="legend">修改方式：每一行是一個項目。開頭寫 <code>##</code> 是小標題、<code>!</code> 是重要提醒（紅字）、<code>?</code> 是待確認事項（黃色標籤）；網址會自動變成連結。停止打字約 1.5 秒會自動存到雲端。</div>';
     }
     h += '<div class="sec-grid' + (editMode ? ' editing' : '') + '">';
     if (isOv && !editMode) h += renderOverviewTable();
@@ -813,10 +834,10 @@
     const p = plans[k];
     if (act === 'up' && i > 0) { [p.sections[i - 1], p.sections[i]] = [p.sections[i], p.sections[i - 1]]; }
     else if (act === 'down' && i < p.sections.length - 1) { [p.sections[i + 1], p.sections[i]] = [p.sections[i], p.sections[i + 1]]; }
-    else if (act === 'del') { if (!confirm('確定刪除段落「' + (p.sections[i].title || '未命名') + '」？（按儲存後才會寫入雲端）')) return; p.sections.splice(i, 1); }
+    else if (act === 'del') { if (!confirm('確定刪除段落「' + (p.sections[i].title || '未命名') + '」？')) return; p.sections.splice(i, 1); }
     else if (act === 'add') { p.sections.push({ title: '新段落', body: '', wide: false }); }
     else if (act === 'reset') {
-      if (!confirm('把「' + p.title + '」整頁還原成 Excel 整理的原始內容？目前的修改會被取代（按儲存後才會寫入雲端）。')) return;
+      if (!confirm('把「' + p.title + '」整頁還原成 Excel 整理的原始內容？目前的修改會被取代。')) return;
       const d = defaultsMap()[k]; d.updatedAt = p.updatedAt; plans[k] = d;
     }
     else if (act === 'delplan') { deletePlan(k); return; }
@@ -824,7 +845,7 @@
       const idx = order.indexOf(k), j = act === 'left' ? idx - 1 : idx + 1;
       if (j < 1 || j >= order.length) return;
       [order[idx], order[j]] = [order[j], order[idx]];
-      orderDirty = true; refreshSaveBtn(); renderTabs(); renderPanels(); return;
+      markOrderDirty(); renderTabs(); renderPanels(); return;
     }
     markDirty(k, true);
     renderPanels();
@@ -836,13 +857,22 @@
     dirty.add(k);
     refreshSaveBtn();
     if (!was || retab) renderTabs();
+    scheduleSave();
   }
+  // 分頁順序改變：所有計畫的 sort_order 都要更新
+  function markOrderDirty() { order.forEach(k => { if (plans[k]) dirty.add(k); }); refreshSaveBtn(); scheduleSave(); }
   function refreshSaveBtn() {
-    const n = dirty.size + (orderDirty ? 1 : 0);
+    const n = dirty.size;
     const b = document.getElementById('btnSave');
-    b.disabled = n === 0;
-    b.textContent = n ? '儲存到雲端（' + dirty.size + ' 頁有修改）' : '儲存到雲端';
-    if (n) setStatus('有修改尚未儲存', 'warn');
+    b.disabled = n === 0 || saving;
+    b.textContent = n ? '立即儲存（' + n + ' 頁待存）' : '立即儲存';
+    if (n && !saving) setStatus(cloudOk ? '有修改，稍後自動儲存…' : '無法連線雲端，修改尚未儲存', cloudOk ? 'warn' : 'err');
+  }
+  let saveTimer = null, saving = false, saveAgain = false;
+  function scheduleSave() {
+    if (!cloudOk) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveDirty, 1500);
   }
 
   function switchPlan(k) {
@@ -873,8 +903,9 @@
       { title: '計畫申請', body: '' }, { title: '核定金額與分配', body: '' }, { title: '注意事項', body: '' },
       { title: '先前準備', body: '' }, { title: '核銷送件', body: '' }, { title: '聯絡與寄送', body: '' },
     ] });
-    order.push(key); orderDirty = true;
+    order.push(key);
     closeModal();
+    markOrderDirty();
     markDirty(key, true);
     current = key;
     renderPanels(); switchPlan(key);
@@ -883,47 +914,55 @@
     const p = plans[k];
     if (!confirm('確定刪除整個「' + p.title + '」分頁？此動作會立即從雲端刪除，無法復原。')) return;
     if (cloudOk && cloudKeys.has(k)) {
-      const { error } = await sb.from(TABLE).delete().eq('roc_year', 0).eq('scope_type', SCOPE).eq('scope_key', k);
+      const { error } = await sb.from(TABLE).delete().eq('plan_key', k);
       if (error) { setStatus('刪除失敗：' + error.message, 'err'); return; }
       cloudKeys.delete(k);
     }
     delete plans[k]; dirty.delete(k);
-    order = order.filter(x => x !== k); orderDirty = true;
-    await saveOrder();
+    order = order.filter(x => x !== k);
     current = 'overview';
     renderTabs(); renderPanels(); switchPlan('overview');
-    refreshSaveBtn();
+    markOrderDirty();
     setStatus('已刪除「' + p.title + '」', 'ok');
   }
 
   /* ---------- 雲端 ---------- */
   function rowOf(p) {
-    const data = { key: p.key, title: p.title, full: p.full || '', fixed: !!p.fixed, summary: p.summary, sections: p.sections };
-    return { roc_year: 0, scope_type: SCOPE, scope_key: p.key, task_key: 'data', task_label: ('計畫核銷說明 ' + p.title).slice(0, 200), is_done: true, note: JSON.stringify(data), updated_at: new Date().toISOString() };
-  }
-  async function saveOrder() {
-    if (!cloudOk) return false;
-    const { error } = await sb.from(TABLE).upsert([{ roc_year: 0, scope_type: SCOPE, scope_key: '_meta', task_key: 'order', task_label: '計畫核銷說明 分頁順序', is_done: true, note: JSON.stringify({ order }), updated_at: new Date().toISOString() }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
-    if (error) { setStatus('分頁順序儲存失敗：' + error.message, 'err'); return false; }
-    orderDirty = false;
-    return true;
+    return {
+      plan_key: p.key, title: p.title,
+      content: { full: p.full || '', fixed: !!p.fixed, summary: p.summary, sections: p.sections },
+      sort_order: Math.max(0, order.indexOf(p.key)),
+      updated_at: new Date().toISOString()
+    };
   }
   async function saveDirty() {
-    if (!cloudOk) { setStatus('無法連線雲端，修改尚未儲存（請確認 config.js 與網路）', 'err'); return; }
+    clearTimeout(saveTimer);
+    if (!cloudOk) { setStatus('無法連線雲端，修改尚未儲存（請確認已執行「建表 SQL」、config.js 與網路）', 'err'); return; }
+    if (saving) { saveAgain = true; return; }
     const keys = Array.from(dirty).filter(k => plans[k]);
-    const btn = document.getElementById('btnSave'); btn.disabled = true;
+    if (!keys.length) { refreshSaveBtn(); return; }
+    saving = true; refreshSaveBtn();
     setStatus('儲存中…', 'warn');
-    if (keys.length) {
-      const rows = keys.map(k => rowOf(plans[k]));
-      const { error } = await sb.from(TABLE).upsert(rows, { onConflict: 'roc_year,scope_type,scope_key,task_key' });
-      if (error) { setStatus('儲存失敗：' + error.message, 'err'); refreshSaveBtn(); return; }
-      const now = new Date().toISOString();
-      keys.forEach(k => { plans[k].updatedAt = now; cloudKeys.add(k); dirty.delete(k); });
-    }
-    if (orderDirty || keys.length) await saveOrder();
+    const rows = keys.map(k => rowOf(plans[k]));
+    const snap = {}; rows.forEach(r => { snap[r.plan_key] = JSON.stringify([r.title, r.content, r.sort_order]); });
+    const { error } = await sb.from(TABLE).upsert(rows, { onConflict: 'plan_key' });
+    saving = false;
+    if (error) { setStatus('儲存失敗：' + error.message + '（修改還在畫面上，可再按「立即儲存」）', 'err'); refreshSaveBtn(); return; }
+    const now = new Date().toISOString();
+    keys.forEach(k => {
+      if (!plans[k]) return;
+      cloudKeys.add(k); plans[k].updatedAt = now;
+      const r = rowOf(plans[k]);
+      if (JSON.stringify([r.title, r.content, r.sort_order]) === snap[k]) dirty.delete(k);   // 儲存期間又有修改的，留待下次存
+    });
     refreshSaveBtn();
-    setStatus('已儲存到雲端（' + fmtTime(new Date().toISOString()) + '）', 'ok');
-    renderTabs(); renderPanels();
+    setStatus('已自動儲存到雲端（' + fmtTime(now) + '）', 'ok');
+    renderTabs();
+    document.querySelectorAll('.plan-panel').forEach(panel => {
+      const pl = plans[panel.dataset.key], m = panel.querySelector('.plan-meta');
+      if (pl && m && pl.updatedAt) m.textContent = '最後更新：' + fmtTime(pl.updatedAt);
+    });
+    if (saveAgain || dirty.size) { saveAgain = false; scheduleSave(); }
   }
 
   async function loadAll() {
@@ -931,26 +970,35 @@
     order = DEFAULT_PLANS.map(p => p.key);
     if (!sb) { setStatus('無法連線雲端，目前顯示 Excel 預設內容（修改無法儲存）', 'err'); renderAll(); return; }
     setStatus('從雲端讀取中…', 'warn');
-    const { data, error } = await sb.from(TABLE).select('scope_key,task_key,note,updated_at').eq('roc_year', 0).eq('scope_type', SCOPE);
-    if (error) { setStatus('雲端讀取失敗：' + error.message + '（目前顯示 Excel 預設內容）', 'err'); renderAll(); return; }
-    cloudOk = true;
-    let savedOrder = null;
-    (data || []).forEach(r => {
-      let o = null; try { o = JSON.parse(r.note || '{}'); } catch (e) { return; }
-      if (r.scope_key === '_meta') { if (Array.isArray(o.order)) savedOrder = o.order; return; }
-      if (r.task_key !== 'data' || !o || !o.title) return;
-      o.key = r.scope_key; o.updatedAt = r.updated_at;
-      plans[r.scope_key] = normalize(o);
-      cloudKeys.add(r.scope_key);
-    });
-    if (savedOrder) {
-      order = savedOrder.filter(k => plans[k]);
-      Object.keys(plans).forEach(k => { if (order.indexOf(k) < 0 && (cloudKeys.has(k) || DEFAULT_PLANS.some(d => d.key === k))) order.push(k); });
+    const { data, error } = await sb.from(TABLE).select('*').order('sort_order', { ascending: true });
+    if (error) {
+      setStatus('雲端讀取失敗：' + error.message + '。請按「建表 SQL」到 Supabase 執行一次（目前顯示 Excel 預設內容）', 'err');
+      renderAll(); return;
     }
-    order = ['overview'].concat(order.filter(k => k !== 'overview'));
-    Object.keys(plans).forEach(k => { if (order.indexOf(k) < 0) delete plans[k]; });
-    setStatus(cloudKeys.size ? '已讀取雲端內容' : '雲端尚無資料，顯示 Excel 整理的預設內容；修改後按儲存即寫入雲端', cloudKeys.size ? 'ok' : 'warn');
-    renderAll();
+    cloudOk = true;
+    if (data && data.length) {
+      const cloudOrder = [];
+      data.forEach(r => {
+        const c = r.content || {};
+        plans[r.plan_key] = normalize({ key: r.plan_key, title: r.title, full: c.full || '', fixed: !!c.fixed, summary: c.summary, sections: c.sections, updatedAt: r.updated_at });
+        cloudKeys.add(r.plan_key);
+        cloudOrder.push(r.plan_key);
+      });
+      // 雲端有的照雲端順序；預設計畫若雲端沒有（曾被刪除），就不再顯示
+      order = cloudOrder;
+      Object.keys(plans).forEach(k => { if (!cloudKeys.has(k)) delete plans[k]; });
+      if (!plans.overview) { plans.overview = defaultsMap().overview; dirty.add('overview'); }
+      order = ['overview'].concat(order.filter(k => k !== 'overview'));
+      setStatus('已讀取雲端內容', 'ok');
+      renderAll();
+      if (dirty.size) scheduleSave();
+    } else {
+      // 雲端第一次使用：把 Excel 整理的內容直接寫入雲端
+      order.forEach(k => dirty.add(k));
+      renderAll();
+      await saveDirty();
+      if (!dirty.size) setStatus('已把 Excel 整理的內容寫入雲端', 'ok');
+    }
   }
 
   function renderAll() {
@@ -998,7 +1046,15 @@
     }, 50);
   }
 
-  window.addEventListener('beforeunload', e => { if (dirty.size || orderDirty) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (dirty.size || saving) { e.preventDefault(); e.returnValue = ''; } });
+
+  function openSql() { document.getElementById('sqlText').value = SQL_SETUP; document.getElementById('sqlModal').classList.add('show'); }
+  function copySql() {
+    const t = document.getElementById('sqlText'); t.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(SQL_SETUP) : Promise.reject()).then(
+      () => setStatus('已複製建表 SQL', 'ok'),
+      () => { try { document.execCommand('copy'); setStatus('已複製建表 SQL', 'ok'); } catch (e) { alert('請手動選取複製'); } });
+  }
 
   /* ---------- 初始化 ---------- */
   (function init() {
