@@ -4,6 +4,7 @@
  * 選單與快速切換列的名稱、順序、顏色，全部來自 pages.js（window.LZ_REGISTRY）。
  * 要改標籤或增減頁面，只改 pages.js，不必改本檔。
  * 若某一頁不想顯示，可在 <body> 加上 data-lz-nav="off"。
+ * 另會自動載入 reminders.js（提醒）與 text-mode.js（文字模式，方便複製）。
  */
 (function () {
   'use strict';
@@ -291,6 +292,14 @@
       rs.src = 'reminders.js';
       rs.setAttribute('data-lz-remind', '1');
       document.head.appendChild(rs);
+    }
+
+    // 載入共用文字模式（輸入框 ⇄ 純文字切換，方便複製貼上）
+    if (!window.LZ_TEXT_MODE && !document.querySelector('script[data-lz-textmode]')) {
+      var ts = document.createElement('script');
+      ts.src = 'text-mode.js';
+      ts.setAttribute('data-lz-textmode', '1');
+      document.head.appendChild(ts);
     }
 
     hideOldBars();
