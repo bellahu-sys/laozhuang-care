@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="計畫核銷說明.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>計畫核銷說明 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #2c5e4f; --primary-dark: #1e4237;
+      --accent: #be123c; --accent-dark: #9f1239; --accent-bg: #fff1f2; --accent-border: #fecdd3;
+      --bg: #eef2f6; --border: #cbd5e1; --text: #1e293b; --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .container { max-width: 1280px; margin: 14px auto 50px auto; padding: 0 16px; }
+    .page-card { background: #fff; border-radius: 10px; padding: 12px 18px; border: 1px solid var(--border); border-left: 6px solid var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.05); margin-bottom: 12px; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .page-title { margin: 0; font-size: 1.22rem; color: var(--accent-dark); }
+    .page-sub { margin: 4px 0 0 0; font-size: .85rem; color: var(--muted); }
+    .hdr-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .status-msg { font-size: .82rem; font-weight: bold; }
+    .status-ok { color: #0f766e; } .status-warn { color: #b45309; } .status-err { color: #be123c; }
+
+    .btn { padding: 7px 14px; border-radius: 6px; border: 1px solid transparent; font-size: .9rem; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+    .btn-primary { background: var(--primary); color: #fff; } .btn-primary:hover { background: var(--primary-dark); }
+    .btn-accent { background: var(--accent); color: #fff; } .btn-accent:hover { background: var(--accent-dark); }
+    .btn-outline { background: #fff; color: #334155; border-color: #cbd5e1; } .btn-outline:hover { background: #f1f5f9; }
+    .btn-danger { background: #fff; color: #be123c; border-color: #fecdd3; } .btn-danger:hover { background: #fff1f2; }
+    .btn-sm { padding: 4px 10px; font-size: .82rem; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .btn.on { background: #b45309; color: #fff; border-color: #b45309; }
+
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; position: sticky; top: var(--lz-nav-h, 0px); z-index: 50; background: var(--bg); padding: 6px 0; margin-bottom: 10px; }
+    .plan-tab { padding: 8px 15px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-weight: bold; font-size: .93rem; cursor: pointer; }
+    .plan-tab:hover { border-color: var(--accent); }
+    .plan-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .plan-tab .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; margin-left: 6px; vertical-align: middle; }
+    .search-box { margin-left: auto; display: flex; gap: 6px; align-items: center; position: relative; }
+    .search-box input { padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: .9rem; width: 220px; }
+    .search-result { position: absolute; top: 100%; right: 0; width: min(520px, 92vw); max-height: 60vh; overflow: auto; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 8px 20px rgba(0,0,0,.15); z-index: 60; display: none; }
+    .search-result.show { display: block; }
+    .sr-item { padding: 8px 12px; border-bottom: 1px solid #f1f5f9; cursor: pointer; font-size: .86rem; }
+    .sr-item:hover { background: var(--accent-bg); }
+    .sr-item b { color: var(--accent-dark); }
+    .sr-item mark { background: #fde68a; padding: 0 1px; }
+    .sr-empty { padding: 10px 12px; color: var(--muted); font-size: .86rem; }
+
+    .plan-head { background: #fff; border: 1px solid var(--border); border-top: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin-bottom: 12px; }
+    .plan-head h2 { margin: 0; font-size: 1.15rem; color: var(--accent-dark); }
+    .plan-full { margin: 3px 0 0 0; color: #475569; font-size: .9rem; }
+    .plan-meta { font-size: .78rem; color: var(--muted); margin-top: 4px; }
+    .summary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-top: 10px; }
+    .sum-item { background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: 7px; padding: 6px 10px; }
+    .sum-item .k { font-size: .76rem; color: var(--accent-dark); font-weight: bold; }
+    .sum-item .v { font-size: .9rem; white-space: pre-wrap; line-height: 1.5; }
+    .sum-item input, .sum-item textarea { width: 100%; padding: 5px 7px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: .88rem; resize: vertical; }
+
+    .sec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+    @media (max-width: 900px) { .sec-grid { grid-template-columns: 1fr; } }
+    .sec-grid.editing { grid-template-columns: 1fr; }
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; box-shadow: 0 2px 6px rgba(0,0,0,.04); }
+    .card.wide { grid-column: 1 / -1; }
+    .card-title { font-size: .98rem; font-weight: bold; color: var(--primary-dark); margin: 0 0 8px 0; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title input[data-st] { flex: 1; min-width: 200px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: .95rem; font-weight: bold; }
+    .card-tools { display: flex; gap: 4px; flex-wrap: wrap; }
+    .card label.wide-opt { font-size: .8rem; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; font-weight: normal; }
+    .card textarea.body-edit { width: 100%; min-height: 120px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: .9rem; line-height: 1.6; resize: vertical; }
+
+    .body-view { font-size: .92rem; line-height: 1.65; }
+    .body-view ul { margin: 0; padding-left: 20px; }
+    .body-view li { margin: 2px 0; }
+    .body-view h4 { margin: 10px 0 4px 0; font-size: .9rem; color: var(--accent-dark); }
+    .body-view h4:first-child { margin-top: 0; }
+    .body-view li.imp { color: #9f1239; font-weight: bold; list-style: none; margin-left: -18px; padding-left: 18px; position: relative; }
+    .body-view li.imp::before { content: "！"; position: absolute; left: 0; }
+    .body-view li.ask { list-style: none; margin-left: -18px; }
+    .tag-ask { display: inline-block; font-size: .72rem; font-weight: bold; background: #fef3c7; color: #92400e; border: 1px solid #fde68a; border-radius: 4px; padding: 0 5px; margin-right: 5px; }
+    .body-view a { color: #0369a1; word-break: break-all; }
+    .body-view p.plain { margin: 2px 0; }
+
+    .legend { font-size: .8rem; color: #475569; background: #fffbeb; border: 1px solid #fde68a; border-radius: 7px; padding: 7px 12px; margin-bottom: 12px; line-height: 1.7; }
+    .legend code { background: #fff; border: 1px solid #e2e8f0; border-radius: 3px; padding: 0 4px; }
+    .edit-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+
+    table.ov { width: 100%; border-collapse: collapse; font-size: .86rem; background: #fff; }
+    table.ov th, table.ov td { border: 1px solid #e2e8f0; padding: 6px 8px; vertical-align: top; text-align: left; white-space: pre-wrap; }
+    table.ov th { background: var(--accent-bg); color: var(--accent-dark); white-space: nowrap; }
+    table.ov td:first-child { font-weight: bold; white-space: nowrap; }
+    table.ov tr.click { cursor: pointer; } table.ov tr.click:hover td { background: #fffbeb; }
+    .ov-wrap { overflow-x: auto; }
+
+    .modal-mask { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none; align-items: center; justify-content: center; z-index: 900; }
+    .modal-mask.show { display: flex; }
+    .modal { background: #fff; border-radius: 10px; padding: 16px 18px; width: min(460px, 92vw); }
+    .modal h3 { margin: 0 0 10px 0; color: var(--accent-dark); font-size: 1rem; }
+    .modal label { display: block; font-size: .85rem; font-weight: bold; margin: 8px 0 3px 0; }
+    .modal input { width: 100%; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: .9rem; }
+    .modal .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+    .print-only { display: none; }
+    @media print {
+      .no-print, .toolbar, .edit-bar, .legend, .card-tools { display: none !important; }
+      body { background: #fff; }
+      .container { margin: 0; max-width: none; }
+      .card, .plan-head, .page-card { box-shadow: none; break-inside: avoid; }
+      .plan-panel { display: none; }
+      .plan-panel.active { display: block; }
+      body.print-all .plan-panel { display: block; break-after: page; }
+      .print-only { display: block; }
+      .sec-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="page-card">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">計畫核銷說明</h1>
+        <p class="page-sub">各計畫的申請、經費、核銷送件、注意事項與承辦聯絡方式，交接時照這頁說明即可。內容可直接修改，存在雲端資料庫。</p>
+      </div>
+      <div class="hdr-actions no-print">
+        <span id="statusMsg" class="status-msg"></span>
+        <button type="button" class="btn btn-outline" id="btnEdit" onclick="toggleEdit()">修改內容</button>
+        <button type="button" class="btn btn-primary" id="btnSave" onclick="saveDirty()" disabled>儲存到雲端</button>
+        <button type="button" class="btn btn-outline" onclick="printPlan(false)">列印本頁</button>
+        <button type="button" class="btn btn-outline" onclick="printPlan(true)">列印全部計畫</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toolbar no-print">
+    <span id="planTabs" style="display:contents"></span>
+    <div class="search-box">
+      <input type="search" id="searchInput" placeholder="搜尋說明（例：份數、照片、印泥）" autocomplete="off">
+      <div class="search-result" id="searchResult"></div>
+    </div>
+  </div>
+
+  <div id="planPanels"></div>
+</div>
+
+<div class="modal-mask" id="planModal">
+  <div class="modal">
+    <h3>新增計畫</h3>
+    <label for="newPlanTitle">分頁名稱（簡短，例如：失智據點核銷）</label>
+    <input type="text" id="newPlanTitle">
+    <label for="newPlanFull">計畫全名</label>
+    <input type="text" id="newPlanFull">
+    <div class="row">
+      <button type="button" class="btn btn-outline" onclick="closeModal()">取消</button>
+      <button type="button" class="btn btn-accent" onclick="confirmAddPlan()">新增</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* =====================================================================
+   * 計畫核銷說明
+   * 資料存在 Supabase 既有資料表 daily_work_checklists（不必另外建表）：
+   *   roc_year = 0、scope_type = 'plan_guide'
+   *   scope_key = 計畫代號、task_key = 'data'，內容（JSON）放在 note
+   *   scope_key = '_meta' 存分頁順序
+   * 雲端還沒有資料時，顯示整理自「計畫核銷說明.xlsx」的預設內容。
+   *
+   * 內文寫法（修改時照這個規則，畫面會自動排版）：
+   *   ## 小標題　　! 重要提醒（紅字）　　? 待確認事項（黃標籤）
+   *   其他每一行都是一個項目；網址會自動變成連結
+   * ===================================================================== */
+
+  const TABLE = 'daily_work_checklists';
+  const SCOPE = 'plan_guide';
+
+  const SUM_FIELDS = [
+    ['unit', '所屬單位'],
+    ['contact', '承辦與電話'],
+    ['amount', '核定金額／上限'],
+    ['freq', '核銷頻率'],
+    ['copies', '送件份數'],
+    ['deadline', '期限'],
+    ['people', '上課人數'],
+  ];
+
+  /* ---------- 預設內容（整理自 計畫核銷說明.xlsx） ---------- */
+  const DEFAULT_PLANS = [
+    {
+      key: 'overview', title: '總覽', fixed: true,
+      full: '各計畫重點對照與全年重要時程',
+      sections: [
+        { title: '全年重要時程', wide: false, body:
+`## 上半年
+1月起：延緩課程可以先上，收到核定函後回溯核銷（有風險，見延緩分頁）
+3月：米糧統計表（第2季，統計12、1、2月）
+4–5月：關懷據點計畫申請（11–12月就要先打電話問承辦）
+5/5 前：專職人員考核（第1季），經鎮公所轉交
+5/31 前：多元課程一定要申請完成
+6月：米糧統計表（第3季，統計3、4、5月）
+6/29 起：長照可以開始核銷，之後每3個月核銷1次
+## 下半年
+8–11月：關懷「行政事務費補助」可核銷，鎮公所最晚11月前送出
+8/21 前：伯公照護站送申請計畫（115年8/4寄來公文）
+9月：延緩核銷月，延緩課程務必九月前辦完
+9月：米糧統計表（第4季，統計6、7、8月）；9/5 前專職人員考核（第2季）
+9月：長照訪視（115年為9/9）、協會評鑑（115年為9/11）
+9/30 前：伯公課程最遲辦完
+10/14 前：伯公成果報告書與核銷送出
+10/31 前：關懷核銷完成；多元核銷期限
+12月：米糧統計表（第1季，統計9、10、11月）；12/5 前專職人員考核（第3季）
+## 每月
+每月1日左右：長照C巷弄雲端每月統計表（【社照C單位】群組傳連結）
+每月月底：先做當月核銷資料、先寫好講師領據日期與堂數` },
+        { title: '各計畫共通原則', wide: false, body:
+`! 核銷有問題，先找淑貞姐討論
+各計畫送件都要多備：社區自留1份、淑貞1份
+! 講師費不可重複申請：長照、延緩、多元、伯公、豐田樂齡拓點之間要互相扣除
+平台上的課程名稱統一用分類名（肌力訓練、舞蹈運動、繪畫勞作類），多元、伯公、延緩課程都一樣
+送件前記得先補印泥的墨水
+每月月底先把當月能做的核銷資料做好，收據、領據先影印一份留底
+長照與延緩可以一起寄送，但文件要分開放、分開做核銷` },
+      ]
+    },
+    {
+      key: 'care', title: '關懷核銷',
+      full: '115年度建立社區照顧關懷據點並設置巷弄長照站',
+      summary: {
+        unit: '縣府社會處（鎮公所代轉）',
+        contact: '縣府 溫沛晴 037-558290\n鎮公所社會課 素蓮、徐佩妤',
+        amount: '業務費 180,000（單月15,000）\n＋餐飲加值、據點加值、專職人員服務費',
+        freq: '3個月核銷1次，課程結束即可核銷',
+        copies: '共5份：公所3份（含正本1份）、社區自留1份、淑貞1份',
+        deadline: '115/10/31 前核銷完成',
+        people: '早上＋下午合計要超過27人',
+      },
+      sections: [
+        { title: '計畫申請', body:
+`每年在平台申請「建立社區關懷據點（含設置巷弄長照站）」
+? 是否每年都要在平台新增計畫，待確認
+115年較晚，4–5月才開始申請；通常 11–12 月就要打電話問承辦
+核定金額看核定公文
+申請時要同時申請當年度要購買的設備
+設備補助1年5萬、10年最高60萬，目前已用45萬；115年因暫遷饒平沒有購買
+! 損壞或使用年限已到的設備，要先在會員大會報告設備已不堪使用，才能重新申請購買` },
+        { title: '可核銷費用', body:
+`業務費：臨時人員、食材費、網路＋電話費、水電費、瓦斯費
+人事費：專職人員
+沒有核銷講師費：還要扣掉其它計畫的授課時間，太麻煩，直接核食材費就夠了
+多元課程上完後，用關懷計畫的錢請同一群講師上課，但不是用講師費核銷，而是用食材費、網路費、臨時人員費用核銷
+115年志工費用已納入每月費用，沒有另外的細項；志工簽到表留在據點內留存（公所素蓮交代）
+? 是否規定每堂課要3小時，待確認` },
+        { title: '核定金額與核銷門檻', wide: true, body:
+`## 115年核定金額（年度）
+1. 業務費 180,000（縣府1級 34,200＋社家署1級 145,800），單月 15,000
+2. 餐飲加值費 年度 120,000 ÷ 12 ＝ 10,000，另鎮公所每月補貼 2,000，每月共 12,000
+3. 第2級／第3級據點加值費 300,000 ÷ 12 ＝ 每月 25,000
+4. 專職人員服務費：月薪 35,000＋雇主勞健保 6,000 ＝ 每月 41,000；1–9月每季 123,000
+年終獎金1.5個月（52,500）只加在含12月的那一期，第4季為 175,500（核定公文 472,500），一定會有自籌款
+## 核銷門檻（2026-12-02 更正）
+! 單月或單季的「食材收據＋業務費」必須超過核定的「1.業務費」（單月 15,000、單季 45,000），但不能超出太多
+要先知道每月／每季的業務費，才能推估要開多少食材收據
+! 核銷的所有費用一定要超過補助金額
+## Excel 舊算法（已更正，僅供對照）
+舊算法：業務費 45,000＋餐飲加值 21,000＋據點加值 75,000 ＝ 141,000，÷3 ＝ 每月要超過 47,000
+115年4–6月試算：關懷3個月總計 70,735、長照3個月總計 92,535，關懷＋長照平均每月食材費約 54,423
+關懷每月食材費約 1萬8–2萬1：(65,940 − 12,168) ÷ 3 ＝ 17,924；4月要超過 16,375、5月 18,648、6月 18,029` },
+        { title: '注意事項', body:
+`! 臨時人員工作時數記錄表不可以用蓋章，要本人實際簽名
+年度中有換照服員，年終獎金的補助及核發要依比例計算
+8–11月有一筆「115老庄關懷核銷_行政事務費補助」可核銷，鎮公所最晚要在11月前送出
+115年 1–3 月已核銷完成` },
+        { title: '先前準備', body:
+`每月月底先做當月核銷資料
+食材費要分配關懷與長照核銷，注意兩邊金額
+匯款單、瓦斯、網路、電話、水電費、食材費收據可以先印一份保留
+臨時人員要準備：各類所得扣繳暨免扣繳憑單
+記得先補印泥的墨水` },
+        { title: '核銷送件', body:
+`1整年的課，3個月核銷1次，課程結束即可核銷
+! 115/10/31 前要核銷完成
+共5份：公所3份（含1份正本）、社區自留1份、淑貞1份；給縣府的公文只要1份
+不用附核定公文；核銷文件及專職人員考核表都透過鎮公所轉交
+沒有核銷講師費，所以不用附上課照片、也不用簽名` },
+        { title: '統計表：米糧統計', body:
+`公告時間：3月（第2季，統計12、1、2月）、6月（第3季，統計3、4、5月）、9月（第4季，統計6、7、8月）、12月（第1季，統計9、10、11月）
+會在【卓蘭社區關懷據點】群組 po Excel 檔
+數字來源：社區關懷據點管理 → 成果月報表檢視（自動統計）→ 輸入查詢月份按統計 → 「餐飲服務（集中用餐）」的當月合計
+填好後連同每月共餐照片各1張（共3張），用個人 email 寄給承辦，再打電話確認對方收到
+承辦林小姐：電話 037-558252、傳真 037-355329、信箱 rong@ems.miaoli.gov.tw
+! 逾期視同放棄申請，不再受理
+之後會有公文通知米糧已到鎮公所，鎮公所社會課承辦會載到廚房` },
+        { title: '評鑑與專職人員考核', body:
+`## 評鑑
+針對老庄社區發展協會（不是據點），會來公文通知，備資料到鎮公所評鑑；115年為 9/11
+## 專職人員考核
+第1、2、3季分別於 5/5、9/5、12/5 前請鎮公所轉交
+! 要掛公文，不是直接寄給承辦溫沛晴
+會在到期日前於【社照C單位】群組公告填寫` },
+        { title: '聯絡與寄送', body:
+`縣府社會處承辦：溫沛晴 037-558290
+寄送：36046 苗栗市府前路1號　苗栗縣政府社會處 收
+? Excel 郵遞區號寫「6046」，應為 36046，寄前確認
+鎮公所社會課：素蓮（核銷）
+專職人員考核表：社區發展協會請透過鎮公所轉交，鎮公所社會課 徐佩妤` },
+      ]
+    },
+    {
+      key: 'ltc', title: '長照核銷',
+      full: '115年度社區整體照顧服務體系社照C單位計畫（巷弄長照站）',
+      summary: {
+        unit: '衛福部長照（縣府長期照護處）',
+        contact: '陳瑩軒 037-558320',
+        amount: '業務費每月上限 4萬（年度 480,000）\n講師費＋食材費要湊到 4萬',
+        freq: '3個月核銷1次；6/29 起可開始',
+        copies: '共3份：縣府1份（正本）、社區自留1份、淑貞1份',
+        deadline: '課程結束就核銷',
+        people: '早上＋下午合計一定要有28人，否則經費打折',
+      },
+      sections: [
+        { title: '計畫申請', body:
+`關懷據點申請時會有選項可勾選（建立社區關懷據點申請，含設置巷弄長照站）
+核定金額看核定公文；115年度核定函於 5/25 核定完成
+! 核銷公文涉及核定函文號時，填長照處「巷弄長照站核定函」的文號` },
+        { title: '可核銷費用與講師', wide: true, body:
+`業務費：食材費＋健康促進講師費；食材費以改善長輩菜色為優先
+平時關懷課程的講師費在這裡申請
+! 長照的延緩課程、豐田樂齡拓點計畫的講師費不可以納入（不可重複申請），所以有時講師費只申請3個人
+平時只申請4位老師，因為延緩老師的課程移到延緩核銷
+有開多元課程時，國堂老師早上的關懷課程由2小時改為1小時，下午是多元課程
+講師費領款收據分月寫
+## 目前講師（領據時段）
+林熙鈴　外聘　1,000元/時　09:30–10:30（1小時）
+張國堂　外聘　1,000元/時　09:30–11:30（2小時）
+鄧美續　1,000元/時　09:30–11:30（2小時）
+吳佩珊　外聘　1,000元/時　09:00–10:00（1小時）
+黃仲慧　外聘　上1小時
+蔡牡連　內聘　800元/時：沒有申請，因為食材費已夠額度
+? 鄧美續 Excel 一處寫內聘、一處寫「算外聘」；吳佩珊另一處寫 1,500元×1小時，待確認
+## 鐘點費上限
+外聘最高 2,000元/時；內聘最高 1,000元/時` },
+        { title: '核定金額與核銷門檻', body:
+`每月上限 4萬元（業務費 480,000 ÷ 12；Excel 記為 120,000 ÷ 3個月）
+! 每月講師費＋食材費一定要湊到 4萬元，超過的部分算自籌
+先算講師費，再推估長照食材費
+另有預防及延緩失能服務核定 108,000（見延緩分頁）
+115年4–6月長照食材費：17,640／18,020／17,550，總計 53,210（多 6,210），平均每月約 1萬6、最高 1萬7,500` },
+        { title: '注意事項', body:
+`! 講師領據上的時間必須和平台課程時間相同（平台可事後修改）
+長照核銷的課表，由原本附1張改為每個月都要附1張
+課程與「課程活動表」不符時，核銷課程表要給正確的；只有幾堂調動，要在核銷課程表上註明異動日期
+每天要到平台新增課程名稱
+雖然每週上課老師都一樣，但課程名稱會隨計畫不同而變化，所以平台上統一用分類名（肌力訓練、舞蹈運動、繪畫勞作類）
+預防及延緩失能課程：要先在系統完成前／後測及方案品質指標填報，才能辦理核銷
+? Excel「上課人數」欄寫「不計算人數」，備註又寫一定要28人，以承辦說法為準` },
+        { title: '先前準備', body:
+`每月月底先做當月核銷資料
+食材費要分配關懷與長照核銷，注意兩邊金額
+食材費收據、講師領據可以先印一份保留
+每月底要做時程表：電話問安記錄、共餐、健康促進日期及人數
+每月講師領據的日期、堂數先寫好
+記得先補印泥的墨水` },
+        { title: '核銷送件', body:
+`1整年的課，6/29 可以開始，3個月核銷1次，結束就核銷
+共3份：縣府1份（正本）、社區自留1份、淑貞1份
+! 每次核銷都要附核定公文影本（最好蓋「與正本相符」章）；公文遺失不補發，沒有核定公文不補助，所以公文一來先印12份備用
+與延緩用同樣的核銷表格
+核銷表單用本年度【社照C】版本下載：https://longcare.miaoli.gov.tw/cp.aspx?n=4199
+參閱「115年社照C單位核銷應檢附資料」（僅供核對、不用附），應檢附資料每年會調整
+照片：Excel 記載只要講師授課照片、不用簽名；另一處寫課程不要求附照片（114年有附）
+? 照片以當年度「核銷應檢附資料」為準
+## 信封格式
+核銷【送件】：收件人不要寫承辦人
+核銷【補件】：收件人要寫承辦人，方便文件分送` },
+        { title: '統計表與訪視', body:
+`## 每月統計表
+長照C巷弄雲端每月統計表（餐飲服務：集中用餐），約每月1日在【社照C單位】群組傳填寫連結
+## 訪視
+會在群組通知，8月份起不另通知訪視
+115年長照承辦與委外弘光的郭先生同一天不同時段來（115/9/9）
+群組會傳【(單位) 巷弄長照站檢核指標】，會問相關問題，尤其是志工與共餐
+訪視當天要提供4張課程照片＋共餐照片` },
+        { title: '聯絡與寄送', body:
+`承辦：陳瑩軒 037-558320
+承辦辦公室：苗栗縣後龍鎮大庄里21鄰光華路369號（長期照護處）
+! 公文（含核銷文件）寄縣府：360 苗栗市縣府路100號　長期照護處（巷弄長照站計畫）` },
+      ]
+    },
+    {
+      key: 'delay', title: '延緩核銷',
+      full: '115年度社區整體照顧服務體系社照C單位計畫－預防及延緩失能照護服務計畫',
+      summary: {
+        unit: '衛福部長照（縣府長期照護處）',
+        contact: '陳瑩軒 037-558320',
+        amount: '108,000 ÷ 3期 ＝ 每期 36,000\n（講師費 28,800＋材料費 7,200）',
+        freq: '每期12堂，結束就核銷',
+        copies: '共3份：縣府1份（正本）、社區自留1份、淑貞1份',
+        deadline: '九月前辦完（九月是核銷月）',
+        people: '每期最少10人（豐田設12人，老庄之前設15–16人）',
+      },
+      sections: [
+        { title: '計畫申請', body:
+`直接在平台新增計畫；1年最少上1期，可申請3期，1期12堂
+使用長照的核銷表格，只有少部分不同（寫在延緩核銷檢核表中）
+延緩課程可以1月就開始上，之後收到核定函即可回溯核銷
+! 有風險：萬一申請沒通過，這筆講師費就無法核銷` },
+        { title: '核定金額與分配', body:
+`核定 108,000 ÷ 3期 ＝ 每期 36,000（寫在核定函及【115年預防及延緩失能服務方案執行原則說明.pdf】）
+講師費：1,200元 × 2小時 × 12堂 ＝ 28,800
+材料費：36,000 − 講師費 28,800 ＝ 7,200（講師費＋協助員不得超過 28,800）
+外聘講師 1,200元/時；內聘講師 1,000元/時
+目前講師：林熙鈴 1,200元
+延緩的業務費是 0
+可以和長照一起送，但文件要分開放` },
+        { title: '學員、前測與簽到', wide: true, body:
+`每期選12人簽到，3期都要選不同的人
+先新增學員12人，再做前測，同時做方案品質部分（幾乎都選「是」，最後一題選A）
+之前沒有參加過延緩課程的個案，必須用健保卡新增
+! 不是延緩失能個案，不可以簽名
+不用紙本簽到表，線上簽到即可
+可以依需要自訂上課時間，但務必九月前辦完；九月是核銷月，太晚核銷會被承辦罵
+? Excel 原文「建好學員後，務必去……」沒寫完，待補
+? 延緩的計畫編號是否當年都同一個，待確認
+詳細規定看「預防及延緩失能服務方案執行原則說明」` },
+        { title: '核銷送件', body:
+`1期12週，每週1次，每次2小時，每年至少辦1期，結束就可核銷
+共3份：縣府1份（正本）、社區自留1份、淑貞1份
+第1–3期核銷的自留份綁在一起
+與長照用同樣的核銷表格
+需要講師每堂授課照片，不用簽名
+! 須保留上課照片，訪視時會查看
+## 信封格式
+核銷【送件】：收件人不要寫承辦人
+核銷【補件】：收件人要寫承辦人` },
+        { title: '先前準備', body:
+`記得先補印泥的墨水
+114年度核銷有附課程照片，115年未要求，但照片仍要保留` },
+      ]
+    },
+    {
+      key: 'multi', title: '多元核銷',
+      full: '多元創新方案計畫',
+      summary: {
+        unit: '縣府社會處（鎮公所代轉）',
+        contact: '縣府 詹采碧 037-559647\n鎮公所社會課 徐佩妤',
+        amount: '12萬（4個系列，每系列講師費3萬）\n只核銷講師費',
+        freq: '1年核銷1次',
+        copies: '共5份：公所3份（含正本1份）、社區自留1份、淑貞1份',
+        deadline: '申請 5/31 前；核銷 10/31 前（請在月初或月中就完成）',
+        people: '申請計畫時自行限定20人',
+      },
+      sections: [
+        { title: '計畫申請', body:
+`多元通常都要新申請，多元的核定公文下來後就可以著手申請課程
+! 一定要在 5/31 前申請完成
+## 115年公告事項
+申請期間：即日起至 115/5/31；新成立據點試運作通過後，可於 115/8/31 前申請，逾期不受理
+資格：本縣列冊的社區照顧關懷據點
+補助項目：講師費、材料費
+審查方式：檢具申請計畫書、課程資訊、經費預算表及課程表函送縣府，審查核定後才補助
+個別補助上限 16萬；全案預算約 2,362萬
+? 計畫目的是否要讓課程有新的變化，待確認` },
+        { title: '經費與講師費', wide: true, body:
+`核定 12萬，申請時寫4個系列，每系列講師費各3萬
+純講師費，沒有材料費
+每系列固定3萬 ÷ 12堂 ＝ 1堂 2,500元（豐田據點也是）；也可以 3萬 ÷ 10堂，提高講師費
+外聘1小時 1,500元、內聘1小時 800元，內聘1天3小時
+每位老師一次12堂；除非老師要求只上8堂，但那樣要加材料費才能核銷到（材料費每人不超過200元）
+可以申請1週上4–5天；114年只上4天，申請經費 120,000
+關懷的講師時數都是1小時，多元是2–3小時
+## 鐘點費上限
+外聘師資每節（50分鐘）最高 1,600元；內聘師資每節最高 800元
+? Excel 另一處寫「外聘 1,200元/時、內聘 1,800元/時」與上面不一致，待確認
+## 115年講師
+林熙鈴　1,500元 × 2小時 × 10週
+張國堂　1,500元 × 2小時 × 10週
+吳佩珊　1,500元 × 2小時 × 10週（八月底結束後改由秀美老師接任）
+鄧美續　800元 × 3小時 × 13週（縣府補助3萬，社區自籌1,200）
+蔡牡連　800元 × 3小時 × 13週（縣府補助3萬，社區自籌1,200）` },
+        { title: '核銷送件', body:
+`115年課程 4/20 開始、9/16 結束（備註另寫 9/19），1年核銷1次
+! 核銷期限 10/31 前，但務必在月初或月中就核銷完
+每個月最好先把當月能做的核銷資料整理好
+共5份：公所3份（含1份正本）、社區自留1份、淑貞1份
+需要講師上課照片＋個案簽名，每堂課都要簽名
+每項課程相片附8張（含始業式、結業式及活動過程），並加文字說明
+附每堂課統計表
+記得先補印泥的墨水` },
+        { title: '注意事項', body:
+`多元是指「課程」；關懷據點核銷是「整個補助」
+! 多元的核銷承辦很兇，每月能做的部分先做好
+多元課程上完後（10–12月）沒有多元課程，直接改跑關懷據點課程，由專職人員自己帶課
+114年核銷資料：內聘、外聘講師都要核銷，但只核了四堂課
+? 114年只核四堂課，是否因為延緩課程由長照核銷，待確認` },
+        { title: '聯絡與寄送', body:
+`縣府承辦：詹采碧 037-559647
+寄送：36046 苗栗縣苗栗市府前路1號
+鎮公所社會課：徐佩妤` },
+      ]
+    },
+    {
+      key: 'bogong', title: '伯公核銷',
+      full: '伯公照護站（客家文化活動、老幼同樂）',
+      summary: {
+        unit: '文化觀光局',
+        contact: '陳琬瑜 037-352961#317\npatrice7739@mlc.gov.tw',
+        amount: '115年核定 12萬\n講師費 6萬＋食材與材料費稍微超過 6萬',
+        freq: '課程上完即可核銷（結束後2週內）',
+        copies: '份數看公文；另社區自留1份、淑貞1份',
+        deadline: '115/10/14 前核銷與成果報告',
+        people: '一次開10堂課',
+      },
+      sections: [
+        { title: '計畫申請', body:
+`申請公文會寄來；115年提早，8/4 寄公文，8/21 前要送申請計畫（只有1張附件，蓋好章寄過去即可）
+大約年底或隔年會在群組告知提供細部執行計畫（課程規劃表），再寄送即可
+課程開始前要配合辦理3類型影片，表單上傳在 LINE 上
+開課前會要求上傳播放宣傳影片的照片
+? 補助經費是否固定，要打電話問承辦；114年核銷金額 100,800，可否超出幾％也要問` },
+        { title: '經費分配', wide: true, body:
+`辦理客家文化活動及「老幼同樂」活動，依開站天數分別核 6、9、12萬為上限
+核銷費用：客家文化活動費（客家美食、老幼同樂）
+115年核定 12萬 − 講師費 6萬 ＝ 6萬，為客家美食與老幼同樂的食材費＋材料費
+食材費＋材料費要稍微超過6萬（食材費約5萬、材料費約1萬），超過的算自籌
+! 一張收據不可超過 5,000元
+材料費約開3張，要超過1萬元；文具發票約4–5張
+每項作品材料費 200元以內（1人不可超過200元）
+本計畫由社會福利基金公益彩券福利服務預算支應，無須編列自籌款
+## 115年講師（每位都上2小時）
+吳貴英　客家文化　外聘 2,000元/堂 × 2小時 × 5堂 ＝ 20,000
+詹細珍　客家文化　外聘 2,000元/堂 × 2小時 × 5堂 ＝ 20,000
+詹益誠　老幼同樂　1,000元/堂 × 2小時 × 5堂 ＝ 10,000
+鄧美續　老幼同樂　1,000元/堂 × 2小時 × 5堂 ＝ 10,000
+合計 60,000
+? Excel 另一處寫吳貴英共5場（15堂）、詹細珍共3場（9堂），與上面堂數不同，待確認
+老幼同樂講師必須是站點長者擔任（詹益誠、鄧美續在平台個案名單中），所以都是 1,000元，不用講師證明
+! 請領講師費者必須填寫講師姓名並檢附專業證明
+上課時段 9–11點（114年寫 1–12點）` },
+        { title: '115年課程時程', body:
+`7/1–8/26 每週三（另加 8/6 週四）：老幼同樂共10堂，配合補習班
+7/14–9/15 每週二：客家美食共10堂
+美食＋老幼同樂共20堂，課程結束即可核銷` },
+        { title: '核銷與成果報告注意事項（115.2.6修正）', wide: true, body:
+`! 成果報告書更新為客家委員會版本，不符者一律退件
+依細部計畫的時程及課堂數，落實執行相關課程
+每堂課都要簽到，並提供佐證照片
+客家文化環境布置費不予執行，無法請款
+活動教材以一次性耗材為主，機械設備不得核銷
+! 活動辦完2週內要提交成果資料，並填報「參與人次調查表」
+課程最遲 115/9/30 前辦完；9月底才辦完者，一律 10/14 前送交成果報告書
+講師收據務必加註「茲收到OOOO協會（協會統編）」
+檢送核銷資料時，附上「115年度伯公照護站辦理活動場次、人次」調查表
+講師鐘點費依計畫規定支給
+照片彩色列印，每場次至少4張，要有文字說明；講師、長者（學童）都要入鏡
+點心費只適用「幼兒園」以下，國小以上一律不得申請；有申請要附發點心給學童的照片
+! 課程有任何變動，都要事先以公文通知
+? Excel 另寫「10/30 前參與人數統計＋核銷」，與 10/14 不同，以當年公文為準
+客語短劇比賽：鼓勵參加「2026客語短劇比賽」（一般組），獲獎站點加2萬文化加值經費
+注意事項表單下載：https://www.mlc.gov.tw/form/Details.aspx?Parser=28,8,49,,,,970,43` },
+        { title: '訪視抽查', body:
+`開課後會不定期、不定時、不限天數來抽查
+! 講師要用客語上課，會當場錄3分鐘講師上課影片
+當天會確認課程是否與計畫相符；課程有任何變動都要寫異動公文` },
+        { title: '核銷送件', body:
+`美食＋老幼同樂共20堂，上完即可核銷
+份數看公文；另社區自留1份、淑貞1份
+彩色授課照片（1堂課4張加說明）＋簽名＋統計表
+關防＝大章
+核銷通過後會直接寄支票：115年 9/16 寄出核銷文件，10/5 收到支票掛號
+記得先補印泥的墨水` },
+        { title: '聯絡方式', body:
+`承辦：文化觀光局 陳琬瑜
+因皆為公務業務，只用以下3種方式詢問：
+1. 電話 037-352961#317 陳小姐
+2. 信箱 patrice7739@mlc.gov.tw
+3. 群組發言（不加個人 LINE）` },
+      ]
+    },
+    {
+      key: 'other', title: '其他計畫',
+      full: '活躍老化（豐田樂齡中心）、志願服務運用計畫核備',
+      summary: {
+        unit: '', contact: '', amount: '', freq: '', copies: '', deadline: '', people: '',
+      },
+      sections: [
+        { title: '活躍老化（豐田樂齡中心開課）', body:
+`豐田樂齡中心開課，由鄧美續老師上課
+! 豐田樂齡拓點計畫的講師費不可以納入長照核銷
+? 長照的講師費是否要扣掉？還是此期間長照核銷要扣掉美續老師的講師費？要詢問講師費如何核銷` },
+        { title: '志願服務運用計畫核備', body:
+`每2年做1次，或1年做1次
+「115年志工保險名冊－新版」與「115年志工保險個人資料使用同意書」：每年初寫計畫前要做，縣府要求時才需要做
+志工保險由縣府統一承保` },
+      ]
+    },
+    {
+      key: 'food', title: '食材核銷參考',
+      full: '食材收據估算的參考數字（整理自 Excel「食材說明＋收據範本」及菜單備註）',
+      summary: {
+        unit: '', contact: '', amount: '', freq: '', copies: '', deadline: '', people: '',
+      },
+      sections: [
+        { title: '湊食材費的方法', body:
+`食材核銷若不好湊錢，可以加上白米、調味料、水果、蒜頭
+批發市場價格分「上價、中價、下價」；一般傳統市場或超市零售價，通常參考批發市場的中價與上價定價
+1斤生米（約600公克）約可煮 4杯米，煮熟約 8碗飯` },
+        { title: '每月用量與份量', body:
+`訂餐人數不定，約 37–47人，每天都會叫菜
+## 調味品每月用量
+醬油 2瓶（金味王大瓶）
+沙拉油 2瓶或更多
+鹽 2包（有時蘋果要泡鹽水，用量多）
+米酒 1打（煮飯要加）
+咖哩 不常煮，約6盒
+## 食材份量
+空心菜 每月約買5斤
+30–35人份：三角豆腐 2斤半、A菜類 5斤
+37人：豆腸 4斤、A菜 6把、米 20杯
+40人：蛋 30粒、米 22杯
+33人：米 20杯；38人：米 22杯（剩7人份）` },
+      ]
+    },
+  ];
+
+  /* ---------- 狀態 ---------- */
+  let sb = null, cloudOk = false;
+  let order = [];            // 分頁順序（計畫代號）
+  let plans = {};            // 代號 → 計畫資料
+  let cloudKeys = new Set(); // 已存在雲端的計畫
+  const dirty = new Set();   // 有修改未儲存的計畫
+  let orderDirty = false;
+  let editMode = false;
+  let current = 'overview';
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function defaultsMap() { const m = {}; DEFAULT_PLANS.forEach(p => { m[p.key] = normalize(clone(p)); }); return m; }
+  function normalize(p) {
+    p.summary = p.summary || {};
+    SUM_FIELDS.forEach(([k]) => { if (p.summary[k] == null) p.summary[k] = ''; });
+    p.sections = (p.sections || []).map(s => ({ title: s.title || '', body: s.body || '', wide: !!s.wide }));
+    return p;
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function setStatus(t, cls) { const el = document.getElementById('statusMsg'); el.textContent = t || ''; el.className = 'status-msg ' + (cls ? 'status-' + cls : ''); }
+  function fmtTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso); if (isNaN(d)) return '';
+    const p = n => String(n).padStart(2, '0');
+    return (d.getFullYear() - 1911) + '/' + p(d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  /* ---------- 內文排版 ---------- */
+  function linkify(s) { return esc(s).replace(/(https?:\/\/[^\s，、）)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); }
+  function renderBody(text) {
+    const lines = String(text || '').split(/\r?\n/);
+    let html = '', inList = false;
+    const open = () => { if (!inList) { html += '<ul>'; inList = true; } };
+    const close = () => { if (inList) { html += '</ul>'; inList = false; } };
+    lines.forEach(raw => {
+      const line = raw.trim();
+      if (!line) { close(); return; }
+      if (line.startsWith('##')) { close(); html += '<h4>' + linkify(line.replace(/^#+\s*/, '')) + '</h4>'; return; }
+      open();
+      if (/^[!！]/.test(line)) html += '<li class="imp">' + linkify(line.replace(/^[!！]\s*/, '')) + '</li>';
+      else if (/^[?？]/.test(line)) html += '<li class="ask"><span class="tag-ask">待確認</span>' + linkify(line.replace(/^[?？]\s*/, '')) + '</li>';
+      else html += '<li>' + linkify(line.replace(/^[-‧・•]\s*/, '')) + '</li>';
+    });
+    close();
+    return html || '<p class="plain" style="color:#94a3b8">（尚無內容）</p>';
+  }
+
+  /* ---------- 畫面 ---------- */
+  function renderTabs() {
+    const box = document.getElementById('planTabs');
+    box.innerHTML = '';
+    order.forEach(k => {
+      const p = plans[k]; if (!p) return;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'plan-tab' + (k === current ? ' active' : '');
+      b.innerHTML = esc(p.title) + (dirty.has(k) ? '<span class="dot" title="尚未儲存"></span>' : '');
+      b.onclick = () => switchPlan(k);
+      box.appendChild(b);
+    });
+    if (editMode) {
+      const add = document.createElement('button');
+      add.type = 'button'; add.className = 'plan-tab'; add.textContent = '＋ 新增計畫';
+      add.onclick = openModal;
+      box.appendChild(add);
+    }
+  }
+
+  function renderOverviewTable() {
+    const rows = order.filter(k => k !== 'overview' && plans[k]).filter(k => SUM_FIELDS.some(([f]) => (plans[k].summary[f] || '').trim()));
+    let h = '<div class="card wide"><div class="card-title">各計畫重點對照<small style="font-weight:normal;color:#64748b">點一列可切換到該計畫；內容在各計畫的「重點摘要」修改</small></div><div class="ov-wrap"><table class="ov"><thead><tr><th>計畫</th>';
+    SUM_FIELDS.forEach(([, label]) => { h += '<th>' + esc(label) + '</th>'; });
+    h += '</tr></thead><tbody>';
+    rows.forEach(k => {
+      const p = plans[k];
+      h += '<tr class="click" data-go="' + esc(k) + '"><td>' + esc(p.title) + '</td>';
+      SUM_FIELDS.forEach(([f]) => { h += '<td>' + esc(p.summary[f] || '') + '</td>'; });
+      h += '</tr>';
+    });
+    h += '</tbody></table></div></div>';
+    return h;
+  }
+
+  function renderPanels() {
+    const wrap = document.getElementById('planPanels');
+    wrap.innerHTML = '';
+    order.forEach(k => {
+      const p = plans[k]; if (!p) return;
+      const panel = document.createElement('div');
+      panel.className = 'plan-panel' + (k === current ? ' active' : '');
+      panel.style.display = (k === current) ? '' : 'none';
+      panel.dataset.key = k;
+      panel.innerHTML = panelHtml(p);
+      wrap.appendChild(panel);
+    });
+    bindPanelEvents();
+  }
+
+  function panelHtml(p) {
+    const k = p.key, isOv = k === 'overview';
+    let h = '<div class="plan-head">';
+    if (editMode && !isOv) {
+      h += '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+        + '<label style="font-size:.82rem;font-weight:bold">分頁名稱 <input data-f="title" value="' + esc(p.title) + '" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:5px;font-size:.95rem;font-weight:bold;width:160px"></label>'
+        + '<label style="font-size:.82rem;font-weight:bold;flex:1;min-width:280px">計畫全名 <input data-f="full" value="' + esc(p.full) + '" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:5px;font-size:.9rem;width:calc(100% - 70px)"></label></div>';
+    } else {
+      h += '<h2>' + esc(p.title) + '</h2>';
+      if (p.full) h += '<p class="plan-full">' + esc(p.full) + '</p>';
+    }
+    if (p.updatedAt) h += '<div class="plan-meta">最後更新：' + fmtTime(p.updatedAt) + '</div>';
+    else if (!cloudKeys.has(k)) h += '<div class="plan-meta">目前顯示整理自 Excel 的預設內容（尚未存到雲端）</div>';
+    if (!isOv) {
+      const hasSum = SUM_FIELDS.some(([f]) => (p.summary[f] || '').trim());
+      if (editMode || hasSum) {
+        h += '<div class="summary-grid">';
+        SUM_FIELDS.forEach(([f, label]) => {
+          const v = p.summary[f] || '';
+          if (editMode) h += '<div class="sum-item"><div class="k">' + esc(label) + '</div><textarea rows="2" data-sum="' + f + '">' + esc(v) + '</textarea></div>';
+          else if (v.trim()) h += '<div class="sum-item"><div class="k">' + esc(label) + '</div><div class="v">' + esc(v) + '</div></div>';
+        });
+        h += '</div>';
+      }
+    }
+    h += '</div>';
+
+    if (editMode) {
+      h += '<div class="legend">修改方式：每一行是一個項目。開頭寫 <code>##</code> 是小標題、<code>!</code> 是重要提醒（紅字）、<code>?</code> 是待確認事項（黃色標籤）；網址會自動變成連結。改完按上方「儲存到雲端」。</div>';
+    }
+    h += '<div class="sec-grid' + (editMode ? ' editing' : '') + '">';
+    if (isOv && !editMode) h += renderOverviewTable();
+    p.sections.forEach((s, i) => {
+      if (editMode) {
+        h += '<div class="card" data-idx="' + i + '"><div class="card-title">'
+          + '<input data-st="' + i + '" value="' + esc(s.title) + '" placeholder="段落標題">'
+          + '<div class="card-tools">'
+          + '<label class="wide-opt"><input type="checkbox" data-sw="' + i + '"' + (s.wide ? ' checked' : '') + '>整列寬</label>'
+          + '<button type="button" class="btn btn-outline btn-sm" data-act="up" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + '>上移</button>'
+          + '<button type="button" class="btn btn-outline btn-sm" data-act="down" data-i="' + i + '"' + (i === p.sections.length - 1 ? ' disabled' : '') + '>下移</button>'
+          + '<button type="button" class="btn btn-danger btn-sm" data-act="del" data-i="' + i + '">刪除段落</button>'
+          + '</div></div>'
+          + '<textarea class="body-edit" data-sb="' + i + '">' + esc(s.body) + '</textarea></div>';
+      } else {
+        h += '<div class="card' + (s.wide ? ' wide' : '') + '"><div class="card-title">' + esc(s.title) + '</div><div class="body-view">' + renderBody(s.body) + '</div></div>';
+      }
+    });
+    h += '</div>';
+    if (editMode) {
+      h += '<div class="edit-bar">'
+        + '<button type="button" class="btn btn-accent" data-act="add">＋ 新增段落</button>'
+        + (defaultsMap()[k] ? '<button type="button" class="btn btn-outline" data-act="reset">還原成 Excel 原始內容</button>' : '')
+        + (p.fixed ? '' : '<button type="button" class="btn btn-danger" data-act="delplan">刪除此計畫分頁</button>')
+        + (order.indexOf(k) > 1 ? '<button type="button" class="btn btn-outline" data-act="left">分頁往前移</button>' : '')
+        + (k !== 'overview' && order.indexOf(k) < order.length - 1 ? '<button type="button" class="btn btn-outline" data-act="right">分頁往後移</button>' : '')
+        + '</div>';
+    }
+    return h;
+  }
+
+  function bindPanelEvents() {
+    document.querySelectorAll('.plan-panel').forEach(panel => {
+      const k = panel.dataset.key, p = plans[k];
+      panel.querySelectorAll('tr[data-go]').forEach(tr => tr.onclick = () => switchPlan(tr.dataset.go));
+      if (!editMode) return;
+      panel.querySelectorAll('[data-f]').forEach(inp => inp.oninput = () => { p[inp.dataset.f] = inp.value; markDirty(k, inp.dataset.f === 'title'); });
+      panel.querySelectorAll('[data-sum]').forEach(inp => { autoGrow(inp); inp.oninput = () => { p.summary[inp.dataset.sum] = inp.value; autoGrow(inp); markDirty(k); }; });
+      panel.querySelectorAll('[data-st]').forEach(inp => inp.oninput = () => { p.sections[+inp.dataset.st].title = inp.value; markDirty(k); });
+      panel.querySelectorAll('[data-sw]').forEach(inp => inp.onchange = () => { p.sections[+inp.dataset.sw].wide = inp.checked; markDirty(k); });
+      panel.querySelectorAll('[data-sb]').forEach(ta => { autoGrow(ta); ta.oninput = () => { p.sections[+ta.dataset.sb].body = ta.value; autoGrow(ta); markDirty(k); }; });
+      panel.querySelectorAll('[data-act]').forEach(btn => btn.onclick = () => doAction(k, btn.dataset.act, +btn.dataset.i));
+    });
+  }
+  function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight + 4, ta.tagName === 'TEXTAREA' && ta.classList.contains('body-edit') ? 120 : 40) + 'px'; }
+
+  function doAction(k, act, i) {
+    const p = plans[k];
+    if (act === 'up' && i > 0) { [p.sections[i - 1], p.sections[i]] = [p.sections[i], p.sections[i - 1]]; }
+    else if (act === 'down' && i < p.sections.length - 1) { [p.sections[i + 1], p.sections[i]] = [p.sections[i], p.sections[i + 1]]; }
+    else if (act === 'del') { if (!confirm('確定刪除段落「' + (p.sections[i].title || '未命名') + '」？（按儲存後才會寫入雲端）')) return; p.sections.splice(i, 1); }
+    else if (act === 'add') { p.sections.push({ title: '新段落', body: '', wide: false }); }
+    else if (act === 'reset') {
+      if (!confirm('把「' + p.title + '」整頁還原成 Excel 整理的原始內容？目前的修改會被取代（按儲存後才會寫入雲端）。')) return;
+      const d = defaultsMap()[k]; d.updatedAt = p.updatedAt; plans[k] = d;
+    }
+    else if (act === 'delplan') { deletePlan(k); return; }
+    else if (act === 'left' || act === 'right') {
+      const idx = order.indexOf(k), j = act === 'left' ? idx - 1 : idx + 1;
+      if (j < 1 || j >= order.length) return;
+      [order[idx], order[j]] = [order[j], order[idx]];
+      orderDirty = true; refreshSaveBtn(); renderTabs(); renderPanels(); return;
+    }
+    markDirty(k, true);
+    renderPanels();
+    if (act === 'add') { const tas = document.querySelectorAll('.plan-panel.active [data-sb]'); const last = tas[tas.length - 1]; if (last) { last.scrollIntoView({ block: 'center' }); last.focus(); } }
+  }
+
+  function markDirty(k, retab) {
+    const was = dirty.has(k);
+    dirty.add(k);
+    refreshSaveBtn();
+    if (!was || retab) renderTabs();
+  }
+  function refreshSaveBtn() {
+    const n = dirty.size + (orderDirty ? 1 : 0);
+    const b = document.getElementById('btnSave');
+    b.disabled = n === 0;
+    b.textContent = n ? '儲存到雲端（' + dirty.size + ' 頁有修改）' : '儲存到雲端';
+    if (n) setStatus('有修改尚未儲存', 'warn');
+  }
+
+  function switchPlan(k) {
+    if (!plans[k]) return;
+    current = k;
+    document.querySelectorAll('.plan-panel').forEach(p => { const on = p.dataset.key === k; p.classList.toggle('active', on); p.style.display = on ? '' : 'none'; });
+    renderTabs();
+    try { history.replaceState(null, '', '#' + encodeURIComponent(k)); } catch (e) {}
+    window.scrollTo({ top: 0 });
+  }
+
+  function toggleEdit() {
+    editMode = !editMode;
+    const b = document.getElementById('btnEdit');
+    b.classList.toggle('on', editMode);
+    b.textContent = editMode ? '完成修改（回到閱讀）' : '修改內容';
+    renderTabs(); renderPanels();
+  }
+
+  /* ---------- 新增／刪除計畫 ---------- */
+  function openModal() { document.getElementById('newPlanTitle').value = ''; document.getElementById('newPlanFull').value = ''; document.getElementById('planModal').classList.add('show'); setTimeout(() => document.getElementById('newPlanTitle').focus(), 50); }
+  function closeModal() { document.getElementById('planModal').classList.remove('show'); }
+  function confirmAddPlan() {
+    const title = document.getElementById('newPlanTitle').value.trim();
+    if (!title) { alert('請輸入分頁名稱'); return; }
+    const key = 'p' + Date.now().toString(36);
+    plans[key] = normalize({ key, title, full: document.getElementById('newPlanFull').value.trim(), summary: {}, sections: [
+      { title: '計畫申請', body: '' }, { title: '核定金額與分配', body: '' }, { title: '注意事項', body: '' },
+      { title: '先前準備', body: '' }, { title: '核銷送件', body: '' }, { title: '聯絡與寄送', body: '' },
+    ] });
+    order.push(key); orderDirty = true;
+    closeModal();
+    markDirty(key, true);
+    current = key;
+    renderPanels(); switchPlan(key);
+  }
+  async function deletePlan(k) {
+    const p = plans[k];
+    if (!confirm('確定刪除整個「' + p.title + '」分頁？此動作會立即從雲端刪除，無法復原。')) return;
+    if (cloudOk && cloudKeys.has(k)) {
+      const { error } = await sb.from(TABLE).delete().eq('roc_year', 0).eq('scope_type', SCOPE).eq('scope_key', k);
+      if (error) { setStatus('刪除失敗：' + error.message, 'err'); return; }
+      cloudKeys.delete(k);
+    }
+    delete plans[k]; dirty.delete(k);
+    order = order.filter(x => x !== k); orderDirty = true;
+    await saveOrder();
+    current = 'overview';
+    renderTabs(); renderPanels(); switchPlan('overview');
+    refreshSaveBtn();
+    setStatus('已刪除「' + p.title + '」', 'ok');
+  }
+
+  /* ---------- 雲端 ---------- */
+  function rowOf(p) {
+    const data = { key: p.key, title: p.title, full: p.full || '', fixed: !!p.fixed, summary: p.summary, sections: p.sections };
+    return { roc_year: 0, scope_type: SCOPE, scope_key: p.key, task_key: 'data', task_label: ('計畫核銷說明 ' + p.title).slice(0, 200), is_done: true, note: JSON.stringify(data), updated_at: new Date().toISOString() };
+  }
+  async function saveOrder() {
+    if (!cloudOk) return false;
+    const { error } = await sb.from(TABLE).upsert([{ roc_year: 0, scope_type: SCOPE, scope_key: '_meta', task_key: 'order', task_label: '計畫核銷說明 分頁順序', is_done: true, note: JSON.stringify({ order }), updated_at: new Date().toISOString() }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    if (error) { setStatus('分頁順序儲存失敗：' + error.message, 'err'); return false; }
+    orderDirty = false;
+    return true;
+  }
+  async function saveDirty() {
+    if (!cloudOk) { setStatus('無法連線雲端，修改尚未儲存（請確認 config.js 與網路）', 'err'); return; }
+    const keys = Array.from(dirty).filter(k => plans[k]);
+    const btn = document.getElementById('btnSave'); btn.disabled = true;
+    setStatus('儲存中…', 'warn');
+    if (keys.length) {
+      const rows = keys.map(k => rowOf(plans[k]));
+      const { error } = await sb.from(TABLE).upsert(rows, { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+      if (error) { setStatus('儲存失敗：' + error.message, 'err'); refreshSaveBtn(); return; }
+      const now = new Date().toISOString();
+      keys.forEach(k => { plans[k].updatedAt = now; cloudKeys.add(k); dirty.delete(k); });
+    }
+    if (orderDirty || keys.length) await saveOrder();
+    refreshSaveBtn();
+    setStatus('已儲存到雲端（' + fmtTime(new Date().toISOString()) + '）', 'ok');
+    renderTabs(); renderPanels();
+  }
+
+  async function loadAll() {
+    plans = defaultsMap();
+    order = DEFAULT_PLANS.map(p => p.key);
+    if (!sb) { setStatus('無法連線雲端，目前顯示 Excel 預設內容（修改無法儲存）', 'err'); renderAll(); return; }
+    setStatus('從雲端讀取中…', 'warn');
+    const { data, error } = await sb.from(TABLE).select('scope_key,task_key,note,updated_at').eq('roc_year', 0).eq('scope_type', SCOPE);
+    if (error) { setStatus('雲端讀取失敗：' + error.message + '（目前顯示 Excel 預設內容）', 'err'); renderAll(); return; }
+    cloudOk = true;
+    let savedOrder = null;
+    (data || []).forEach(r => {
+      let o = null; try { o = JSON.parse(r.note || '{}'); } catch (e) { return; }
+      if (r.scope_key === '_meta') { if (Array.isArray(o.order)) savedOrder = o.order; return; }
+      if (r.task_key !== 'data' || !o || !o.title) return;
+      o.key = r.scope_key; o.updatedAt = r.updated_at;
+      plans[r.scope_key] = normalize(o);
+      cloudKeys.add(r.scope_key);
+    });
+    if (savedOrder) {
+      order = savedOrder.filter(k => plans[k]);
+      Object.keys(plans).forEach(k => { if (order.indexOf(k) < 0 && (cloudKeys.has(k) || DEFAULT_PLANS.some(d => d.key === k))) order.push(k); });
+    }
+    order = ['overview'].concat(order.filter(k => k !== 'overview'));
+    Object.keys(plans).forEach(k => { if (order.indexOf(k) < 0) delete plans[k]; });
+    setStatus(cloudKeys.size ? '已讀取雲端內容' : '雲端尚無資料，顯示 Excel 整理的預設內容；修改後按儲存即寫入雲端', cloudKeys.size ? 'ok' : 'warn');
+    renderAll();
+  }
+
+  function renderAll() {
+    const h = decodeURIComponent((location.hash || '').replace('#', ''));
+    if (h && plans[h]) current = h;
+    if (!plans[current]) current = 'overview';
+    renderTabs(); renderPanels();
+  }
+
+  /* ---------- 搜尋 ---------- */
+  function doSearch() {
+    const q = document.getElementById('searchInput').value.trim();
+    const box = document.getElementById('searchResult');
+    if (!q) { box.classList.remove('show'); return; }
+    const hits = [];
+    const ql = q.toLowerCase();
+    order.forEach(k => {
+      const p = plans[k]; if (!p) return;
+      SUM_FIELDS.forEach(([f, label]) => { const v = p.summary[f] || ''; if (v.toLowerCase().includes(ql)) hits.push({ k, where: label, line: v.replace(/\n/g, '　') }); });
+      p.sections.forEach(s => {
+        if (s.title.toLowerCase().includes(ql)) hits.push({ k, where: s.title, line: s.title });
+        s.body.split(/\r?\n/).forEach(line => { if (line.toLowerCase().includes(ql)) hits.push({ k, where: s.title, line: line.replace(/^(##|[!！?？])\s*/, '') }); });
+      });
+    });
+    const mark = t => esc(t).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => '<mark>' + m + '</mark>');
+    box.innerHTML = hits.length
+      ? hits.slice(0, 80).map(x => '<div class="sr-item" data-k="' + esc(x.k) + '"><b>' + esc(plans[x.k].title) + '</b>｜' + esc(x.where) + '<br>' + mark(x.line) + '</div>').join('')
+      : '<div class="sr-empty">找不到「' + esc(q) + '」</div>';
+    box.querySelectorAll('.sr-item').forEach(it => it.onclick = () => { switchPlan(it.dataset.k); box.classList.remove('show'); });
+    box.classList.add('show');
+  }
+  document.getElementById('searchInput').addEventListener('input', doSearch);
+  document.getElementById('searchInput').addEventListener('focus', doSearch);
+  document.addEventListener('click', e => { if (!e.target.closest('.search-box')) document.getElementById('searchResult').classList.remove('show'); });
+
+  /* ---------- 列印 ---------- */
+  function printPlan(all) {
+    if (editMode) toggleEdit();
+    document.body.classList.toggle('print-all', !!all);
+    if (all) document.querySelectorAll('.plan-panel').forEach(p => p.style.display = '');
+    setTimeout(() => {
+      window.print();
+      document.body.classList.remove('print-all');
+      document.querySelectorAll('.plan-panel').forEach(p => p.style.display = p.dataset.key === current ? '' : 'none');
+    }, 50);
+  }
+
+  window.addEventListener('beforeunload', e => { if (dirty.size || orderDirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  /* ---------- 初始化 ---------- */
+  (function init() {
+    if (typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined' && window.supabase) {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+    loadAll();
+  })();
+</script>
+
+</body>
+</html>

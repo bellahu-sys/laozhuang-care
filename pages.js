@@ -70,6 +70,7 @@ window.LZ_REGISTRY = {
     multiBudget: { file: '多元經費預算表.html', name: '多元經費預算表', desc: '手動安排多元計畫各系列課程與講師費、材料費預算，整合「五、經費預算表」與「課程（活動）經費總表」，支援雲端儲存、一鍵複製貼上 Word 及直接列印計畫書。', badge: '計畫書編列＋套表／直接列印', hot: true },
     multiCheck: { file: '多元核銷檢核表.html', name: '多元核銷檢核表', desc: '依期別保存事前影印預留、政府送件排列順序與成果照片檢核，並提供可編輯的講師費上限與注意事項說明區。', badge: '多元・送件順序檢核＋雲端儲存', hot: true },
     bogongCheck: { file: '伯公核銷檢核表.html', name: '伯公核銷檢核表', desc: '依期別保存事前影印預留、政府送件排列順序與成果照片檢核，並提供可編輯的核銷上限與注意事項說明區。', badge: '伯公・送件順序檢核＋雲端儲存', hot: true },
+    planGuide: { file: '計畫核銷說明.html', name: '計畫核銷說明', desc: '整理關懷、長照、延緩、多元、伯公等各計畫的申請方式、核定金額、核銷送件份數、注意事項與承辦聯絡方式，可直接修改並存雲端，方便交接。', badge: '各計畫核銷說明＋交接', hot: true },
   },
 
   /* ===== 三、首頁區塊與分頁（也是導覽列下拉選單的來源） ===== */
@@ -156,6 +157,9 @@ window.LZ_REGISTRY = {
     {
       key: 'reimburse', title: '五、核銷管理', short: '核銷管理', tag: '玫瑰酒紅專區',
       tabs: [
+        { key: 'guide', title: '計畫核銷說明', items: [
+          'planGuide',
+        ] },
         { key: 'care', title: '關懷核銷', items: [
           'careFood',
           'foodReceipts',
@@ -192,10 +196,10 @@ window.LZ_REGISTRY = {
     { key: 'personnel', title: '人事資料', from: ['personnel'] },
     { key: 'admin', title: '行政類與每日記錄', from: ['admin'] },
     { key: 'course', title: '課程安排與報表套印', from: ['course', 'print:all'] },
-    { key: 'care', title: '關懷核銷', from: ['reimburse:care'] },
-    { key: 'ltc', title: '長照與延緩核銷', from: ['reimburse:ltc_delay'] },
-    { key: 'multi', title: '多元核銷', from: ['reimburse:multi'] },
-    { key: 'bogong', title: '伯公核銷', from: ['reimburse:bogong'] }
+    { key: 'care', title: '關懷核銷', from: ['reimburse:care', 'reimburse:guide'] },
+    { key: 'ltc', title: '長照與延緩核銷', from: ['reimburse:ltc_delay', 'reimburse:guide'] },
+    { key: 'multi', title: '多元核銷', from: ['reimburse:multi', 'reimburse:guide'] },
+    { key: 'bogong', title: '伯公核銷', from: ['reimburse:bogong', 'reimburse:guide'] }
   ]
 };
 
