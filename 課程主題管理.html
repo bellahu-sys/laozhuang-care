@@ -80,7 +80,8 @@ tr.chosen .choose{background:var(--ok);color:#fff;border-color:var(--ok);font-we
 .tag-used{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
 .tag-dup{background:var(--warn-soft);color:var(--warn);font-weight:bold}
 .addbox{display:flex;gap:8px;margin-top:8px;align-items:flex-start}
-.addbox textarea{flex:1}
+.addbox textarea,.addbox input{flex:1}
+.addbox button{white-space:nowrap}
 .copyrow{display:flex;gap:8px;margin-top:12px;align-items:center}
 .copyrow select{flex:1}
 .course-foot{grid-column:1 / -1;display:flex;gap:8px;justify-content:flex-end;border-top:1px dashed var(--line);padding-top:10px}
@@ -101,7 +102,25 @@ table.sched th{width:auto}
 .cat-box b{color:var(--accent);font-size:0.95rem}
 .cat-box.self b{color:var(--ok)}
 details summary{font-size:1.06rem}
+.plan-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px;background:var(--panel2);border-radius:8px;margin-bottom:10px}
+.plan-summary span{flex:1;color:var(--muted)}
+.plan-summary b{color:var(--text)}
+#planSettingsWrap{margin-bottom:6px}
+.subpanel{border:1px solid var(--line);border-radius:10px;background:var(--field);padding:14px 16px;margin:10px 0}
+.bk-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:16px}
+.bk-box h3{font-size:1rem;margin:0 0 8px;color:var(--accent);border-left:4px solid var(--accent);padding-left:8px}
+.bk-side .bk-box+.bk-box{margin-top:16px}
+.bk-btns{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.bk-list{max-height:360px;overflow:auto}
+table.bk{width:100%;border-collapse:collapse;font-size:0.86rem}
+table.bk th{text-align:left;color:var(--muted);font-weight:bold;padding:4px 6px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--field)}
+table.bk td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+table.bk td.ops{white-space:nowrap}
+table.bk td.ops button{font-size:0.8rem;padding:3px 8px;margin:1px 0}
+.bk-type{display:inline-block;border-radius:10px;padding:0 8px;font-size:0.8rem;background:var(--panel2)}
+.bk-type.manual{background:var(--accent);color:#fff}
 @media (max-width:900px){
+  .bk-grid{grid-template-columns:1fr}
   .course.open .course-body{grid-template-columns:1fr}
   .grid-settings{grid-template-columns:1fr 1fr}
   .cat-grid{grid-template-columns:1fr}
@@ -129,11 +148,46 @@ details summary{font-size:1.06rem}
       <h2>一、計畫</h2>
       <div class="btns">
         <button id="btnAddPlan">新增計畫</button>
+        <button id="btnBackup">備份與預設</button>
         <button id="btnReload">重新從雲端載入</button>
       </div>
     </div>
     <div id="planTabs" class="tabs"></div>
-    <div id="planSettings" class="grid-settings"></div>
+    <div class="plan-summary">
+      <span id="planSummary"></span>
+      <button id="btnToggleSettings">展開計畫設定</button>
+    </div>
+    <div id="planSettingsWrap" hidden><div id="planSettings" class="grid-settings"></div></div>
+    <div id="backupPanel" class="subpanel" hidden>
+      <div class="bk-grid">
+        <div class="bk-box">
+          <h3>備份</h3>
+          <div class="addbox"><input type="text" id="bkNote" placeholder="備註，例如：116年多元計畫送件版"><button id="bkNow" class="primary">立即備份</button></div>
+          <p class="hint">每天第一次開啟本頁會自動備份一次（保留最近 30 份）；複製成下一年度、刪除計畫、還原或套用範本前，也會先自動備份。</p>
+          <div id="bkList" class="bk-list">讀取中…</div>
+        </div>
+        <div class="bk-side">
+          <div class="bk-box">
+            <h3>預設範本（依計畫類型）</h3>
+            <div id="tplInfo" class="hint">讀取中…</div>
+            <div class="bk-btns">
+              <button data-bk="tplSave">把目前計畫存為預設範本</button>
+              <button data-bk="tplNew">用預設範本建立新年度計畫</button>
+              <button data-bk="tplApply">目前計畫改回預設範本</button>
+              <button data-bk="factory" class="danger">目前計畫改回系統原始內容</button>
+            </div>
+          </div>
+          <div class="bk-box">
+            <h3>備份檔（存在自己電腦）</h3>
+            <div class="bk-btns">
+              <button data-bk="fileOut">下載備份檔</button>
+              <button data-bk="fileIn">從備份檔還原</button>
+              <input type="file" id="bkFile" accept=".json,application/json" hidden>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     <div id="ruleBar" class="rulebar"></div>
   </section>
 
@@ -348,6 +402,7 @@ async function load(){
     setStatus('找不到 config.js 的雲端連線設定，目前暫存在本機', 'err');
   }
   renderAll();
+  autoBackup();
 }
 
 async function saveNow(){
@@ -400,7 +455,17 @@ function renderTabs(){
   ).join('');
 }
 
+function settingsOpen(){ try { return localStorage.getItem('lz_cts_settings_open') === '1'; } catch(e){ return false; } }
+function renderSummary(){
+  const p = curPlan();
+  document.getElementById('planSummary').innerHTML =
+    '<b>' + esc(p.name) + '</b>｜' + esc(p.year) + '年｜' + esc(KIND_LABEL[p.kind] || p.kind) + '｜期程：' + (p.period ? esc(p.period) : '未填');
+  const open = settingsOpen();
+  document.getElementById('planSettingsWrap').hidden = !open;
+  document.getElementById('btnToggleSettings').textContent = open ? '收合計畫設定' : '展開計畫設定';
+}
 function renderSettings(){
+  renderSummary();
   const p = curPlan();
   const kindOpts = Object.keys(KIND_LABEL).map(k => '<option value="' + k + '"' + (p.kind === k ? ' selected' : '') + '>' + KIND_LABEL[k] + '</option>').join('');
   document.getElementById('planSettings').innerHTML =
@@ -605,28 +670,228 @@ function renderCatRef(){
 function renderAll(){ renderTabs(); renderSettings(); renderRules(); renderCourses(); renderPreview(); renderCatRef(); }
 function softRefresh(){ renderRules(); renderPreview(); }
 
+/* ===== 備份與預設範本 ===== */
+const LOCAL_KV = 'lz_cts:';
+function nowISO(){ return new Date().toISOString(); }
+function fmtTime(iso){
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const p2 = n => String(n).padStart(2, '0');
+  return (d.getFullYear() - 1911) + '/' + p2(d.getMonth() + 1) + '/' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+}
+function todayKey(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+async function kvPut(key, data){
+  if (client){
+    const { error } = await client.from(TABLE).upsert({ store_key: key, data, updated_at: nowISO() }, { onConflict: 'store_key' });
+    if (error) throw error;
+  } else localStorage.setItem(LOCAL_KV + key, JSON.stringify(data));
+}
+async function kvGet(key){
+  if (client){
+    const { data, error } = await client.from(TABLE).select('data').eq('store_key', key).maybeSingle();
+    if (error) throw error;
+    return data ? data.data : null;
+  }
+  const s = localStorage.getItem(LOCAL_KV + key); return s ? JSON.parse(s) : null;
+}
+async function kvDel(key){
+  if (client){ const { error } = await client.from(TABLE).delete().eq('store_key', key); if (error) throw error; }
+  else localStorage.removeItem(LOCAL_KV + key);
+}
+async function kvList(prefix){
+  if (client){
+    const { data, error } = await client.from(TABLE).select('store_key,meta:data->meta').like('store_key', prefix + '%');
+    if (error) throw error;
+    return (data || []).map(r => ({ key: r.store_key, meta: r.meta || {} }));
+  }
+  const out = [];
+  for (let i = 0; i < localStorage.length; i++){
+    const k = localStorage.key(i);
+    if (k && k.indexOf(LOCAL_KV + prefix) === 0){
+      try { out.push({ key: k.slice(LOCAL_KV.length), meta: (JSON.parse(localStorage.getItem(k)) || {}).meta || {} }); } catch(e){}
+    }
+  }
+  return out;
+}
+
+async function makeBackup(type, note, key){
+  try {
+    const t = nowISO();
+    const meta = { type, note: note || '', time: t, plans: state.plans.map(p => p.name + ' ' + p.year + '年') };
+    await kvPut(key || ('backup:' + t), { meta, state: clone(state) });
+    return true;
+  } catch(e){ console.error(e); alert('備份失敗：' + (e.message || e)); return false; }
+}
+
+async function autoBackup(){
+  const day = todayKey();
+  try {
+    if (localStorage.getItem('lz_cts_auto_day') === day) return;
+    const key = 'backup:auto-' + day;
+    if (await kvGet(key)) { localStorage.setItem('lz_cts_auto_day', day); return; }
+    if (await makeBackup('每日自動', '開啟頁面時的內容', key)){
+      localStorage.setItem('lz_cts_auto_day', day);
+      const autos = (await kvList('backup:auto-')).sort((a, b) => a.key < b.key ? 1 : -1);
+      for (const x of autos.slice(30)) await kvDel(x.key);
+    }
+  } catch(e){ console.warn('自動備份略過', e); }
+}
+
+let bkCache = [];
+async function renderBackupList(){
+  const box = document.getElementById('bkList');
+  box.textContent = '讀取中…';
+  try {
+    bkCache = (await kvList('backup:')).sort((a, b) => String(b.meta.time || '').localeCompare(String(a.meta.time || '')));
+    if (!bkCache.length){ box.innerHTML = '<p class="muted">還沒有備份。</p>'; return; }
+    box.innerHTML = '<table class="bk"><tr><th>時間</th><th>類型</th><th>備註／內容</th><th></th></tr>' +
+      bkCache.map((b, i) => '<tr><td>' + esc(fmtTime(b.meta.time)) + '</td>' +
+        '<td><span class="bk-type' + (b.meta.type === '手動' ? ' manual' : '') + '">' + esc(b.meta.type || '') + '</span></td>' +
+        '<td>' + (b.meta.note ? '<b>' + esc(b.meta.note) + '</b><br>' : '') + '<span class="muted">' + esc((b.meta.plans || []).join('、')) + '</span></td>' +
+        '<td class="ops"><button data-bk="restorePlan" data-i="' + i + '">還原目前計畫</button><br>' +
+        '<button data-bk="restoreAll" data-i="' + i + '">還原全部</button><br>' +
+        '<button data-bk="del" data-i="' + i + '" class="link">刪除</button></td></tr>').join('') + '</table>';
+  } catch(e){ box.innerHTML = '<p class="sync err">讀取備份失敗：' + esc(e.message || e) + '</p>'; }
+}
+
+async function renderTplInfo(){
+  const el = document.getElementById('tplInfo'), p = curPlan();
+  try {
+    const t = await kvGet('template:' + p.kind);
+    el.innerHTML = '目前計畫類型：<b>' + esc(KIND_LABEL[p.kind] || p.kind) + '</b><br>' +
+      (t ? '預設範本：' + esc(t.plan.name) + ' ' + esc(t.plan.year) + '年（' + t.plan.courses.length + ' 門課，存於 ' + esc(fmtTime(t.meta.time)) + '）'
+         : '這個類型還沒有存預設範本。');
+  } catch(e){ el.textContent = '讀取範本失敗：' + (e.message || e); }
+}
+
+function freshCourses(courses, keepName){
+  return clone(courses).map(c => { c.id = uid(); if (!keepName) c.courseName = ''; return c; });
+}
+function afterStateChange(msg){
+  normalize(); renderAll(); scheduleSave(); renderBackupList(); renderTplInfo();
+  if (msg) setTimeout(() => alert(msg), 50);
+}
+
+document.getElementById('btnBackup').addEventListener('click', () => {
+  const pn = document.getElementById('backupPanel');
+  pn.hidden = !pn.hidden;
+  if (!pn.hidden){ renderBackupList(); renderTplInfo(); }
+});
+document.getElementById('bkNow').addEventListener('click', async e => {
+  const inp = document.getElementById('bkNote');
+  if (await makeBackup('手動', inp.value.trim())){ inp.value = ''; flash(e.target, '已備份'); renderBackupList(); }
+});
+document.getElementById('bkFile').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = async () => {
+    try {
+      const obj = JSON.parse(rd.result);
+      const st = obj && obj.state ? obj.state : obj;
+      if (!st || !Array.isArray(st.plans)) throw new Error('不是課程主題管理的備份檔');
+      if (!confirm('用備份檔「' + f.name + '」覆蓋目前全部計畫？（覆蓋前會先自動備份）')) return;
+      await makeBackup('匯入前', '從檔案還原前');
+      state = st; afterStateChange('已從備份檔還原。');
+    } catch(err){ alert('讀取備份檔失敗：' + err.message); }
+    e.target.value = '';
+  };
+  rd.readAsText(f, 'utf-8');
+});
+document.getElementById('backupPanel').addEventListener('click', async e => {
+  const b = e.target.closest('[data-bk]'); if (!b) return;
+  const act = b.dataset.bk, p = curPlan();
+  try {
+    if (act === 'restoreAll' || act === 'restorePlan' || act === 'del'){
+      const item = bkCache[+b.dataset.i]; if (!item) return;
+      if (act === 'del'){
+        if (!confirm('刪除 ' + fmtTime(item.meta.time) + ' 的備份？')) return;
+        await kvDel(item.key); renderBackupList(); return;
+      }
+      const data = await kvGet(item.key);
+      if (!data || !data.state){ alert('備份內容讀取不到。'); return; }
+      if (act === 'restoreAll'){
+        if (!confirm('用 ' + fmtTime(item.meta.time) + ' 的備份覆蓋「全部計畫」？（覆蓋前會先自動備份）')) return;
+        await makeBackup('還原前', '還原全部前');
+        state = data.state; afterStateChange('已還原全部計畫。');
+      } else {
+        const src = data.state.plans.find(x => x.id === p.id) || data.state.plans.find(x => x.kind === p.kind && String(x.year) === String(p.year));
+        if (!src){ alert('這份備份裡沒有「' + p.name + ' ' + p.year + '年」。可改用「還原全部」。'); return; }
+        if (!confirm('用 ' + fmtTime(item.meta.time) + ' 的備份覆蓋目前計畫「' + p.name + ' ' + p.year + '年」？其他計畫不變。')) return;
+        await makeBackup('還原前', '還原 ' + p.name + ' ' + p.year + '年 前');
+        const np = clone(src); np.id = p.id;
+        state.plans[state.plans.indexOf(p)] = np;
+        afterStateChange('已還原「' + np.name + ' ' + np.year + '年」。');
+      }
+    } else if (act === 'tplSave'){
+      if (!confirm('把「' + p.name + ' ' + p.year + '年」存成「' + (KIND_LABEL[p.kind] || p.kind) + '」的預設範本？（會取代舊範本）')) return;
+      await kvPut('template:' + p.kind, { meta: { time: nowISO() }, plan: clone(p) });
+      renderTplInfo(); flash(b, '已存為預設範本');
+    } else if (act === 'tplNew' || act === 'tplApply'){
+      const t = await kvGet('template:' + p.kind);
+      if (!t){ alert('「' + (KIND_LABEL[p.kind] || p.kind) + '」還沒有預設範本，請先按「把目前計畫存為預設範本」。'); return; }
+      if (act === 'tplNew'){
+        const maxY = Math.max(0, ...state.plans.filter(x => x.kind === p.kind).map(x => parseInt(x.year, 10) || 0));
+        const y = prompt('新計畫的年度（民國）', String(maxY + 1)); if (!y) return;
+        const np = clone(t.plan); np.id = uid(); np.year = y.trim(); np.period = '';
+        np.courses = freshCourses(t.plan.courses, false);
+        state.plans.push(np); state.activePlan = np.id;
+        afterStateChange('已用預設範本建立「' + np.name + ' ' + np.year + '年」。');
+      } else {
+        if (!confirm('把目前計畫「' + p.name + ' ' + p.year + '年」的課程全部換成預設範本內容？（會先自動備份）')) return;
+        await makeBackup('套用範本前', p.name + ' ' + p.year + '年 套用範本前');
+        p.courses = freshCourses(t.plan.courses, String(t.plan.year) === String(p.year));
+        afterStateChange('已改回預設範本內容。');
+      }
+    } else if (act === 'factory'){
+      const d = defaultState().plans.find(x => x.kind === p.kind);
+      if (!d){ alert('「其他計畫」沒有系統原始內容。'); return; }
+      if (!confirm('把目前計畫的課程改回系統原始內容（關懷／多元的 5 位講師與候選名稱）？（會先自動備份）')) return;
+      await makeBackup('套用範本前', p.name + ' ' + p.year + '年 改回原始內容前');
+      p.courses = freshCourses(d.courses, String(d.year) === String(p.year));
+      afterStateChange('已改回系統原始內容。');
+    } else if (act === 'fileOut'){
+      const blob = new Blob([JSON.stringify({ meta: { type: '檔案', time: nowISO() }, state }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      const d = new Date();
+      a.href = URL.createObjectURL(blob);
+      a.download = '課程主題管理備份_' + (d.getFullYear() - 1911) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } else if (act === 'fileIn'){
+      document.getElementById('bkFile').click();
+    }
+  } catch(err){ console.error(err); alert('操作失敗：' + (err.message || err)); }
+});
+
 /* ===== 事件：計畫 ===== */
 document.getElementById('planTabs').addEventListener('click', e => {
   const b = e.target.closest('[data-plan]'); if (!b) return;
   state.activePlan = b.dataset.plan; renderAll(); scheduleSave();
+  if (!document.getElementById('backupPanel').hidden) renderTplInfo();
 });
 document.getElementById('planSettings').addEventListener('input', e => {
   const f = e.target.dataset.pf; if (!f) return;
   const p = curPlan(); p[f] = e.target.value;
   if (f === 'kind'){ renderAll(); }
-  else { renderTabs(); if (f === 'year'){ refreshAllTags(); } softRefresh(); }
+  else { renderTabs(); renderSummary(); if (f === 'year'){ refreshAllTags(); } softRefresh(); }
   scheduleSave();
 });
-document.getElementById('planSettings').addEventListener('click', e => {
+document.getElementById('btnToggleSettings').addEventListener('click', () => {
+  try { localStorage.setItem('lz_cts_settings_open', settingsOpen() ? '0' : '1'); } catch(e){}
+  renderSummary();
+});
+document.getElementById('planSettings').addEventListener('click', async e => {
   const a = e.target.dataset.act, p = curPlan();
   if (a === 'dupPlan'){
+    await makeBackup('換年前', p.name + ' ' + p.year + '年 複製前');
     const np = clone(p);
     np.id = uid(); np.year = String((parseInt(p.year, 10) || 0) + 1);
     np.courses.forEach(c => { c.id = uid(); c.courseName = ''; });
     state.plans.push(np); state.activePlan = np.id; renderAll(); scheduleSave();
   } else if (a === 'delPlan'){
     if (state.plans.length <= 1){ alert('至少要保留一個計畫。'); return; }
-    if (!confirm('確定刪除「' + p.name + '｜' + p.year + '年」及其所有課程？')) return;
+    if (!confirm('確定刪除「' + p.name + '｜' + p.year + '年」及其所有課程？（刪除前會先自動備份）')) return;
+    await makeBackup('刪除前', '刪除 ' + p.name + ' ' + p.year + '年 前');
     state.plans = state.plans.filter(x => x.id !== p.id); state.activePlan = state.plans[0].id;
     renderAll(); scheduleSave();
   }
