@@ -130,6 +130,11 @@ body.kind-other{--accent:#284763;--accent-soft:#dbe5ef}
 .kb-kind{background:#fff;color:var(--accent);font-weight:bold;border-radius:6px;padding:2px 12px;font-size:1.05rem}
 .kb-hint{margin-left:auto;font-size:0.86rem;opacity:.9}
 .kind-tag{color:var(--accent);font-size:0.95rem}
+.year-pick{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-weight:bold;color:var(--muted)}
+.year-pick select{width:auto;min-width:150px;font-weight:bold;color:var(--text)}
+.year-pick .hint{margin:0;font-weight:normal}
+.tab-arch{font-size:0.78rem;font-weight:normal;opacity:.8;margin-left:4px}
+.arch-bar{background:var(--panel2);border:1px dashed var(--line);border-radius:8px;padding:8px 14px;margin:-6px 0 16px;font-size:0.9rem;color:var(--muted)}
 .care-link{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--accent-soft);border:1px solid var(--accent);border-radius:8px;padding:8px 14px;margin:-6px 0 16px;font-size:0.9rem}
 .care-link[hidden]{display:none}
 .care-link .cl-main{flex:1 1 420px}
@@ -183,6 +188,7 @@ body.kind-other{--accent:#284763;--accent-soft:#dbe5ef}
         <button id="btnReload">重新從雲端載入</button>
       </div>
     </div>
+    <div class="year-pick"><label for="yearPick">顯示年度</label><select id="yearPick"></select><span class="hint">只顯示該年度的計畫；舊年度的計畫保留作為記錄</span></div>
     <div id="planTabs" class="tabs"></div>
     <div class="plan-summary">
       <span id="planSummary"></span>
@@ -427,12 +433,28 @@ const CARE115 = [
     outline:'課程內容讓長輩藉由一些簡單的畫畫或剪貼來動動腦。' }
 ];
 async function ensureCare115(){
-  if (!state || state.seedCare115) return false;
+  if (!state) return false;
+  // 115 年關懷計畫改為「只保留記錄」：不和行事曆連動，並把被行事曆蓋掉的名稱、時間、講師改回原本內容（說明不動）
+  if (state.seedCare115 && !state.care115Archived){
+    const p = state.plans.find(x => x.kind === 'care' && String(x.year) === '115');
+    state.care115Archived = true;
+    if (!p) return true;
+    p.archived = true;
+    CARE115.forEach(o => {
+      const c = p.courses.find(x => x.day === o.day); if (!c) return;
+      c.time = o.time; c.actualTime = ''; c.instructor = o.instructor; c.category = o.category;
+      if (!c.themes.some(t => t.name === o.courseName)) c.themes.unshift(T(o.courseName, '', ['115']));
+      c.themes.forEach(t => { t.years = t.name === o.courseName ? (t.years.indexOf('115') < 0 ? t.years.concat('115') : t.years) : t.years.filter(v => v !== '115'); });
+      c.courseName = o.courseName;
+    });
+    return true;
+  }
+  if (state.seedCare115) return false;
   if (state.plans.some(p => p.kind === 'care' && String(p.year) === '115')){ state.seedCare115 = true; return true; }
   await makeBackup('新增前', '加入 115 年關懷計畫前');
   const ref = state.plans.find(p => p.kind === 'care') || state.plans[0] || {};
   const plan = {
-    id: uid(), name: '關懷據點計畫（長照核銷）', kind: 'care', year: '115', period: '115年1月至12月',
+    id: uid(), name: '關懷據點計畫（長照核銷）', kind: 'care', year: '115', period: '115年1月至12月', archived: true,
     unit: ref.unit || '', place: ref.place || '',
     note: '115 年實際核銷用的課程名稱與說明（由系統加入，可自行修改）。',
     courses: CARE115.map(o => mkCourse({
@@ -444,7 +466,7 @@ async function ensureCare115(){
   };
   const idx = state.plans.findIndex(p => p.kind === 'care');
   state.plans.splice(idx >= 0 ? idx : 0, 0, plan);   // 放在 116 年關懷計畫前面，目前編輯的計畫不變
-  state.seedCare115 = true;
+  state.seedCare115 = true; state.care115Archived = true;
   return true;
 }
 
@@ -518,10 +540,33 @@ function autosize(root){
 }
 
 /* ===== 畫面：計畫 ===== */
+function planYears(){
+  const ys = [];
+  state.plans.forEach(p => { const y = String(p.year || '').trim(); if (y && ys.indexOf(y) < 0) ys.push(y); });
+  return ys.sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0));
+}
+function viewYear(){
+  const ys = planYears();
+  let v = ''; try { v = localStorage.getItem('lz_cts_view_year') || ''; } catch(e){}
+  if (v === 'all' || ys.indexOf(v) >= 0) return v;
+  return ys[0] || 'all';   // 預設：最新年度
+}
+function plansInView(){ const v = viewYear(); return state.plans.filter(p => v === 'all' || String(p.year) === v); }
+function renderYearPick(){
+  const sel = document.getElementById('yearPick'), v = viewYear();
+  sel.innerHTML = planYears().map(y => '<option value="' + esc(y) + '"' + (y === v ? ' selected' : '') + '>' + esc(y) + ' 年（' + state.plans.filter(p => String(p.year) === y).length + ' 個計畫）</option>').join('') +
+    '<option value="all"' + (v === 'all' ? ' selected' : '') + '>全部年度</option>';
+}
+// 目前計畫不在顯示年度時，改選該年度第一個計畫
+function fixActiveForView(){
+  const list = plansInView();
+  if (list.length && !list.some(p => p.id === state.activePlan)) state.activePlan = list[0].id;
+}
 function renderTabs(){
+  renderYearPick();
   const el = document.getElementById('planTabs');
-  el.innerHTML = state.plans.map(p =>
-    '<button class="tab tab-' + esc(p.kind) + (p.id === state.activePlan ? ' on' : '') + '" data-plan="' + esc(p.id) + '"><span class="tab-kind">' + esc(KIND_SHORT[p.kind] || '其他') + '</span>' + esc(p.name) + '｜' + esc(p.year) + '年</button>'
+  el.innerHTML = plansInView().map(p =>
+    '<button class="tab tab-' + esc(p.kind) + (p.id === state.activePlan ? ' on' : '') + '" data-plan="' + esc(p.id) + '"><span class="tab-kind">' + esc(KIND_SHORT[p.kind] || '其他') + '</span>' + esc(p.name) + '｜' + esc(p.year) + '年' + (p.archived ? '<span class="tab-arch">記錄</span>' : '') + '</button>'
   ).join('');
 }
 
@@ -546,6 +591,7 @@ function renderSettings(){
     '<div class="span2"><label>地點</label><input type="text" data-pf="place" value="' + esc(p.place) + '"></div>' +
     '<div class="span2"><label>期程（課程表用）</label><input type="text" data-pf="period" value="' + esc(p.period) + '" placeholder="例如 116/04/20-116/9/16"></div>' +
     '<div class="span2"><label>備註</label><input type="text" data-pf="note" value="' + esc(p.note) + '"></div>' +
+    (p.kind === 'care' ? '<div class="span4"><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-pf="archived"' + (p.archived ? ' checked' : '') + '>只保留記錄（不和行事曆「設定關懷課表」連動）</label></div>' : '') +
     '<div class="span4 btns"><button data-act="dupPlan">複製成下一年度計畫</button><button data-act="delPlan" class="danger">刪除此計畫</button></div>';
 }
 
@@ -748,7 +794,7 @@ function renderKind(){
     '<span class="kb-hint">' + (k === 'care' ? '關懷課程（長照核銷）：本期主題與核銷時間＝行事曆「設定關懷課表」' : k === 'multi' ? '多元創新方案：依課程類型與子項目，核心最多 4 門、自主最多 1 門' : '其他計畫') + '</span>';
   document.querySelectorAll('.kind-tag').forEach(el => { el.textContent = '｜' + (KIND_LABEL[k] || '其他計畫').replace(/（.*?）/, ''); });
 }
-function renderAll(){ renderKind(); renderCareLink(); document.getElementById('catSection').hidden = curPlan().kind !== 'multi'; renderTabs(); renderSettings(); renderRules(); renderCourses(); renderPreview(); renderCatRef(); }
+function renderAll(){ fixActiveForView(); renderKind(); renderCareLink(); document.getElementById('catSection').hidden = curPlan().kind !== 'multi'; renderTabs(); renderSettings(); renderRules(); renderCourses(); renderPreview(); renderCatRef(); }
 function softRefresh(){ renderRules(); renderPreview(); }
 
 /* ===== 備份與預設範本 ===== */
@@ -916,7 +962,8 @@ document.getElementById('backupPanel').addEventListener('click', async e => {
         const y = prompt('新計畫的年度（民國）', String(maxY + 1)); if (!y) return;
         const np = clone(t.plan); np.id = uid(); np.year = y.trim(); np.period = '';
         np.courses = freshCourses(t.plan.courses, false);
-        state.plans.push(np); state.activePlan = np.id;
+        state.plans.push(np); state.activePlan = np.id; delete np.archived;
+        try { localStorage.setItem('lz_cts_view_year', String(np.year)); } catch(err){}
         afterStateChange('已用預設範本建立「' + np.name + ' ' + np.year + '年」。');
       } else {
         if (!confirm('把目前計畫「' + p.name + ' ' + p.year + '年」的課程全部換成預設範本內容？（會先自動備份）')) return;
@@ -1093,7 +1140,7 @@ function careKey(t){
     return [cnorm(r.course_name, CARE_NAME), cnorm(r.time_slot, CARE_TIME), cnorm(r.actual_time_slot), cnorm(r.instructor_name)]; }));
 }
 // 同年度只有第一個關懷計畫和行事曆連動
-function isCareLinked(p){ return !!p && p.kind === 'care' && state.plans.find(x => x.kind === 'care' && String(x.year) === String(p.year)) === p; }
+function isCareLinked(p){ return !!p && p.kind === 'care' && !p.archived && state.plans.filter(x => !x.archived).find(x => x.kind === 'care' && String(x.year) === String(p.year)) === p; }
 function careCourse(p, d){ return p.courses.find(x => x.enabled && x.day === CARE_DAYS[d]) || null; }
 
 async function careRead(){
@@ -1225,6 +1272,10 @@ function renderCareLink(){
   const p = curPlan();
   if (!p || p.kind !== 'care'){ el.hidden = true; return; }
   el.hidden = false;
+  if (p.archived){
+    el.innerHTML = '<span class="cl-main">這是 ' + esc(p.year) + ' 年的記錄：保留課程名稱與說明，不和行事曆連動，修改行事曆也不會改到這裡。課程活動表 ' + esc(p.year) + ' 年的課程說明取自這裡。</span>';
+    return;
+  }
   if (!isCareLinked(p)){
     el.innerHTML = '<span class="cl-main">同一年度已有另一個關懷計畫和行事曆連動，這個計畫不會同步到「設定關懷課表」。</span>';
     return;
@@ -1293,6 +1344,13 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ===== 事件：計畫 ===== */
+document.getElementById('yearPick').addEventListener('change', e => {
+  try { localStorage.setItem('lz_cts_view_year', e.target.value); } catch(err){}
+  const list = plansInView();
+  if (list.length && !list.some(p => p.id === state.activePlan)) state.activePlan = (list.find(p => p.kind === curPlan().kind) || list[0]).id;
+  renderAll(); scheduleSave();
+  if (!document.getElementById('backupPanel').hidden) renderTplInfo();
+});
 document.getElementById('planTabs').addEventListener('click', e => {
   const b = e.target.closest('[data-plan]'); if (!b) return;
   state.activePlan = b.dataset.plan; renderAll(); scheduleSave();
@@ -1300,14 +1358,15 @@ document.getElementById('planTabs').addEventListener('click', e => {
 });
 document.getElementById('planSettings').addEventListener('input', e => {
   const f = e.target.dataset.pf; if (!f) return;
-  const p = curPlan(); p[f] = e.target.value;
+  const p = curPlan(); p[f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  if (f === 'archived'){ renderAll(); scheduleSave(); careSyncAll(); return; }
   if (f === 'kind'){ renderAll(); }
   else { renderTabs(); renderSummary(); if (f === 'year'){ refreshAllTags(); } softRefresh(); }
   scheduleSave();
 });
 document.getElementById('planSettings').addEventListener('change', e => {
   const f = e.target.dataset.pf;
-  if (f === 'year' || f === 'kind') careSyncAll();
+  if (f === 'year' || f === 'kind'){ if (f === 'year'){ try { localStorage.setItem('lz_cts_view_year', String(curPlan().year)); } catch(err){} renderAll(); } careSyncAll(); }
 });
 document.getElementById('btnToggleSettings').addEventListener('click', () => {
   try { localStorage.setItem('lz_cts_settings_open', settingsOpen() ? '0' : '1'); } catch(e){}
@@ -1318,14 +1377,15 @@ document.getElementById('planSettings').addEventListener('click', async e => {
   if (a === 'dupPlan'){
     await makeBackup('換年前', p.name + ' ' + p.year + '年 複製前');
     const np = clone(p);
-    np.id = uid(); np.year = String((parseInt(p.year, 10) || 0) + 1);
+    np.id = uid(); np.year = String((parseInt(p.year, 10) || 0) + 1); delete np.archived;
+    try { localStorage.setItem('lz_cts_view_year', np.year); } catch(err){}
     np.courses.forEach(c => { c.id = uid(); c.courseName = ''; });
     state.plans.push(np); state.activePlan = np.id; renderAll(); scheduleSave(); careSyncAll();
   } else if (a === 'delPlan'){
     if (state.plans.length <= 1){ alert('至少要保留一個計畫。'); return; }
     if (!confirm('確定刪除「' + p.name + '｜' + p.year + '年」及其所有課程？（刪除前會先自動備份）')) return;
     await makeBackup('刪除前', '刪除 ' + p.name + ' ' + p.year + '年 前');
-    state.plans = state.plans.filter(x => x.id !== p.id); state.activePlan = state.plans[0].id;
+    state.plans = state.plans.filter(x => x.id !== p.id); state.activePlan = (plansInView()[0] || state.plans[0]).id;
     renderAll(); scheduleSave();
   }
 });
