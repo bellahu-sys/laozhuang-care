@@ -121,6 +121,25 @@ table.bk td.ops{white-space:nowrap}
 table.bk td.ops button{font-size:0.8rem;padding:3px 8px;margin:1px 0}
 .bk-type{display:inline-block;border-radius:10px;padding:0 8px;font-size:0.8rem;background:var(--panel2)}
 .bk-type.manual{background:var(--accent);color:#fff}
+/* ===== 計畫類型配色：關懷＝青綠、多元＝紫 ===== */
+body.kind-care{--accent:#1f6f66;--accent-soft:#d8ece8}
+body.kind-multi{--accent:#6a4a9a;--accent-soft:#e9e1f4}
+body.kind-other{--accent:#284763;--accent-soft:#dbe5ef}
+.kind-banner{position:sticky;top:var(--lz-nav-h,90px);z-index:50;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--accent);color:#fff;border-radius:10px;padding:10px 16px;margin:0 0 16px;box-shadow:0 4px 12px rgba(0,0,0,.12)}
+.kind-banner b{font-size:1.1rem}
+.kb-kind{background:#fff;color:var(--accent);font-weight:bold;border-radius:6px;padding:2px 12px;font-size:1.05rem}
+.kb-hint{margin-left:auto;font-size:0.86rem;opacity:.9}
+.kind-tag{color:var(--accent);font-size:0.95rem}
+.tab-kind{display:inline-block;font-size:0.8rem;font-weight:bold;border-radius:5px;padding:0 7px;margin-right:8px;color:#fff}
+.tab-care .tab-kind{background:#1f6f66}
+.tab-multi .tab-kind{background:#6a4a9a}
+.tab-other .tab-kind{background:#284763}
+.tab.on .tab-kind{background:#fff}
+.tab-care.on{background:#1f6f66;border-color:#1f6f66}.tab-care.on .tab-kind{color:#1f6f66}
+.tab-multi.on{background:#6a4a9a;border-color:#6a4a9a}.tab-multi.on .tab-kind{color:#6a4a9a}
+.tab-other.on .tab-kind{color:#284763}
+.course{border-left:5px solid var(--accent)}
+.panel{border-top:4px solid var(--accent)}
 @media (max-width:900px){
   .bk-grid{grid-template-columns:1fr}
   .course.open .course-body{grid-template-columns:1fr}
@@ -144,6 +163,7 @@ table.bk td.ops button{font-size:0.8rem;padding:3px 8px;margin:1px 0}
     <span id="syncStatus" class="sync">載入中…</span>
   </div>
   <p class="lead">同一批講師在不同計畫使用不同的主題名稱與課程說明。關懷計畫與多元創新方案各自保存，名稱重複或往年用過會自動標示。</p>
+  <div id="kindBanner" class="kind-banner"></div>
 
   <section class="panel">
     <div class="panel-head">
@@ -195,7 +215,7 @@ table.bk td.ops button{font-size:0.8rem;padding:3px 8px;margin:1px 0}
 
   <section class="panel">
     <div class="panel-head">
-      <h2>二、各講師課程主題與說明</h2>
+      <h2>二、各講師課程主題與說明 <span class="kind-tag"></span></h2>
       <div class="btns">
         <button id="btnFillDrafts" class="primary">填入建議課程說明</button>
         <button id="btnAddCourse">新增講師課程</button>
@@ -209,7 +229,7 @@ table.bk td.ops button{font-size:0.8rem;padding:3px 8px;margin:1px 0}
 
   <section class="panel">
     <div class="panel-head">
-      <h2>三、說明文件預覽與輸出</h2>
+      <h2>三、說明文件預覽與輸出 <span class="kind-tag"></span></h2>
       <div class="btns">
         <button id="btnCopyDoc" class="primary">複製（貼到 Word）</button>
         <button id="btnPrint">列印</button>
@@ -252,6 +272,7 @@ const MULTI_CATS = {
 function catGroup(cat){ if(MULTI_CATS.core[cat]) return 'core'; if(MULTI_CATS.self[cat]) return 'self'; return ''; }
 function subsOf(cat){ return MULTI_CATS.core[cat] || MULTI_CATS.self[cat] || []; }
 const DAYS = ['週一','週二','週三','週四','週五','週六','週日'];
+const KIND_SHORT = { care:'關懷', multi:'多元', other:'其他' };
 const KIND_LABEL = { care:'關懷計畫（固定分類）', multi:'多元創新方案（依課程類型）', other:'其他計畫' };
 
 /* ===== 雲端設定 ===== */
@@ -454,7 +475,7 @@ function autosize(root){
 function renderTabs(){
   const el = document.getElementById('planTabs');
   el.innerHTML = state.plans.map(p =>
-    '<button class="tab' + (p.id === state.activePlan ? ' on' : '') + '" data-plan="' + esc(p.id) + '">' + esc(p.name) + '｜' + esc(p.year) + '年</button>'
+    '<button class="tab tab-' + esc(p.kind) + (p.id === state.activePlan ? ' on' : '') + '" data-plan="' + esc(p.id) + '"><span class="tab-kind">' + esc(KIND_SHORT[p.kind] || '其他') + '</span>' + esc(p.name) + '｜' + esc(p.year) + '年</button>'
   ).join('');
 }
 
@@ -671,7 +692,15 @@ function renderCatRef(){
   document.getElementById('catRef').innerHTML = h + '</div>';
 }
 
-function renderAll(){ document.getElementById('catSection').hidden = curPlan().kind !== 'multi'; renderTabs(); renderSettings(); renderRules(); renderCourses(); renderPreview(); renderCatRef(); }
+function renderKind(){
+  const p = curPlan(), k = p.kind || 'other';
+  document.body.classList.remove('kind-care','kind-multi','kind-other'); document.body.classList.add('kind-' + k);
+  document.getElementById('kindBanner').innerHTML =
+    '<span class="kb-kind">' + esc(KIND_SHORT[k] || '其他') + '</span>正在編輯：<b>' + esc(p.name) + '</b>　' + esc(p.year) + '年' +
+    '<span class="kb-hint">' + (k === 'care' ? '關懷課程（長照核銷）：固定分類，寫實際日常課程內容' : k === 'multi' ? '多元創新方案：依課程類型與子項目，核心最多 4 門、自主最多 1 門' : '其他計畫') + '</span>';
+  document.querySelectorAll('.kind-tag').forEach(el => { el.textContent = '｜' + (KIND_LABEL[k] || '其他計畫').replace(/（.*?）/, ''); });
+}
+function renderAll(){ renderKind(); document.getElementById('catSection').hidden = curPlan().kind !== 'multi'; renderTabs(); renderSettings(); renderRules(); renderCourses(); renderPreview(); renderCatRef(); }
 function softRefresh(){ renderRules(); renderPreview(); }
 
 /* ===== 備份與預設範本 ===== */
