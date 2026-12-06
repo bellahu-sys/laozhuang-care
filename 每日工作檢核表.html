@@ -102,6 +102,7 @@
     .tag.f-weekly { background: #e0e7ff; color: #3730a3; }
     .tag.f-monthly { background: #ccfbf1; color: #0f766e; }
     .tag.f-yearly { background: #fce7f3; color: #9d174d; }
+    .tag.f-quarterly { background: #fef9c3; color: #854d0e; }
     .tag.f-cycle { background: #dbeafe; color: #1d4ed8; }
     .tag.f-memo { background: #f1f5f9; color: #475569; }
     .tag.cat { background: #f1f5f9; color: #334155; font-weight: normal; }
@@ -218,6 +219,21 @@
     .del-btn { border: none; background: none; color: #be123c; cursor: pointer; font-size: 0.9rem; padding: 4px 8px; }
     .next-cell { font-size: 0.8rem; white-space: nowrap; padding: 0 6px !important; }
     .freq-sel { font-weight: bold; }
+    table.xl th.c-sched, table.xl td.c-sched { width: 168px; max-width: 168px; }
+    table.xl td.c-sched .sched { gap: 2px 3px; }
+    table.xl select.cat-sel { cursor: pointer; }
+    /* 管理分類 */
+    #catMgr { position: fixed; inset: 0; z-index: 10000; background: rgba(15,23,42,0.45); display: none; align-items: center; justify-content: center; padding: 16px; }
+    #catMgr.open { display: flex; }
+    .cm-box { background: #fff; border-radius: 12px; width: min(520px, 100%); max-height: 86vh; display: flex; flex-direction: column; box-shadow: 0 16px 40px rgba(0,0,0,0.3); }
+    .cm-head { padding: 12px 16px; border-bottom: 1px solid #e2e8f0; font-weight: bold; color: var(--primary-dark); display: flex; justify-content: space-between; align-items: center; }
+    .cm-body { padding: 12px 16px; overflow-y: auto; }
+    .cm-row { display: grid; grid-template-columns: 54px 1fr 64px 46px; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px dashed #e2e8f0; }
+    .cm-row input { padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; width: 100%; }
+    .cm-row .cm-n { font-size: 0.8rem; color: #64748b; text-align: right; }
+    .cm-add { display: flex; gap: 6px; margin-top: 12px; }
+    .cm-add input { flex: 1; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; }
+    .cm-foot { padding: 10px 16px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; color: #64748b; }
 
     details.rule-box { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px; margin-bottom: 14px; }
     details.rule-box > summary { cursor: pointer; font-weight: bold; color: var(--primary-dark); font-size: 0.96rem; }
@@ -360,9 +376,9 @@
         </span>
       </h2>
       <div class="hint">
-        「每日」「每週」出現在一、今日工作；「每月」出現在二、每月工作；「每年」出現在三、年度行事；「週期」用於每 2 個月、每 3 週這類工作；「注意事項」只記錄、不提醒。<br>
+        「每日」「每週」出現在一、今日工作；「每月」「每季」出現在二、每月工作；「每年」「每季」出現在三、年度行事；「週期」用於每 2 個月、每 3 週這類工作；「注意事項」只記錄、不提醒。<br>
         只做一次的事（例如明天要印聖誕餐會交通資訊）請用右下角「＋ 備忘」，到時候會跳出提醒。<br>
-        每月、每年、週期的工作勾「跳出提醒」，會在到期前「提前」天數起跳出通知；在檢核表勾選完成後，跳出的提醒也會跟著消失。<br>
+        每月、每季、每年、週期的工作勾「跳出提醒」，會在到期前「提前」天數起跳出通知；在檢核表勾選完成後，跳出的提醒也會跟著消失。<br>
         小技巧：在「工作事項」格貼上多行文字（例如從 Excel 複製一欄），會自動拆成多列；按 Enter 移到下一列同一格。
       </div>
       <div class="filter-bar no-print" id="itemFilter"></div>
@@ -429,9 +445,11 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   document.getElementById('sqlScriptText').textContent = SQL_CREATE_TABLE;
 
   // ===== 常數 =====
-  const FREQ = { daily: '每日', weekly: '每週', monthly: '每月', yearly: '每年', cycle: '週期', memo: '注意事項' };
-  const FREQ_ORDER = ['daily', 'weekly', 'monthly', 'yearly', 'cycle', 'memo'];
-  const REMINDABLE = { monthly: true, yearly: true, cycle: true };
+  const FREQ = { daily: '每日', weekly: '每週', monthly: '每月', quarterly: '每季', yearly: '每年', cycle: '週期', memo: '注意事項' };
+  const FREQ_ORDER = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly', 'cycle', 'memo'];
+  const REMINDABLE = { monthly: true, quarterly: true, yearly: true, cycle: true };
+  const QM_TEXT = ['', '每季第 1 個月（1、4、7、10 月）', '每季第 2 個月（2、5、8、11 月）', '每季第 3 個月（3、6、9、12 月）'];
+  const QM_SHORT = ['', '1、4、7、10 月', '2、5、8、11 月', '3、6、9、12 月'];
   const WD = ['', '一', '二', '三', '四', '五', '六', '日'];   // 1=週一 … 7=週日
   const UNIT_TEXT = { day: '天', week: '週', month: '個月' };
   // 舊版「1–12 月固定工作」預設項目代號（沿用以保留過去的勾選紀錄）
@@ -557,6 +575,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   let yearlyState = {};
   let customTasksByYear = {};
   let workItems = null;          // 工作事項表
+  let workCats = [];             // 自訂的分類清單（順序＝顯示順序）
   let remCfg = null;             // reminders.js 的設定（tasks + settings）
   let rStatus = {};              // 提醒狀態 { taskId: { lastDone, nextDue } }
   let itemFilter = { freq: '', cat: '', q: '' };
@@ -614,6 +633,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       case 'daily': return '每日' + (it.time ? ' ' + it.time : '');
       case 'weekly': return '每週' + (it.days || []).map(d => WD[d]).join('、') + (it.time ? ' ' + it.time : '');
       case 'monthly': return '每月' + ((it.day || 1) >= 31 ? '月底' : (it.day || 1) + ' 日');
+      case 'quarterly': return '每季 ' + quarterMonths(it).map(m => `${m}/${(it.day || 1) >= 31 ? '底' : (it.day || 1)}`).join('、');
       case 'yearly': return '每年 ' + datesText(it.dates);
       case 'cycle': return `每 ${it.interval || 1} ${UNIT_TEXT[it.unit] || '個月'}（${it.anchor || '未設起始日'} 起）`;
       default: return '注意事項';
@@ -624,6 +644,10 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   function monthlyDue(it, y, m) { return ymd(y, m, Math.min(it.day || 1, dim(y, m))); }
   // 跳出提醒用的日期：避開 29–31 日在短月份造成的跳日，月底一律以 28 日為準
   function remDay(d) { return Math.min(d || 1, 28); }
+  // 每季：qm＝每季第幾個月（1~3）
+  function qmOf(it) { const v = parseInt(it.qm, 10); return v >= 1 && v <= 3 ? v : 3; }
+  function isQuarterMonth(it, m) { return ((m - 1) % 3) + 1 === qmOf(it); }
+  function quarterMonths(it) { return [0, 1, 2, 3].map(k => qmOf(it) + k * 3); }
 
   function cycleOccurrences(it, from, to) {
     const out = [];
@@ -748,17 +772,21 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       try {
         const p = JSON.parse(data[0].note || '{}');
         workItems = Array.isArray(p) ? p : (Array.isArray(p.items) ? p.items : []);
-      } catch (e) { workItems = []; }
+        workCats = (p && Array.isArray(p.cats)) ? p.cats.filter(Boolean) : [];
+      } catch (e) { workItems = []; workCats = []; }
+      syncCatList();
       return true;
     }
     // 第一次使用：依 Excel 整理的內容建立，並帶入舊版自訂項目
     workItems = buildSeedItems();
+    workCats = [];
     const catMap = { monthly_a: '課程與講師', monthly_b: '列印與表單', monthly_c: '簽到與人數', monthly_d: '關懷問安' };
     (customTasksByYear[currentRocYear] || []).forEach(t => {
       if (!t || !t.id || workItems.some(x => x.id === t.id)) return;
       if (t.group === 'daily') workItems.push({ id: t.id, freq: 'daily', cat: '自訂', time: '', label: t.label, note: t.note || '', active: true, lead: 3, remind: false });
       else workItems.push({ id: t.id, freq: 'monthly', cat: catMap[t.group] || '自訂', day: 31, label: t.label, note: t.note || '', active: true, lead: 3, remind: false });
     });
+    syncCatList();
     await saveWorkItemsNow();
     itemMsg('已依「提醒事項.xlsx」整理內容建立工作事項表，可直接在表格中修改。');
     return true;
@@ -776,7 +804,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (!workItems) return;
     const rows = [{
       roc_year: 0, scope_type: 'work_items', scope_key: 'items', task_key: 'list', task_label: '工作事項表',
-      is_done: true, note: JSON.stringify({ version: 1, items: workItems })
+      is_done: true, note: JSON.stringify({ version: 1, items: workItems, cats: workCats })
     }];
     const ok = await upsertRows(rows);
     if (ok) setStatus('工作事項表已存入雲端', 'ok');
@@ -793,6 +821,17 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const t = todayStr(); const [y, m] = t.split('-').map(Number);
     const here = ymd(y, m, dd);
     return here >= t ? here : addMonthsStr(here, 1);
+  }
+  function nextQuarterAnchor(qm, dd) {
+    const t = todayStr(); const [y, m] = t.split('-').map(Number);
+    for (let k = 0; k < 4; k++) {
+      const ds = addMonthsStr(ymd(y, m, 1), k);
+      const mm = +ds.slice(5, 7);
+      if (((mm - 1) % 3) + 1 !== qm) continue;
+      const here = ds.slice(0, 8) + pad(dd);
+      if (here >= t) return here;
+    }
+    return addMonthsStr(ymd(y, m, dd), 3);
   }
   function nextYearlyAnchor(mm, dd) {
     const t = todayStr(); const y = parseInt(t.slice(0, 4), 10);
@@ -840,6 +879,10 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
           const dd = remDay(it.day);
           put('wk_' + it.id, Object.assign({ interval: 1, unit: 'month' }, common),
             a => (a && parseInt(a.slice(8), 10) === dd) ? a : nextMonthlyAnchor(dd));
+        } else if (it.freq === 'quarterly') {
+          const dd = remDay(it.day), qm = qmOf(it);
+          put('wk_' + it.id, Object.assign({ interval: 3, unit: 'month' }, common),
+            a => (a && parseInt(a.slice(8), 10) === dd && ((parseInt(a.slice(5, 7), 10) - 1) % 3) + 1 === qm) ? a : nextQuarterAnchor(qm, dd));
         } else if (it.freq === 'yearly') {
           (it.dates || []).forEach(([mm, d]) => {
             const dd = remDay(d);
@@ -905,6 +948,20 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
           e.done = true; e.saved = true; e.upd = t;
           rows.push({ roc_year: currentRocYear, scope_type: 'monthly', scope_key: 'M' + pad(occ.m), task_key: it.id, task_label: it.label, is_done: true, note: e.note });
         }
+      } else if (it.freq === 'quarterly') {
+        const s = rStatus['wk_' + it.id];
+        if (!s || !s.lastDone || !/^\d{4}-\d{2}-\d{2}$/.test(s.lastDone)) return;
+        const dd = remDay(it.day);
+        const cands = [-3, -2, -1, 0, 1, 2, 3].map(k => addMonthsStr(s.lastDone.slice(0, 8) + '01', k))
+          .filter(ds => isQuarterMonth(it, +ds.slice(5, 7)))
+          .map(ds => ({ ds: ds.slice(0, 8) + pad(dd), y: +ds.slice(0, 4), m: +ds.slice(5, 7) }));
+        const occ = nearestOcc(s.lastDone, cands);
+        if (!occ || occ.y !== Y) return;
+        const e = monthlyEntry(currentRocYear, occ.m, it.id);
+        if (shouldMark(e, s.lastDone)) {
+          e.done = true; e.saved = true; e.upd = t;
+          rows.push({ roc_year: currentRocYear, scope_type: 'monthly', scope_key: 'M' + pad(occ.m), task_key: it.id, task_label: it.label, is_done: true, note: e.note });
+        }
       } else if (it.freq === 'yearly') {
         (it.dates || []).forEach(([mm, d]) => {
           const s = rStatus['wk_' + it.id + '_' + mm];
@@ -960,6 +1017,8 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     await upsertRows([{ roc_year: currentRocYear, scope_type: 'monthly', scope_key: 'M' + pad(m), task_key: id, task_label: it.label, is_done: checked, note: e.note }]);
     if (checked && it.remind) { await remMarkDone('wk_' + id, ymd(adYear(), m, remDay(it.day))); renderAllButItems(); }
   }
+  // 每季：勾選紀錄和每月一樣存在該月（scope_type = 'monthly'）
+  async function toggleQuarterly(id, m, checked) { return toggleMonthly(id, m, checked); }
   async function toggleYearly(id, m, checked) {
     const it = workItems.find(x => x.id === id);
     if (!it) return;
@@ -985,6 +1044,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const act = el.dataset && el.dataset.act;
     if (!act) return;
     if (act === 'daily') toggleDaily(el.dataset.id, el.checked);
+    else if (act === 'quarterly') toggleQuarterly(el.dataset.id, parseInt(el.dataset.m, 10), el.checked);
     else if (act === 'monthly') toggleMonthly(el.dataset.id, parseInt(el.dataset.m, 10), el.checked);
     else if (act === 'yearly') toggleYearly(el.dataset.id, parseInt(el.dataset.m, 10), el.checked);
     else if (act === 'cycle') { if (el.checked) doneCycle(el.dataset.id, el.dataset.occ, el); else { el.checked = true; alert('週期工作標記完成後無法在此取消。'); } }
@@ -1057,6 +1117,12 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
         const due = monthlyDue(it, y, m);
         if (!monthlyEntry(currentRocYear, m, it.id).done && dayDiff(due, ref) <= leadOf(it)) soon.push({ it, due, kind: 'monthly', m });
         if (m > 1 && !monthlyEntry(currentRocYear, m - 1, it.id).done) prev.push({ it, due: monthlyDue(it, y, m - 1), kind: 'monthly', m: m - 1 });
+      } else if (it.freq === 'quarterly') {
+        quarterMonths(it).forEach(mm => {
+          const due = monthlyDue(it, y, mm);
+          const diff = dayDiff(due, ref);
+          if (!monthlyEntry(currentRocYear, mm, it.id).done && diff <= leadOf(it) && diff >= -60) soon.push({ it, due, kind: 'quarterly', m: mm });
+        });
       } else if (it.freq === 'yearly') {
         (it.dates || []).forEach(([mm, d]) => {
           const due = ymd(y, mm, Math.min(d, dim(y, mm)));
@@ -1163,6 +1229,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const y = adYear(), rows = [];
     (workItems || []).filter(isOn).forEach(it => {
       if (it.freq === 'monthly') rows.push({ it, due: monthlyDue(it, y, m), kind: 'monthly', m, done: monthlyEntry(currentRocYear, m, it.id).done });
+      else if (it.freq === 'quarterly') { if (isQuarterMonth(it, m)) rows.push({ it, due: monthlyDue(it, y, m), kind: 'quarterly', m, done: monthlyEntry(currentRocYear, m, it.id).done }); }
       else if (it.freq === 'yearly') (it.dates || []).filter(x => x[0] === m).forEach(([mm, d]) =>
         rows.push({ it, due: ymd(y, mm, Math.min(d, dim(y, mm))), kind: 'yearly', m, done: yearlyEntry(currentRocYear, mm, it.id).done }));
       else if (it.freq === 'cycle') cycleOccurrences(it, ymd(y, m, 1), ymd(y, m, dim(y, m))).forEach(occ =>
@@ -1232,7 +1299,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
         const cb = r.kind === 'cycle'
           ? `<input type="checkbox" class="m-check" data-act="cycle" data-id="${escapeHtml(r.it.id)}" data-occ="${r.due}" ${r.done ? 'checked disabled' : ''}>`
           : `<input type="checkbox" class="m-check" data-act="${r.kind}" data-id="${escapeHtml(r.it.id)}" data-m="${r.m}" ${r.done ? 'checked' : ''}>`;
-        const when = mdText(r.due) + ((r.kind === 'monthly' && (r.it.day || 1) >= 31) ? '<div class="day-sub" style="margin:0;">月底</div>' : '');
+        const when = mdText(r.due) + (((r.kind === 'monthly' || r.kind === 'quarterly') && (r.it.day || 1) >= 31) ? '<div class="day-sub" style="margin:0;">月底</div>' : '');
         const catTag = x.st && r.it.cat ? `<span class="tag cat">${escapeHtml(r.it.cat)}</span>` : '';
         return `<tr class="${r.done ? 'row-done' : (st === 'over' ? 'row-over' : '')}">
           <td class="c1">${cb}</td><td class="c2">${when}</td>
@@ -1257,10 +1324,122 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     monthSecOpen[d.dataset.key] = !d.open;
   });
 
+  // 分類順序：先照「管理分類」的順序，再接工作事項裡出現、但還沒列入清單的分類
   function catOrder(list) {
-    const out = [];
-    list.forEach(it => { const c = it.cat || '未分類'; if (!out.includes(c)) out.push(c); });
+    const present = [];
+    list.forEach(it => { const c = it.cat || '未分類'; if (!present.includes(c)) present.push(c); });
+    const out = workCats.filter(c => present.includes(c));
+    present.forEach(c => { if (!out.includes(c)) out.push(c); });
     return out;
+  }
+  function syncCatList() {
+    (workItems || []).forEach(it => { const c = String(it.cat || '').trim(); if (c && !workCats.includes(c)) workCats.push(c); });
+  }
+  function catSelect(cur) {
+    cur = cur || '';
+    const list = workCats.slice();
+    if (cur && !list.includes(cur)) list.push(cur);
+    return `<select class="cat-sel" data-f="cat"><option value="" ${!cur ? 'selected' : ''}>（未分類）</option>` +
+      list.map(c => `<option value="${escapeHtml(c)}" ${c === cur ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('') +
+      '<option value="__new__">＋ 新增分類…</option></select>';
+  }
+  function askNewCat() {
+    const name = (prompt('新分類名稱：') || '').trim();
+    if (!name) return '';
+    if (name === '未分類') { alert('「未分類」是保留名稱，請換一個。'); return ''; }
+    if (!workCats.includes(name)) workCats.push(name);
+    return name;
+  }
+
+  // 管理分類：新增、改名、刪除、排序
+  function openCatMgr() {
+    let ov = document.getElementById('catMgr');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'catMgr';
+      ov.innerHTML = `<div class="cm-box">
+        <div class="cm-head"><span>管理分類</span><button type="button" class="btn btn-outline btn-sm" onclick="closeCatMgr()">完成</button></div>
+        <div class="cm-body"><div id="cmList"></div>
+          <div class="cm-add"><input type="text" id="cmNew" placeholder="新分類名稱，例如：志工管理"><button type="button" class="btn btn-accent btn-sm" onclick="cmAdd()">＋ 新增</button></div>
+        </div>
+        <div class="cm-foot">改名會同步修改所有工作事項；刪除時可把工作事項移到其他分類。順序會影響每月工作清單的分區順序。</div>
+      </div>`;
+      ov.addEventListener('click', e => { if (e.target === ov) closeCatMgr(); });
+      document.body.appendChild(ov);
+      document.getElementById('cmNew').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) cmAdd(); });
+    }
+    syncCatList();
+    renderCatMgr();
+    ov.classList.add('open');
+  }
+  function closeCatMgr() {
+    const ov = document.getElementById('catMgr');
+    if (ov) ov.classList.remove('open');
+    renderAll();
+  }
+  function renderCatMgr() {
+    const box = document.getElementById('cmList');
+    if (!box) return;
+    const cnt = c => (workItems || []).filter(it => (it.cat || '') === c).length;
+    const none = cnt('');
+    box.innerHTML = (workCats.length ? workCats.map((c, i) => `<div class="cm-row">
+        <span><button type="button" class="ord-btn" ${i === 0 ? 'disabled' : ''} onclick="cmMove(${i},-1)" title="往上">▲</button><button type="button" class="ord-btn" ${i === workCats.length - 1 ? 'disabled' : ''} onclick="cmMove(${i},1)" title="往下">▼</button></span>
+        <input type="text" value="${escapeHtml(c)}" data-i="${i}" onchange="cmRename(${i}, this.value)">
+        <span class="cm-n">${cnt(c)} 項</span>
+        <button type="button" class="del-btn" onclick="cmDelete(${i})" title="刪除此分類">✕</button>
+      </div>`).join('') : '<div class="muted" style="padding:8px 0;">尚無分類</div>') +
+      (none ? `<div class="muted" style="font-size:0.82rem;margin-top:8px;">未分類的工作事項：${none} 項</div>` : '');
+  }
+  function cmAdd() {
+    const inp = document.getElementById('cmNew');
+    const name = inp.value.trim();
+    if (!name) return;
+    if (name === '未分類') { alert('「未分類」是保留名稱，請換一個。'); return; }
+    if (workCats.includes(name)) { alert(`「${name}」已經有了。`); return; }
+    workCats.push(name);
+    inp.value = '';
+    renderCatMgr(); saveWorkItemsSoon(300);
+  }
+  function cmMove(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= workCats.length) return;
+    [workCats[i], workCats[j]] = [workCats[j], workCats[i]];
+    renderCatMgr(); saveWorkItemsSoon(500);
+  }
+  function cmRename(i, val) {
+    const old = workCats[i], name = String(val || '').trim();
+    if (!name || name === old) { renderCatMgr(); return; }
+    if (name === '未分類') { alert('「未分類」是保留名稱，請換一個。'); renderCatMgr(); return; }
+    const n = workItems.filter(it => it.cat === old).length;
+    if (workCats.includes(name)) {
+      if (!confirm(`已經有「${name}」分類，要把「${old}」的 ${n} 項併入「${name}」嗎？`)) { renderCatMgr(); return; }
+      workCats.splice(i, 1);
+    } else workCats[i] = name;
+    workItems.forEach(it => { if (it.cat === old) it.cat = name; });
+    if (itemFilter.cat === old) itemFilter.cat = name;
+    renderCatMgr(); saveWorkItemsSoon(300);
+    itemMsg(`已把分類「${old}」改成「${name}」（${n} 項）`);
+  }
+  function cmDelete(i) {
+    const c = workCats[i];
+    const n = workItems.filter(it => it.cat === c).length;
+    let target = '';
+    if (n) {
+      const others = workCats.filter(x => x !== c);
+      const ans = prompt(`「${c}」還有 ${n} 項工作事項。\n要移到哪個分類？請輸入分類名稱（留空＝未分類）：\n\n現有分類：${others.join('、') || '（無）'}`, '');
+      if (ans === null) return;
+      target = ans.trim();
+      if (target === '未分類') target = '';
+      if (target && !workCats.includes(target)) {
+        if (!confirm(`「${target}」不在分類清單中，要新增這個分類嗎？`)) return;
+        workCats.push(target);
+      }
+    } else if (!confirm(`刪除分類「${c}」？`)) return;
+    workItems.forEach(it => { if (it.cat === c) it.cat = target; });
+    workCats = workCats.filter(x => x !== c);
+    if (itemFilter.cat === c) itemFilter.cat = '';
+    renderCatMgr(); saveWorkItemsSoon(300);
+    itemMsg(`已刪除分類「${c}」${n ? `，${n} 項移到「${target || '未分類'}」` : ''}`);
   }
 
   function renderMatrix() {
@@ -1292,18 +1471,20 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (!workItems) { tbl.innerHTML = '<tbody><tr><td>讀取中…</td></tr></tbody>'; return; }
     const y = adYear();
     const yearly = workItems.filter(it => isOn(it) && it.freq === 'yearly');
+    const quarterly = workItems.filter(it => isOn(it) && it.freq === 'quarterly');
     const cycles = workItems.filter(it => isOn(it) && it.freq === 'cycle');
     const monthly = workItems.filter(it => isOn(it) && it.freq === 'monthly');
     let rows = '';
     for (let m = 1; m <= 12; m++) {
       const yi = [];
-      yearly.forEach(it => (it.dates || []).filter(x => x[0] === m).forEach(([mm, d]) => yi.push({ it, d })));
+      yearly.forEach(it => (it.dates || []).filter(x => x[0] === m).forEach(([mm, d]) => yi.push({ it, d, q: false })));
+      quarterly.forEach(it => { if (isQuarterMonth(it, m)) yi.push({ it, d: Math.min(it.day || 1, dim(y, m)), q: true }); });
       yi.sort((a, b) => a.d - b.d);
-      const yHtml = yi.map(({ it, d }) => {
-        const done = yearlyEntry(currentRocYear, m, it.id).done;
+      const yHtml = yi.map(({ it, d, q }) => {
+        const done = (q ? monthlyEntry : yearlyEntry)(currentRocYear, m, it.id).done;
         const cid = `yc_${it.id}_${m}`;
-        return `<div class="yr-item ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="yearly" data-id="${escapeHtml(it.id)}" data-m="${m}" ${done ? 'checked' : ''}>
-          <label for="${cid}" title="${escapeHtml(it.note || '')}"><b>${m}/${d}</b> ${escapeHtml(it.label)}</label></div>`;
+        return `<div class="yr-item ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="${q ? 'quarterly' : 'yearly'}" data-id="${escapeHtml(it.id)}" data-m="${m}" ${done ? 'checked' : ''}>
+          <label for="${cid}" title="${escapeHtml(it.note || '')}"><b>${m}/${d}</b> ${escapeHtml(it.label)}${q ? '<span class="tag f-quarterly">每季</span>' : ''}</label></div>`;
       }).join('') || '<span class="muted">—</span>';
       const cy = [];
       cycles.forEach(it => cycleOccurrences(it, ymd(y, m, 1), ymd(y, m, dim(y, m))).forEach(occ => cy.push({ it, occ })));
@@ -1316,7 +1497,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
         <td${c} class="left">${yHtml}</td><td${c} class="left" style="font-size:0.82rem;">${cHtml}</td>
         <td${c} style="width:160px;"><div style="font-size:0.8rem;margin-bottom:3px;">${mDone} / ${monthly.length}</div><div class="ybar"><i style="width:${pct}%"></i></div></td></tr>`;
     }
-    tbl.innerHTML = `<thead><tr><th>月份</th><th>每年工作（勾選完成）</th><th>週期工作</th><th>每月工作進度</th></tr></thead><tbody>${rows}</tbody>`;
+    tbl.innerHTML = `<thead><tr><th>月份</th><th>每年／每季工作（勾選完成）</th><th>週期工作</th><th>每月工作進度</th></tr></thead><tbody>${rows}</tbody>`;
   }
 
   function jumpMonth(m) {
@@ -1346,6 +1527,16 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       if (due < ref) { const n = addMonthsStr(ymd(y, m, 1), 1); due = monthlyDue(it, +n.slice(0, 4), +n.slice(5, 7)); }
       return due;
     }
+    if (it.freq === 'quarterly') {
+      for (let k = 0; k < 4; k++) {
+        const ds = addMonthsStr(ref.slice(0, 8) + '01', k);
+        const yy = +ds.slice(0, 4), mm = +ds.slice(5, 7);
+        if (!isQuarterMonth(it, mm)) continue;
+        const due = monthlyDue(it, yy, mm);
+        if (due >= ref) return due;
+      }
+      return '';
+    }
     if (it.freq === 'yearly') {
       const y = +ref.slice(0, 4);
       const all = [];
@@ -1372,6 +1563,12 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
         for (let d = 1; d <= 31; d++) opts += `<option value="${d}" ${(it.day || 1) === d ? 'selected' : ''}>${d === 31 ? '月底' : d + ' 日'}</option>`;
         return `<div class="sched">每月 <select data-f="day">${opts}</select></div>`;
       }
+      case 'quarterly': {
+        let opts = '';
+        for (let d = 1; d <= 31; d++) opts += `<option value="${d}" ${(it.day || 1) === d ? 'selected' : ''}>${d === 31 ? '月底' : d + ' 日'}</option>`;
+        return `<div class="sched"><select data-f="qm" title="${QM_TEXT[qmOf(it)]}">${[1, 2, 3].map(q => `<option value="${q}" ${qmOf(it) === q ? 'selected' : ''}>${QM_SHORT[q]}</option>`).join('')}</select>
+          <select data-f="day">${opts}</select></div>`;
+      }
       case 'yearly':
         return `<input type="text" data-f="dates" value="${escapeHtml(datesText(it.dates))}" placeholder="例：5/5、9/5、12/5" title="可輸入多個日期，用頓號或空白分開">`;
       case 'cycle':
@@ -1391,6 +1588,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     box.innerHTML = '<span class="fl">頻率</span>' + chip('', '全部', all.length) +
       FREQ_ORDER.map(f => chip(f, FREQ[f], all.filter(it => it.freq === f).length)).join('') +
       `<span class="fl" style="margin-left:10px;">分類</span><select id="fCat"><option value="">全部分類</option>${cats.map(c => `<option value="${escapeHtml(c)}" ${itemFilter.cat === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select>
+       <button type="button" class="btn btn-outline btn-sm" onclick="openCatMgr()">管理分類</button>
        <input type="search" id="fQ" placeholder="搜尋工作事項…" value="${escapeHtml(itemFilter.q)}" style="min-width:180px;">`;
     document.getElementById('catList').innerHTML = cats.filter(c => c !== '未分類').map(c => `<option value="${escapeHtml(c)}"></option>`).join('');
   }
@@ -1400,8 +1598,8 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (!workItems) { tbl.innerHTML = '<tbody><tr><td style="padding:16px;">讀取中…</td></tr></tbody>'; return; }
     renderItemFilter();
     const list = filteredItems();
-    const head = `<thead><tr><th>順序</th><th>啟用</th><th style="width:86px;">頻率</th><th style="width:250px;">時間／日期</th><th style="width:130px;">分類</th>
-      <th style="min-width:230px;">工作事項</th><th style="min-width:220px;">說明</th><th style="width:62px;">提前(天)</th><th style="width:62px;">跳出提醒</th><th style="width:120px;">下次到期</th><th style="width:44px;"></th></tr></thead>`;
+    const head = `<thead><tr><th>順序</th><th>啟用</th><th style="width:86px;">頻率</th><th class="c-sched">時間／日期</th><th style="width:130px;">分類</th>
+      <th style="min-width:280px;">工作事項</th><th style="min-width:280px;">說明</th><th style="width:62px;">提前(天)</th><th style="width:62px;">跳出提醒</th><th style="width:120px;">下次到期</th><th style="width:44px;"></th></tr></thead>`;
     if (!list.length) {
       tbl.innerHTML = head + `<tbody><tr><td colspan="11" style="padding:16px;color:#64748b;">沒有符合的項目，按「＋ 新增一列」新增。</td></tr></tbody>`;
       return;
@@ -1413,8 +1611,8 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
         <td class="c-ord"><button type="button" class="ord-btn" data-mv="-1" ${idx === 0 ? 'disabled' : ''} title="往上移">▲</button> <button type="button" class="ord-btn" data-mv="1" ${idx === list.length - 1 ? 'disabled' : ''} title="往下移">▼</button></td>
         <td class="c-chk"><input type="checkbox" class="m-check" data-f="active" ${isOn(it) ? 'checked' : ''} title="取消勾選＝暫停，不出現在檢核表"></td>
         <td><select class="freq-sel" data-f="freq">${FREQ_ORDER.map(f => `<option value="${f}" ${it.freq === f ? 'selected' : ''}>${FREQ[f]}</option>`).join('')}</select></td>
-        <td class="left">${schedCell(it)}</td>
-        <td><input type="text" data-f="cat" list="catList" value="${escapeHtml(it.cat || '')}" placeholder="分類"></td>
+        <td class="left c-sched">${schedCell(it)}</td>
+        <td>${catSelect(it.cat)}</td>
         <td><textarea rows="1" data-f="label" placeholder="輸入工作事項（可一次貼上多行）">${escapeHtml(it.label || '')}</textarea></td>
         <td><textarea rows="1" data-f="note" placeholder="說明（選填）">${escapeHtml(it.note || '')}</textarea></td>
         <td>${rem ? `<input type="number" min="0" data-f="lead" value="${leadOf(it)}" style="text-align:center;">` : '<span class="muted">—</span>'}</td>
@@ -1434,6 +1632,10 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   function applyFreqDefaults(it) {
     if (it.freq === 'weekly' && !Array.isArray(it.days)) it.days = [1, 2, 3, 4, 5];
     if (it.freq === 'monthly' && !it.day) it.day = 1;
+    if (it.freq === 'quarterly') {
+      if (!it.qm) it.qm = (Array.isArray(it.dates) && it.dates.length) ? ((it.dates[0][0] - 1) % 3) + 1 : 3;
+      if (!it.day) it.day = (Array.isArray(it.dates) && it.dates.length) ? it.dates[0][1] : 1;
+    }
     if (it.freq === 'yearly' && !Array.isArray(it.dates)) it.dates = [];
     if (it.freq === 'cycle') { if (!it.interval) it.interval = 1; if (!it.unit) it.unit = 'month'; if (!it.anchor) it.anchor = todayStr(); }
     if (REMINDABLE[it.freq] && it.remind === undefined) it.remind = true;
@@ -1445,6 +1647,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const freq = (preset && preset.freq) || itemFilter.freq || 'monthly';
     const it = Object.assign({ id: newId(), freq, cat: itemFilter.cat && itemFilter.cat !== '未分類' ? itemFilter.cat : '', label: '', note: '', active: true, lead: 3, remind: !!REMINDABLE[freq] }, preset || {});
     applyFreqDefaults(it);
+    if (it.cat && !workCats.includes(it.cat)) workCats.push(it.cat);
     const idx = afterId ? workItems.findIndex(x => x.id === afterId) : -1;
     if (idx >= 0) workItems.splice(idx + 1, 0, it); else workItems.push(it);
     if (!preset) {
@@ -1462,7 +1665,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (!it || !el.dataset.f) return;
     const f = el.dataset.f;
     if (el.tagName === 'TEXTAREA') autoSize(el);
-    if (f === 'label' || f === 'note' || f === 'cat') {
+    if (f === 'label' || f === 'note') {
       it[f] = el.value;
       saveWorkItemsSoon(1200);
     }
@@ -1475,6 +1678,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (f === 'active' || f === 'remind') it[f] = el.checked;
     else if (f === 'freq') { it.freq = el.value; applyFreqDefaults(it); rerender = true; }
     else if (f === 'day' || f === 'interval') it[f] = Math.max(1, parseInt(el.value, 10) || 1);
+    else if (f === 'qm') { it.qm = Math.min(3, Math.max(1, parseInt(el.value, 10) || 3)); el.title = QM_TEXT[it.qm]; }
     else if (f === 'lead') it.lead = Math.max(0, parseInt(el.value, 10) || 0);
     else if (f === 'dates') {
       const ds = parseDates(el.value);
@@ -1482,7 +1686,15 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       el.classList.remove('bad'); it.dates = ds; el.value = datesText(ds); itemMsg('');
     }
     else if (f === 'time' || f === 'unit' || f === 'anchor') it[f] = el.value;
-    else if (f === 'label' || f === 'note' || f === 'cat') { it[f] = el.value.trim(); if (f === 'cat') rerender = true; }
+    else if (f === 'cat') {
+      if (el.value === '__new__') {
+        const name = askNewCat();
+        if (!name) { el.value = it.cat || ''; return; }
+        it.cat = name;
+      } else it.cat = el.value;
+      rerender = true;
+    }
+    else if (f === 'label' || f === 'note') it[f] = el.value.trim();
     if (rerender) renderItems();
     else if (f === 'active') el.closest('tr').classList.toggle('inactive', !el.checked);
     saveWorkItemsSoon(300);
@@ -1587,7 +1799,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
 
   function exportBackup() {
     if (!workItems) { itemMsg('資料尚未載入', true); return; }
-    const data = { type: 'lz_work_items_backup', version: 1, exported_at: new Date().toISOString(), items: workItems,
+    const data = { type: 'lz_work_items_backup', version: 1, exported_at: new Date().toISOString(), items: workItems, cats: workCats,
       reminders: remCfg ? { tasks: remCfg.tasks || [], settings: remCfg.settings || {} } : null };
     download(JSON.stringify(data, null, 2), `工作事項表備份_${stamp()}.json`, 'application/json;charset=utf-8');
     itemMsg(`已下載備份檔（${workItems.length} 項），請存放在安全的資料夾`);
@@ -1606,6 +1818,8 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       if (data.type === 'lz_work_items_backup' && Array.isArray(data.items)) {
         if (!confirm(`備份時間：${when}\n內含 ${data.items.length} 項工作事項。\n\n還原後會「取代」目前的 ${workItems.length} 項，確定要還原嗎？\n（建議先按「下載備份檔」保存目前狀態）`)) return;
         workItems = data.items;
+        workCats = Array.isArray(data.cats) ? data.cats : [];
+        syncCatList();
         if (data.reminders && remCfg && window.LZ_REMIND) {
           remCfg.tasks = data.reminders.tasks || [];
           if (data.reminders.settings) remCfg.settings = Object.assign({}, remCfg.settings, data.reminders.settings);
@@ -1665,6 +1879,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     let total = 0, done = 0;
     workItems.filter(isOn).forEach(it => {
       if (it.freq === 'monthly') for (let m = 1; m <= 12; m++) { total++; if (monthlyEntry(currentRocYear, m, it.id).done) done++; }
+      else if (it.freq === 'quarterly') quarterMonths(it).forEach(m => { total++; if (monthlyEntry(currentRocYear, m, it.id).done) done++; });
       else if (it.freq === 'yearly') (it.dates || []).forEach(([m]) => { total++; if (yearlyEntry(currentRocYear, m, it.id).done) done++; });
     });
     document.getElementById('sumYear').textContent = total ? Math.round(done / total * 100) + '%' : '0%';
@@ -1727,7 +1942,10 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       if (it.freq === 'monthly') for (let m = 1; m <= 12; m++) {
         const e = monthlyEntry(currentRocYear, m, it.id);
         rows.push({ roc_year: currentRocYear, scope_type: 'monthly', scope_key: 'M' + pad(m), task_key: it.id, task_label: it.label, is_done: e.done, note: e.note });
-      } else if (it.freq === 'yearly') (it.dates || []).forEach(([m]) => {
+      } else if (it.freq === 'quarterly') quarterMonths(it).forEach(m => {
+        const e = monthlyEntry(currentRocYear, m, it.id);
+        rows.push({ roc_year: currentRocYear, scope_type: 'monthly', scope_key: 'M' + pad(m), task_key: it.id, task_label: it.label, is_done: e.done, note: e.note });
+      }); else if (it.freq === 'yearly') (it.dates || []).forEach(([m]) => {
         const e = yearlyEntry(currentRocYear, m, it.id);
         rows.push({ roc_year: currentRocYear, scope_type: 'yearly', scope_key: 'M' + pad(m), task_key: it.id, task_label: it.label, is_done: e.done, note: e.note });
       });
