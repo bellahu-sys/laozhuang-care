@@ -413,6 +413,41 @@ function normalize(){
   if (!state.plans.some(p => p.id === state.activePlan)) state.activePlan = state.plans[0].id;
 }
 
+/* ===== 115 年關懷計畫（實際核銷用的課程名稱與說明）：只新增一次，不動其他年度 ===== */
+const CARE115 = [
+  { day:'週一', time:'08:30-10:30', instructor:'林熙鈴', category:'肌力訓練', courseName:'音樂趣味肌力訓練',
+    outline:'課程內容主要是帶領長輩運動，增加肌力訓練。' },
+  { day:'週二', time:'09:30-11:30', instructor:'張國堂', category:'環境教育', courseName:'環境教育',
+    outline:'介紹台灣各區的地理環境、歷史背景，以及各縣市所盛產的水果、食物。' },
+  { day:'週三', time:'09:30-11:30', instructor:'鄧美續', category:'手作DIY', courseName:'活躍老化',
+    outline:'藉平常日常生活可以利用之資源，由勞作與遊戲的方法教導於長輩，讓長輩們可以手腦並用。' },
+  { day:'週四', time:'09:30-10:30', instructor:'蔡牡蓮', category:'舞蹈運動', courseName:'運動有夠讚',
+    outline:'藉由音樂來帶動唱，有時會配合自己帶的樂器，與手腳動作來達到學習的效果。' },
+  { day:'週五', time:'09:00-10:00', instructor:'黃仲慧', category:'繪畫勞作', courseName:'手作課程',
+    outline:'課程內容讓長輩藉由一些簡單的畫畫或剪貼來動動腦。' }
+];
+async function ensureCare115(){
+  if (!state || state.seedCare115) return false;
+  if (state.plans.some(p => p.kind === 'care' && String(p.year) === '115')){ state.seedCare115 = true; return true; }
+  await makeBackup('新增前', '加入 115 年關懷計畫前');
+  const ref = state.plans.find(p => p.kind === 'care') || state.plans[0] || {};
+  const plan = {
+    id: uid(), name: '關懷據點計畫（長照核銷）', kind: 'care', year: '115', period: '115年1月至12月',
+    unit: ref.unit || '', place: ref.place || '',
+    note: '115 年實際核銷用的課程名稱與說明（由系統加入，可自行修改）。',
+    courses: CARE115.map(o => mkCourse({
+      day: o.day, time: o.time, instructor: o.instructor, category: o.category, courseName: o.courseName,
+      themes: [T(o.courseName, '', ['115'])], outline: o.outline,
+      period: '115年1月至12月\n每' + o.day + '上午' + o.time + '，遇國定假日停課',
+      bio: KNOWN_BIO[o.instructor] || o.instructor, remark: CARE_REMARK
+    }))
+  };
+  const idx = state.plans.findIndex(p => p.kind === 'care');
+  state.plans.splice(idx >= 0 ? idx : 0, 0, plan);   // 放在 116 年關懷計畫前面，目前編輯的計畫不變
+  state.seedCare115 = true;
+  return true;
+}
+
 /* ===== 讀寫 ===== */
 function readLocal(){ try { const s = localStorage.getItem(LS_KEY); return s ? JSON.parse(s) : null; } catch(e){ return null; } }
 function writeLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e){} }
@@ -425,6 +460,7 @@ async function load(){
       if (error) throw error;
       if (data && data.data){ state = data.data; normalize(); setStatus('已從雲端載入', 'ok'); }
       else { state = defaultState(); normalize(); await saveNow(); }
+      if (await ensureCare115()) await saveNow();
     } catch(e){
       console.error(e);
       state = readLocal() || defaultState(); normalize();

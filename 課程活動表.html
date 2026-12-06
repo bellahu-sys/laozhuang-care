@@ -691,7 +691,8 @@
     // 固定分類（肌力訓練、環境教育…）：取自「課程主題管理」同年度關懷計畫，依星期對應
     const catByDay = {}, careByDay = {}, careCourses = [];
     const plans = (th.data && th.data.data && th.data.data.plans) || [];
-    const care = plans.find(p => p.kind === 'care' && String(p.year) === String(currentYear)) || plans.find(p => p.kind === 'care');
+    // 只用同年度的關懷計畫（不會拿別的年度的說明來用）
+    const care = plans.find(p => p.kind === 'care' && String(p.year) === String(currentYear));
     if (care) (care.courses || []).forEach(c => {
       if (c.enabled === false) return;
       careCourses.push(c);
@@ -746,7 +747,7 @@
     }
 
     // 課程說明：每天一行「分類（主題）：授課內容大綱」，大綱取自課程主題管理
-    const oldLines = stripAutoNotes(courseNotes).split('\n').map(l => l.trim()).filter(Boolean);
+    const oldLines = stripAutoNotes(courseNotes).split('\n').map(l => l.trim().replace(/^\d+[\.、．]\s*/, '')).filter(Boolean);
     const descLines = [];
     for (let d = 1; d <= 5; d++) {
       const list = days[d];
@@ -762,9 +763,9 @@
       if (!outline) {
         const keys = [cat, ...names].filter(Boolean);
         const old = oldLines.find(l => keys.some(k => l.startsWith(k + '：') || l.startsWith(k)));
-        outline = old ? old.replace(/^[^：]*：/, '') : '（課程主題管理尚未填寫這門課的授課內容大綱）';
+        outline = old ? old.replace(/^[^：]*：/, '') : `（課程主題管理 ${currentYear} 年關懷計畫尚未填寫這門課的授課內容大綱）`;
       }
-      descLines.push(`${label}：${outline}`);
+      descLines.push(`${descLines.length + 1}. ${label}：${outline}`);
     }
 
     // 自動說明：課表異動、停課
