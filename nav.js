@@ -104,10 +104,16 @@
   }
   if (pageGroup) store('lz_nav_group', pageGroup.key);
 
+  /* ========== 全站字體（只要改這裡，所有頁面與導覽列一起變） ========== */
+  var LZ_BASE_FONT = 17;   // 全站基準字級（px）：原本瀏覽器預設 16；覺得太小改 18，太大改 16
+  var LZ_FONT = '"Microsoft JhengHei","微軟正黑體","PingFang TC",sans-serif';
+
   /* ========== 樣式 ========== */
   var CSS = [
+    '@media screen{html{font-size:' + LZ_BASE_FONT + 'px}}',
+    'body{font-family:' + LZ_FONT + ';-webkit-font-smoothing:antialiased}',
     'html{scroll-padding-top:calc(var(--lz-nav-h,90px) + 12px)}',
-    '#lz-nav,#lz-nav *{box-sizing:border-box;font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif}',
+    '#lz-nav,#lz-nav *{box-sizing:border-box;font-family:' + LZ_FONT + '}',
     '#lz-nav{position:sticky;top:0;z-index:800;background:rgba(231,236,241,.95);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid #cfd8e1;box-shadow:0 6px 18px rgba(35,48,61,.07)}',
     '#lz-nav .lz-top{color:#23303d;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}',
     '#lz-nav .lz-brand{display:inline-flex;align-items:baseline;gap:10px;color:#2f4d69;text-decoration:none}',
