@@ -122,6 +122,9 @@
     '#lz-nav #lz-remind-btn{border-color:#c6d1dc}',
     '#lz-nav #lz-remind-btn .lz-badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#e4f06e;color:#23303d;font-size:.78rem;font-weight:700;line-height:1.5;text-align:center}',
     '#lz-nav #lz-remind-btn.has-urgent .lz-badge{background:#b0646e;color:#fff}',
+    '#lz-nav #lz-memo-btn{background:#a7804f;border-color:#a7804f;color:#fff}',
+    '#lz-nav #lz-memo-btn:hover{background:#7a5a33;border-color:#7a5a33;color:#fff}',
+    '#lz-nav #lz-memo-btn .lz-badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#fff;color:#7a5a33;font-size:.78rem;font-weight:700;line-height:1.5;text-align:center}',
     '#lz-nav .lz-dd{display:none;position:absolute;top:calc(100% + 6px);left:0;background:#f2f5f8;border-radius:14px;box-shadow:0 14px 34px rgba(35,48,61,.16);border:1px solid #cfd8e1;padding:8px;z-index:810;align-items:flex-start}',
     '#lz-nav .lz-dd::before{content:"";position:absolute;left:0;right:0;top:-8px;height:8px}',
     '#lz-nav .lz-item.open>.lz-dd{display:flex}',
@@ -209,6 +212,26 @@
       });
       menu.appendChild(item);
     });
+    // 「＋ 備忘」：隨手記下只做一次的事（由 reminders.js 跳出輸入框；載入失敗時改開待辦備忘頁）
+    var mItem = el('div', 'lz-item');
+    var mBtn = el('button', 'lz-btn');
+    mBtn.type = 'button';
+    mBtn.id = 'lz-memo-btn';
+    mBtn.title = '隨手記下要做的事，到時候會跳出提醒（手機也能用）';
+    mBtn.appendChild(document.createTextNode('＋ 備忘'));
+    var mBadge = el('span', 'lz-badge');
+    mBadge.style.display = 'none';
+    mBadge.title = '今天要做（含已過期）的待辦備忘';
+    mBtn.appendChild(mBadge);
+    mBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      closeAll();
+      if (window.LZ_REMIND && window.LZ_REMIND.openMemo) window.LZ_REMIND.openMemo();
+      else location.href = '待辦備忘.html';
+    });
+    mItem.appendChild(mBtn);
+    menu.appendChild(mItem);
+
     // 提醒按鈕：永遠顯示；提醒內容由 reminders.js 提供，載入失敗時點擊會說明原因
     var rItem = el('div', 'lz-item');
     var rBtn = el('button', 'lz-btn');

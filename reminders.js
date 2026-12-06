@@ -656,6 +656,7 @@
     '#lz-remind-box .rm-foot a{color:#2c5e4f;font-weight:bold;text-decoration:none}',
     '#lz-memo-fab{position:fixed;right:18px;bottom:18px;z-index:1100;border:none;border-radius:999px;background:#b45309;color:#fff;font-family:"Microsoft JhengHei",sans-serif;font-weight:bold;font-size:.95rem;padding:11px 18px;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer}',
     '#lz-memo-fab:hover{background:#92400e}',
+    '#lz-memo-box .mm-head{background:#a7804f!important}',
     '#lz-memo-ov{display:none;position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:1250;align-items:flex-start;justify-content:center;padding:60px 12px 20px;overflow-y:auto}',
     '#lz-memo-ov.open{display:flex}',
     '#lz-memo-ov,#lz-memo-ov *{box-sizing:border-box;font-family:"Microsoft JhengHei",sans-serif}',
@@ -702,6 +703,14 @@
   }
 
   function updateBadge() {
+    // 導覽列「＋ 備忘」上的數字：今天要做（含已過期）的備忘
+    var mb = document.getElementById('lz-memo-btn');
+    var mbb = mb && mb.querySelector('.lz-badge');
+    if (mbb) {
+      var mn = state.items.filter(function (x) { return x.kind === 'memo' && x.memoDue; }).length;
+      mbb.textContent = mn;
+      mbb.style.display = mn > 0 ? 'inline-block' : 'none';
+    }
     if (!ui.btn || !ui.badge) return;
     var n = state.visible.length;
     var urgent = state.visible.some(function (x) { return x.level === 'urgent'; });
@@ -854,6 +863,8 @@
     setTimeout(function () { u.ov.querySelector('#mm-text').focus(); }, 50);
   }
   function addFab() {
+    // 導覽列已有「＋ 備忘」按鈕時，不再顯示右下角的浮動按鈕
+    if (document.getElementById('lz-memo-btn')) return;
     if (document.getElementById('lz-memo-fab') || document.body.getAttribute('data-lz-memo-fab') === 'off') return;
     buildUi();
     var b = document.createElement('button');
