@@ -739,6 +739,7 @@
     .rem-drag-block:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
     .rem-drag-block:active { cursor: grabbing; }
     .rem-drag-note { font-size: 0.78rem; font-weight: normal; color: #475569; margin-top: 3px; }
+    .rem-drag-acts { display: inline-flex; gap: 8px; }
     .rem-drag-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 5px; font-size: 0.75rem; color: #64748b; }
 
     @media print {
@@ -1865,7 +1866,7 @@
     } else {
       wrap.innerHTML = reminderPresets.map(p => `
         <button type="button" class="rem-row${p.id === selectedPresetId ? ' is-sel' : ''}" onclick="selectReminderPreset('${p.id}')"
-                title="${escapeHtml(p.title)}${p.note ? '（' + escapeHtml(p.note) + '）' : ''}">
+                title="${p.id === selectedPresetId ? '再點一次取消選取' : escapeHtml(p.title) + (p.note ? '（' + escapeHtml(p.note) + '）' : '')}">
           <span class="preset-dot" style="background:${escapeHtml(p.color)};"></span>
           <span class="rem-row-title">${escapeHtml(p.title)}</span>
           ${p.note ? `<span class="rem-row-note">${escapeHtml(p.note)}</span>` : ''}
@@ -1875,8 +1876,13 @@
     renderPresetDragBox();
   }
 
+  // 點選一項出現積木；再點同一項或按「取消」就收起
   function selectReminderPreset(presetId) {
-    selectedPresetId = presetId;
+    selectedPresetId = (selectedPresetId === presetId) ? '' : presetId;
+    renderReminderPresets();
+  }
+  function clearPresetSelection() {
+    selectedPresetId = '';
     renderReminderPresets();
   }
 
@@ -1899,7 +1905,10 @@
       </div>
       <div class="rem-drag-foot">
         <span>↑ 按住拖到日期（可拖多天）</span>
-        <button type="button" class="link-btn" onclick="applyReminderPreset('${p.id}')" title="帶到下方「自訂提醒」改標題或備註後再拖">改內容再拖</button>
+        <span class="rem-drag-acts">
+          <button type="button" class="link-btn" onclick="applyReminderPreset('${p.id}')" title="帶到下方「自訂提醒」改標題或備註後再拖">改內容</button>
+          <button type="button" class="link-btn link-del" onclick="clearPresetSelection()" title="取消選取，收起這塊積木">取消</button>
+        </span>
       </div>`;
   }
 
