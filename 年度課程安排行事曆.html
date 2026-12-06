@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>年度課程安排行事曆 ｜ 老庄社區照顧關懷據點</title>
   <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="office-calendar.js"></script>
   <style>
@@ -712,6 +713,34 @@
     .month-tab.oc-miss.active { background: #dc2626; color: #fff; border-color: #dc2626; }
     @media print { .holiday-tag.is-open, .makeup-tag.is-open { border: none; } }
 
+    .cloud-save-status { font-size: 0.78rem; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 999px; padding: 1px 9px; }
+    .cloud-save-status:empty { display: none; }
+    .cloud-save-status.is-err { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
+    /* ===== 常用課程、計畫名稱、常用提醒清單 ===== */
+    .fav-box { margin-bottom: 10px; padding: 7px 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 7px; }
+    .fav-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; font-weight: bold; color: #475569; margin-bottom: 5px; }
+    .fav-acts { display: inline-flex; gap: 6px; }
+    .link-btn.link-del { color: #b91c1c; }
+    .left-dock-panel .fav-box select { padding: 5px 7px; font-size: 0.84rem; }
+    .chip-plan-name { font-size: 0.72rem; color: #475569; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sum-item-plan { font-size: 0.74rem; color: #475569; }
+    .rem-list-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; font-weight: bold; color: #475569; margin-bottom: 5px; }
+    .rem-list { border: 1px solid #e2e8f0; border-radius: 7px; background: #fff; max-height: 232px; overflow-y: auto; }
+    .rem-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: none; border-bottom: 1px solid #f1f5f9; background: transparent; text-align: left; font-size: 0.85rem; color: #1e293b; cursor: pointer; }
+    .rem-row:last-child { border-bottom: none; }
+    .rem-row:hover { background: #f8fafc; }
+    .rem-row.is-sel { background: #ecfdf5; font-weight: bold; box-shadow: inset 3px 0 0 var(--primary); }
+    .rem-row-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rem-row-note { margin-left: auto; font-size: 0.74rem; color: #94a3b8; font-weight: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+    .rem-empty { padding: 12px; text-align: center; color: #94a3b8; font-size: 0.8rem; }
+    .rem-drag-box { margin: 8px 0 10px 0; }
+    .rem-drag-empty { padding: 12px 8px; border: 1.5px dashed #cbd5e1; border-radius: 7px; color: #94a3b8; font-size: 0.8rem; text-align: center; }
+    .rem-drag-block { padding: 9px 11px; border-radius: 8px; border: 1px solid #cbd5e1; border-left: 5px solid #e11d48; cursor: grab; user-select: none; font-weight: bold; font-size: 0.9rem; transition: transform 0.12s, box-shadow 0.12s; }
+    .rem-drag-block:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+    .rem-drag-block:active { cursor: grabbing; }
+    .rem-drag-note { font-size: 0.78rem; font-weight: normal; color: #475569; margin-top: 3px; }
+    .rem-drag-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 5px; font-size: 0.75rem; color: #64748b; }
+
     @media print {
       @page { size: A4 landscape; margin: 8mm; }
       .left-dock-panel, .summary-top-box, .summary-fold, .summary-panel, .sticky-cal-nav, .batch-bar, .action-row, .cal-actions, .no-print, .add-day-btn, .btn-link-report { display: none !important; }
@@ -747,12 +776,26 @@
 
       <!-- 課程積木 -->
       <div class="dock-pane" id="dockPaneCourse">
+        <div class="fav-box">
+          <div class="fav-head">
+            <span>常用課程（雲端儲存）</span>
+            <span class="fav-acts">
+              <button type="button" class="link-btn" onclick="saveCourseFav()" title="把下方目前填的內容存成常用，明年選一下就能帶入">存為常用</button>
+              <button type="button" class="link-btn link-del" onclick="deleteCourseFav()" title="刪除選單中目前選的常用課程">刪除</button>
+            </span>
+          </div>
+          <select id="courseFavSelect" onchange="applyCourseFav(this.value)"></select>
+        </div>
         <div class="f-row">
-          <label class="f-lbl" for="planTypeInput">計畫</label>
+          <label class="f-lbl" for="planTypeInput">計畫來源</label>
           <div class="f-inline">
             <select id="planTypeInput"></select>
-            <button type="button" class="link-btn" onclick="openPlanManagerModal()" title="新增或刪除計畫類別">管理</button>
+            <button type="button" class="link-btn" onclick="openPlanManagerModal()" title="新增或刪除計畫來源">管理</button>
           </div>
+        </div>
+        <div class="f-row">
+          <label class="f-lbl" for="planNameInput">計畫名稱</label>
+          <input type="text" id="planNameInput" list="planNameDatalist" placeholder="選填，核銷文件上的計畫名稱">
         </div>
         <div class="f-row">
           <label class="f-lbl" for="coursePrefixInput">課程名稱</label>
@@ -780,6 +823,7 @@
           <label class="f-lbl" for="instructorInput">講師</label>
           <input type="text" id="instructorInput" list="instructorDatalist" placeholder="輸入或選擇講師">
           <datalist id="instructorDatalist"></datalist>
+          <datalist id="planNameDatalist"></datalist>
         </div>
         <div class="f-row">
           <label class="f-lbl">排法</label>
@@ -800,9 +844,13 @@
 
       <!-- 提醒積木 -->
       <div class="dock-pane" id="dockPaneReminder" style="display:none;">
-        <div class="dock-hint">常用提醒：按住拖到日期即可加入；點一下可帶到下方修改。</div>
-        <div class="preset-chip-wrap" id="reminderPresetChips"></div>
-        <details class="dock-more" id="reminderEditBox" open>
+        <div class="rem-list-head">
+          <span>常用提醒（點選一項）</span>
+          <button type="button" class="link-btn" onclick="openPresetManagerModal()" title="新增、修改、刪除常用提醒">管理</button>
+        </div>
+        <div class="rem-list" id="reminderPresetChips"></div>
+        <div class="rem-drag-box" id="remDragBox"></div>
+        <details class="dock-more" id="reminderEditBox">
           <summary>自訂提醒（可直接拖曳，不一定要存）</summary>
           <div class="f-row">
             <label class="f-lbl" for="reminderTitleInput">標題</label>
@@ -835,7 +883,6 @@
           </div>
           <button type="button" class="btn btn-outline btn-block btn-sm" onclick="addOrUpdateReminderPreset()">另存到常用提醒（以後重複使用）</button>
         </details>
-        <button type="button" class="token-mini-btn" style="margin-top:8px;" onclick="openPresetManagerModal()">管理清單（修改、刪除）</button>
       </div>
     </div>
   </div>
@@ -851,6 +898,7 @@
           <option value="117">117 年 (2028)</option>
         </select>
         <span id="syncStatus" class="sync-status"></span>
+        <span id="cloudSaveStatus" class="cloud-save-status" title="計畫來源、常用課程、常用提醒、待排積木、關懷課表等設定都存在雲端"></span>
       </div>
       <div class="no-print cal-actions">
         <button type="button" class="btn btn-outline btn-sm" onclick="printCalendarNow()">列印</button>
@@ -964,13 +1012,17 @@
     <input type="hidden" id="modalDateIso">
     <div class="form-row-2 form-group">
       <div>
-        <label>項目類別</label>
+        <label>計畫來源</label>
         <select id="modalPlanType" onchange="onModalPlanTypeChange()"></select>
       </div>
-      <div>
-        <label id="modalNameLabel">課程分類（核銷合併計算）</label>
-        <input type="text" id="modalCourseName" placeholder="如：老幼同樂 或 多元1-1">
+      <div id="modalPlanNameGroup">
+        <label>計畫名稱（選填）</label>
+        <input type="text" id="modalPlanName" list="planNameDatalist" placeholder="核銷文件上的計畫名稱">
       </div>
+    </div>
+    <div class="form-group">
+      <label id="modalNameLabel">課程分類（核銷合併計算）</label>
+      <input type="text" id="modalCourseName" placeholder="如：老幼同樂 或 多元1-1">
     </div>
     <div class="form-group" id="modalTopicGroup">
       <label>課程主題（選填）</label>
@@ -1097,6 +1149,291 @@
 
   let coursePlans = [];
 
+  // ===== 計畫名稱（核銷文件用）：存在 course_schedules.plan_name =====
+  // 資料庫還沒有這個欄位時，先存其他資料，並提示要執行的 SQL
+  let planNameColOk = true;
+  const PLAN_NAME_SQL = 'alter table course_schedules add column if not exists plan_name text;';
+  function isPlanNameColErr(err) { return !!err && /plan_name/i.test(String(err.message || '') + ' ' + String(err.details || '')); }
+  function stripPlanName(rows) { return rows.map(r => { const o = { ...r }; delete o.plan_name; return o; }); }
+  function warnPlanNameCol() {
+    if (warnPlanNameCol.shown) return;
+    warnPlanNameCol.shown = true;
+    alert('資料庫還沒有「計畫名稱」欄位，這次先儲存其他資料，計畫名稱沒有存到。\n\n請到 Supabase → SQL Editor 執行下面這一行，之後就能儲存計畫名稱：\n\n' + PLAN_NAME_SQL);
+  }
+  async function csInsert(rows) {
+    if (!planNameColOk) return supabaseClient.from('course_schedules').insert(stripPlanName(rows));
+    const res = await supabaseClient.from('course_schedules').insert(rows);
+    if (res.error && isPlanNameColErr(res.error)) {
+      planNameColOk = false;
+      warnPlanNameCol();
+      return supabaseClient.from('course_schedules').insert(stripPlanName(rows));
+    }
+    return res;
+  }
+  async function csUpdate(patch, id) {
+    const first = planNameColOk ? patch : stripPlanName([patch])[0];
+    const res = await supabaseClient.from('course_schedules').update(first).eq('id', id);
+    if (res.error && planNameColOk && isPlanNameColErr(res.error)) {
+      planNameColOk = false;
+      warnPlanNameCol();
+      return supabaseClient.from('course_schedules').update(stripPlanName([patch])[0]).eq('id', id);
+    }
+    return res;
+  }
+  // 計畫名稱下拉提示：今年已用過的、常用課程、待排積木裡的
+  function renderPlanNameDatalist() {
+    const dl = document.getElementById('planNameDatalist');
+    if (!dl) return;
+    const m = new Map();
+    const add = (n, src) => { n = String(n || '').trim(); if (n && !m.has(n)) m.set(n, src || ''); };
+    yearCourses.forEach(c => add(c.plan_name, isCancelled(c) ? origPlanOf(c) : c.plan_type));
+    courseFavs.forEach(f => add(f.planName, f.planType));
+    dragBlocks.forEach(b => add(b.planName, b.planType));
+    dl.innerHTML = [...m.entries()].map(([n, src]) => `<option value="${escapeHtml(n)}"${src ? ` label="${escapeHtml(src)}"` : ''}>`).join('');
+  }
+
+  // =========================================================================
+  // 雲端即時儲存：本頁的設定與清單一律存在 Supabase（daily_work_checklists，scope_type = 'calendar_setting'）
+  // 瀏覽器只當暫存；開頁時以雲端為準，修改後立即寫回雲端，換電腦也看得到
+  // =========================================================================
+  const CLOUD_YEAR = 0;                  // 全站共用設定，不分年度
+  const CLOUD_SCOPE = 'calendar_setting';
+  const CLOUD_KEYS = {
+    'lz_drag_blocks_v3': '待排課程積木',
+    'lz_course_plans_v1': '計畫來源清單',
+    'lz_reminder_presets_v1': '常用提醒',
+    'lz_reminder_blocks_v2': '提醒積木',
+    'lz_course_favs_v1': '常用課程',
+    'lz_care_weekday_config_v1': '週一至週五固定關懷課',
+    'lz_flag_care_fixed': '待指派講師標示設定'
+  };
+  // 第一次同步時，把這台電腦原有的清單和雲端合併（依名稱或代號去重，不會蓋掉別台電腦的資料）
+  const CLOUD_MERGE_ID = {
+    'lz_drag_blocks_v3': 'id', 'lz_course_plans_v1': 'value', 'lz_reminder_presets_v1': 'title',
+    'lz_reminder_blocks_v2': 'id', 'lz_course_favs_v1': 'name'
+  };
+  const CLOUD_MERGED_FLAG = 'lz_cloud_merged_calendar_v1';
+  const CLOUD_DIRTY_KEY = 'lz_cloud_dirty_calendar_v1';   // 還沒成功寫進雲端的項目（離線或失敗時）
+  const cloudTimers = {};
+  let cloudPending = 0;
+  let lastCloudLoad = 0;
+
+  function cloudDirty() { try { return JSON.parse(localStorage.getItem(CLOUD_DIRTY_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function setCloudDirty(key, on) {
+    const d = cloudDirty();
+    if (on) d[key] = 1; else delete d[key];
+    localStorage.setItem(CLOUD_DIRTY_KEY, JSON.stringify(d));
+  }
+  function cloudBadge(text, isErr) {
+    const el = document.getElementById('cloudSaveStatus');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('is-err', !!isErr);
+  }
+  function hhmm() { const d = new Date(); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function mergeLists(cloudArr, localArr, idField) {
+    const out = Array.isArray(cloudArr) ? [...cloudArr] : [];
+    const seen = new Set(out.map(x => x && x[idField]));
+    (Array.isArray(localArr) ? localArr : []).forEach(x => {
+      if (x && x[idField] != null && !seen.has(x[idField])) { out.push(x); seen.add(x[idField]); }
+    });
+    return out;
+  }
+
+  // 讀取雲端設定，寫進瀏覽器暫存；回傳是否成功
+  async function loadCloudSettings() {
+    try {
+      const { data, error } = await supabaseClient.from('daily_work_checklists')
+        .select('scope_key,note').eq('roc_year', CLOUD_YEAR).eq('scope_type', CLOUD_SCOPE);
+      if (error) throw error;
+      const firstSync = localStorage.getItem(CLOUD_MERGED_FLAG) !== '1';
+      const dirty = cloudDirty();
+      const found = new Set();
+      (data || []).forEach(r => {
+        const k = r.scope_key;
+        if (!CLOUD_KEYS[k] || r.note == null) return;
+        found.add(k);
+        const localVal = localStorage.getItem(k);
+        if (dirty[k] && localVal != null) { cloudQueue(k); return; }          // 這台電腦有還沒上傳的修改 → 以本機為準並上傳
+        if (firstSync && CLOUD_MERGE_ID[k] && localVal != null && localVal !== r.note) {
+          let merged = null;
+          try { merged = mergeLists(JSON.parse(r.note), JSON.parse(localVal), CLOUD_MERGE_ID[k]); } catch (e) {}
+          if (merged) {
+            const mergedStr = JSON.stringify(merged);
+            localStorage.setItem(k, mergedStr);
+            if (mergedStr !== r.note) cloudQueue(k);
+            return;
+          }
+        }
+        localStorage.setItem(k, r.note);
+      });
+      // 雲端還沒有、這台電腦有 → 上傳
+      Object.keys(CLOUD_KEYS).forEach(k => { if (!found.has(k) && localStorage.getItem(k) != null) cloudQueue(k); });
+      localStorage.setItem(CLOUD_MERGED_FLAG, '1');
+      lastCloudLoad = Date.now();
+      cloudBadge('設定已與雲端同步 ' + hhmm());
+      return true;
+    } catch (e) {
+      cloudBadge('雲端設定讀取失敗，暫用這台電腦上次的資料', true);
+      console.warn('雲端設定讀取失敗', e);
+      return false;
+    }
+  }
+
+  // 修改後呼叫：先存暫存，再寫回雲端
+  function cloudSet(key, str) {
+    localStorage.setItem(key, str);
+    setCloudDirty(key, true);
+    cloudQueue(key);
+  }
+  function cloudQueue(key) {
+    setCloudDirty(key, true);
+    clearTimeout(cloudTimers[key]);
+    cloudBadge('設定儲存中…');
+    cloudTimers[key] = setTimeout(() => cloudPush(key), 300);
+  }
+  async function cloudPush(key) {
+    delete cloudTimers[key];
+    const val = localStorage.getItem(key);
+    if (val == null) return;
+    cloudPending++;
+    let error = null;
+    try {
+      ({ error } = await supabaseClient.from('daily_work_checklists').upsert([{
+        roc_year: CLOUD_YEAR, scope_type: CLOUD_SCOPE, scope_key: key, task_key: 'data',
+        task_label: CLOUD_KEYS[key] || key, is_done: true, note: val, updated_at: new Date().toISOString()
+      }], { onConflict: 'roc_year,scope_type,scope_key,task_key' }));
+    } catch (e) { error = e; }
+    cloudPending--;
+    if (error) {
+      cloudBadge(`「${CLOUD_KEYS[key] || key}」雲端儲存失敗，連上網路後會自動重試`, true);
+      console.warn('雲端儲存失敗', key, error);
+      return;
+    }
+    if (localStorage.getItem(key) === val) setCloudDirty(key, false);
+    if (!cloudPending && !Object.keys(cloudTimers).length) {
+      const left = Object.keys(cloudDirty());
+      cloudBadge(left.length ? '部分設定尚未存到雲端，會自動重試' : '設定已存到雲端 ' + hhmm(), !!left.length);
+    }
+  }
+  function retryDirtyCloud() { Object.keys(cloudDirty()).forEach(k => { if (CLOUD_KEYS[k]) cloudQueue(k); }); }
+  window.addEventListener('online', retryDirtyCloud);
+  window.addEventListener('beforeunload', (e) => {
+    if (cloudPending || Object.keys(cloudTimers).length) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // 由瀏覽器暫存（已同步雲端）取出本頁所有設定
+  function applySettingsFromCache() {
+    const parse = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+    const blocks = parse('lz_drag_blocks_v3');
+    dragBlocks = Array.isArray(blocks) ? blocks : [];
+    const plans = parse('lz_course_plans_v1');
+    coursePlans = (Array.isArray(plans) && plans.length) ? plans : [...DEFAULT_COURSE_PLANS];
+    const presets = parse('lz_reminder_presets_v1');
+    reminderPresets = Array.isArray(presets) ? presets : [...DEFAULT_REMINDER_PRESETS];
+    const rems = parse('lz_reminder_blocks_v2');
+    reminderBlocks = Array.isArray(rems) ? rems : [...DEFAULT_REMINDER_BLOCKS];
+    const favs = parse(COURSE_FAV_KEY);
+    courseFavs = Array.isArray(favs) ? favs : [];
+    flagFixedCare = (localStorage.getItem('lz_flag_care_fixed') === '1');
+  }
+  function renderSettingsViews() {
+    const favSel = document.getElementById('courseFavSelect');
+    renderPlanSelectOptions();
+    renderCourseFavs(favSel ? favSel.value : '');
+    renderDragPool();
+    renderReminderPresets();
+    renderReminderPool();
+    renderMonthTabs();
+    renderCalendar();
+  }
+  // 回到這個分頁時，抓一次雲端最新設定（別台電腦改過也會更新）
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible') return;
+    if (cloudPending || Object.keys(cloudTimers).length || Date.now() - lastCloudLoad < 20000) return;
+    if (await loadCloudSettings()) { applySettingsFromCache(); renderSettingsViews(); }
+  });
+
+  // ===== 常用課程（每年都會用的課程設定，雲端儲存） =====
+  const COURSE_FAV_KEY = 'lz_course_favs_v1';
+  let courseFavs = [];
+  try {
+    courseFavs = JSON.parse(localStorage.getItem(COURSE_FAV_KEY) || '[]');
+    if (!Array.isArray(courseFavs)) courseFavs = [];
+  } catch (e) { courseFavs = []; }
+  function saveCourseFavsLocal() { cloudSet(COURSE_FAV_KEY, JSON.stringify(courseFavs)); }
+  function readCourseForm() {
+    const v = id => (document.getElementById(id)?.value || '').trim();
+    return {
+      planType: document.getElementById('planTypeInput').value,
+      planName: v('planNameInput'),
+      prefix: v('coursePrefixInput'),
+      topic: v('courseTopicInput'),
+      startNum: parseInt(v('startNumInput'), 10) || 1,
+      count: parseInt(v('totalCountInput'), 10) || 1,
+      reimburseTime: v('reimburseTimeInput') || '09:00-11:00',
+      actualTime: v('actualTimeInput'),
+      instructor: v('instructorInput'),
+      mode: getBlockMode()
+    };
+  }
+  function courseFavLabel(f) {
+    const range = f.count > 1 ? `第${f.startNum}～${f.startNum + f.count - 1}堂` : `第${f.startNum}堂`;
+    return `[${f.planType}] ${f.prefix}${f.topic ? '｜' + f.topic : ''}（${range}・${f.mode === 'single' ? '單堂' : '連續'}）`;
+  }
+  function renderCourseFavs(selId) {
+    const sel = document.getElementById('courseFavSelect');
+    if (!sel) return;
+    sel.innerHTML = `<option value="">${courseFavs.length ? '選一個常用課程帶入…' : '尚無常用課程（填好下方後按「存為常用」）'}</option>` +
+      courseFavs.map(f => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name || courseFavLabel(f))}</option>`).join('');
+    sel.value = (selId && courseFavs.some(f => f.id === selId)) ? selId : '';
+  }
+  function saveCourseFav() {
+    const f = readCourseForm();
+    if (!f.prefix) { alert('請先填寫課程名稱，再存為常用！'); return; }
+    const def = courseFavLabel(f);
+    const name = prompt('常用課程的名稱（會顯示在選單上）：', def);
+    if (name === null) return;
+    const nm = name.trim() || def;
+    const ex = courseFavs.find(x => x.name === nm);
+    if (ex && !confirm(`已有同名的常用課程「${nm}」，要用目前的內容覆蓋嗎？`)) return;
+    const item = Object.assign({ id: ex ? ex.id : 'fav_' + Date.now() }, f, { name: nm });
+    if (ex) courseFavs[courseFavs.indexOf(ex)] = item; else courseFavs.push(item);
+    saveCourseFavsLocal();
+    renderCourseFavs(item.id);
+    renderPlanNameDatalist();
+    setStatus(`已存為常用課程「${nm}」`);
+  }
+  function applyCourseFav(id) {
+    const f = courseFavs.find(x => x.id === id);
+    if (!f) return;
+    const planSel = document.getElementById('planTypeInput');
+    const planOk = [...planSel.options].some(o => o.value === f.planType);
+    if (planOk) planSel.value = f.planType;
+    const set = (elId, val) => { const el = document.getElementById(elId); if (el) el.value = val; };
+    set('planNameInput', f.planName || '');
+    set('coursePrefixInput', f.prefix || '');
+    set('courseTopicInput', f.topic || '');
+    set('startNumInput', f.startNum || 1);
+    set('totalCountInput', f.count || 1);
+    set('reimburseTimeInput', f.reimburseTime || '09:00-11:00');
+    set('actualTimeInput', f.actualTime || '');
+    set('instructorInput', f.instructor || '');
+    const r = document.querySelector(`input[name="blockMode"][value="${f.mode === 'single' ? 'single' : 'series'}"]`);
+    if (r) r.checked = true;
+    if (planOk) setStatus(`已帶入「${f.name || courseFavLabel(f)}」，按「＋ 產生積木」即可`);
+    else setStatus(`計畫來源「${f.planType}」已不在選單中，請按「管理」加回，或改選其他計畫來源`, true);
+  }
+  function deleteCourseFav() {
+    const sel = document.getElementById('courseFavSelect');
+    const f = courseFavs.find(x => x.id === sel.value);
+    if (!f) { alert('請先在「常用課程」選單選擇要刪除的項目'); return; }
+    if (!confirm(`確定要刪除常用課程「${f.name || courseFavLabel(f)}」嗎？（已排入行事曆的課程不受影響）`)) return;
+    courseFavs = courseFavs.filter(x => x.id !== f.id);
+    saveCourseFavsLocal();
+    renderCourseFavs();
+  }
+
   function pad2(n) { return String(n).padStart(2, '0'); }
 
   function setStatus(msg, isErr = false) {
@@ -1191,35 +1528,11 @@
     }
     currentMonth = monthNow;
 
-    const savedBlocks = localStorage.getItem('lz_drag_blocks_v3');
-    if (savedBlocks) {
-      try { dragBlocks = JSON.parse(savedBlocks); } catch (e) { dragBlocks = []; }
-    }
-
-    const savedPlans = localStorage.getItem('lz_course_plans_v1');
-    if (savedPlans) {
-      try { coursePlans = JSON.parse(savedPlans); } catch (e) { coursePlans = [...DEFAULT_COURSE_PLANS]; }
-    } else {
-      coursePlans = [...DEFAULT_COURSE_PLANS];
-    }
-    if (!Array.isArray(coursePlans) || coursePlans.length === 0) {
-      coursePlans = [...DEFAULT_COURSE_PLANS];
-    }
+    // 設定一律以雲端為準（第一次會把這台電腦原有的資料合併上傳）
+    await loadCloudSettings();
+    applySettingsFromCache();
     renderPlanSelectOptions();
-
-    const savedPresets = localStorage.getItem('lz_reminder_presets_v1');
-    if (savedPresets) {
-      try { reminderPresets = JSON.parse(savedPresets); } catch (e) { reminderPresets = [...DEFAULT_REMINDER_PRESETS]; }
-    } else {
-      reminderPresets = [...DEFAULT_REMINDER_PRESETS];
-    }
-
-    const savedReminders = localStorage.getItem('lz_reminder_blocks_v2');
-    if (savedReminders) {
-      try { reminderBlocks = JSON.parse(savedReminders); } catch (e) { reminderBlocks = [...DEFAULT_REMINDER_BLOCKS]; }
-    } else {
-      reminderBlocks = [...DEFAULT_REMINDER_BLOCKS];
-    }
+    renderCourseFavs();
 
     const { data: instData } = await supabaseClient.from('instructors').select('name').eq('status', '服務中');
     if (instData) {
@@ -1251,7 +1564,7 @@
   })();
 
   function saveCoursePlansLocal() {
-    localStorage.setItem('lz_course_plans_v1', JSON.stringify(coursePlans));
+    cloudSet('lz_course_plans_v1', JSON.stringify(coursePlans));
   }
 
   function getPlanColor(planVal) {
@@ -1301,6 +1614,7 @@
         .join('') + `<option value="提醒">行事曆提醒事項（不印簽到表）</option>`;
       if ([...modalSel.options].some(o => o.value === prevModal)) modalSel.value = prevModal;
     }
+    renderPlanNameDatalist();
   }
 
   function openPlanManagerModal() {
@@ -1379,11 +1693,12 @@
   }
 
   function saveDragBlocksLocal() {
-    localStorage.setItem('lz_drag_blocks_v3', JSON.stringify(dragBlocks));
+    cloudSet('lz_drag_blocks_v3', JSON.stringify(dragBlocks));
   }
 
   function createDragBlock(mode) {
     const planType = document.getElementById('planTypeInput').value;
+    const planName = (document.getElementById('planNameInput')?.value || '').trim();
     const prefix = document.getElementById('coursePrefixInput').value.trim();
     const topic = document.getElementById('courseTopicInput').value.trim();
     const startNum = parseInt(document.getElementById('startNumInput').value, 10) || 1;
@@ -1402,6 +1717,7 @@
           id: 'blk_' + Date.now() + '_' + seq + '_' + Math.random().toString(36).slice(2, 6),
           mode: 'single',
           planType,
+          planName,
           prefix,
           topic,
           startNum: seq,
@@ -1417,6 +1733,7 @@
         id: 'blk_' + Date.now(),
         mode: 'series',
         planType,
+        planName,
         prefix,
         topic,
         startNum,
@@ -1429,6 +1746,7 @@
 
     saveDragBlocksLocal();
     renderDragPool();
+    renderPlanNameDatalist();
   }
 
   function splitSeriesToSingles(blockId) {
@@ -1443,6 +1761,7 @@
         id: 'blk_' + Date.now() + '_' + seq + '_' + Math.random().toString(36).slice(2, 6),
         mode: 'single',
         planType: b.planType,
+        planName: b.planName || '',
         prefix: b.prefix,
         topic: b.topic || '',
         startNum: seq,
@@ -1497,9 +1816,10 @@
       const cName = isSingle ? (b.singleName || formatFullCourseName(`${b.prefix}-${b.startNum}`, b.topic)) : '';
       const endNum = b.startNum + b.count - 1;
       const topicSuffix = b.topic ? `｜${b.topic}` : '';
+      const planTag = `[${b.planType}${b.planName ? '｜' + b.planName : ''}]`;
       const titleText = isSingle
-        ? `[${b.planType}] ${cName}`
-        : `[${b.planType}] ${b.prefix}-${b.startNum} ~ ${b.prefix}-${endNum}${topicSuffix}（共 ${b.count} 堂）`;
+        ? `${planTag} ${cName}`
+        : `${planTag} ${b.prefix}-${b.startNum} ~ ${b.prefix}-${endNum}${topicSuffix}（共 ${b.count} 堂）`;
 
       return `
         <div class="drag-token plan-${b.planType} ${isSingle ? 'is-single' : ''}"
@@ -1533,27 +1853,54 @@
   }
 
   function saveReminderPresetsLocal() {
-    localStorage.setItem('lz_reminder_presets_v1', JSON.stringify(reminderPresets));
+    cloudSet('lz_reminder_presets_v1', JSON.stringify(reminderPresets));
   }
 
+  let selectedPresetId = '';
   function renderReminderPresets() {
     const wrap = document.getElementById('reminderPresetChips');
     if (!wrap) return;
     if (reminderPresets.length === 0) {
-      wrap.innerHTML = '<span style="font-size:0.78rem; color:#92400e;">尚無常用清單，點右上角「管理清單」新增</span>';
+      wrap.innerHTML = '<div class="rem-empty">尚無常用提醒，按右上「管理」新增</div>';
+    } else {
+      wrap.innerHTML = reminderPresets.map(p => `
+        <button type="button" class="rem-row${p.id === selectedPresetId ? ' is-sel' : ''}" onclick="selectReminderPreset('${p.id}')"
+                title="${escapeHtml(p.title)}${p.note ? '（' + escapeHtml(p.note) + '）' : ''}">
+          <span class="preset-dot" style="background:${escapeHtml(p.color)};"></span>
+          <span class="rem-row-title">${escapeHtml(p.title)}</span>
+          ${p.note ? `<span class="rem-row-note">${escapeHtml(p.note)}</span>` : ''}
+        </button>
+      `).join('');
+    }
+    renderPresetDragBox();
+  }
+
+  function selectReminderPreset(presetId) {
+    selectedPresetId = presetId;
+    renderReminderPresets();
+  }
+
+  // 選好常用提醒後，才出現一塊可拖曳的積木
+  function renderPresetDragBox() {
+    const box = document.getElementById('remDragBox');
+    if (!box) return;
+    const p = reminderPresets.find(x => x.id === selectedPresetId);
+    if (!p) {
+      box.innerHTML = '<div class="rem-drag-empty">從上方清單點選一項，這裡會出現可拖曳的積木</div>';
       return;
     }
-    wrap.innerHTML = reminderPresets.map(p => `
-      <button type="button" class="preset-chip-btn"
-              draggable="true"
-              ondragstart="onPresetDragStart(event, '${p.id}')"
-              style="border-color:${escapeHtml(p.color)}; background:${hexToRgbaBg(p.color, 0.1)};"
-              onclick="applyReminderPreset('${p.id}')"
-              title="按住拖進日曆，或點選帶入「${escapeHtml(p.title)}」${p.note ? '（' + escapeHtml(p.note) + '）' : ''}">
-        <span class="preset-dot" style="background:${escapeHtml(p.color)};"></span>
+    box.innerHTML = `
+      <div class="rem-drag-block" draggable="true" ondragstart="onPresetDragStart(event, '${p.id}')"
+           style="border-left-color:${escapeHtml(p.color)}; background:${hexToRgbaBg(p.color, 0.12)};"
+           title="按住拖到日期；可連續拖到多天">
+        <span class="reminder-chip-badge" style="background:${escapeHtml(p.color)};">提醒</span>
         <span>${escapeHtml(p.title)}</span>
-      </button>
-    `).join('');
+        ${p.note ? `<div class="rem-drag-note">${escapeHtml(p.note)}</div>` : ''}
+      </div>
+      <div class="rem-drag-foot">
+        <span>↑ 按住拖到日期（可拖多天）</span>
+        <button type="button" class="link-btn" onclick="applyReminderPreset('${p.id}')" title="帶到下方「自訂提醒」改標題或備註後再拖">改內容再拖</button>
+      </div>`;
   }
 
   function onPresetDragStart(ev, presetId) {
@@ -1730,7 +2077,7 @@
   }
 
   function saveReminderBlocksLocal() {
-    localStorage.setItem('lz_reminder_blocks_v2', JSON.stringify(reminderBlocks));
+    cloudSet('lz_reminder_blocks_v2', JSON.stringify(reminderBlocks));
   }
 
   function setReminderColor(hex) {
@@ -2276,7 +2623,7 @@
 
   function onToggleFlagFixedCare(checked) {
     flagFixedCare = !!checked;
-    localStorage.setItem('lz_flag_care_fixed', flagFixedCare ? '1' : '0');
+    cloudSet('lz_flag_care_fixed', flagFixedCare ? '1' : '0');
     renderMonthTabs();
     renderCalendar();
   }
@@ -2531,9 +2878,10 @@
         .eq('course_date', targetIsoDate)
         .eq('plan_type', '關懷');
     }
-    const { error } = await supabaseClient.from('course_schedules').insert([{
+    const { error } = await csInsert([{
       course_date: targetIsoDate,
       plan_type: srcCourse.plan_type,
+      plan_name: srcCourse.plan_name || null,
       course_name: srcCourse.course_name,
       time_slot: srcCourse.time_slot || null,
       actual_time_slot: srcCourse.actual_time_slot || null,
@@ -2794,6 +3142,7 @@
               ${cancelled ? '' : `<button type="button" class="chip-copy-btn no-print" onclick="copyCourseToClipboard(event, ${c.id})" title="複製此課程，再到想要的日期按右鍵貼上（也可直接按住卡片拖曳到目標日期）">複製</button>`}
               <div>${closedHere && !cancelled ? `<span class="chip-closed-badge" title="${escapeHtml(OfficeCal.closedReason(isoDate))}">撞假日</span>` : ''}${cancelled ? '<span class="chip-cancel-badge">停課</span>' : ''}${swapped ? '<span class="chip-swap-badge">調</span>' : ''}<span class="chip-plan-badge">${escapeHtml(showPlan)}</span><span class="chip-title">${escapeHtml(nameParts.category)}</span></div>
               ${nameParts.topic ? `<div class="chip-topic">${escapeHtml(nameParts.topic)}</div>` : ''}
+              ${c.plan_name ? `<div class="chip-plan-name" title="計畫名稱：${escapeHtml(c.plan_name)}">${escapeHtml(c.plan_name)}</div>` : ''}
               ${c.time_slot ? `<div class="chip-reimburse-time">${escapeHtml(c.time_slot)}</div>` : ''}
               ${c.actual_time_slot ? `<div class="chip-actual-time">實際：${escapeHtml(c.actual_time_slot)}</div>` : ''}
               ${c.instructor_name ? `<div class="chip-instructor">${escapeHtml(c.instructor_name)}</div>` : (needsInstructor(c) ? `<div class="chip-no-instructor">待指派講師</div>` : '')}
@@ -2933,6 +3282,7 @@
       return {
         course_date: dIso,
         plan_type: blk.planType,
+        plan_name: blk.planName || null,
         course_name: cName,
         time_slot: blk.reimburseTime,
         actual_time_slot: blk.actualTime || null,
@@ -2940,7 +3290,7 @@
       };
     });
 
-    const { error } = await supabaseClient.from('course_schedules').insert(insertRows);
+    const { error } = await csInsert(insertRows);
     if (error) {
       alert('排課寫入失敗：' + error.message);
       setStatus('寫入失敗', true);
@@ -3029,10 +3379,12 @@
     filtered.forEach(c => {
       const plan = c.plan_type || '關懷';
       const displayTitle = mergeSeries ? getSeriesBaseName(c.course_name) : String(c.course_name || '').replace('｜', ' - ');
-      const key = `${plan}__${displayTitle}`;
+      const planName = String(c.plan_name || '').trim();
+      const key = `${plan}__${planName}__${displayTitle}`;
       if (!groupMap.has(key)) {
         groupMap.set(key, {
           plan,
+          planName,
           title: displayTitle,
           items: [],
           instructors: new Set()
@@ -3086,6 +3438,7 @@
             <div class="sum-item-title">
               <strong>${escapeHtml(g.title)}</strong>
               <span class="muted">${g.items.length}堂${instStr ? '・' + escapeHtml(instStr) : ''}</span>
+              ${g.planName ? `<div class="sum-item-plan">${escapeHtml(g.planName)}</div>` : ''}
             </div>
             <div class="sum-item-dates" title="點一下可展開／收合全部日期" onclick="this.classList.toggle('expanded')">${escapeHtml(shortDates)}</div>
             <div class="sum-item-btns">
@@ -3156,7 +3509,7 @@
         const p = it.course_date.split('-');
         return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
       }).join('、');
-      out = `${grp.plan}：${grp.title}（共${grp.items.length}堂）：${shortDates}`;
+      out = `${grp.plan}${grp.planName ? '（' + grp.planName + '）' : ''}：${grp.title}（共${grp.items.length}堂）：${shortDates}`;
     }
     copyTextToClipboard(out, `已複製「${grp.title}」課程日期！`);
   }
@@ -3169,7 +3522,7 @@
         const p = it.course_date.split('-');
         return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
       }).join('、');
-      return `${grp.plan}：${grp.title}（${grp.items.length}堂） ${shortDates}`;
+      return `${grp.plan}${grp.planName ? '（' + grp.planName + '）' : ''}：${grp.title}（${grp.items.length}堂） ${shortDates}`;
     });
     copyTextToClipboard(lines.join('\n'), `已複製「${planName}計畫」全部課程日期總覽！`);
   }
@@ -3184,7 +3537,7 @@
         const p = it.course_date.split('-');
         return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
       }).join('、');
-      return `${grp.plan}：${grp.title}（${grp.items.length}堂） ${shortDates}`;
+      return `${grp.plan}${grp.planName ? '（' + grp.planName + '）' : ''}：${grp.title}（${grp.items.length}堂） ${shortDates}`;
     });
     copyTextToClipboard(lines.join('\n'), `已複製全部 ${lastSummaryGroups.length} 項課程日期總覽！`);
   }
@@ -3196,6 +3549,7 @@
     const isReminder = document.getElementById('modalPlanType').value === '提醒';
     document.getElementById('modalNameLabel').textContent = isReminder ? '提醒標題' : '課程分類（核銷合併計算）';
     document.getElementById('modalTopicGroup').style.display = isReminder ? 'none' : 'block';
+    document.getElementById('modalPlanNameGroup').style.display = isReminder ? 'none' : 'block';
     document.getElementById('modalColorGroup').style.display = isReminder ? 'block' : 'none';
     document.getElementById('modalTimeLabel').textContent = isReminder ? '提醒備註說明（選填）' : '核銷時間（主視覺）';
     document.getElementById('modalActualGroup').style.display = isReminder ? 'none' : 'block';
@@ -3215,6 +3569,7 @@
     document.getElementById('modalPlanType').value = '關懷';
     document.getElementById('modalCourseName').value = '';
     document.getElementById('modalCourseTopic').value = '';
+    document.getElementById('modalPlanName').value = '';
     document.getElementById('modalReimburseTime').value = '09:00-11:00';
     document.getElementById('modalActualTime').value = '';
     document.getElementById('modalReminderColor').value = '#e11d48';
@@ -3236,6 +3591,7 @@
     document.getElementById('modalPlanType').value = isCancelled(c) ? origPlanOf(c) : (c.plan_type || '關懷');
     document.getElementById('modalCourseName').value = isReminder ? (c.course_name || '') : parts.category;
     document.getElementById('modalCourseTopic').value = isReminder ? '' : parts.topic;
+    document.getElementById('modalPlanName').value = isReminder ? '' : (c.plan_name || '');
     document.getElementById('modalReimburseTime').value = isReminder ? (c.time_slot || '') : (c.time_slot || '09:00-11:00');
     document.getElementById('modalActualTime').value = isReminder ? '' : (c.actual_time_slot || '');
     document.getElementById('modalReminderColor').value = (isReminder && c.actual_time_slot && c.actual_time_slot.startsWith('#')) ? c.actual_time_slot : '#e11d48';
@@ -3264,6 +3620,7 @@
       ? (document.getElementById('modalReminderColor').value || '#e11d48')
       : document.getElementById('modalActualTime').value.trim();
     const instructorName = isReminder ? '' : document.getElementById('modalInstructor').value.trim();
+    const planName = isReminder ? '' : document.getElementById('modalPlanName').value.trim();
 
     if (!rawCategory) { alert(isReminder ? '請輸入提醒標題！' : '請輸入課程分類！'); return; }
     if (!id && !isReminder && !confirmClosedDay(courseDate, `「${rawCategory}」`)) return;
@@ -3271,6 +3628,7 @@
     const payload = {
       course_date: courseDate,
       plan_type: planType,
+      plan_name: planName || null,
       course_name: courseName,
       time_slot: timeSlot || null,
       actual_time_slot: actualTimeSlot || null,
@@ -3285,10 +3643,10 @@
       payload.plan_type = '停課';
     }
     if (id) {
-      const { error } = await supabaseClient.from('course_schedules').update(payload).eq('id', id);
+      const { error } = await csUpdate(payload, id);
       if (error) { alert('更新失敗：' + error.message); return; }
     } else {
-      const { error } = await supabaseClient.from('course_schedules').insert([payload]);
+      const { error } = await csInsert([payload]);
       if (error) { alert('新增失敗：' + error.message); return; }
     }
 
@@ -3371,7 +3729,7 @@
       const aSlot = document.getElementById(`care_actual_${dow}`)?.value.trim() || '';
       cfg[dow] = { course_name: cName, instructor_name: inst, time_slot: tSlot, actual_time_slot: aSlot };
     });
-    localStorage.setItem(CARE_WEEKDAY_STORAGE_KEY, JSON.stringify(cfg));
+    cloudSet(CARE_WEEKDAY_STORAGE_KEY, JSON.stringify(cfg));
     closeCareWeekdayModal();
     setStatus('已儲存週一至週五固定關懷課程設定');
   }
@@ -3600,7 +3958,7 @@
 <!-- 管理「課程計畫類別」彈窗（可新增或刪除年度申請計畫） -->
 <div class="modal-backdrop" id="planManagerModal">
   <div class="modal-box" style="max-width: 480px;">
-    <h4>管理課程計畫類別（新增／刪除）</h4>
+    <h4>管理計畫來源（新增／刪除）</h4>
     <div style="display:grid; grid-template-columns: 1fr 1fr auto auto; gap:6px; align-items:center; background:#f8fafc; padding:8px; border-radius:6px; border:1px solid #cbd5e1;">
       <input type="text" id="newPlanShortInput" placeholder="簡稱，如：長照">
       <input type="text" id="newPlanLabelInput" placeholder="顯示名稱，如：長照計畫">
