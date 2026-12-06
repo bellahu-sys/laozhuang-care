@@ -213,7 +213,7 @@
       menu.appendChild(item);
     });
     // 「＋ 備忘」：隨手記下只做一次的事（由 reminders.js 跳出輸入框；載入失敗時改開待辦備忘頁）
-    var mItem = el('div', 'lz-item');
+    // 和「提醒」放在一起（文字模式之後），見下方 keepMemoNextToRemind
     var mBtn = el('button', 'lz-btn');
     mBtn.type = 'button';
     mBtn.id = 'lz-memo-btn';
@@ -229,8 +229,6 @@
       if (window.LZ_REMIND && window.LZ_REMIND.openMemo) window.LZ_REMIND.openMemo();
       else location.href = '待辦備忘.html';
     });
-    mItem.appendChild(mBtn);
-    menu.appendChild(mItem);
 
     // 提醒按鈕：永遠顯示；提醒內容由 reminders.js 提供，載入失敗時點擊會說明原因
     var rItem = el('div', 'lz-item');
@@ -247,8 +245,16 @@
       if (window.LZ_REMIND) window.LZ_REMIND.open();
       else alert('提醒功能尚未載入。\n請確認 reminders.js 與本頁放在同一個資料夾，並按 Ctrl+F5 重新整理。');
     });
+    rItem.style.display = 'inline-flex';
+    rItem.style.gap = '4px';
+    rItem.appendChild(mBtn);
     rItem.appendChild(rBtn);
     menu.appendChild(rItem);
+    // 文字模式等按鈕之後才加入時，維持「＋ 備忘」緊貼在「提醒」左邊
+    var keepMemoNextToRemind = function () {
+      if (rBtn.parentNode && rBtn.previousSibling !== mBtn) rBtn.parentNode.insertBefore(mBtn, rBtn);
+    };
+    if (window.MutationObserver) new MutationObserver(keepMemoNextToRemind).observe(menu, { childList: true, subtree: true });
     top.appendChild(menu);
     root.appendChild(top);
 
