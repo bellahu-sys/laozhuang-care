@@ -247,11 +247,22 @@
     .tpl-chip button { border: none; background: #fef3c7; color: #92400e; border-radius: 999px; width: 20px; height: 20px; cursor: pointer; font-size: 0.8rem; line-height: 1; padding: 0; }
     .tpl-chip button:hover { background: #fde68a; }
     .rem-title-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    /* 定期提醒分類 */
+    .rem-filter { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px 0; }
+    .rem-filter .tpl-label { font-size: 0.86rem; font-weight: bold; color: #334155; margin-right: 2px; }
+    .cat-chip { padding: 5px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 0.85rem; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .cat-chip:hover { background: #f1f5f9; }
+    .cat-chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .cat-chip .cc-n { font-size: 0.76rem; font-weight: normal; opacity: 0.85; }
+    .cat-chip .cc-due { font-size: 0.72rem; background: #be123c; color: #fff; border-radius: 999px; padding: 0 6px; }
+    .rem-table tr.rem-group-row td { background: #f1f5f9; text-align: left; font-weight: bold; color: var(--primary-dark); padding: 7px 10px; border-top: 2px solid #94a3b8; }
+    .rem-table tr.rem-group-row td small { font-weight: normal; color: #64748b; margin-left: 8px; }
+    .rem-cat-tag { display: inline-block; font-size: 0.72rem; font-weight: bold; padding: 1px 7px; border-radius: 999px; background: #e0f2f1; color: #0f766e; margin-left: 6px; vertical-align: middle; }
     .page-foot { margin-top: 18px; font-size: 0.8rem; color: #94a3b8; }
     .page-foot a { color: #64748b; cursor: pointer; text-decoration: underline; }
 
     @media print {
-      .toolbar, .mode-tabs, .custom-box, .no-print, .manage-box, .rule-box, .rem-add, .rem-ord, .rem-acts, .page-foot { display: none !important; }
+      .rem-filter, .toolbar, .mode-tabs, .custom-box, .no-print, .manage-box, .rule-box, .rem-add, .rem-ord, .rem-acts, .page-foot { display: none !important; }
       body { background: #fff; }
       .page-card, .group-card, .monthly-card { box-shadow: none; border-color: #94a3b8; }
     }
@@ -375,6 +386,8 @@
           <button type="button" class="btn btn-outline btn-sm" onclick="remSaveTemplate()" title="把目前填寫的名稱、備註、週期、提前天數存成範本">把目前內容存為範本</button>
         </div>
         <div class="rem-form">
+          <input type="text" id="remCat" list="remCatList" placeholder="分類（可自行輸入或選擇）" style="width:190px;" autocomplete="off">
+          <datalist id="remCatList"></datalist>
           <input type="text" id="remName" placeholder="提醒名稱" style="min-width:200px;">
           <input type="text" id="remNote" placeholder="備註（選填）" style="min-width:180px;">
           <label>每 <input type="number" id="remInterval" min="1" value="2" style="width:60px;">
@@ -391,6 +404,7 @@
         </div>
         <div class="tpl-list" id="remTplList"></div>
       </div>
+      <div class="rem-filter" id="remFilter"></div>
       <div class="table-wrap">
         <table class="matrix-table rem-table" id="tblRecurring"></table>
       </div>
@@ -567,6 +581,37 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   // ===== 定期提醒與提醒設定（資料與彈出提醒由 reminders.js 負責） =====
   let remCfg = null;
   let remEditingId = null;
+  const REM_NO_CAT = '__none__';   // 篩選用：未分類
+  let remFilterCat = (() => { try { return localStorage.getItem('lz_rem_filter_cat') || ''; } catch (e) { return ''; } })();
+
+  function remCatOf(t) { return String((t && t.category) || '').trim(); }
+
+  // 依任務順序取出所有分類（第一次出現的順序）
+  function remCategories(includeTemplates) {
+    const out = [];
+    const add = c => { c = String(c || '').trim(); if (c && !out.includes(c)) out.push(c); };
+    ((remCfg && remCfg.tasks) || []).forEach(t => add(t.category));
+    if (includeTemplates) remTemplates().forEach(t => add(t.category));
+    return out;
+  }
+
+  function remSetFilter(cat) {
+    remFilterCat = cat || '';
+    try { localStorage.setItem('lz_rem_filter_cat', remFilterCat); } catch (e) {}
+    if (!remEditingId) remDefaultCatInput();
+    remRender();
+  }
+
+  // 新增時，分類預設帶入目前篩選的分類
+  function remDefaultCatInput() {
+    const el = document.getElementById('remCat');
+    if (el) el.value = (remFilterCat && remFilterCat !== REM_NO_CAT) ? remFilterCat : '';
+  }
+
+  function remFillCatList() {
+    const dl = document.getElementById('remCatList');
+    if (dl) dl.innerHTML = remCategories(true).map(c => `<option value="${escapeHtml(c)}"></option>`).join('');
+  }
 
   function remWhenReady(fn) {
     if (window.LZ_REMIND) fn(window.LZ_REMIND);
@@ -587,6 +632,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       remFillSettings();
       remRenderTemplates();
       if (!document.getElementById('remAnchor').value) document.getElementById('remAnchor').value = toDateStr(new Date());
+      if (!remEditingId && !document.getElementById('remCat').value) remDefaultCatInput();
       await remRender();
     });
   }
@@ -612,26 +658,51 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
 
   async function remRender() {
     const tbl = document.getElementById('tblRecurring');
+    const filterBox = document.getElementById('remFilter');
     const tasks = remCfg.tasks || [];
     const cnt = document.getElementById('remCount');
     if (cnt) cnt.textContent = tasks.length ? `共 ${tasks.length} 項` : '';
+    remFillCatList();
     if (tasks.length === 0) {
+      filterBox.innerHTML = '';
       tbl.innerHTML = '<tbody><tr><td style="padding:18px;color:#64748b;">尚未設定定期提醒。請在上方輸入名稱、週期與首次到期日後按「新增提醒」。</td></tr></tbody>';
       return;
     }
     const todayStr = toDateStr(new Date());
     const R = window.LZ_REMIND;
     const st = await R.getStatuses(tasks);
-    tbl.innerHTML = `<thead><tr>
-        <th class="rem-ord">順序</th><th>提醒名稱</th><th>週期</th><th>提前</th><th>上次完成</th><th>下次待辦</th><th>操作</th>
-      </tr></thead><tbody>` + tasks.map((t, idx) => {
-        const s = st[t.id] || {};
-        const paused = t.active === false;
-        const due = !paused && s.nextDue && s.nextDue <= todayStr;
-        return `<tr class="${paused ? 'rem-paused' : ''}${due ? ' rem-row-due' : ''}">
+    const isDue = t => t.active !== false && st[t.id] && st[t.id].nextDue && st[t.id].nextDue <= todayStr;
+
+    // 分組：有名稱的分類依出現順序，未分類放最後
+    const cats = remCategories(false);
+    const groups = cats.map(c => ({ key: c, name: c, items: tasks.filter(t => remCatOf(t) === c) }));
+    const noCat = tasks.filter(t => !remCatOf(t));
+    if (noCat.length) groups.push({ key: REM_NO_CAT, name: '未分類', items: noCat });
+
+    // 篩選的分類若已不存在，回到「全部」
+    if (remFilterCat && !groups.some(g => g.key === remFilterCat)) {
+      remFilterCat = '';
+      try { localStorage.setItem('lz_rem_filter_cat', ''); } catch (e) {}
+    }
+
+    const chip = (key, name, list) => {
+      const dueN = list.filter(isDue).length;
+      return `<button type="button" class="cat-chip${remFilterCat === key ? ' active' : ''}" onclick="remSetFilter('${escapeAttr(key)}')">${escapeHtml(name)}<span class="cc-n">${list.length}</span>${dueN ? `<span class="cc-due" title="已到期">${dueN}</span>` : ''}</button>`;
+    };
+    filterBox.innerHTML = '<span class="tpl-label">依分類顯示</span>' + chip('', '全部', tasks) +
+      groups.map(g => chip(g.key, g.name, g.items)).join('');
+
+    const shown = remFilterCat ? groups.filter(g => g.key === remFilterCat) : groups;
+    const showHeaders = !remFilterCat && groups.length > 1;
+
+    const rowHtml = (t, idx, list) => {
+      const s = st[t.id] || {};
+      const paused = t.active === false;
+      const due = isDue(t);
+      return `<tr class="${paused ? 'rem-paused' : ''}${due ? ' rem-row-due' : ''}">
           <td class="rem-ord">
-            <button type="button" class="ord-btn" title="往上移" onclick="remMove('${escapeAttr(t.id)}', -1)" ${idx === 0 ? 'disabled' : ''}>▲</button>
-            <button type="button" class="ord-btn" title="往下移" onclick="remMove('${escapeAttr(t.id)}', 1)" ${idx === tasks.length - 1 ? 'disabled' : ''}>▼</button>
+            <button type="button" class="ord-btn" title="在同分類內往上移" onclick="remMove('${escapeAttr(t.id)}', -1)" ${idx === 0 ? 'disabled' : ''}>▲</button>
+            <button type="button" class="ord-btn" title="在同分類內往下移" onclick="remMove('${escapeAttr(t.id)}', 1)" ${idx === list.length - 1 ? 'disabled' : ''}>▼</button>
           </td>
           <td class="rem-name">${escapeHtml(t.label)}${paused ? '（已暫停）' : ''}${t.note ? `<span>${escapeHtml(t.note)}</span>` : ''}</td>
           <td>${escapeHtml(R.cycleText(t))}</td>
@@ -645,6 +716,16 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
             <button type="button" class="btn btn-outline btn-sm" onclick="remDelete('${escapeAttr(t.id)}')">刪除</button>
           </div></td>
         </tr>`;
+    };
+
+    tbl.innerHTML = `<thead><tr>
+        <th class="rem-ord">順序</th><th>提醒名稱</th><th>週期</th><th>提前</th><th>上次完成</th><th>下次待辦</th><th>操作</th>
+      </tr></thead><tbody>` + shown.map(g => {
+        const dueN = g.items.filter(isDue).length;
+        const head = showHeaders
+          ? `<tr class="rem-group-row"><td colspan="7">${escapeHtml(g.name)}<small>${g.items.length} 項${dueN ? `，<span style="color:#be123c;font-weight:bold;">${dueN} 項已到期</span>` : ''}</small></td></tr>`
+          : '';
+        return head + g.items.map((t, idx) => rowHtml(t, idx, g.items)).join('');
       }).join('') + '</tbody>';
   }
 
@@ -659,6 +740,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
 
   async function remSaveTask() {
     const label = document.getElementById('remName').value.trim();
+    const category = document.getElementById('remCat').value.trim();
     const note = document.getElementById('remNote').value.trim();
     const interval = parseInt(document.getElementById('remInterval').value, 10);
     const unit = document.getElementById('remUnit').value;
@@ -670,9 +752,9 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const tasks = remCfg.tasks;
     if (remEditingId) {
       const t = tasks.find(x => x.id === remEditingId);
-      if (t) Object.assign(t, { label, note, interval, unit, anchor, lead });
+      if (t) Object.assign(t, { label, category, note, interval, unit, anchor, lead });
     } else {
-      tasks.push({ id: 'rt_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), label, note, interval, unit, anchor, lead, active: true });
+      tasks.push({ id: 'rt_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), label, category, note, interval, unit, anchor, lead, active: true });
     }
     const wasEdit = !!remEditingId;
     if (await remPersist(wasEdit ? '已更新提醒' : '已新增提醒')) {
@@ -686,6 +768,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (!t) return;
     remEditingId = id;
     document.getElementById('remName').value = t.label;
+    document.getElementById('remCat').value = remCatOf(t);
     document.getElementById('remNote').value = t.note || '';
     document.getElementById('remInterval').value = t.interval;
     document.getElementById('remUnit').value = t.unit;
@@ -701,6 +784,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
 
   function remCancelEdit() {
     remEditingId = null;
+    remDefaultCatInput();
     document.getElementById('remName').value = '';
     document.getElementById('remNote').value = '';
     document.getElementById('remInterval').value = 2;
@@ -718,8 +802,11 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (remMoving) return;
     const tasks = remCfg.tasks;
     const i = tasks.findIndex(x => x.id === id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= tasks.length) return;
+    if (i < 0) return;
+    const cat = remCatOf(tasks[i]);
+    let j = i + dir;
+    while (j >= 0 && j < tasks.length && remCatOf(tasks[j]) !== cat) j += dir;
+    if (j < 0 || j >= tasks.length) return;
     [tasks[i], tasks[j]] = [tasks[j], tasks[i]];
     remMoving = true;
     await remRender();   // 先更新畫面，再存雲端
@@ -782,7 +869,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const list = remTemplates();
     const sel = document.getElementById('remTplSelect');
     sel.innerHTML = '<option value="">' + (list.length ? '（選擇範本自動帶入）' : '（尚無範本，請先填好內容按右邊按鈕）') + '</option>' +
-      list.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.label)}｜每 ${parseInt(t.interval, 10) || 1} ${remUnitText(t.unit)}</option>`).join('');
+      list.map(t => `<option value="${escapeHtml(t.id)}">${t.category ? '［' + escapeHtml(t.category) + '］' : ''}${escapeHtml(t.label)}｜每 ${parseInt(t.interval, 10) || 1} ${remUnitText(t.unit)}</option>`).join('');
     document.getElementById('remTplList').innerHTML = list.length
       ? '<span class="tpl-label" style="font-size:0.8rem;color:#92400e;font-weight:bold;align-self:center;">已存範本：</span>' +
         list.map(t => `<span class="tpl-chip">${escapeHtml(t.label)}<button type="button" title="刪除這個範本" onclick="remDeleteTemplate('${escapeAttr(t.id)}')">✕</button></span>`).join('')
@@ -794,6 +881,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const t = remTemplates().find(x => x.id === id);
     if (!t) return;
     document.getElementById('remName').value = t.label || '';
+    if (t.category) document.getElementById('remCat').value = t.category;
     document.getElementById('remNote').value = t.note || '';
     document.getElementById('remInterval').value = parseInt(t.interval, 10) || 1;
     document.getElementById('remUnit').value = t.unit || 'month';
@@ -808,6 +896,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (!label) { remMsg('請先在「提醒名稱」填好內容，再存為範本', true); return; }
     const tpl = {
       label,
+      category: document.getElementById('remCat').value.trim(),
       note: document.getElementById('remNote').value.trim(),
       interval: Math.max(1, parseInt(document.getElementById('remInterval').value, 10) || 1),
       unit: document.getElementById('remUnit').value,
@@ -860,9 +949,11 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const st = await R.getStatuses(tasks);
     const td = s => `<td style="border:1px solid #999;padding:4px 8px;mso-number-format:'\\@';">${escapeHtml(s)}</td>`;
     const th = s => `<th style="border:1px solid #999;padding:4px 8px;background:#fde68a;">${s}</th>`;
-    const rows = tasks.map((t, i) => {
+    const cats = remCategories(false);
+    const ordered = [...cats.flatMap(c => tasks.filter(t => remCatOf(t) === c)), ...tasks.filter(t => !remCatOf(t))];
+    const rows = ordered.map((t, i) => {
       const s = st[t.id] || {};
-      return '<tr>' + td(String(i + 1)) + td(t.label) + td(t.note || '') + td(R.cycleText(t)) + td(t.anchor || '') +
+      return '<tr>' + td(String(i + 1)) + td(remCatOf(t) || '未分類') + td(t.label) + td(t.note || '') + td(R.cycleText(t)) + td(t.anchor || '') +
         td((parseInt(t.lead, 10) || 0) + ' 天') + td(t.active === false ? '暫停' : '啟用') +
         td(s.lastDone || '') + td(t.active === false ? '' : (s.nextDue || '')) + '</tr>';
     }).join('');
@@ -870,7 +961,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       '<head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>' +
       `<h3>老庄據點 定期提醒清單（匯出時間：${new Date().toLocaleString('zh-TW')}）</h3>` +
       '<table style="border-collapse:collapse;font-family:Microsoft JhengHei;"><tr>' +
-      ['順序', '提醒名稱', '備註', '週期', '首次到期', '提前', '狀態', '上次完成', '下次待辦'].map(th).join('') +
+      ['順序', '分類', '提醒名稱', '備註', '週期', '首次到期', '提前', '狀態', '上次完成', '下次待辦'].map(th).join('') +
       '</tr>' + rows + '</table></body></html>';
     remDownload('\ufeff' + html, `定期提醒清單_${remStamp()}.xls`, 'application/vnd.ms-excel;charset=utf-8');
     remMsg(`已匯出 ${tasks.length} 項提醒（Excel 開啟時若出現格式提示，按「是」即可）`);
