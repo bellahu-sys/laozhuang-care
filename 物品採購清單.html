@@ -44,7 +44,8 @@
     .card-title { font-size: .98rem; font-weight: bold; color: var(--primary-dark); margin: 0 0 10px 0; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
     .card-title small { font-weight: normal; color: var(--muted); font-size: .8rem; }
 
-    .form-box { background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+    .form-box { background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;
+      position: sticky; top: calc(var(--lz-nav-h, 0px) + var(--tabs-h, 50px)); z-index: 45; box-shadow: 0 4px 12px rgba(15,23,42,.10); }
     .form-box.editing { background: #eff6ff; border-color: #93c5fd; }
     .form-box-title { font-size: .86rem; font-weight: bold; color: var(--accent-dark); margin-bottom: 8px; }
     .form-box.editing .form-box-title { color: #1d4ed8; }
@@ -54,6 +55,15 @@
     .form-row input, .form-row select { padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: .9rem; background: #fff; }
     .hint { font-size: .8rem; color: var(--muted); }
 
+    .quick-row { border-top: 1px dashed var(--accent-border); margin-top: 8px; padding-top: 8px; }
+    .quick-row select { min-width: 300px; max-width: 100%; }
+    .quick-row select.has-due { border-color: #f59e0b; background: #fffbeb; font-weight: bold; color: #92400e; }
+    .sub-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .sub-tab { padding: 5px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: .85rem; font-weight: bold; cursor: pointer; }
+    .sub-tab:hover { background: #f1f5f9; }
+    .sub-tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .sub-tab .n { font-weight: normal; font-size: .76rem; opacity: .85; margin-left: 3px; }
+    .sub-tab .d { font-size: .72rem; background: #f59e0b; color: #fff; border-radius: 999px; padding: 0 6px; margin-left: 4px; }
     .chip-zone { display: flex; flex-direction: column; gap: 6px; }
     .chip-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .chip-cat { font-size: .8rem; font-weight: bold; color: var(--muted); min-width: 64px; }
@@ -94,7 +104,7 @@
     .page-foot a { color: #64748b; cursor: pointer; text-decoration: underline; }
 
     @media print {
-      .mode-tabs, .no-print, .form-box, .chip-card, .page-foot, td.acts, th.acts { display: none !important; }
+      .mode-tabs, .no-print, .form-box, .sub-tabs, .page-foot, td.acts, th.acts { display: none !important; }
       body { background: #fff; }
       .panel { display: none !important; } .panel.active { display: block !important; }
       .card, .page-card { box-shadow: none; }
@@ -154,7 +164,7 @@
         <input type="text" id="reqName" list="catalogNames" placeholder="品名（例如：衛生紙）" style="min-width:200px;" oninput="onReqNameInput()">
         <label>數量 <input type="number" id="reqQty" min="0" step="any" value="1" style="width:70px;"></label>
         <input type="text" id="reqUnit" placeholder="單位（串、盒）" style="width:100px;">
-        <select id="reqCat"></select>
+        <select id="reqCat" onchange="onCatSelect(this)"></select>
         <label>需要日期 <input type="date" id="reqNeedBy"></label>
         <label><input type="checkbox" id="reqUrgent"> 急用</label>
       </div>
@@ -164,11 +174,11 @@
         <button type="button" class="btn btn-outline btn-sm" id="reqCancelBtn" style="display:none;" onclick="resetReqForm()">取消修改</button>
         <span class="hint" id="reqHint"></span>
       </div>
-    </div>
-
-    <div class="card chip-card">
-      <h2 class="card-title"><span>常購物品一鍵加入</span><small>黃色＝依補貨週期該買了；淡色＝已在待購清單</small></h2>
-      <div class="chip-zone" id="chipZone"></div>
+      <div class="form-row quick-row">
+        <label>從常購物品加入</label>
+        <select id="quickSel" onchange="onQuickSelect(this)"></select>
+        <span class="hint">選了就直接加入待購（數量 1，可再按「編輯」修改）</span>
+      </div>
     </div>
 
     <div class="card">
@@ -189,7 +199,7 @@
       <div class="form-box-title" id="catFormTitle">＋ 新增常購物品</div>
       <div class="form-row">
         <input type="text" id="catName" placeholder="品名" style="min-width:180px;">
-        <select id="catCat"></select>
+        <select id="catCat" onchange="onCatSelect(this)"></select>
         <input type="text" id="catUnit" placeholder="單位" style="width:90px;">
         <input type="text" id="catStore" list="storeNames" placeholder="常買店家" style="width:140px;">
         <label>參考單價 <input type="number" id="catPrice" min="0" step="any" style="width:90px;"></label>
@@ -203,7 +213,8 @@
       <div class="hint" style="margin-top:6px;">補貨週期填 0 或空白＝不自動提醒。有填的話，距離上次購買滿這個天數前 3 天，會在上方「提醒」和待購清單中提醒該補貨。</div>
     </div>
     <div class="card">
-      <h2 class="card-title"><span>常購物品清單</span><small>在待購清單按「已購買」時，可順手把新物品加進這裡</small></h2>
+      <h2 class="card-title"><span>常購物品清單 <small id="catCountText"></small></span><small>在待購清單按「已購買」時，可順手把新物品加進這裡</small></h2>
+      <div class="sub-tabs" id="catTabs"></div>
       <div class="table-wrap"><table class="data" id="tblCatalog"></table></div>
     </div>
   </div>
@@ -293,6 +304,35 @@ CREATE POLICY lz_admin_all ON supply_catalog FOR ALL TO authenticated USING (is_
 CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is_app_admin()) WITH CHECK (is_app_admin());`;
 
   const CATEGORIES = ['文具', '清潔用品', '廚房用品', '衛生用品', '活動耗材', '其他'];
+  const NEW_CAT = '__new__';
+  let extraCats = [];        // 本次新增、還沒有物品使用的分類
+  let catFilter = '';        // 常購物品清單目前顯示的分類（空白＝全部）
+  try { catFilter = localStorage.getItem('lz_supply_cat_tab') || ''; } catch (e) {}
+
+  // 全部分類：預設分類＋物品實際用到的分類＋剛新增的分類（「其他」固定放最後）
+  function allCategories() {
+    const out = CATEGORIES.filter(c => c !== '其他');
+    const add = c => { c = norm(c); if (c && c !== '其他' && !out.includes(c)) out.push(c); };
+    catalog.forEach(x => add(x.category));
+    requests.forEach(x => add(x.category));
+    extraCats.forEach(add);
+    out.push('其他');
+    return out;
+  }
+  function catOpts() { return allCategories().map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('') + `<option value="${NEW_CAT}">＋ 新增分類…</option>`; }
+  function setCatValue(el, v) { el.value = allCategories().includes(v) ? v : '其他'; }
+
+  function onCatSelect(el) {
+    if (el.value !== NEW_CAT) { el.dataset.last = el.value; return; }
+    const name = norm(prompt('請輸入新的分類名稱（例如：辦公設備、醫療用品）：') || '');
+    if (!name) { el.value = el.dataset.last || '其他'; return; }
+    if (name === NEW_CAT) return;
+    if (!allCategories().includes(name)) extraCats.push(name);
+    fillSelects();
+    el.value = name; el.dataset.last = name;
+    if (el.id === 'catCat' && !editingCatId) { catFilter = name; renderCatalog(); }
+    setStatus(`已新增分類「${name}」，存入第一個物品後就會保留下來`, 'ok');
+  }
 
   let sb = null;
   let ready = false;
@@ -386,12 +426,13 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
 
   /* ---------- 畫面 ---------- */
   function fillSelects() {
-    const opts = CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+    const opts = catOpts();
     ['reqCat', 'catCat'].forEach(id => {
       const el = document.getElementById(id);
       const keep = el.value;
       el.innerHTML = opts;
-      el.value = keep && CATEGORIES.includes(keep) ? keep : '其他';
+      setCatValue(el, keep);
+      el.dataset.last = el.value;
     });
     document.getElementById('catalogNames').innerHTML = catalog.map(x => `<option value="${esc(x.name)}">`).join('');
     const stores = new Set();
@@ -402,7 +443,7 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
 
   function renderAll() {
     fillSelects();
-    renderChips();
+    renderQuickSelect();
     renderPending();
     renderCatalog();
     renderHistoryRange();
@@ -426,24 +467,32 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
     document.getElementById('chipCatalog').textContent = catalog.length;
   }
 
-  function renderChips() {
-    const zone = document.getElementById('chipZone');
+  function renderQuickSelect() {
+    const sel = document.getElementById('quickSel');
     if (!catalog.length) {
-      zone.innerHTML = '<div class="hint">還沒有常購物品。到「二、常購物品」新增，或在待購清單按「已購買」時順手加入。</div>';
+      sel.innerHTML = '<option value="">（還沒有常購物品，請到「二、常購物品」新增）</option>';
+      sel.classList.remove('has-due');
       return;
     }
-    const groups = {};
-    catalog.forEach(x => { (groups[x.category || '其他'] = groups[x.category || '其他'] || []).push(x); });
-    const order = CATEGORIES.concat(Object.keys(groups).filter(k => !CATEGORIES.includes(k)));
-    zone.innerHTML = order.filter(k => groups[k]).map(k => {
-      const items = groups[k].slice().sort((a, b) => (isDue(b) - isDue(a)) || a.name.localeCompare(b.name, 'zh-Hant'));
-      return `<div class="chip-line"><span class="chip-cat">${esc(k)}</span>` + items.map(x => {
-        const inList = isPending(x.name);
-        const due = !inList && isDue(x);
-        const tip = inList ? '已在待購清單' : (due ? `該補貨了（上次 ${x.last_bought}，每 ${x.cycle_days} 天）` : '點一下加入待購清單');
-        return `<button type="button" class="chip${due ? ' due' : ''}${inList ? ' in-list' : ''}" title="${esc(tip)}" ${inList ? 'disabled' : `onclick="quickAdd(${x.id})"`}>${esc(x.name)}</button>`;
-      }).join('') + '</div>';
-    }).join('');
+    const due = catalog.filter(x => !isPending(x.name) && isDue(x)).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+    const opt = x => {
+      const inList = isPending(x.name);
+      return `<option value="${x.id}" ${inList ? 'disabled' : ''}>${esc(x.name)}${x.unit ? '（' + esc(x.unit) + '）' : ''}${inList ? '　—已在待購清單' : ''}</option>`;
+    };
+    let html = `<option value="">${due.length ? `請選擇要買的物品（${due.length} 項該補貨了）` : '請選擇要買的物品…'}</option>`;
+    if (due.length) html += `<optgroup label="★ 該補貨了">${due.map(opt).join('')}</optgroup>`;
+    allCategories().forEach(c => {
+      const list = catalog.filter(x => (x.category || '其他') === c).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+      if (list.length) html += `<optgroup label="${esc(c)}">${list.map(opt).join('')}</optgroup>`;
+    });
+    sel.innerHTML = html;
+    sel.classList.toggle('has-due', due.length > 0);
+  }
+
+  function onQuickSelect(sel) {
+    const id = parseInt(sel.value, 10);
+    sel.value = '';
+    if (id) quickAdd(id);
   }
 
   function renderPending() {
@@ -476,12 +525,36 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
       }).join('') + '</tbody>';
   }
 
+  function renderCatTabs() {
+    const cats = allCategories();
+    if (catFilter && !cats.includes(catFilter)) catFilter = '';
+    const tab = (key, label, list) => {
+      const dueN = list.filter(x => !isPending(x.name) && isDue(x)).length;
+      return `<button type="button" class="sub-tab${catFilter === key ? ' active' : ''}" onclick="setCatFilter('${esc(key)}')">${esc(label)}<span class="n">${list.length}</span>${dueN ? `<span class="d" title="該補貨">${dueN}</span>` : ''}</button>`;
+    };
+    document.getElementById('catTabs').innerHTML = tab('', '全部', catalog) +
+      cats.map(c => tab(c, c, catalog.filter(x => (x.category || '其他') === c))).join('');
+  }
+
+  function setCatFilter(c) {
+    catFilter = c;
+    try { localStorage.setItem('lz_supply_cat_tab', c); } catch (e) {}
+    if (!editingCatId) { const el = document.getElementById('catCat'); setCatValue(el, c || '其他'); el.dataset.last = el.value; }
+    renderCatalog();
+  }
+
   function renderCatalog() {
     const tbl = document.getElementById('tblCatalog');
+    renderCatTabs();
+    document.getElementById('catCountText').textContent = catalog.length ? `（共 ${catalog.length} 項）` : '';
     if (!catalog.length) { tbl.innerHTML = '<tbody><tr><td class="empty">尚無常購物品。</td></tr></tbody>'; return; }
     const t = today();
-    const list = catalog.slice().sort((a, b) => (CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category)) || a.name.localeCompare(b.name, 'zh-Hant'));
-    tbl.innerHTML = '<thead><tr><th>品名</th><th>分類</th><th>單位</th><th>常買店家</th><th>參考單價</th><th>補貨週期</th><th>上次購買</th><th>下次建議</th><th class="acts">操作</th></tr></thead><tbody>' +
+    const cats = allCategories();
+    const showCat = !catFilter;
+    const list = catalog.filter(x => !catFilter || (x.category || '其他') === catFilter)
+      .sort((a, b) => (cats.indexOf(a.category || '其他') - cats.indexOf(b.category || '其他')) || a.name.localeCompare(b.name, 'zh-Hant'));
+    if (!list.length) { tbl.innerHTML = `<tbody><tr><td class="empty">「${esc(catFilter)}」還沒有物品，在上方填寫後按「新增」。</td></tr></tbody>`; return; }
+    tbl.innerHTML = '<thead><tr><th>品名</th>' + (showCat ? '<th>分類</th>' : '') + '<th>單位</th><th>常買店家</th><th>參考單價</th><th>補貨週期</th><th>上次購買</th><th>下次建議</th><th class="acts">操作</th></tr></thead><tbody>' +
       list.map(x => {
         const nx = nextRestock(x);
         const inList = isPending(x.name);
@@ -489,7 +562,7 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
         if (nx) { const d = daysBetween(t, nx); nxText = shortDate(nx) + (d < 0 ? ` <span class="over">（逾 ${-d} 天）</span>` : d <= 3 ? ` <span class="tag amber">${d === 0 ? '今天' : d + ' 天後'}</span>` : `（${d} 天後）`); }
         return `<tr class="${!inList && isDue(x) ? 'due' : ''}">
           <td><b>${esc(x.name)}</b>${x.note ? `<div class="hint">${esc(x.note)}</div>` : ''}</td>
-          <td>${esc(x.category || '')}</td>
+          ${showCat ? `<td style="white-space:nowrap;">${esc(x.category || '')}</td>` : ''}
           <td>${esc(x.unit || '')}</td>
           <td>${esc(x.store || '')}</td>
           <td class="num">${x.price != null ? fmtNum(num(x.price)) : ''}</td>
@@ -554,7 +627,7 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
     const c = catByName(document.getElementById('reqName').value);
     const hint = document.getElementById('reqHint');
     if (c) {
-      document.getElementById('reqCat').value = CATEGORIES.includes(c.category) ? c.category : '其他';
+      setCatValue(document.getElementById('reqCat'), c.category);
       if (c.unit) document.getElementById('reqUnit').value = c.unit;
       hint.textContent = '常購物品' + (c.store ? '，常買：' + c.store : '') + (c.last_bought ? '，上次買：' + c.last_bought : '');
     } else hint.textContent = '';
@@ -577,6 +650,7 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
     if (!ready) { alert('雲端資料表尚未就緒'); return; }
     const name = norm(document.getElementById('reqName').value);
     if (!name) { alert('請輸入品名'); document.getElementById('reqName').focus(); return; }
+    if (document.getElementById('reqCat').value === NEW_CAT) { alert('請選擇分類'); return; }
     if (!editingReqId && isPending(name) && !confirm(`「${name}」已經在待購清單中，還要再加一筆嗎？`)) return;
     const row = {
       item_name: name,
@@ -618,7 +692,7 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
     document.getElementById('reqName').value = x.item_name;
     document.getElementById('reqQty').value = x.qty ?? 1;
     document.getElementById('reqUnit').value = x.unit || '';
-    document.getElementById('reqCat').value = CATEGORIES.includes(x.category) ? x.category : '其他';
+    setCatValue(document.getElementById('reqCat'), x.category);
     document.getElementById('reqNeedBy').value = x.need_by || '';
     document.getElementById('reqUrgent').checked = !!x.urgent;
     document.getElementById('reqNote').value = x.note || '';
@@ -712,7 +786,7 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
   function resetCatForm() {
     editingCatId = null;
     ['catName', 'catUnit', 'catStore', 'catPrice', 'catCycle', 'catNote'].forEach(id => document.getElementById(id).value = '');
-    document.getElementById('catCat').value = '其他';
+    setCatValue(document.getElementById('catCat'), catFilter || '其他');
     document.getElementById('catSaveBtn').textContent = '新增';
     document.getElementById('catCancelBtn').style.display = 'none';
     document.getElementById('catForm').classList.remove('editing');
@@ -723,6 +797,7 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
     if (!ready) { alert('雲端資料表尚未就緒'); return; }
     const name = norm(document.getElementById('catName').value);
     if (!name) { alert('請輸入品名'); return; }
+    if (document.getElementById('catCat').value === NEW_CAT) { alert('請選擇分類'); return; }
     const dup = catByName(name);
     if (dup && dup.id !== editingCatId) { alert(`常購物品裡已經有「${name}」`); return; }
     const row = {
@@ -754,7 +829,7 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
     if (!x) return;
     editingCatId = id;
     document.getElementById('catName').value = x.name;
-    document.getElementById('catCat').value = CATEGORIES.includes(x.category) ? x.category : '其他';
+    setCatValue(document.getElementById('catCat'), x.category);
     document.getElementById('catUnit').value = x.unit || '';
     document.getElementById('catStore').value = x.store || '';
     document.getElementById('catPrice').value = x.price ?? '';
@@ -764,6 +839,7 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
     document.getElementById('catCancelBtn').style.display = '';
     document.getElementById('catForm').classList.add('editing');
     document.getElementById('catFormTitle').textContent = '修改常購物品：' + x.name;
+    document.getElementById('catName').focus();
     document.getElementById('catForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
@@ -835,6 +911,8 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
     document.getElementById('buyModal').addEventListener('click', e => { if (e.target.id === 'buyModal') closeBuy(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBuy(); });
     document.getElementById('reqName').addEventListener('keydown', e => { if (e.key === 'Enter') saveRequest(); });
+    const setTabsH = () => { const t = document.querySelector('.mode-tabs'); if (t) document.documentElement.style.setProperty('--tabs-h', t.offsetHeight + 'px'); };
+    setTabsH(); window.addEventListener('resize', setTabsH); setTimeout(setTabsH, 800);
     const h = (location.hash || '').replace('#', '');
     if (h === 'catalog' || h === 'history') switchMode(h);
     renderAll();
