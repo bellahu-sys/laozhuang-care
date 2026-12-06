@@ -615,6 +615,8 @@
     .color-input { width: 30px; height: 26px; padding: 1px; border: 1px solid #cbd5e1; border-radius: 4px; cursor: pointer; }
     .color-swatch { width: 18px; height: 18px; }
     .care-hint { font-size: 0.8rem; color: #64748b; margin: -6px 0 10px 0; line-height: 1.5; }
+    .care-hint:empty { display: none; }
+    .care-hint a { color: #0f766e; font-weight: bold; }
     .care-grid { display: grid; grid-template-columns: 56px 1.4fr 1fr 118px 128px; gap: 6px; align-items: center; background: #f8fafc; padding: 7px 8px; border-radius: 6px; border: 1px solid #cbd5e1; }
     .care-grid-head { background: transparent; border: none; padding: 0 8px; font-size: 0.78rem; font-weight: bold; color: #475569; }
     .care-grid input { padding: 6px 8px !important; font-size: 0.86rem !important; }
@@ -3737,24 +3739,83 @@
     5: { course_name: '關懷常態活動', instructor_name: '', time_slot: '09:00-11:00' }
   };
 
-  function getCareWeekdayConfig() {
-    const out = JSON.parse(JSON.stringify(DEFAULT_CARE_WEEKDAY_CONFIG));
+  // 關懷課表依年度分開存：{ years: { '116': { 1~5 } }, 1~5: 今年（舊格式，相容用） }
+  // 和「課程主題管理」的關懷計畫是同一份資料：課程名稱＝本期主題、核銷時間＝上課時間，講師、實際上課時間也同步
+  function realRocYear() { return new Date().getFullYear() - 1911; }
+  function readCareStore() {
     try {
-      const raw = localStorage.getItem(CARE_WEEKDAY_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        [1, 2, 3, 4, 5].forEach(dow => {
-          if (parsed && parsed[dow]) {
-            out[dow] = Object.assign({}, out[dow], parsed[dow]);
-          }
-        });
-      }
+      const p = JSON.parse(localStorage.getItem(CARE_WEEKDAY_STORAGE_KEY) || 'null');
+      return (p && typeof p === 'object') ? p : {};
+    } catch (e) { return {}; }
+  }
+  // 「課程主題管理」可能剛改過，使用前先抓一次雲端最新的關懷課表
+  async function fetchCareStoreFromCloud() {
+    try {
+      const { data, error } = await supabaseClient.from('daily_work_checklists').select('note')
+        .eq('roc_year', CLOUD_YEAR).eq('scope_type', CLOUD_SCOPE).eq('scope_key', CARE_WEEKDAY_STORAGE_KEY).eq('task_key', 'data').maybeSingle();
+      if (!error && data && data.note && !cloudDirty()[CARE_WEEKDAY_STORAGE_KEY]) localStorage.setItem(CARE_WEEKDAY_STORAGE_KEY, data.note);
     } catch (e) {}
+    return readCareStore();
+  }
+  function getCareWeekdayConfig(rocYear) {
+    const out = JSON.parse(JSON.stringify(DEFAULT_CARE_WEEKDAY_CONFIG));
+    const store = readCareStore();
+    const y = String(rocYear || currentRocYear);
+    const src = (store.years && store.years[y]) || store;   // 該年度還沒設定時沿用目前的設定
+    [1, 2, 3, 4, 5].forEach(dow => {
+      if (src[dow]) out[dow] = Object.assign({}, out[dow], src[dow]);
+    });
     return out;
   }
 
-  function openCareWeekdayModal() {
-    const cfg = getCareWeekdayConfig();
+  // 已排入的關懷課：只改「仍是舊設定」的欄位，手動改過的不動
+  function careNorm(v, def) { return String(v == null ? '' : v).trim() || (def || ''); }
+  function carePlacedPatches(rows, oldCfg, newCfg) {
+    const groups = new Map();
+    let n = 0;
+    const FIELDS = [['course_name', '關懷常態活動'], ['time_slot', '09:00-11:00'], ['actual_time_slot', ''], ['instructor_name', '']];
+    rows.forEach(r => {
+      const p = String(r.course_date).split('-').map(Number);
+      const dow = new Date(p[0], p[1] - 1, p[2]).getDay();
+      const o = oldCfg[dow], w = newCfg[dow];
+      if (!o || !w) return;
+      if (careNorm(r.course_name, FIELDS[0][1]) !== careNorm(o.course_name, FIELDS[0][1])) return;
+      const patch = {};
+      FIELDS.forEach(([f, def]) => {
+        const ov = careNorm(o[f], def), nv = careNorm(w[f], def);
+        if (ov !== nv && careNorm(r[f], def) === ov) patch[f] = nv || null;
+      });
+      const k = JSON.stringify(patch);
+      if (k === '{}') return;
+      if (!groups.has(k)) groups.set(k, { patch, ids: [] });
+      groups.get(k).ids.push(r.id);
+      n++;
+    });
+    return { n, groups: [...groups.values()] };
+  }
+  async function applyCareCfgToPlaced(oldCfg, newCfg) {
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    const rows = yearCourses.filter(c => c.plan_type === '關懷' && c.course_date >= todayIso);
+    const r = carePlacedPatches(rows, oldCfg, newCfg);
+    for (const g of r.groups) {
+      const { error } = await supabaseClient.from('course_schedules').update(g.patch).in('id', g.ids);
+      if (error) { alert('更新已排入的關懷課失敗：' + error.message); return 0; }
+    }
+    return r.n;
+  }
+
+  async function openCareWeekdayModal() {
+    const store = await fetchCareStoreFromCloud();
+    const y = String(currentRocYear);
+    const hasOwn = !!(store.years && store.years[y]);
+    document.getElementById('careWeekdayTitle').textContent = `設定 ${y} 年週一至週五固定關懷課程`;
+    document.getElementById('careWeekdayYearHint').textContent = hasOwn ? ''
+      : `${y} 年還沒有自己的關懷課表，下面先沿用目前的設定；按「儲存設定」就會建立 ${y} 年的課表（也可以到「課程主題管理」的 ${y} 年關懷計畫選好主題，會自動建立）。`;
+    document.getElementById('careApplyExistingText').textContent = `同時更新 ${y} 年今天以後已排入、仍是舊設定的關懷課（手動改過的不動）`;
+    document.getElementById('careApplyExisting').checked = true;
+    document.getElementById('careThemeLink').href = '課程主題管理.html';
+    const cfg = getCareWeekdayConfig(currentRocYear);
     const dayLabels = { 1: '星期一', 2: '星期二', 3: '星期三', 4: '星期四', 5: '星期五' };
     const rowsEl = document.getElementById('careWeekdayRows');
     const head = `
@@ -3780,7 +3841,10 @@
     document.getElementById('careWeekdayModal').classList.remove('open');
   }
 
-  function saveCareWeekdaySchedule() {
+  async function saveCareWeekdaySchedule() {
+    const y = currentRocYear;
+    const store = await fetchCareStoreFromCloud();
+    const oldCfg = getCareWeekdayConfig(y);
     const cfg = {};
     [1, 2, 3, 4, 5].forEach(dow => {
       const cName = document.getElementById(`care_name_${dow}`)?.value.trim() || '關懷常態活動';
@@ -3789,16 +3853,26 @@
       const aSlot = document.getElementById(`care_actual_${dow}`)?.value.trim() || '';
       cfg[dow] = { course_name: cName, instructor_name: inst, time_slot: tSlot, actual_time_slot: aSlot };
     });
-    cloudSet(CARE_WEEKDAY_STORAGE_KEY, JSON.stringify(cfg));
+    store.years = Object.assign({}, store.years || {});
+    store.years[String(y)] = cfg;
+    if (y === realRocYear()) [1, 2, 3, 4, 5].forEach(dow => { store[dow] = cfg[dow]; });
+    cloudSet(CARE_WEEKDAY_STORAGE_KEY, JSON.stringify(store));
+    const applyExisting = document.getElementById('careApplyExisting').checked;
     closeCareWeekdayModal();
-    setStatus('已儲存週一至週五固定關懷課程設定');
+    let msg = `已儲存 ${y} 年週一至週五固定關懷課（課程主題管理的關懷計畫會同步）`;
+    if (applyExisting) {
+      setStatus('正在更新已排入的關懷課...');
+      const n = await applyCareCfgToPlaced(oldCfg, cfg);
+      if (n) { await loadYearCourses(); msg += `，並更新 ${n} 堂已排入的關懷課`; }
+    }
+    setStatus(msg);
   }
 
   function buildCareInsertItem(isoDate) {
     const parts = isoDate.split('-').map(Number);
     const dt = new Date(parts[0], parts[1] - 1, parts[2]);
     const dow = dt.getDay();
-    const cfg = getCareWeekdayConfig();
+    const cfg = getCareWeekdayConfig(parts[0] - 1911);
     const dayCfg = cfg[dow] || { course_name: '關懷常態活動', instructor_name: '', time_slot: '09:00-11:00' };
     return {
       course_date: isoDate,
@@ -3830,6 +3904,7 @@
   async function fillDefaultCareForMonth() {
     const adYear = currentRocYear + 1911;
     if (!officeCalGuard(adYear, adYear, `填滿 ${currentMonth} 月`)) return;
+    await fetchCareStoreFromCloud();
     const workdays = getWorkdaysInMonth(adYear, currentMonth);
     const existingDates = new Set(yearCourses.map(c => c.course_date));
     const toInsert = workdays.filter(d => !existingDates.has(d)).map(d => buildCareInsertItem(d));
@@ -3849,6 +3924,7 @@
     const adYear = currentRocYear + 1911;
     if (!officeCalGuard(adYear, adYear, '填滿全年')) return;
     if (!confirm(`確定要為 ${currentRocYear} 年（1-12月）尚未排課的所有據點服務日（週一至週五扣掉國定假日），依設定鋪設固定「關懷」課嗎？`)) return;
+    await fetchCareStoreFromCloud();
     const existingDates = new Set(yearCourses.map(c => c.course_date));
     const toInsert = [];
     for (let m = 1; m <= 12; m++) {
@@ -4094,9 +4170,11 @@
 <!-- 設定週一至週五固定關懷課程名稱與講師彈窗（免拖曳積木） -->
 <div class="modal-backdrop" id="careWeekdayModal">
   <div class="modal-box" style="max-width: 760px;">
-    <h4>設定週一至週五固定關懷課程</h4>
-    <div class="care-hint">核銷時間在月曆上用藍字顯示；實際上課時間用灰字顯示「實際：…」，和課程積木相同。設定只套用到之後「填滿本月／全年」新排入的關懷課。</div>
+    <h4 id="careWeekdayTitle">設定週一至週五固定關懷課程</h4>
+    <div class="care-hint">每一年分開設定，和「<a id="careThemeLink" href="課程主題管理.html">課程主題管理</a>」的關懷計畫是同一份資料：這裡的課程名稱＝本期主題、核銷時間＝上課時間，講師和實際上課時間也同步，改任一邊另一邊都會跟著變。核銷時間在月曆上用藍字顯示，實際上課時間用灰字。</div>
+    <div class="care-hint" id="careWeekdayYearHint" style="color:#b45309; font-weight:bold;"></div>
     <div id="careWeekdayRows" style="display:flex; flex-direction:column; gap:8px;"></div>
+    <label class="f-check" style="margin-top:10px;"><input type="checkbox" id="careApplyExisting" checked> <span id="careApplyExistingText">同時更新今天以後已排入、仍是舊設定的關懷課</span></label>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" onclick="closeCareWeekdayModal()">取消</button>
       <button type="button" class="btn btn-primary" onclick="saveCareWeekdaySchedule()">儲存設定</button>
