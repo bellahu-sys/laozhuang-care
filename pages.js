@@ -19,11 +19,11 @@ window.LZ_REGISTRY = {
 
   /* ===== 一、五個區塊的顏色與名稱 ===== */
   colors: {
-    personnel: { main: '#0f766e', dark: '#115e59', bg: '#f0fdfa', border: '#99f6e4', badgeBg: '#ccfbf1', badgeText: '#0f766e', hotBg: '#f0fdfa', hotBorder: '#5eead4', tint: '#fafffe' },
-    admin: { main: '#b45309', dark: '#92400e', bg: '#fffbeb', border: '#fde68a', badgeBg: '#fef3c7', badgeText: '#92400e', hotBg: '#fffbeb', hotBorder: '#fcd34d', tint: '#fffefa' },
-    course: { main: '#4338ca', dark: '#3730a3', bg: '#eef2ff', border: '#c7d2fe', badgeBg: '#e0e7ff', badgeText: '#3730a3', hotBg: '#eef2ff', hotBorder: '#a5b4fc', tint: '#fcfdff' },
-    print: { main: '#0284c7', dark: '#0369a1', bg: '#f0f9ff', border: '#bae6fd', badgeBg: '#e0f2fe', badgeText: '#0369a1', hotBg: '#f0f9ff', hotBorder: '#7dd3fc', tint: '#fafeff' },
-    reimburse: { main: '#be123c', dark: '#9f1239', bg: '#fff1f2', border: '#fecdd3', badgeBg: '#ffe4e6', badgeText: '#9f1239', hotBg: '#fff1f2', hotBorder: '#fda4af', tint: '#fffcfd' },
+    personnel: { main: '#5e8370', dark: '#3f5e4f', bg: '#eef4f0', border: '#d3e2d8', badgeBg: '#e3ede6', badgeText: '#3f5e4f', hotBg: '#eef4f0', hotBorder: '#b9d1c2', tint: '#fbfcfb' },
+    admin: { main: '#a7804f', dark: '#7a5a33', bg: '#f8f2e8', border: '#eadcc6', badgeBg: '#f2e8d8', badgeText: '#7a5a33', hotBg: '#f8f2e8', hotBorder: '#dcc6a3', tint: '#fdfbf7' },
+    course: { main: '#3b5f80', dark: '#284763', bg: '#edf2f7', border: '#d2dde8', badgeBg: '#e2eaf2', badgeText: '#284763', hotBg: '#edf2f7', hotBorder: '#b5c7d9', tint: '#fafbfd' },
+    print: { main: '#7b6f98', dark: '#574d73', bg: '#f3f1f7', border: '#dcd7e8', badgeBg: '#e9e5f1', badgeText: '#574d73', hotBg: '#f3f1f7', hotBorder: '#c6bedb', tint: '#fbfafd' },
+    reimburse: { main: '#b0646e', dark: '#86434d', bg: '#f9eff0', border: '#ecd4d7', badgeBg: '#f4e2e4', badgeText: '#86434d', hotBg: '#f9eff0', hotBorder: '#ddb3b9', tint: '#fdfafa' },
   },
 
   /* ===== 二、每一頁的名稱與說明 ===== */
@@ -76,7 +76,7 @@ window.LZ_REGISTRY = {
   /* ===== 三、首頁區塊與分頁（也是導覽列下拉選單的來源） ===== */
   sections: [
     {
-      key: 'personnel', title: '一、人事資料', short: '人事資料', tag: '翡翠綠專區',
+      key: 'personnel', title: '一、人事資料', short: '人事資料', tag: 'Personnel',
       tabs: [
         { key: 'mgmt', title: '人事資料管理', items: [
           'cases',
@@ -93,7 +93,7 @@ window.LZ_REGISTRY = {
       ]
     },
     {
-      key: 'admin', title: '二、行政類與每日記錄', short: '行政類與每日記錄', tag: '琥珀橘專區',
+      key: 'admin', title: '二、行政類與每日記錄', short: '行政類與每日記錄', tag: 'Administration',
       tabs: [
         { key: 'main', title: '', items: [
           'dailyCheck',
@@ -106,7 +106,7 @@ window.LZ_REGISTRY = {
       ]
     },
     {
-      key: 'course', title: '三、課程安排', short: '課程安排', tag: '靛紫藍專區',
+      key: 'course', title: '三、課程安排', short: '課程安排', tag: 'Courses',
       tabs: [
         { key: 'main', title: '', items: [
           'calendar',
@@ -117,7 +117,7 @@ window.LZ_REGISTRY = {
       ]
     },
     {
-      key: 'print', title: '四、報表套印', short: '報表套印', tag: '天青藍專區',
+      key: 'print', title: '四、報表套印', short: '報表套印', tag: 'Printing',
       tabs: [
         { key: 'all', title: '全部報表套印', items: [
           'printSetup',
@@ -155,7 +155,7 @@ window.LZ_REGISTRY = {
       ]
     },
     {
-      key: 'reimburse', title: '五、核銷管理', short: '核銷管理', tag: '玫瑰酒紅專區',
+      key: 'reimburse', title: '五、核銷管理', short: '核銷管理', tag: 'Reimbursement',
       tabs: [
         { key: 'guide', title: '計畫核銷說明', items: [
           'planGuide',
