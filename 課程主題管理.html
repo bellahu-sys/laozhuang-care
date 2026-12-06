@@ -60,6 +60,8 @@ input[type=checkbox]{width:18px;height:18px;vertical-align:middle}
 .c-cat{background:var(--accent);color:#fff;border-radius:14px;padding:2px 12px;font-size:0.86rem}
 .c-theme{color:var(--muted);flex:1;text-align:right;font-size:0.95rem}
 .c-theme b{color:var(--ok)}
+.head-del{font-size:0.8rem;padding:2px 10px;color:var(--muted)}
+.head-del:hover{color:var(--warn);border-color:var(--warn);background:var(--warn-soft)}
 .course-body{display:none;padding:6px 18px 18px;border-top:1px solid var(--line);background:var(--panel)}
 .course.open .course-body{display:grid;grid-template-columns:1.6fr 1fr;gap:22px}
 .course-body h3{font-size:1rem;margin:14px 0 8px;color:var(--accent);font-weight:bold;border-left:4px solid var(--accent);padding-left:8px}
@@ -522,7 +524,8 @@ function headHTML(c, p){
     '<span class="c-day">' + esc(c.day) + ' ' + esc(c.time || '時間未定') + '</span>' +
     '<span class="c-teacher">' + esc(c.instructor || '（未填講師）') + '</span>' +
     (c.category ? '<span class="c-cat">' + esc(grp + c.category) + '</span>' : '') +
-    '<span class="c-theme">' + (c.courseName ? '本期主題：<b>' + esc(c.courseName) + '</b>' : '尚未選定本期主題') + '</span>';
+    '<span class="c-theme">' + (c.courseName ? '本期主題：<b>' + esc(c.courseName) + '</b>' : '尚未選定本期主題') + '</span>' +
+    '<button class="head-del" data-act="delCourse" title="刪除這門課程">刪除</button>';
 }
 
 function themeRows(c, p){
@@ -1053,7 +1056,7 @@ list.addEventListener('input', e => {
   softRefresh(); scheduleSave();
 });
 list.addEventListener('change', e => { if (e.target.dataset.tf === 'name' || e.target.dataset.tf === 'years' || e.target.dataset.f === 'courseName') { refreshAllTags(); renderRules(); } });
-list.addEventListener('click', e => {
+list.addEventListener('click', async e => {
   const btn = e.target.closest('[data-act]'); if (!btn) return;
   const card = btn.closest('.course'); if (!card) return;
   const act = btn.dataset.act, p = curPlan(), idx = p.courses.findIndex(x => x.id === card.dataset.cid), c = p.courses[idx];
@@ -1099,7 +1102,8 @@ list.addEventListener('click', e => {
   } else if (act === 'down' && idx < p.courses.length - 1){
     p.courses.splice(idx + 1, 0, p.courses.splice(idx, 1)[0]);
   } else if (act === 'delCourse'){
-    if (!confirm('確定刪除「' + (c.instructor || '未填講師') + '」這門課程？')) return;
+    if (!confirm('確定刪除「' + (c.instructor || '未填講師') + '」這門課程（含候選名稱與課程說明）？\n刪除前會先自動備份，誤刪可到「備份與預設」還原。')) return;
+    await makeBackup('刪除前', '刪除 ' + p.name + ' ' + p.year + '年 ' + (c.instructor || '') + ' 課程前');
     p.courses.splice(idx, 1);
   } else return;
   renderCourses(); softRefresh(); scheduleSave();
