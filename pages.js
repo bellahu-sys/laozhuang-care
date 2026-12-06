@@ -44,6 +44,7 @@ window.LZ_REGISTRY = {
     supplies: { file: '物品採購清單.html', name: '物品採購清單', desc: '記錄要買的文具、清潔與廚房用品，常購物品一鍵加入、依補貨週期提醒，並保留購買記錄與花費統計。', badge: '待購清單 ＋ 補貨提醒' },
     repairs: { file: '設備報修記錄.html', name: '設備報修記錄', desc: '登記故障設備、追蹤聯絡廠商到修好的進度，統計各設備維修次數與費用，附報修流程建議。', badge: '報修追蹤 ＋ 維修履歷' },
     calendar: { file: '年度課程安排行事曆.html', name: '年度課程安排行事曆', desc: '1-12 月跨月拖曳排課、各計畫排定日期總覽與一鍵複製。', badge: '課程安排' },
+    courseTheme: { file: '課程主題管理.html', name: '課程主題管理', desc: '同一批講師在關懷計畫與多元創新方案分開管理主題名稱候選與課程說明，自動標示往年用過與重複名稱，一鍵複製課程(活動)資訊表貼到 Word。', badge: '主題命名 ＋ 課程說明' },
     courseSheet: { file: '課程活動表.html', name: '課程活動表', desc: '依年度／月份編排週一至週五課程活動表、講師與時間，支援資料庫儲存與列印。', badge: '課程安排' },
     lecturerFee: { file: '講師鐘點費記錄.html', name: '講師鐘點費記錄', desc: '講師鐘點費設定（薪資／核銷）、鐘點費計算、個人所得稅計算（講師／臨時人員）。', badge: '課程安排', hot: true },
     incomeTax: { file: '個人所得稅.html', name: '個人所得稅', desc: '彙整各年度講師長照分季與延緩 1–3 期核銷金額與累計上課堂數，自動連動來源資料並支援儲存至資料庫。', badge: '所得稅彙總＋雲端儲存', hot: true },
@@ -113,6 +114,7 @@ window.LZ_REGISTRY = {
         { key: 'main', title: '', items: [
           'calendar',
           'courseSheet',
+          'courseTheme',
           'lecturerFee',
           'incomeTax',
         ] },
