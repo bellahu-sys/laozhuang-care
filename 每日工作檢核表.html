@@ -186,6 +186,28 @@
     @media (max-width: 700px) { table.mg td.c3 { display: none; } .mg-prog { display: none; } }
     @media print { .mg-switch { display: none !important; } details.mg-sec > summary { background: #fff; } }
 
+    /* 工作事項表：置頂工具列 */
+    .items-bar { position: sticky; top: calc(var(--lz-nav-h, 0px) + var(--tabs-h, 52px)); z-index: 40; background: #fff; margin: -14px -16px 10px -16px; padding: 10px 16px 8px 16px; border-bottom: 1px solid #e2e8f0; border-radius: 10px 10px 0 0; box-shadow: 0 4px 8px -6px rgba(0,0,0,0.18); }
+    .ib-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ib-row + .ib-row { margin-top: 8px; }
+    .ib-title { font-size: 0.98rem; font-weight: bold; color: var(--primary-dark); margin-right: 4px; }
+    .ib-status { font-size: 0.8rem; color: #64748b; }
+    .ib-right { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+    .items-bar .filter-bar { margin: 0; flex: 1; }
+    details.ib-more { position: relative; }
+    details.ib-more > summary { list-style: none; cursor: pointer; }
+    details.ib-more > summary::-webkit-details-marker { display: none; }
+    .ib-menu { position: absolute; right: 0; top: 100%; margin-top: 4px; z-index: 60; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 10px 24px rgba(0,0,0,0.16); padding: 6px; min-width: 200px; display: flex; flex-direction: column; gap: 2px; }
+    .ib-menu button { text-align: left; border: none; background: none; padding: 8px 10px; border-radius: 6px; font-size: 0.88rem; font-weight: bold; color: #334155; cursor: pointer; }
+    .ib-menu button:hover { background: #f1f5f9; }
+    .ib-menu .ib-sep { border-top: 1px solid #e2e8f0; margin: 4px 0; }
+    .ib-menu small { display: block; font-weight: normal; color: #94a3b8; font-size: 0.76rem; }
+    details.ib-help > summary { cursor: pointer; font-size: 0.84rem; font-weight: bold; color: #475569; }
+    details.ib-help { margin: 0 0 10px 0; }
+    details.ib-help[open] > summary { margin-bottom: 6px; }
+    details.ib-help .hint { margin: 0; padding: 8px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
+    @media print { .items-bar, details.ib-help { display: none !important; } }
+
     /* 工作事項表（Excel 式） */
     .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
     .filter-bar .fl { font-size: 0.86rem; font-weight: bold; color: #334155; margin-right: 2px; }
@@ -365,23 +387,38 @@
   <!-- 四、工作事項表 -->
   <div id="panelItems" class="panel">
     <div class="card">
-      <h2 class="card-title">
-        <span>工作事項表 <small>點格子直接修改，自動存入雲端</small></span>
-        <span class="title-acts no-print">
-          <button type="button" class="btn btn-accent btn-sm" onclick="addItemRow()">＋ 新增一列</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="exportItemsExcel()">匯出 Excel</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="exportBackup()">下載備份檔</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('importFile').click()">匯入還原</button>
-          <input type="file" id="importFile" accept=".json,application/json" style="display:none;" onchange="importBackup(this)">
-        </span>
-      </h2>
+      <!-- 置頂工具列：捲動表格時一直在上面 -->
+      <div class="items-bar no-print" id="itemsBar">
+        <div class="ib-row">
+          <span class="ib-title">工作事項表</span>
+          <span class="ib-status">點格子直接修改，自動存入雲端</span>
+          <div class="ib-right">
+            <button type="button" class="btn btn-accent btn-sm" onclick="addItemRow()">＋ 新增一列</button>
+            <details class="ib-more" id="ibMore">
+              <summary class="btn btn-outline btn-sm">匯出／備份 ▾</summary>
+              <div class="ib-menu">
+                <button type="button" onclick="closeIbMore(); exportItemsExcel()">匯出 Excel<small>Excel 2007 可直接開啟</small></button>
+                <div class="ib-sep"></div>
+                <button type="button" onclick="closeIbMore(); exportBackup()">下載備份檔<small>存成 .json，放在自己電腦</small></button>
+                <button type="button" onclick="closeIbMore(); document.getElementById('importFile').click()">從備份檔還原<small>會取代目前的工作事項表</small></button>
+              </div>
+            </details>
+            <input type="file" id="importFile" accept=".json,application/json" style="display:none;" onchange="importBackup(this)">
+          </div>
+        </div>
+        <div class="ib-row">
+          <div class="filter-bar" id="itemFilter"></div>
+        </div>
+      </div>
+      <details class="ib-help no-print" id="ibHelp">
+        <summary>使用說明</summary>
       <div class="hint">
         「每日」「每週」出現在一、今日工作；「每月」「每季」出現在二、每月工作；「每年」「每季」出現在三、年度行事；「週期」用於每 2 個月、每 3 週這類工作；「注意事項」只記錄、不提醒。<br>
         只做一次的事（例如明天要印聖誕餐會交通資訊）請用右下角「＋ 備忘」，到時候會跳出提醒。<br>
         每月、每季、每年、週期的工作勾「跳出提醒」，會在到期前「提前」天數起跳出通知；在檢核表勾選完成後，跳出的提醒也會跟著消失。<br>
         小技巧：在「工作事項」格貼上多行文字（例如從 Excel 複製一欄），會自動拆成多列；按 Enter 移到下一列同一格。
       </div>
-      <div class="filter-bar no-print" id="itemFilter"></div>
+      </details>
       <div class="table-wrap"><table class="grid xl" id="tblItems"></table></div>
       <datalist id="catList"></datalist>
       <div id="itemMsg" class="hint" style="margin-top:8px;"></div>
@@ -1957,9 +1994,23 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
 
   window.addEventListener('beforeunload', () => { if (saveTimer) saveWorkItemsNow(); });
 
+  // 置頂工具列：接在分頁按鈕下方
+  function updateTabsHeight() {
+    const t = document.querySelector('.mode-tabs');
+    if (t) document.documentElement.style.setProperty('--tabs-h', t.offsetHeight + 'px');
+  }
+  window.addEventListener('resize', updateTabsHeight);
+  window.addEventListener('lz-nav-ready', updateTabsHeight);
+  function closeIbMore() { const d = document.getElementById('ibMore'); if (d) d.open = false; }
+  document.addEventListener('click', ev => {
+    const d = document.getElementById('ibMore');
+    if (d && d.open && !d.contains(ev.target)) d.open = false;
+  });
+
   // ===== 初始化 =====
   (async function init() {
     initSupabase();
+    updateTabsHeight();
     const ds = todayStr();
     currentDateStr = ds;
     currentRocYear = rocOf(ds);
