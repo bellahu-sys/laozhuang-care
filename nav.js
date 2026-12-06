@@ -19,6 +19,16 @@
     document.head.appendChild(pw);
   }
 
+  // 定時自動備份：只有在「交接打包」頁勾選「這台電腦負責定時備份」的電腦才載入 backup.js
+  try {
+    var bc = JSON.parse(localStorage.getItem('lz_autobackup_cfg') || '{}');
+    if (bc && bc.enabled && !window.LZ_BACKUP && !document.querySelector('script[src="backup.js"]')) {
+      var bk = document.createElement('script');
+      bk.src = 'backup.js';
+      document.head.appendChild(bk);
+    }
+  } catch (e) {}
+
   // 未通過通行密碼時不顯示導覽列
   try {
     if (typeof STATION_PASSCODE !== 'undefined' &&

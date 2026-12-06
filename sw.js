@@ -13,7 +13,7 @@ var VERSION = 'lz-app-v1';
 var LIB_CACHE = 'lz-lib-v1';
 var LIB_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 var CORE = ['index.html', '登入.html', 'config.js', 'cloud-store.js', 'pages.js', 'nav.js', 'pwa.js',
-            'reminders.js', 'text-mode.js', 'manifest.json', 'app-icon-192.png', 'app-icon-512.png'];
+            'reminders.js', 'text-mode.js', 'backup.js', 'manifest.json', 'app-icon-192.png', 'app-icon-512.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(
