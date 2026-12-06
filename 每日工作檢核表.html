@@ -324,7 +324,7 @@
         <label>行事曆提醒事項提前 <input type="number" id="remSetCalLead" min="0" style="width:60px;"> 天</label>
       </div>
       <div class="rem-form">
-        <label>月底前 <input type="number" id="remSetMonthEnd" min="0" style="width:60px;"> 天提醒本月未完成每月工作</label>
+        <label>月底前 <input type="number" id="remSetMonthEnd" min="0" style="width:60px;"> 天彙整提醒本月未勾選的每月工作</label>
         <label>月初 <input type="number" id="remSetPrevMonth" min="0" style="width:60px;"> 天內提醒上個月未完成</label>
       </div>
       <div class="rem-form">
@@ -338,7 +338,7 @@
         <button type="button" class="btn btn-primary btn-sm" onclick="remSaveSettings()">儲存規則</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="remOpenPanel()">立即檢視目前提醒</button>
       </div>
-      <div class="hint">天數填 0 為不提醒。提醒來源：行事曆未指派講師的課程、行事曆上的「提醒」事項、本頁工作事項表勾「跳出提醒」的項目、每月工作未勾選的項目。每項提醒可按「今天不再提醒」暫時略過。</div>
+      <div class="hint">天數填 0 為不提醒。提醒來源：行事曆未指派講師的課程、行事曆上的「提醒」事項、工作事項表勾「跳出提醒」的每月／每年／週期工作（各自到期前跳出）、沒勾「跳出提醒」的每月工作（月底彙整成一則）。每項提醒可按「今天不再提醒」暫時略過。</div>
     </details>
   </div>
 
@@ -717,10 +717,6 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       roc_year: 0, scope_type: 'work_items', scope_key: 'items', task_key: 'list', task_label: '工作事項表',
       is_done: true, note: JSON.stringify({ version: 1, items: workItems })
     }];
-    // 相容舊版：把新增的每月工作同步到 custom_tasks，讓月底提醒也看得到
-    const extra = workItems.filter(it => it.freq === 'monthly' && isOn(it) && !LEGACY_MONTHLY_KEYS.has(it.id))
-      .map(it => ({ id: it.id, group: 'monthly_c', label: it.label, note: it.note || '' }));
-    rows.push({ roc_year: currentRocYear, scope_type: 'custom_tasks', scope_key: 'items', task_key: 'custom_list', task_label: '自訂固定檢核項目清單', is_done: true, note: JSON.stringify(extra) });
     const ok = await upsertRows(rows);
     if (ok) setStatus('工作事項表已存入雲端', 'ok');
     await syncReminders();

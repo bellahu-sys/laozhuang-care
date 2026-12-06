@@ -5,14 +5,15 @@
  * 提醒來源：
  *  1. 年度課程安排行事曆：尚未指派講師的課程（course_schedules）
  *  2. 年度課程安排行事曆：拖進日曆的「提醒」事項（course_schedules，plan_type = '提醒'）
- *  3. 定期提醒：每 N 天／週／月要做的事，例如每 2 個月向菜攤拿收據（在「每日工作檢核表」設定）
- *  4. 每月固定工作檢核：月底前或月初仍未勾選完成的項目
+ *  3. 定期提醒：每日工作檢核表「四、工作事項表」勾「跳出提醒」的每月／每年／週期工作
+ *  4. 每月工作檢核：月底前或月初仍未勾選完成的每月工作（讀工作事項表；未勾「跳出提醒」的項目才彙整在這裡）
  *  5. 物品採購清單：急用或 3 天內要用的待購物品、依補貨週期該補貨的常購物品
  *  6. 設備報修：緊急、尚未聯絡廠商或超過 7 天未修好的報修，以及修好但收據未收
  *
  * 資料存放：沿用 daily_work_checklists（不必新增資料表）
  *   定期提醒清單與提醒設定 : roc_year = 0, scope_type = 'recurring_tasks'
  *   定期提醒完成紀錄       : scope_type = 'recurring_done', scope_key = 到期日, task_key = 提醒編號
+ *   工作事項表             : roc_year = 0, scope_type = 'work_items', scope_key = 'items'
  */
 (function () {
   'use strict';
@@ -25,7 +26,7 @@
   var SNOOZE_KEY = 'lz_remind_snooze_v1';
   var POPUP_KEY = 'lz_remind_last_popup';
 
-  /* 與「每日工作檢核表」的預設每月固定工作保持一致（key, 名稱） */
+  /* 舊版預設每月固定工作（尚未建立工作事項表時才使用） */
   var MONTHLY_DEFAULTS = [
     ['m_platform_course', '平台課程登錄'],
     ['m_ltc_class_sheet', '長照核銷課表'],
@@ -387,6 +388,17 @@
       var monthEnd = parseInt(S.monthEndDays, 10) || 0;
       var prevDays = parseInt(S.prevMonthDays, 10) || 0;
       var y = t0.getFullYear(), m = t0.getMonth() + 1, dd0 = t0.getDate();
+      // 工作事項表：有勾「跳出提醒」的每月工作已個別提醒，這裡只彙整其餘項目
+      var workList = null;
+      try {
+        var rw = await c.from(TABLE).select('note').eq('roc_year', 0).eq('scope_type', 'work_items').eq('scope_key', 'items');
+        if (!rw.error && rw.data && rw.data.length) {
+          var pw = JSON.parse(rw.data[0].note || '{}');
+          var arrW = Array.isArray(pw) ? pw : (pw.items || []);
+          workList = arrW.filter(function (t) { return t && t.freq === 'monthly' && t.active !== false && !t.remind; })
+            .map(function (t) { return { key: t.id, label: t.label }; });
+        }
+      } catch (e) { workList = null; }
       var dim = daysInMonth(y, m);
       var checks = [];
       if (monthEnd > 0 && (dim - dd0) < monthEnd) checks.push({ y: y, m: m, prev: false, left: dim - dd0 });
@@ -398,12 +410,16 @@
         var ck = checks[i], ry = ck.y - 1911;
         var r1 = await c.from(TABLE).select('task_key,is_done')
           .eq('roc_year', ry).eq('scope_type', 'monthly').eq('scope_key', 'M' + pad2(ck.m));
-        var r2 = await c.from(TABLE).select('note')
-          .eq('roc_year', ry).eq('scope_type', 'custom_tasks').eq('scope_key', 'items');
         if (r1.error) continue;
         var doneMap = {};
         (r1.data || []).forEach(function (r) { if (r.is_done) doneMap[r.task_key] = true; });
-        var all = MONTHLY_DEFAULTS.map(function (x) { return { key: x[0], label: x[1] }; });
+        var all, r2 = { data: [] };
+        if (workList) all = workList.slice();
+        else {
+          all = MONTHLY_DEFAULTS.map(function (x) { return { key: x[0], label: x[1] }; });
+          r2 = await c.from(TABLE).select('note')
+            .eq('roc_year', ry).eq('scope_type', 'custom_tasks').eq('scope_key', 'items');
+        }
         (r2.data || []).forEach(function (row) {
           try {
             var arr = JSON.parse(row.note || '[]');
@@ -417,11 +433,11 @@
         items.push({
           key: 'mon:' + ry + '-' + pad2(ck.m), kind: 'monthly',
           level: (ck.prev || ck.left <= 2) ? 'urgent' : 'soon', sort: ck.prev ? -1 : ck.left,
-          title: ck.m + ' 月每月固定工作還有 ' + undone.length + ' 項未完成',
+          title: ck.m + ' 月的每月工作還有 ' + undone.length + ' 項未勾選',
           detail: (ck.prev ? '上個月的項目，請補完成並勾選。' : '本月剩 ' + ck.left + ' 天。') +
             undone.slice(0, 5).map(function (x) { return x.label; }).join('、') + (undone.length > 5 ? ' …等' : ''),
           goLabel: '前往檢核表',
-          go: function () { goChecklist('monthly'); }
+          go: function () { goChecklist('month'); }
         });
       }
     } catch (e) {}
@@ -553,7 +569,7 @@
     ov.innerHTML = '<div id="lz-remind-box" role="dialog" aria-label="提醒事項">' +
       '<div class="rm-head"><h3 id="rm-title">提醒事項</h3><button type="button" class="rm-close">關閉</button></div>' +
       '<div class="rm-body" id="rm-body"></div>' +
-      '<div class="rm-foot"><span id="rm-note"></span><a href="' + CHK_PAGE + '#recurring">提醒設定與定期提醒管理</a></div>' +
+      '<div class="rm-foot"><span id="rm-note"></span><a href="' + CHK_PAGE + '#items">工作事項表與提醒設定</a></div>' +
       '</div>';
     document.body.appendChild(ov);
     ui.overlay = ov;
