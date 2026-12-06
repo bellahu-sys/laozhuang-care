@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="交接打包.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>交接打包 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="pages.js"></script>
+  <style>
+    :root { --primary: #2c5e4f; --accent: #a7804f; --accent-dark: #7a5a33; --bg: #eef2f6; --border: #cbd5e1; --text: #1e293b; --muted: #64748b; }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .container { max-width: 1180px; margin: 12px auto 60px auto; padding: 0 12px; }
+    .page-head { margin: 8px 2px 12px; }
+    .page-head h1 { margin: 0; font-size: 1.35rem; color: var(--accent-dark); letter-spacing: .06em; }
+    .page-sub { margin: 4px 0 0; font-size: .9rem; color: var(--muted); line-height: 1.6; }
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.04); }
+    .card-title { margin: 0 0 10px 0; font-size: 1.05rem; color: var(--accent-dark); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title small { font-size: .8rem; font-weight: normal; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+    .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 560px) { .grid3 { grid-template-columns: 1fr; } }
+    label.f { display: block; font-size: .84rem; font-weight: bold; color: #475569; margin-bottom: 3px; }
+    input[type=text], input[type=date], textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 16px; background: #fff; color: var(--text); }
+    textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
+    .opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 4px; border-bottom: 1px solid #f1f5f9; cursor: pointer; }
+    .opt:last-of-type { border-bottom: none; }
+    .opt input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--primary); flex-shrink: 0; }
+    .opt b { display: block; font-size: .98rem; }
+    .opt span { display: block; font-size: .82rem; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+    .btn { border: 1px solid transparent; border-radius: 8px; padding: 10px 16px; font-size: 1rem; font-weight: bold; cursor: pointer; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-outline { background: #fff; color: #334155; border-color: var(--border); }
+    .btn-sm { padding: 5px 10px; font-size: .84rem; border-radius: 6px; }
+    .acts { display: flex; gap: 8px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
+    .warn { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 9px 11px; font-size: .86rem; color: #9a3412; line-height: 1.6; margin-top: 10px; }
+    .bar { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 12px; display: none; }
+    .bar > div { height: 100%; width: 0; background: var(--primary); transition: width .2s; }
+    .log { margin-top: 8px; max-height: 220px; overflow: auto; font-size: .84rem; color: #334155; line-height: 1.7; background: #f8fafc; border-radius: 8px; padding: 6px 10px; display: none; }
+    .log .err { color: #be123c; }
+    .log .ok { color: #0f766e; font-weight: bold; }
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f8fafc; color: #475569; font-weight: bold; white-space: nowrap; }
+    td.n { text-align: right; white-space: nowrap; }
+    td.mono { font-family: Consolas, monospace; font-size: .82rem; color: #475569; }
+    .muted { color: var(--muted); font-size: .84rem; }
+    .hint { font-size: .8rem; color: var(--muted); line-height: 1.6; }
+    .log-item { border-bottom: 1px solid #f1f5f9; padding: 8px 2px; }
+    .log-item:last-child { border-bottom: none; }
+    .log-item .t { font-weight: bold; }
+    .log-item .s { font-size: .8rem; color: var(--muted); margin-top: 2px; }
+    .log-item details { margin-top: 4px; }
+    .log-item summary { cursor: pointer; font-size: .84rem; color: #2563eb; font-weight: bold; }
+    .log-item pre { white-space: pre-wrap; word-break: break-word; font-size: .86rem; background: #f8fafc; border-radius: 6px; padding: 6px 8px; margin: 6px 0 0; font-family: inherit; }
+    .memo-li { font-size: .88rem; padding: 3px 0; }
+    .memo-li .d { color: #b45309; font-size: .78rem; margin-left: 4px; }
+    .save-state { font-size: .8rem; color: var(--muted); margin-left: auto; }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="page-head">
+    <h1>交接打包</h1>
+    <p class="page-sub">填好交接單，一鍵把「交接單＋系統程式檔＋全部雲端資料＋這台電腦的設定」打包成一個 .zip 下載到本機，交給接手的人或自己留存備份。</p>
+  </div>
+
+  <div class="layout">
+    <!-- 交接單 -->
+    <div class="card">
+      <div class="card-title"><span>交接單</span><small id="draftState">內容會自動暫存在這台電腦</small></div>
+      <div class="grid3">
+        <div><label class="f" for="hDate">交接日期</label><input type="date" id="hDate"></div>
+        <div><label class="f" for="hFrom">交接人</label><input type="text" id="hFrom" placeholder="例如：王小明"></div>
+        <div><label class="f" for="hTo">接手人</label><input type="text" id="hTo" placeholder="例如：陳小華"></div>
+      </div>
+      <div style="margin-top:8px;">
+        <label class="f" for="hNotes">交接事項與注意事項</label>
+        <textarea id="hNotes" placeholder="例如：&#10;1. 12 月關懷核銷收據已整理到第 3 張，還差業務費&#10;2. 長照第 4 季講師費尚未送件&#10;3. 系統登入帳號密碼已口頭交接"></textarea>
+      </div>
+      <label class="opt" style="border-bottom:none;padding-bottom:0;">
+        <input type="checkbox" id="optMemo" checked>
+        <div><b>附上未完成的待辦備忘</b><span id="memoInfo">讀取中…</span></div>
+      </label>
+      <div id="memoList" style="margin:4px 0 0 34px;"></div>
+    </div>
+
+    <!-- 打包內容 -->
+    <div class="card">
+      <div class="card-title"><span>打包內容</span><small>交接單一定會附上</small></div>
+      <label class="opt">
+        <input type="checkbox" id="optCode" checked>
+        <div><b>系統程式檔</b><span>全部頁面與共用程式（.html／.js／圖示），整個資料夾放到新網站或新電腦就能直接使用。</span></div>
+      </label>
+      <label class="opt">
+        <input type="checkbox" id="optData" checked>
+        <div><b>雲端資料庫資料</b><span>每個資料表一份 JSON 原始檔（可用來還原）＋一份 Excel 總表（每個資料表一個工作表，方便直接查看）。</span></div>
+      </label>
+      <label class="opt">
+        <input type="checkbox" id="optLocal" checked>
+        <div><b>這台電腦的瀏覽器設定</b><span>只存在這台電腦、沒有同步到雲端的頁面設定（不含登入憑證）。</span></div>
+      </label>
+      <div class="acts">
+        <button type="button" class="btn btn-primary" id="btnPack">開始打包下載</button>
+        <button type="button" class="btn btn-outline" id="btnExcel">只下載資料庫 Excel 總表</button>
+      </div>
+      <div class="bar" id="bar"><div></div></div>
+      <div class="log" id="log"></div>
+      <div class="warn">壓縮檔內含長輩個資、講師與人員資料，請存放在有密碼保護的電腦或隨身碟，不要傳到 LINE 群組或公用雲端。<br><b>01_系統程式／config.js</b> 內含資料庫連線設定與系統通行密碼，也請一併妥善保管。</div>
+    </div>
+  </div>
+
+  <!-- 資料表清單 -->
+  <div class="card">
+    <div class="card-title">
+      <span>雲端資料表清單</span>
+      <button type="button" class="btn btn-outline btn-sm" id="btnScan">偵測資料表與筆數</button>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>資料表</th><th>中文名稱</th><th>使用頁面</th><th style="text-align:right;">筆數</th></tr></thead>
+        <tbody id="tblBody"><tr><td colspan="4" class="muted">按右上角「偵測資料表與筆數」，或直接開始打包。</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 交接紀錄 -->
+  <div class="card">
+    <div class="card-title"><span>交接紀錄</span><small>每次打包都會記一筆在雲端</small></div>
+    <div id="histList" class="muted">讀取中…</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const R = window.LZ_REGISTRY || null;
+  const LOG_TABLE = 'daily_work_checklists';
+  const LOG_SCOPE = 'handover_log';
+  const DRAFT_KEY = 'lz_handover_draft';
+
+  /* ===== 資料表中文名稱（沒列到的會自動用英文名稱） ===== */
+  const TABLE_ZH = {
+    cases: '個案基本資料', case_service_status: '個案服務狀況', instructors: '講師資料', temp_staff: '臨時人員資料',
+    temp_staff_hours: '臨時人員時數', volunteers: '志工資料', volunteer_certificates: '志工訓練證書',
+    phone_checkins: '電話問安記錄', phone_checkin_presets: '電話問安預設名單', delay_pretests: '延緩前測',
+    business_contacts: '聯絡電話', daily_work_checklists: '每日工作檢核與系統設定', daily_menus: '每日菜單',
+    petty_cash_records: '零用金記錄', petty_cash_denoms: '零用金盤點', official_document_numbers: '公文編號',
+    supply_catalog: '常購物品', supply_requests: '物品採購清單', repair_tickets: '設備報修記錄',
+    course_schedules: '年度排課行事曆', course_activity_sheets: '課程活動表', course_theme_store: '課程主題',
+    instructor_fee_records: '講師鐘點費記錄', instructor_plan_rate_configs: '講師計畫鐘點費設定',
+    instructor_reimburse_rate_configs: '講師核銷鐘點費設定', instructor_reimburse_claims: '講師鐘點費核銷明細',
+    personal_income_tax_records: '個人所得稅', print_templates: '報表套印範本',
+    care_monthly_business_expenses: '關懷每月業務費', monthly_business_expenses: '每月業務費',
+    fulltime_payroll_records: '專職人員薪資', food_receipt_items: '食材費收據明細',
+    ltc_voucher_details: '長照支出憑證明細', delay_voucher_details: '延緩支出憑證明細',
+    ltc_delay_funding_records: '長照與延緩經費收支', ltc_schedule_records: '長照期程',
+    delay_material_items: '延緩材料費', delay_reimburse_checklists: '延緩核銷檢核表',
+    program_reimburse_checklists: '各計畫核銷檢核表', multi_plan_budgets: '多元經費預算',
+    multi_plan_budget_items: '多元經費預算明細', plan_reimburse_guides: '計畫核銷說明',
+    work_calendar: '工作行事曆', office_calendar: '辦公行事曆', office_calendar_years: '辦公行事曆年度',
+    share_links: '分享連結', temp_db_records: '資料庫臨時記錄'
+  };
+  const KNOWN_TABLES = Object.keys(TABLE_ZH);
+
+  /* ===== 系統一定要帶的檔案（其他由頁面清單與程式內容自動找出） ===== */
+  const CORE_FILES = ['index.html', '登入.html', '分享檢視.html', '分享連結管理.html', '資料庫臨時記錄.html', '交接打包.html',
+    'config.js', 'cloud-store.js', 'pages.js', 'nav.js', 'pwa.js', 'sw.js', 'manifest.json',
+    'reminders.js', 'text-mode.js', 'print.js', 'office-calendar.js',
+    'app-icon-192.png', 'app-icon-512.png', 'app-icon-maskable-512.png', 'apple-touch-icon.png'];
+
+  let sb = null;
+  function client() {
+    if (sb) return sb;
+    if (!window.supabase || typeof SUPABASE_URL === 'undefined') return null;
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    return sb;
+  }
+
+  /* ===== 小工具 ===== */
+  const pad = n => String(n).padStart(2, '0');
+  function rocStamp(d) { return (d.getFullYear() - 1911) + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()); }
+  function rocText(d) { return '民國 ' + (d.getFullYear() - 1911) + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function rocDate(s) { if (!s) return ''; const p = s.split('-'); return p.length === 3 ? (p[0] - 1911) + '/' + p[1] + '/' + p[2] : s; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function sizeText(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+  function todayISO() { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function zhOf(t) { return TABLE_ZH[t] || ''; }
+  function systemUrl() { return location.href.replace(/[^/]*([?#].*)?$/, ''); }
+
+  const logBox = $('log'), bar = $('bar');
+  function log(msg, cls) {
+    logBox.style.display = 'block';
+    const d = document.createElement('div');
+    if (cls) d.className = cls;
+    d.textContent = msg;
+    logBox.appendChild(d);
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+  function progress(p) { bar.style.display = 'block'; bar.firstElementChild.style.width = Math.round(p * 100) + '%'; }
+
+  /* ===== 交接單暫存 ===== */
+  function readForm() {
+    return { date: $('hDate').value, from: $('hFrom').value.trim(), to: $('hTo').value.trim(), notes: $('hNotes').value };
+  }
+  function loadDraft() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) {}
+    $('hDate').value = (d && d.date) || todayISO();
+    if (d) { $('hFrom').value = d.from || ''; $('hTo').value = d.to || ''; $('hNotes').value = d.notes || ''; }
+  }
+  let draftTimer = null;
+  function saveDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify(readForm())); $('draftState').textContent = '已暫存 ' + pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()); } catch (e) {}
+    }, 400);
+  }
+  ['hDate', 'hFrom', 'hTo', 'hNotes'].forEach(id => $(id).addEventListener('input', saveDraft));
+
+  /* ===== 未完成待辦備忘 ===== */
+  let openMemos = [];
+  async function loadMemos() {
+    const c = client();
+    if (!c) { $('memoInfo').textContent = '尚未連線雲端資料庫'; return; }
+    const { data, error } = await c.from(LOG_TABLE).select('scope_key,task_label,is_done,note')
+      .eq('roc_year', 0).eq('scope_type', 'quick_todo').eq('is_done', false);
+    if (error) { $('memoInfo').textContent = '讀取失敗：' + error.message; return; }
+    openMemos = (data || []).map(r => {
+      let o = {};
+      try { o = JSON.parse(r.note || '{}') || {}; } catch (e) {}
+      return { text: r.task_label || '', date: o.date || '', deadline: o.deadline || '', detail: o.detail || '', order: o.order || 0, kind: o.kind || 'memo' };
+    }).sort((a, b) => (a.deadline || a.date || '9999').localeCompare(b.deadline || b.date || '9999') || a.order - b.order);
+    $('memoInfo').textContent = openMemos.length ? '目前有 ' + openMemos.length + ' 項未完成，會列在交接單上。' : '目前沒有未完成的待辦備忘。';
+    $('memoList').innerHTML = openMemos.slice(0, 8).map(m =>
+      '<div class="memo-li">・' + esc(m.text) + (m.deadline || m.date ? '<span class="d">' + esc(m.deadline ? '截止 ' + rocDate(m.deadline) : rocDate(m.date)) + '</span>' : '') + '</div>'
+    ).join('') + (openMemos.length > 8 ? '<div class="memo-li muted">…另有 ' + (openMemos.length - 8) + ' 項</div>' : '');
+  }
+
+  /* ===== 找出系統所有檔案 ===== */
+  async function collectFiles(onStep) {
+    const files = new Map();          // 檔名 → ArrayBuffer
+    const queue = [];
+    const queued = new Set();
+    function push(name) {
+      if (!name) return;
+      name = name.trim();
+      try { name = decodeURIComponent(name); } catch (e) {}
+      if (!/^[^\/\\:?#*"<>|{}$`]+\.(html|js|json|png)$/i.test(name)) return;
+      if (queued.has(name)) return;
+      queued.add(name); queue.push(name);
+    }
+    CORE_FILES.forEach(push);
+    if (R && R.pages) Object.keys(R.pages).forEach(k => push(R.pages[k].file));
+    const re = /["'(=]\s*([^"'\s<>()\/\\`${}+]+\.(?:html|js|json|png))(?=["'\s)>?#])/gi;
+    let done = 0;
+    async function worker() {
+      while (queue.length) {
+        const name = queue.shift();
+        try {
+          const r = await fetch(encodeURI(name), { cache: 'no-store' });
+          if (!r.ok) continue;
+          const ct = r.headers.get('content-type') || '';
+          const buf = await r.arrayBuffer();
+          // 有些網站找不到檔案時回首頁（200），以副檔名與內容型態簡單判斷
+          if (/\.js$/i.test(name) && /text\/html/i.test(ct)) continue;
+          files.set(name, buf);
+          if (/\.(html|js)$/i.test(name)) {
+            const txt = new TextDecoder('utf-8').decode(buf);
+            let m; re.lastIndex = 0;
+            while ((m = re.exec(txt))) push(m[1]);
+          }
+        } catch (e) {}
+        done++;
+        if (onStep) onStep(done, done + queue.length);
+        if (queued.size > 400) break;
+      }
+    }
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    return files;
+  }
+
+  /* ===== 找出所有資料表 ===== */
+  async function discoverTables(sourceTexts) {
+    const names = new Set(KNOWN_TABLES);
+    const usage = {};
+    (sourceTexts || []).forEach(([file, txt]) => {
+      const found = new Set();
+      let m;
+      const r1 = /\.from\(\s*['"`]([a-z][a-z0-9_]*)['"`]\s*\)/g;
+      while ((m = r1.exec(txt))) found.add(m[1]);
+      const r2 = /[A-Z_]*TABLE\s*=\s*['"]([a-z][a-z0-9_]*)['"]/g;
+      while ((m = r2.exec(txt))) found.add(m[1]);
+      found.forEach(t => { names.add(t); (usage[t] = usage[t] || []).push(file.replace(/\.(html|js)$/i, '')); });
+    });
+    // 再問資料庫本身有哪些資料表（有開放才拿得到）
+    try {
+      const s = await client().auth.getSession();
+      const token = (s && s.data && s.data.session && s.data.session.access_token) || SUPABASE_ANON_KEY;
+      const r = await fetch(String(SUPABASE_URL).replace(/\/+$/, '') + '/rest/v1/', { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token } });
+      if (r.ok) {
+        const j = await r.json();
+        const defs = j.definitions || (j.components && j.components.schemas) || {};
+        Object.keys(defs).forEach(n => { if (/^[a-z][a-z0-9_]*$/.test(n)) names.add(n); });
+      }
+    } catch (e) {}
+    return { names: [...names].sort(), usage };
+  }
+
+  async function sourceTextsFromSite() {
+    const list = [];
+    const files = (R && R.pages) ? Object.keys(R.pages).map(k => R.pages[k].file) : [];
+    CORE_FILES.filter(f => /\.(html|js)$/.test(f)).forEach(f => files.push(f));
+    const uniq = [...new Set(files)];
+    await Promise.all(uniq.map(async f => {
+      try { const r = await fetch(encodeURI(f), { cache: 'no-store' }); if (r.ok) list.push([f, await r.text()]); } catch (e) {}
+    }));
+    return list;
+  }
+
+  /* ===== 讀取一個資料表的全部資料（每次 1000 筆） ===== */
+  async function fetchTable(name) {
+    const c = client();
+    const all = [];
+    const PAGE = 1000;
+    let ordered = true;
+    for (let from = 0; ; from += PAGE) {
+      let q = c.from(name).select('*').range(from, from + PAGE - 1);
+      if (ordered) q = q.order('id', { ascending: true });
+      let { data, error } = await q;
+      if (error && ordered && from === 0) {
+        ordered = false;
+        ({ data, error } = await c.from(name).select('*').range(from, from + PAGE - 1));
+      }
+      if (error) throw error;
+      all.push(...(data || []));
+      if (!data || data.length < PAGE) break;
+    }
+    return all;
+  }
+
+  /* ===== 資料表清單畫面 ===== */
+  function renderTables(rows) {
+    if (!rows.length) { $('tblBody').innerHTML = '<tr><td colspan="4" class="muted">沒有找到資料表。</td></tr>'; return; }
+    $('tblBody').innerHTML = rows.map(r =>
+      '<tr><td class="mono">' + esc(r.name) + '</td><td>' + esc(zhOf(r.name) || '—') + '</td><td class="muted">' +
+      esc((r.pages || []).slice(0, 4).join('、') + ((r.pages || []).length > 4 ? '…' : '')) + '</td><td class="n">' +
+      (r.err ? '<span style="color:#be123c">' + esc(r.err) + '</span>' : (r.count == null ? '…' : r.count.toLocaleString())) + '</td></tr>'
+    ).join('');
+  }
+
+  async function scanTables() {
+    const btn = $('btnScan');
+    btn.disabled = true; btn.textContent = '偵測中…';
+    try {
+      const texts = await sourceTextsFromSite();
+      const { names, usage } = await discoverTables(texts);
+      const rows = names.map(n => ({ name: n, pages: usage[n] || [], count: null, err: '' }));
+      renderTables(rows);
+      await Promise.all(rows.map(async r => {
+        const { count, error } = await client().from(r.name).select('*', { count: 'exact', head: true });
+        if (error) r.err = /does not exist|not find|schema cache/i.test(error.message) ? '尚未建立' : '無法讀取';
+        else r.count = count || 0;
+      }));
+      renderTables(rows.filter(r => r.err !== '尚未建立'));
+    } finally {
+      btn.disabled = false; btn.textContent = '重新偵測';
+    }
+  }
+
+  /* ===== Excel 總表 ===== */
+  function cellValue(v) {
+    if (v == null) return '';
+    if (typeof v === 'object') v = JSON.stringify(v);
+    if (typeof v === 'string' && v.length > 32000) v = v.slice(0, 32000) + '…（內容過長，完整內容請看 JSON 檔）';
+    return v;
+  }
+  function buildWorkbook(tables) {
+    const wb = XLSX.utils.book_new();
+    const used = new Set(['目錄']);
+    const index = [['資料表', '中文名稱', '筆數', '工作表名稱', '備註']];
+    const sheets = [];
+    tables.forEach(t => {
+      let sn = (zhOf(t.name) || t.name).replace(/[\[\]:*?\/\\]/g, '').slice(0, 28) || t.name.slice(0, 28);
+      let base = sn, i = 2;
+      while (used.has(sn)) sn = base.slice(0, 26) + '_' + (i++);
+      used.add(sn);
+      index.push([t.name, zhOf(t.name), t.err ? '' : t.rows.length, t.err ? '' : sn, t.err || '']);
+      if (t.err) return;
+      const cols = [];
+      t.rows.forEach(r => Object.keys(r).forEach(k => { if (cols.indexOf(k) < 0) cols.push(k); }));
+      const aoa = [cols].concat(t.rows.map(r => cols.map(k => cellValue(r[k]))));
+      sheets.push([sn, XLSX.utils.aoa_to_sheet(aoa.length > 1 || cols.length ? aoa : [['（沒有資料）']])]);
+    });
+    const idx = XLSX.utils.aoa_to_sheet(index);
+    idx['!cols'] = [{ wch: 34 }, { wch: 22 }, { wch: 8 }, { wch: 24 }, { wch: 30 }];
+    XLSX.utils.book_append_sheet(wb, idx, '目錄');
+    sheets.forEach(([n, s]) => XLSX.utils.book_append_sheet(wb, s, n));
+    return XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true });
+  }
+
+  async function readAllTables(names, usage, step) {
+    const out = [];
+    let i = 0;
+    for (const n of names) {
+      i++;
+      try {
+        const rows = await fetchTable(n);
+        out.push({ name: n, rows, pages: usage[n] || [], err: '' });
+        log('　' + n + (zhOf(n) ? '（' + zhOf(n) + '）' : '') + '：' + rows.length + ' 筆');
+      } catch (e) {
+        const msg = (e && e.message) || String(e);
+        if (/does not exist|not find|schema cache/i.test(msg)) { /* 尚未建立的資料表略過 */ }
+        else { out.push({ name: n, rows: [], pages: usage[n] || [], err: '讀取失敗：' + msg }); log('　' + n + ' 讀取失敗：' + msg, 'err'); }
+      }
+      if (step) step(i / names.length);
+    }
+    return out;
+  }
+
+  /* ===== 交接單（壓縮檔裡的 00_交接單.html） ===== */
+  function handoverHtml(form, ctx) {
+    const now = ctx.now;
+    const memoBlock = ctx.memos ? (ctx.memos.length
+      ? '<ol>' + ctx.memos.map(m => '<li>' + esc(m.text) +
+          (m.deadline ? '<span class="d">截止 ' + esc(rocDate(m.deadline)) + '</span>' : (m.date ? '<span class="d">' + esc(rocDate(m.date)) + '</span>' : '')) +
+          (m.detail ? '<div class="sub">' + esc(m.detail) + '</div>' : '') + '</li>').join('') + '</ol>'
+      : '<p class="muted">沒有未完成的待辦備忘。</p>') : '<p class="muted">（本次未附上）</p>';
+    const pages = (R && R.fileIndex) ? R.fileIndex() : [];
+    const pageRows = pages.map(p => '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.where) + '</td><td>' + esc(p.desc) + '</td></tr>').join('');
+    const tblRows = (ctx.tables || []).map(t => '<tr><td class="mono">' + esc(t.name) + '</td><td>' + esc(zhOf(t.name)) +
+      '</td><td class="n">' + (t.err ? esc(t.err) : t.rows.length.toLocaleString()) + '</td><td>' + esc((t.pages || []).slice(0, 4).join('、')) + '</td></tr>').join('');
+    const contents = [];
+    if (ctx.codeCount) contents.push('01_系統程式：' + ctx.codeCount + ' 個檔案');
+    if (ctx.tables) contents.push('02_資料庫備份：' + ctx.tables.filter(t => !t.err).length + ' 個資料表（JSON ＋ Excel 總表）');
+    if (ctx.localCount != null) contents.push('03_本機設定：' + ctx.localCount + ' 項');
+    return '<!DOCTYPE html>\n<html lang="zh-Hant-TW"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+      '<title>交接單 ' + esc(rocDate(form.date)) + ' ｜ 老庄社區照顧關懷據點</title><style>' +
+      'body{font-family:"Microsoft JhengHei","PingFang TC",sans-serif;color:#1e293b;max-width:960px;margin:24px auto;padding:0 16px;line-height:1.7}' +
+      'h1{font-size:1.5rem;text-align:center;letter-spacing:.1em;margin:0 0 4px}.c{text-align:center;color:#64748b;font-size:.9rem;margin:0 0 18px}' +
+      'h2{font-size:1.1rem;border-left:5px solid #a7804f;padding-left:8px;margin:22px 0 8px;color:#7a5a33}' +
+      'table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{border:1px solid #cbd5e1;padding:5px 8px;text-align:left;vertical-align:top}' +
+      'th{background:#f1f5f9;white-space:nowrap}.n{text-align:right}.mono{font-family:Consolas,monospace;font-size:.85rem}' +
+      '.notes{white-space:pre-wrap;border:1px solid #cbd5e1;border-radius:6px;padding:10px 12px;min-height:80px}' +
+      '.d{color:#b45309;font-size:.82rem;margin-left:6px}.sub{color:#64748b;font-size:.85rem;white-space:pre-wrap}.muted{color:#64748b}' +
+      '.sign{display:flex;gap:40px;margin-top:28px}.sign div{flex:1;border-bottom:1px solid #1e293b;padding-bottom:30px}' +
+      'ol li{margin-bottom:4px}@media print{body{margin:0}h2{break-after:avoid}tr{break-inside:avoid}}' +
+      '</style></head><body>' +
+      '<h1>老庄社區照顧關懷據點　交接單</h1><p class="c">打包時間：' + esc(rocText(now)) + '</p>' +
+      '<table><tr><th>交接日期</th><td>' + esc(rocDate(form.date)) + '</td><th>交接人</th><td>' + esc(form.from) + '</td><th>接手人</th><td>' + esc(form.to) + '</td></tr>' +
+      '<tr><th>系統網址</th><td colspan="5">' + esc(ctx.url) + '</td></tr></table>' +
+      '<h2>交接事項與注意事項</h2><div class="notes">' + (esc(form.notes) || '<span class="muted">（未填寫）</span>') + '</div>' +
+      '<h2>未完成的待辦備忘</h2>' + memoBlock +
+      '<h2>本次壓縮檔內容</h2><ul>' + contents.map(c => '<li>' + esc(c) + '</li>').join('') + '<li>00_交接單.html：就是這一份</li></ul>' +
+      '<h2>接手步驟</h2><ol>' +
+      '<li>系統照常用上面的「系統網址」開啟，不需要安裝任何軟體；手機可在導覽列按「安裝 App」放到桌面。</li>' +
+      '<li>登入帳號與密碼請當面交接，本壓縮檔不含個人登入憑證。</li>' +
+      '<li>「02_資料庫備份／資料庫總表.xlsx」可直接用 Excel 查看所有資料；「json」資料夾是完整原始資料，資料庫出問題時可用來還原。</li>' +
+      '<li>若要把系統搬到新網站，將「01_系統程式」資料夾內所有檔案原樣上傳即可（config.js 內是資料庫連線設定）。</li>' +
+      '<li>「03_本機設定」是交接人那台電腦瀏覽器裡的頁面設定，一般不需要處理，僅供查詢。</li>' +
+      '<li>本壓縮檔含長輩與人員個資，請存放在安全的位置，交接完成後由交接人刪除自己的副本。</li></ol>' +
+      (tblRows ? '<h2>雲端資料表與筆數</h2><table><tr><th>資料表</th><th>中文名稱</th><th>筆數</th><th>使用頁面</th></tr>' + tblRows + '</table>' : '') +
+      (pageRows ? '<h2>系統頁面清單</h2><table><tr><th>頁面</th><th>位置</th><th>說明</th></tr>' + pageRows + '</table>' : '') +
+      '<div class="sign"><div>交接人簽名：</div><div>接手人簽名：</div><div>確認日期：</div></div>' +
+      '</body></html>';
+  }
+
+  /* ===== 本機設定 ===== */
+  function localSettings() {
+    const out = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || /^sb-.*-auth-token$/.test(k) || k === 'care_auth' || /auth|token|password|passcode/i.test(k)) continue;
+      out[k] = localStorage.getItem(k);
+    }
+    return out;
+  }
+
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+
+  /* ===== 交接紀錄 ===== */
+  async function saveLog(form, info) {
+    const c = client();
+    if (!c) return;
+    const id = 'handover_' + Date.now().toString(36);
+    const { error } = await c.from(LOG_TABLE).upsert([{
+      roc_year: 0, scope_type: LOG_SCOPE, scope_key: id, task_key: 'log',
+      task_label: ((form.from || '（未填）') + ' → ' + (form.to || '（未填）')).slice(0, 200), is_done: true,
+      note: JSON.stringify(Object.assign({ date: form.date, from: form.from, to: form.to, notes: form.notes, at: new Date().toISOString() }, info)),
+      updated_at: new Date().toISOString()
+    }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    if (error) log('交接紀錄寫入雲端失敗：' + error.message, 'err');
+  }
+  async function loadLogs() {
+    const c = client();
+    if (!c) { $('histList').textContent = '尚未連線雲端資料庫'; return; }
+    const { data, error } = await c.from(LOG_TABLE).select('scope_key,task_label,note,updated_at')
+      .eq('roc_year', 0).eq('scope_type', LOG_SCOPE).order('updated_at', { ascending: false }).limit(20);
+    if (error) { $('histList').textContent = '讀取失敗：' + error.message; return; }
+    if (!data || !data.length) { $('histList').textContent = '還沒有交接紀錄。'; return; }
+    $('histList').className = '';
+    $('histList').innerHTML = data.map(r => {
+      let o = {};
+      try { o = JSON.parse(r.note || '{}') || {}; } catch (e) {}
+      const at = o.at ? new Date(o.at) : new Date(r.updated_at);
+      const parts = [];
+      if (o.codeCount) parts.push('程式 ' + o.codeCount + ' 檔');
+      if (o.tableCount) parts.push('資料表 ' + o.tableCount + ' 個／' + (o.rowCount || 0).toLocaleString() + ' 筆');
+      if (o.size) parts.push(sizeText(o.size));
+      if (o.kind === 'excel') parts.unshift('只下載 Excel');
+      return '<div class="log-item"><div class="t">' + esc(rocDate(o.date) || '') + '　' + esc(r.task_label || '') + '</div>' +
+        '<div class="s">' + esc(rocText(at)) + (parts.length ? '　・　' + esc(parts.join('、')) : '') + (o.device ? '　・　' + esc(o.device) : '') + '</div>' +
+        (o.notes ? '<details><summary>交接事項</summary><pre>' + esc(o.notes) + '</pre></details>' : '') + '</div>';
+    }).join('');
+  }
+  function deviceName() {
+    const ua = navigator.userAgent || '';
+    if (/iPhone/.test(ua)) return 'iPhone';
+    if (/iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'iPad';
+    if (/Android/.test(ua)) return 'Android 手機';
+    if (/Windows/.test(ua)) return 'Windows 電腦';
+    if (/Mac/.test(ua)) return 'Mac 電腦';
+    return '';
+  }
+
+  /* ===== 開始打包 ===== */
+  let busy = false;
+  function setBusy(b) {
+    busy = b;
+    $('btnPack').disabled = b; $('btnExcel').disabled = b;
+    $('btnPack').textContent = b ? '打包中，請勿關閉本頁…' : '開始打包下載';
+  }
+
+  async function pack() {
+    if (busy) return;
+    if (!window.JSZip) { alert('打包工具（JSZip）沒有載入，請確認網路後重新整理本頁。'); return; }
+    const wantCode = $('optCode').checked, wantData = $('optData').checked, wantLocal = $('optLocal').checked, wantMemo = $('optMemo').checked;
+    if (wantData && !window.XLSX) { alert('Excel 工具（xlsx）沒有載入，請確認網路後重新整理本頁。'); return; }
+    if (wantData && !client()) { alert('尚未連線雲端資料庫，請重新整理本頁。'); return; }
+    const form = readForm();
+    if (!form.from && !form.to && !form.notes.trim()) {
+      if (!confirm('交接單還沒填寫，仍要直接打包嗎？\n（只做備份的話可以按「確定」）')) return;
+    }
+    setBusy(true);
+    logBox.innerHTML = ''; progress(0);
+    const now = new Date();
+    const root = '老庄據點_交接打包_' + rocStamp(now);
+    const zip = new JSZip();
+    const ctx = { now, url: systemUrl(), memos: wantMemo ? openMemos : null };
+    try {
+      // 1. 系統程式檔
+      let sourceTexts = [];
+      if (wantCode || wantData) {
+        log(wantCode ? '收集系統程式檔…' : '分析系統用到哪些資料表…');
+        const files = await collectFiles((d, t) => progress(0.3 * d / Math.max(t, 1)));
+        files.forEach((buf, name) => {
+          if (wantCode) zip.file(root + '/01_系統程式/' + name, buf);
+          if (/\.(html|js)$/i.test(name)) sourceTexts.push([name, new TextDecoder('utf-8').decode(buf)]);
+        });
+        if (wantCode) { ctx.codeCount = files.size; log('系統程式檔：' + files.size + ' 個', 'ok'); }
+      }
+      progress(0.3);
+
+      // 2. 雲端資料
+      if (wantData) {
+        log('讀取雲端資料表…');
+        const { names, usage } = await discoverTables(sourceTexts);
+        const tables = await readAllTables(names, usage, p => progress(0.3 + 0.55 * p));
+        ctx.tables = tables;
+        tables.filter(t => !t.err).forEach(t => {
+          zip.file(root + '/02_資料庫備份/json/' + t.name + '.json', JSON.stringify({
+            table: t.name, name_zh: zhOf(t.name), exported_at: now.toISOString(), count: t.rows.length, rows: t.rows
+          }, null, 1));
+        });
+        log('製作 Excel 總表…');
+        zip.file(root + '/02_資料庫備份/資料庫總表.xlsx', buildWorkbook(tables));
+        renderTables(tables.map(t => ({ name: t.name, pages: t.pages, count: t.err ? null : t.rows.length, err: t.err ? '讀取失敗' : '' })));
+        const ok = tables.filter(t => !t.err);
+        log('資料表：' + ok.length + ' 個，共 ' + ok.reduce((s, t) => s + t.rows.length, 0).toLocaleString() + ' 筆', 'ok');
+      }
+      progress(0.88);
+
+      // 3. 本機設定
+      if (wantLocal) {
+        const ls = localSettings();
+        ctx.localCount = Object.keys(ls).length;
+        zip.file(root + '/03_本機設定/瀏覽器設定.json', JSON.stringify({ exported_at: now.toISOString(), device: deviceName(), items: ls }, null, 1));
+        log('本機設定：' + ctx.localCount + ' 項', 'ok');
+      }
+
+      // 4. 交接單
+      zip.file(root + '/00_交接單.html', handoverHtml(form, ctx));
+      zip.file(root + '/請先看我.txt', ('老庄社區照顧關懷據點 交接打包\r\n' +
+        '打包時間：' + rocText(now) + '\r\n' +
+        '交接人：' + (form.from || '') + '　接手人：' + (form.to || '') + '\r\n\r\n' +
+        '請先用瀏覽器打開「00_交接單.html」，裡面有交接事項、未完成待辦、接手步驟與資料清單，也可以直接列印簽名。\r\n' +
+        '本壓縮檔含個資，請妥善保管。\r\n'));
+
+      log('壓縮中…');
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
+        m => progress(0.88 + 0.12 * (m.percent / 100)));
+      progress(1);
+      download(blob, root + '.zip');
+      log('完成：' + root + '.zip（' + sizeText(blob.size) + '）已開始下載', 'ok');
+
+      const okTables = (ctx.tables || []).filter(t => !t.err);
+      await saveLog(form, {
+        kind: 'zip', codeCount: ctx.codeCount || 0, tableCount: okTables.length,
+        rowCount: okTables.reduce((s, t) => s + t.rows.length, 0), size: blob.size, device: deviceName()
+      });
+      loadLogs();
+    } catch (e) {
+      log('打包失敗：' + ((e && e.message) || e), 'err');
+      alert('打包失敗：' + ((e && e.message) || e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function excelOnly() {
+    if (busy) return;
+    if (!window.XLSX) { alert('Excel 工具（xlsx）沒有載入，請確認網路後重新整理本頁。'); return; }
+    if (!client()) { alert('尚未連線雲端資料庫，請重新整理本頁。'); return; }
+    setBusy(true);
+    logBox.innerHTML = ''; progress(0);
+    const now = new Date();
+    try {
+      log('分析系統用到哪些資料表…');
+      const texts = await sourceTextsFromSite();
+      progress(0.1);
+      const { names, usage } = await discoverTables(texts);
+      log('讀取雲端資料表…');
+      const tables = await readAllTables(names, usage, p => progress(0.1 + 0.8 * p));
+      const buf = buildWorkbook(tables);
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      progress(1);
+      const name = '老庄據點_資料庫總表_' + rocStamp(now) + '.xlsx';
+      download(blob, name);
+      renderTables(tables.map(t => ({ name: t.name, pages: t.pages, count: t.err ? null : t.rows.length, err: t.err ? '讀取失敗' : '' })));
+      log('完成：' + name + '（' + sizeText(blob.size) + '）已開始下載', 'ok');
+      const ok = tables.filter(t => !t.err);
+      await saveLog(readForm(), { kind: 'excel', tableCount: ok.length, rowCount: ok.reduce((s, t) => s + t.rows.length, 0), size: blob.size, device: deviceName() });
+      loadLogs();
+    } catch (e) {
+      log('下載失敗：' + ((e && e.message) || e), 'err');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  $('btnPack').addEventListener('click', pack);
+  $('btnExcel').addEventListener('click', excelOnly);
+  $('btnScan').addEventListener('click', scanTables);
+  window.addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+
+  loadDraft();
+  loadMemos();
+  loadLogs();
+})();
+</script>
+</body>
+</html>

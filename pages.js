@@ -73,6 +73,7 @@ window.LZ_REGISTRY = {
     multiCheck: { file: '多元核銷檢核表.html', name: '多元核銷檢核表', desc: '依期別保存事前影印預留、政府送件排列順序與成果照片檢核，並提供可編輯的講師費上限與注意事項說明區。', badge: '多元・送件順序檢核＋雲端儲存', hot: true },
     bogongCheck: { file: '伯公核銷檢核表.html', name: '伯公核銷檢核表', desc: '依期別保存事前影印預留、政府送件排列順序與成果照片檢核，並提供可編輯的核銷上限與注意事項說明區。', badge: '伯公・送件順序檢核＋雲端儲存', hot: true },
     planGuide: { file: '計畫核銷說明.html', name: '計畫核銷說明', desc: '整理關懷、長照、延緩、多元、伯公等各計畫的申請方式、核定金額、核銷送件份數、注意事項與承辦聯絡方式，可直接修改並存雲端，方便交接。', badge: '各計畫核銷說明＋交接', hot: true },
+    handover: { file: '交接打包.html', name: '交接打包', desc: '填寫交接單，一鍵把系統程式檔、全部雲端資料（JSON＋Excel 總表）與本機設定打包成 .zip 下載到本地端，交接或備份都適用；每次打包會留下交接紀錄。', badge: '交接單 ＋ 一鍵打包下載', hot: true },
   },
 
   /* ===== 三、首頁區塊與分頁（也是導覽列下拉選單的來源） ===== */
@@ -105,6 +106,7 @@ window.LZ_REGISTRY = {
           'docNo',
           'supplies',
           'repairs',
+          'handover',
         ] },
       ]
     },
