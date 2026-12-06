@@ -9,7 +9,9 @@
  *  4. 每月工作檢核：月底前或月初仍未勾選完成的每月工作（讀工作事項表；未勾「跳出提醒」的項目才彙整在這裡）
  *  5. 物品採購清單：急用或 3 天內要用的待購物品、依補貨週期該補貨的常購物品
  *  6. 設備報修：緊急、尚未聯絡廠商或超過 7 天未修好的報修，以及修好但收據未收
- *  7. 待辦備忘：右下角「＋ 備忘」隨手記下的非固定事項（手機也能記），到了指定日期／時間就跳出
+ *  7. 待辦備忘：導覽列「＋ 備忘」隨手記下的事（手機也能記）
+ *     ・到期提醒（kind = memo）：到了指定日期／時間就跳出
+ *     ・工作清單（kind = task）：還沒做完的工作，可設截止日；排進「今天安排」並排順序
  *
  * 資料存放：沿用 daily_work_checklists（不必新增資料表）
  *   定期提醒清單與提醒設定 : roc_year = 0, scope_type = 'recurring_tasks'
@@ -243,7 +245,9 @@
     var o = {};
     try { o = JSON.parse(r.note || '{}') || {}; } catch (e) {}
     return { id: r.scope_key, text: r.task_label || '', date: o.date || '', time: o.time || '',
-      done: !!r.is_done, doneAt: o.doneAt || '', created: o.created || '' };
+      done: !!r.is_done, doneAt: o.doneAt || '', created: o.created || '',
+      kind: o.kind === 'task' ? 'task' : 'memo', deadline: o.deadline || '', plan: o.plan || '',
+      order: typeof o.order === 'number' ? o.order : 0, detail: o.detail || '' };
   }
   function sortMemos(a, b) {
     return String(a.date || '9999').localeCompare(String(b.date || '9999')) ||
@@ -265,7 +269,9 @@
     var res = await c.from(TABLE).upsert([{
       roc_year: 0, scope_type: MEMO_SCOPE, scope_key: m.id, task_key: 'todo',
       task_label: String(m.text || '').slice(0, 500), is_done: !!m.done,
-      note: JSON.stringify({ date: m.date || '', time: m.time || '', created: m.created || '', doneAt: m.doneAt || '' }),
+      note: JSON.stringify({ date: m.date || '', time: m.time || '', created: m.created || '', doneAt: m.doneAt || '',
+        kind: m.kind === 'task' ? 'task' : 'memo', deadline: m.deadline || '', plan: m.plan || '',
+        order: typeof m.order === 'number' ? m.order : 0, detail: m.detail || '' }),
       updated_at: new Date().toISOString()
     }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
     if (res.error) return { ok: false, error: res.error.message };
@@ -275,8 +281,12 @@
   async function addMemo(o) {
     var text = String((o && o.text) || '').trim();
     if (!text) return { ok: false, error: '請輸入內容' };
+    var isTask = o && o.kind === 'task';
     return saveMemo({ id: 'memo_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text: text,
-      date: (o && o.date) || toISO(today0()), time: (o && o.time) || '', done: false, doneAt: '', created: new Date().toISOString() });
+      kind: isTask ? 'task' : 'memo',
+      date: isTask ? '' : ((o && o.date) || toISO(today0())), time: isTask ? '' : ((o && o.time) || ''),
+      deadline: (o && o.deadline) || '', plan: (o && o.plan) || '', order: (o && typeof o.order === 'number') ? o.order : Date.now() / 1e6,
+      detail: (o && o.detail) || '', done: false, doneAt: '', created: new Date().toISOString() });
   }
   async function setMemoDone(m, done) {
     m.done = !!done; m.doneAt = done ? toISO(today0()) : '';
@@ -293,7 +303,7 @@
   // 到了沒：日期已到，且有填時間的要到了那個時間
   function memoIsDue(m) {
     var td = toISO(today0());
-    if (!m.date || m.done) return false;
+    if (m.kind === 'task' || !m.date || m.done) return false;
     if (m.date < td) return true;
     return m.date === td && (!m.time || m.time <= nowHHMM());
   }
@@ -602,8 +612,42 @@
     try {
       var memos = await listMemos();
       var tmrISO = toISO(addDays(t0, 1));
+      // 工作清單：截止日快到或已過；今天安排的進度
+      var tasks = memos.filter(function (m) { return m.kind === 'task'; });
+      tasks.forEach(function (m) {
+        if (!m.deadline || m.deadline > tmrISO) return;
+        var dl = parseISO(m.deadline);
+        if (!dl) return;
+        var dd2 = diffDays(dl, t0);
+        items.push({
+          key: 'task:' + m.id, kind: 'memo', memoId: m.id, memoDue: false,
+          level: dd2 <= 0 ? 'urgent' : 'soon', sort: dd2,
+          title: m.text,
+          detail: '工作清單・截止 ' + shortDate(dl) + (dd2 < 0 ? '（已過 ' + (-dd2) + ' 天）' : dd2 === 0 ? '（今天截止）' : '（明天截止）') + (m.detail ? '。' + m.detail : ''),
+          doneLabel: '已完成', done: function () { return setMemoDone(m, true); },
+          goLabel: '打開工作清單', go: function () { location.href = MEMO_PAGE; }
+        });
+      });
+      var planned = tasks.filter(function (m) { return m.plan === tISO; }).sort(function (a, b) { return a.order - b.order; });
+      var leftover = tasks.filter(function (m) { return m.plan && m.plan < tISO; });
+      if (planned.length) {
+        items.push({
+          key: 'plan:' + tISO + ':' + planned.length, kind: 'plan', level: 'soon', sort: 0,
+          title: '今天安排的工作還有 ' + planned.length + ' 項',
+          detail: planned.slice(0, 5).map(function (m, i) { return (i + 1) + '. ' + m.text; }).join('　') + (planned.length > 5 ? ' …' : '') +
+            (leftover.length ? '。另有 ' + leftover.length + ' 項之前排的還沒做完' : ''),
+          goLabel: '打開今天安排', go: function () { location.href = MEMO_PAGE; }
+        });
+      } else if (tasks.length) {
+        items.push({
+          key: 'plan:none:' + tISO, kind: 'plan', level: 'soon', sort: 0,
+          title: '今天還沒安排工作順序（工作清單有 ' + tasks.length + ' 項沒做完）',
+          detail: (leftover.length ? '其中 ' + leftover.length + ' 項是之前排了還沒做完的。' : '') + '到「待辦備忘」挑出今天要先做的幾項。',
+          goLabel: '去安排今天', go: function () { location.href = MEMO_PAGE; }
+        });
+      }
       memos.forEach(function (m) {
-        if (!m.date) return;
+        if (m.kind === 'task' || !m.date) return;
         var due = memoIsDue(m);
         if (!due && m.date > tmrISO) return;
         var md = parseISO(m.date);
@@ -622,7 +666,7 @@
       });
     } catch (e) {}
 
-    var RANK = { memo: -1, instructor: 0, calendar: 1, repair: 2, supply: 3, recurring: 4, monthly: 5 };
+    var RANK = { memo: -1, plan: -0.5, instructor: 0, calendar: 1, repair: 2, supply: 3, recurring: 4, monthly: 5 };
     items.sort(function (a, b) {
       var la = a.level === 'urgent' ? 0 : 1, lb = b.level === 'urgent' ? 0 : 1;
       return la - lb || (RANK[a.kind] - RANK[b.kind]) || a.sort - b.sort;
@@ -708,6 +752,8 @@
     var mbb = mb && mb.querySelector('.lz-badge');
     if (mbb) {
       var mn = state.items.filter(function (x) { return x.kind === 'memo' && x.memoDue; }).length;
+      var pl = state.items.filter(function (x) { return x.kind === 'plan' && /^今天安排/.test(x.title); })[0];
+      if (pl) { var pm = /還有 (\d+) 項/.exec(pl.title); if (pm) mn += parseInt(pm[1], 10); }
       mbb.textContent = mn;
       mbb.style.display = mn > 0 ? 'inline-block' : 'none';
     }
@@ -804,14 +850,16 @@
     var ov = document.createElement('div');
     ov.id = 'lz-memo-ov';
     ov.innerHTML = '<div id="lz-memo-box" role="dialog" aria-label="新增待辦備忘">' +
-      '<div class="mm-head"><span>＋ 新增待辦備忘</span><a href="' + MEMO_PAGE + '">看全部備忘 →</a></div>' +
+      '<div class="mm-head"><span>＋ 新增待辦／備忘</span><a href="' + MEMO_PAGE + '">今天安排與工作清單 →</a></div>' +
       '<div class="mm-body">' +
-      '<textarea id="mm-text" placeholder="例如：印聖誕餐會交通資訊給長輩"></textarea>' +
-      '<div class="mm-row"><b>哪天提醒</b>' +
+      '<textarea id="mm-text" placeholder="例如：印聖誕餐會交通資訊給長輩、寄志工個資同意書"></textarea>' +
+      '<div class="mm-row"><label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="mm-task"> 放進工作清單（不設提醒日，之後再安排）</label></div>' +
+      '<div class="mm-row" id="mm-task-row" style="display:none;"><label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="mm-today"> 今天要做</label><b style="margin-left:8px;">截止日</b><input type="date" id="mm-deadline"><span style="color:#64748b;font-size:.82rem;">選填</span></div>' +
+      '<div class="mm-row mm-rem-row"><b>哪天提醒</b>' +
       '<button type="button" class="mm-chip" data-d="0">今天</button><button type="button" class="mm-chip" data-d="1">明天</button>' +
       '<button type="button" class="mm-chip" data-d="2">後天</button><button type="button" class="mm-chip" data-d="mon">下週一</button>' +
       '<input type="date" id="mm-date"></div>' +
-      '<div class="mm-row"><b>幾點</b><input type="time" id="mm-time"><span style="color:#64748b;font-size:.82rem;">選填；不填＝當天第一次開系統就提醒</span></div>' +
+      '<div class="mm-row mm-rem-row"><b>幾點</b><input type="time" id="mm-time"><span style="color:#64748b;font-size:.82rem;">選填；不填＝當天第一次開系統就提醒</span></div>' +
       '</div>' +
       '<div class="mm-foot"><span class="mm-msg" id="mm-msg"></span><button type="button" class="mm-btn" id="mm-cancel">取消</button><button type="button" class="mm-btn primary" id="mm-save">儲存</button></div>' +
       '</div>';
@@ -832,6 +880,13 @@
       });
     });
     dateEl.addEventListener('change', markChips);
+    var taskEl = ov.querySelector('#mm-task');
+    function syncKind() {
+      var t = taskEl.checked;
+      ov.querySelector('#mm-task-row').style.display = t ? 'flex' : 'none';
+      ov.querySelectorAll('.mm-rem-row').forEach(function (r) { r.style.display = t ? 'none' : 'flex'; });
+    }
+    taskEl.addEventListener('change', syncKind);
     function close() { ov.classList.remove('open'); }
     ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
     ov.querySelector('#mm-cancel').addEventListener('click', close);
@@ -840,16 +895,20 @@
       var text = ov.querySelector('#mm-text').value.trim();
       if (!text) { msg.style.color = '#be123c'; msg.textContent = '請先輸入要做的事'; return; }
       btn.disabled = true; msg.style.color = '#0f766e'; msg.textContent = '儲存中…';
-      var r = await addMemo({ text: text, date: dateEl.value || toISO(today0()), time: ov.querySelector('#mm-time').value });
+      var isTask = taskEl.checked;
+      var r = isTask
+        ? await addMemo({ text: text, kind: 'task', deadline: ov.querySelector('#mm-deadline').value,
+            plan: ov.querySelector('#mm-today').checked ? toISO(today0()) : '', order: Date.now() / 1e6 })
+        : await addMemo({ text: text, date: dateEl.value || toISO(today0()), time: ov.querySelector('#mm-time').value });
       btn.disabled = false;
       if (!r.ok) { msg.style.color = '#be123c'; msg.textContent = '儲存失敗：' + r.error; return; }
-      var d = parseISO(r.memo.date);
-      msg.textContent = '已存到雲端，' + shortDate(d) + (r.memo.time ? ' ' + r.memo.time : '') + ' 會跳出提醒';
+      if (isTask) msg.textContent = r.memo.plan ? '已放進工作清單，並排進今天' : '已放進工作清單';
+      else { var d = parseISO(r.memo.date); msg.textContent = '已存到雲端，' + shortDate(d) + (r.memo.time ? ' ' + r.memo.time : '') + ' 會跳出提醒'; }
       ov.querySelector('#mm-text').value = '';
       refresh(false);
       setTimeout(close, 1400);
     });
-    memoUi = { ov: ov, markChips: markChips };
+    memoUi = { ov: ov, markChips: markChips, syncKind: syncKind };
     return memoUi;
   }
   function openMemo(preset) {
@@ -858,6 +917,10 @@
     u.ov.querySelector('#mm-date').value = (preset && preset.date) || toISO(addDays(today0(), 1));
     u.ov.querySelector('#mm-time').value = (preset && preset.time) || '';
     u.ov.querySelector('#mm-msg').textContent = '';
+    u.ov.querySelector('#mm-task').checked = !!(preset && preset.kind === 'task');
+    u.ov.querySelector('#mm-today').checked = false;
+    u.ov.querySelector('#mm-deadline').value = '';
+    u.syncKind();
     u.markChips();
     u.ov.classList.add('open');
     setTimeout(function () { u.ov.querySelector('#mm-text').focus(); }, 50);

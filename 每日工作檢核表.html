@@ -253,10 +253,10 @@
       </div>
       <div>
         <div class="card" style="border-left:5px solid #b45309;">
-          <h2 class="card-title"><span>待辦備忘 <small>只做一次的事</small></span>
+          <h2 class="card-title"><span>今天安排與備忘 <small>只做一次的事</small></span>
             <span class="title-acts no-print">
               <button type="button" class="btn btn-accent btn-sm" onclick="remWhenReady(R => R.openMemo({ date: currentDateStr }))">＋ 備忘</button>
-              <a href="待辦備忘.html" style="font-size:0.82rem;color:#475569;">全部</a>
+              <a href="待辦備忘.html" style="font-size:0.82rem;color:#475569;">安排今天／工作清單</a>
             </span>
           </h2>
           <div id="memoTodo"><div class="muted" style="font-size:0.84rem;">讀取中…</div></div>
@@ -1063,19 +1063,28 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (!box) return;
     if (!quickMemos) { box.innerHTML = '<div class="muted" style="font-size:0.84rem;">提醒模組載入中…</div>'; return; }
     const ref = currentDateStr, tmr = addDaysStr(ref, 1);
-    const now = quickMemos.filter(m => m.date && m.date <= ref);
-    const next = quickMemos.filter(m => m.date === tmr);
-    const later = quickMemos.filter(m => !m.date || m.date > tmr);
-    const row = m => {
-      const d = m.date ? dayDiff(m.date, ref) : 0;
+    const tasks = quickMemos.filter(m => m.kind === 'task');
+    const memoOnly = quickMemos.filter(m => m.kind !== 'task');
+    const planned = tasks.filter(m => m.plan === ref).sort((a, b) => a.order - b.order);
+    const carry = tasks.filter(m => m.plan && m.plan < ref);
+    const now = memoOnly.filter(m => m.date && m.date <= ref);
+    const next = memoOnly.filter(m => m.date === tmr);
+    const row = (m, num) => {
+      const d = m.kind === 'task' ? (m.deadline ? dayDiff(m.deadline, ref) : 1) : (m.date ? dayDiff(m.date, ref) : 0);
       const cls = d < 0 ? 'over' : (d === 0 ? 'today' : '');
+      const sub = m.kind === 'task'
+        ? (m.deadline ? `截止 ${mdText(m.deadline)}　${dueText(m.deadline, ref)}` : '') + (m.detail ? `<div style="white-space:pre-wrap;">${escapeHtml(m.detail)}</div>` : '')
+        : `${m.date ? mdText(m.date) : ''}${m.time ? ' ' + escapeHtml(m.time) : ''}${m.date ? '　' + dueText(m.date, ref) : ''}`;
       return `<div class="due-row ${cls}"><input type="checkbox" data-memo="${escapeHtml(m.id)}" title="完成">
-        <div class="check-content"><div class="check-label" style="cursor:default;white-space:pre-wrap;">${escapeHtml(m.text)}</div>
-        <div class="check-meta">${m.date ? mdText(m.date) : ''}${m.time ? ' ' + escapeHtml(m.time) : ''}${m.date ? '　' + dueText(m.date, ref) : ''}</div></div></div>`;
+        <div class="check-content"><div class="check-label" style="cursor:default;white-space:pre-wrap;">${num ? `<span class="t-time">${num}</span>` : '<span class="tag cat" style="margin:0 4px 0 0;">提醒</span>'}${escapeHtml(m.text)}</div>
+        ${sub ? `<div class="check-meta">${sub}</div>` : ''}</div></div>`;
     };
-    let html = now.length ? now.map(row).join('') : '<div class="muted" style="font-size:0.84rem;margin-bottom:6px;">今天沒有待辦備忘</div>';
-    if (next.length) html += `<div class="due-sec">明天（${next.length}）</div>` + next.map(row).join('');
-    if (later.length) html += `<details class="sub-box"><summary>之後（${later.length}）</summary>${later.map(row).join('')}</details>`;
+    let html = '';
+    if (planned.length) html += planned.map((m, i) => row(m, i + 1)).join('');
+    else html += `<div class="muted" style="font-size:0.84rem;margin-bottom:6px;">今天還沒安排工作順序${tasks.length ? `（工作清單有 ${tasks.length} 項）` : ''}，<a href="待辦備忘.html">去安排</a></div>`;
+    if (carry.length) html += `<div class="muted" style="font-size:0.82rem;margin:4px 0 6px;color:#9a3412;">之前排了沒做完 ${carry.length} 項，<a href="待辦備忘.html">到待辦備忘處理</a></div>`;
+    if (now.length) html += `<div class="due-sec">到期提醒（${now.length}）</div>` + now.map(m => row(m)).join('');
+    if (next.length) html += `<details class="sub-box"><summary>明天的提醒（${next.length}）</summary>${next.map(m => row(m)).join('')}</details>`;
     box.innerHTML = html;
   }
   document.addEventListener('change', async ev => {
