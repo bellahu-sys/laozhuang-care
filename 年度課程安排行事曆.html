@@ -653,7 +653,22 @@
     .rc-day-tag { font-size: 0.72rem; font-weight: bold; border: 1px dashed #d97706; color: #92400e; background: #fffbeb; border-radius: 4px; padding: 1px 5px; margin-bottom: 4px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .rc-day-tag.rc-done { border-color: #86efac; color: #166534; background: #f0fdf4; text-decoration: line-through; }
     .rc-day-tag.rc-over { border-color: #f87171; color: #b91c1c; background: #fef2f2; }
-    @media print { .rc-day-tag { display: none !important; } }
+    .rc-day-tag.rc-memo { border-style: solid; border-color: #b45309; background: #fff7ed; color: #9a3412; }
+    .rc-sum { font-size: 0.8rem; color: #475569; }
+    .rc-sum b { font-weight: bold; }
+    .rc-sum .rc-n-over { color: #b91c1c; font-weight: bold; }
+    .rc-sum .rc-n-soon { color: #92400e; font-weight: bold; }
+    .rc-sum .rc-n-done { color: #166534; }
+    .rc-sum .rc-n-memo { color: #9a3412; font-weight: bold; }
+    .rc-list { display: none; font-size: 0.8rem; line-height: 1.75; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 5px 10px; margin: 0 0 8px 0; }
+    .rc-list.open { display: block; }
+    .rc-list a { color: inherit; text-decoration: none; }
+    .rc-list a:hover { text-decoration: underline; }
+    .rc-t-over { color: #b91c1c; font-weight: bold; }
+    .rc-t-soon { color: #92400e; font-weight: bold; }
+    .rc-t-done { color: #94a3b8; text-decoration: line-through; }
+    .rc-t-memo { color: #9a3412; font-weight: bold; }
+    @media print { .rc-day-tag, .rc-list { display: none !important; } }
     .action-btns details.tool-more { margin-left: 0; }
 
     /* ===== 調課與停課 ===== */
@@ -953,6 +968,7 @@
         </details>
       </div>
     </div>
+    <div id="recurringList" class="rc-list no-print"></div>
 
     <!-- 月曆主體（星期一排第一、六日排最後） -->
     <table class="calendar-grid">
@@ -2941,7 +2957,7 @@
     loadRecurringForMonth();
   }
 
-  // ===== 定期提醒（在「每日工作檢核表 → 三、定期提醒」設定）：本月到期事項 =====
+  // ===== 定期提醒（在「每日工作檢核表 → 四、工作事項表」設定）與待辦備忘：本月到期事項 =====
   let recurringItems = [];        // 目前月份的到期事項 [{date, label, note, status}]
   let recurringLoadSeq = 0;
   function waitRemindModule() {
@@ -2951,6 +2967,7 @@
       setTimeout(() => res(window.LZ_REMIND || null), 6000);
     });
   }
+  let memoItems = [];             // 目前月份的待辦備忘 [{date, text, time, done}]
   async function loadRecurringForMonth() {
     const seq = ++recurringLoadSeq;
     const R = await waitRemindModule();
@@ -2971,6 +2988,8 @@
         (data || []).forEach(r => done.add(r.task_key + '|' + r.scope_key));
       } catch (e) {}
     }
+    let memos = [];
+    try { if (R.listMemos) memos = await R.listMemos({ includeDone: true }); } catch (e) {}
     if (seq !== recurringLoadSeq) return;
     const now = new Date();
     const todayIso = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
@@ -2989,27 +3008,57 @@
     });
     items.sort((a, b) => a.date.localeCompare(b.date));
     recurringItems = items;
+    memoItems = memos.filter(m => m.date && m.date >= fromIso && m.date <= toIso);
     renderRecurringStrip();
     renderCalendar();
   }
+  window.addEventListener('lz-memo-changed', () => loadRecurringForMonth());
   function recurringTitle(it) {
     const st = it.status === 'done' ? '已完成' : it.status === 'over' ? `已過期 ${-it.left} 天，尚未完成` : it.left === 0 ? '今天到期' : `還有 ${it.left} 天`;
-    return `${it.label}｜${it.date}｜${st}${it.note ? '｜' + it.note : ''}｜點一下到「每日工作檢核表」按已完成`;
+    return `${it.label}｜${it.date}｜${st}${it.note ? '｜' + it.note : ''}｜點一下到「每日工作檢核表」查看`;
+  }
+  // 本月定期提醒：精簡成一行文字，需要時再展開清單
+  let recurringListOpen = false;
+  try { recurringListOpen = localStorage.getItem('lz_rc_list_open') === '1'; } catch (e) {}
+  function toggleRecurringList() {
+    recurringListOpen = !recurringListOpen;
+    try { localStorage.setItem('lz_rc_list_open', recurringListOpen ? '1' : '0'); } catch (e) {}
+    renderRecurringStrip();
   }
   function renderRecurringStrip() {
     const el = document.getElementById('recurringStrip');
+    const listEl = document.getElementById('recurringList');
     if (!el) return;
-    if (!recurringItems.length) { el.innerHTML = ''; return; }
-    el.innerHTML = '<span class="rc-lbl">本月定期：</span>' + recurringItems.map(it => {
-      const p = it.date.split('-');
-      const md = `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
-      const mark = it.status === 'done' ? '✓' : it.status === 'over' ? '逾期' : '';
-      return `<a class="rc-chip rc-${it.status}" href="每日工作檢核表.html#recurring" title="${escapeHtml(recurringTitle(it))}">${md} <span class="rc-txt">${escapeHtml(it.label)}</span>${mark ? ' ' + mark : ''}</a>`;
-    }).join('');
+    const memoPend = memoItems.filter(m => !m.done);
+    if (!recurringItems.length && !memoItems.length) { el.innerHTML = ''; if (listEl) { listEl.innerHTML = ''; listEl.classList.remove('open'); } return; }
+    const n = s => recurringItems.filter(it => it.status === s).length;
+    const parts = [];
+    if (n('over')) parts.push(`<span class="rc-n-over">逾期 ${n('over')}</span>`);
+    if (n('soon')) parts.push(`<span class="rc-n-soon">即將到期 ${n('soon')}</span>`);
+    if (n('todo')) parts.push(`未到 ${n('todo')}`);
+    if (n('done')) parts.push(`<span class="rc-n-done">已完成 ${n('done')}</span>`);
+    if (memoPend.length) parts.push(`<span class="rc-n-memo">備忘 ${memoPend.length}</span>`);
+    el.innerHTML = `<span class="rc-sum"><b>本月定期提醒 ${recurringItems.length} 項</b>：${parts.join('・') || '—'}</span>
+      <button type="button" class="link-btn" onclick="toggleRecurringList()">${recurringListOpen ? '收起清單 ▴' : '看清單 ▾'}</button>`;
+    if (!listEl) return;
+    const fmt = d => { const p = d.split('-'); return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`; };
+    const rc = recurringItems.map(it => {
+      const tag = it.status === 'done' ? '✓' : it.status === 'over' ? '（逾期）' : it.status === 'soon' ? '（快到了）' : '';
+      return `<a href="每日工作檢核表.html#items" class="rc-t-${it.status}" title="${escapeHtml(recurringTitle(it))}">${fmt(it.date)} ${escapeHtml(it.label)}${tag}</a>`;
+    }).join('、');
+    const mm = memoItems.map(m => `<a href="待辦備忘.html" class="${m.done ? 'rc-t-done' : 'rc-t-memo'}" title="待辦備忘${m.time ? '・' + escapeHtml(m.time) : ''}">${fmt(m.date)} ${escapeHtml(m.text)}${m.done ? '✓' : ''}</a>`).join('、');
+    listEl.innerHTML = (rc ? `<b>定期：</b>${rc}` : '') + (mm ? `${rc ? '<br>' : ''}<b>備忘：</b>${mm}` : '');
+    listEl.classList.toggle('open', recurringListOpen);
   }
   function recurringDayTags(isoDate) {
     return recurringItems.filter(it => it.date === isoDate).map(it =>
-      `<span class="rc-day-tag rc-${it.status}" title="${escapeHtml(recurringTitle(it))}" onclick="event.stopPropagation(); location.href='每日工作檢核表.html#recurring';">定期｜${escapeHtml(it.label)}</span>`
+      `<span class="rc-day-tag rc-${it.status}" title="${escapeHtml(recurringTitle(it))}" onclick="event.stopPropagation(); location.href='每日工作檢核表.html#items';">定期｜${escapeHtml(it.label)}</span>`
+    ).join('') + memoDayTags(isoDate);
+  }
+  // 月曆格子只顯示待辦備忘（定期提醒在上方文字清單，避免格子太擠）
+  function memoDayTags(isoDate) {
+    return memoItems.filter(m => m.date === isoDate).map(m =>
+      `<span class="rc-day-tag rc-memo${m.done ? ' rc-done' : ''}" title="待辦備忘${m.time ? '・' + escapeHtml(m.time) : ''}：${escapeHtml(m.text)}｜點一下查看" onclick="event.stopPropagation(); location.href='待辦備忘.html';">備忘｜${escapeHtml(m.text)}</span>`
     ).join('');
   }
 
@@ -3060,6 +3109,7 @@
   function switchMonth(m) {
     currentMonth = m;
     recurringItems = [];
+    memoItems = [];
     renderRecurringStrip();
     renderPlanSelectOptions();
     renderMonthTabs();
@@ -3175,6 +3225,7 @@
               </div>
               <button type="button" class="add-day-btn" title="手動新增單堂課程">＋</button>
             </div>
+            ${memoDayTags(isoDate)}
             ${chipsHtml}
           </td>
         `;

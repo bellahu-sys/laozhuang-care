@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="待辦備忘.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#b45309">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="老庄備忘">
+  <title>待辦備忘 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root { --primary: #2c5e4f; --accent: #b45309; --accent-dark: #92400e; --bg: #eef2f6; --border: #cbd5e1; --text: #1e293b; --muted: #64748b; }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .container { max-width: 720px; margin: 12px auto 60px auto; padding: 0 12px; }
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.04); }
+    .add-card { border-left: 6px solid var(--accent); position: sticky; top: calc(var(--lz-nav-h, 0px) + 6px); z-index: 40; box-shadow: 0 4px 14px rgba(15,23,42,.12); }
+    h1 { margin: 0 0 8px 0; font-size: 1.15rem; color: var(--accent-dark); display: flex; justify-content: space-between; align-items: center; }
+    h1 small { font-size: .78rem; font-weight: normal; color: var(--muted); }
+    textarea { width: 100%; min-height: 64px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 16px; resize: vertical; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: .9rem; color: #334155; }
+    .row b { margin-right: 2px; }
+    .chip { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 7px 13px; font-size: .92rem; font-weight: bold; cursor: pointer; color: #334155; }
+    .chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+    input[type=date], input[type=time] { padding: 7px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 16px; background: #fff; }
+    .btn { border: 1px solid transparent; border-radius: 8px; padding: 10px 16px; font-size: 1rem; font-weight: bold; cursor: pointer; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-outline { background: #fff; color: #334155; border-color: var(--border); }
+    .btn-sm { padding: 5px 10px; font-size: .84rem; }
+    .acts { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+    .msg { font-size: .86rem; font-weight: bold; color: #0f766e; margin-left: auto; }
+    .msg.err { color: #be123c; }
+    .sec-title { font-size: .9rem; font-weight: bold; color: #475569; margin: 2px 0 8px 0; display: flex; justify-content: space-between; }
+    .sec-title.over { color: #be123c; }
+    .item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 8px; border-bottom: 1px solid #f1f5f9; }
+    .item:last-child { border-bottom: none; }
+    .item input[type=checkbox] { width: 22px; height: 22px; margin-top: 1px; accent-color: #0f766e; flex-shrink: 0; cursor: pointer; }
+    .item-main { flex: 1; min-width: 0; cursor: pointer; }
+    .item-text { font-size: 1rem; font-weight: bold; white-space: pre-wrap; word-break: break-word; }
+    .item-when { font-size: .8rem; color: var(--muted); margin-top: 2px; }
+    .item-when .over { color: #be123c; font-weight: bold; }
+    .item.done .item-text { color: #94a3b8; text-decoration: line-through; font-weight: normal; }
+    .del { border: none; background: none; color: #94a3b8; font-size: 1.05rem; cursor: pointer; padding: 2px 6px; }
+    .empty { color: var(--muted); font-size: .9rem; padding: 6px 2px; }
+    details > summary { cursor: pointer; font-size: .9rem; font-weight: bold; color: #475569; }
+    .hint { font-size: .8rem; color: var(--muted); line-height: 1.6; }
+    .add-card.editing { border-left-color: #2563eb; }
+    @media print { .add-card, .del, .no-print { display: none !important; } }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body data-lz-memo-fab="off">
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="card add-card" id="addCard">
+    <h1><span id="formTitle">待辦備忘</span><small id="loadState">讀取中…</small></h1>
+    <textarea id="mText" placeholder="想到什麼要做的就記在這裡，例如：印聖誕餐會交通資訊給長輩"></textarea>
+    <div class="row"><b>哪天提醒</b>
+      <button type="button" class="chip" data-d="0">今天</button>
+      <button type="button" class="chip" data-d="1">明天</button>
+      <button type="button" class="chip" data-d="2">後天</button>
+      <button type="button" class="chip" data-d="mon">下週一</button>
+      <input type="date" id="mDate">
+    </div>
+    <div class="row"><b>幾點</b><input type="time" id="mTime"><span class="hint">選填；不填＝當天第一次開系統就跳出</span></div>
+    <div class="acts">
+      <button type="button" class="btn btn-primary" id="saveBtn" onclick="saveForm()">儲存</button>
+      <button type="button" class="btn btn-outline" id="cancelBtn" style="display:none;" onclick="resetForm()">取消修改</button>
+      <span class="msg" id="msg"></span>
+    </div>
+  </div>
+
+  <div class="card" id="listCard"><div class="empty">讀取中…</div></div>
+
+  <div class="card no-print">
+    <div class="hint">
+      <b>手機使用：</b>用手機瀏覽器打開這一頁，選「加入主畫面」，以後點圖示就能直接記。<br>
+      <b>怎麼提醒：</b>記下的事會存在雲端，到了指定日期，辦公室電腦打開系統任何一頁就會跳出提醒；有填時間的，時間到了也會跳出（電腦開著系統時每 5 分鐘檢查一次）。<br>
+      跳出的提醒可以按「已完成」或「明天再提醒」。在電腦上任何一頁右下角的「＋ 備忘」也能隨時記。
+    </div>
+  </div>
+</div>
+
+<script>
+  let memos = [];
+  let editing = null;
+  const WD = ['日', '一', '二', '三', '四', '五', '六'];
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const today = () => iso(new Date());
+  function addDays(n) { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); }
+  function nextMonday() { const d = new Date(); const add = ((8 - d.getDay()) % 7) || 7; d.setDate(d.getDate() + add); return iso(d); }
+  function chipDate(v) { return v === 'mon' ? nextMonday() : addDays(parseInt(v, 10)); }
+  function md(ds) { const p = ds.split('-').map(Number); return `${p[1]}/${p[2]}（${WD[new Date(p[0], p[1] - 1, p[2]).getDay()]}）`; }
+  function diff(ds) { const p = ds.split('-').map(Number); const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(p[0], p[1] - 1, p[2]) - t) / 86400000); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function msg(t, err) { const el = document.getElementById('msg'); el.textContent = t || ''; el.classList.toggle('err', !!err); }
+
+  function markChips() {
+    const v = document.getElementById('mDate').value;
+    document.querySelectorAll('.chip').forEach(b => b.classList.toggle('on', chipDate(b.dataset.d) === v));
+  }
+  document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => { document.getElementById('mDate').value = chipDate(b.dataset.d); markChips(); }));
+  document.getElementById('mDate').addEventListener('change', markChips);
+
+  function R() { return window.LZ_REMIND; }
+  function whenReady(fn) {
+    if (R()) fn(R()); else window.addEventListener('lz-remind-ready', () => fn(R()), { once: true });
+  }
+
+  async function load() {
+    memos = await R().listMemos({ includeDone: true });
+    document.getElementById('loadState').textContent = `待辦 ${memos.filter(m => !m.done).length} 項`;
+    render();
+  }
+
+  function itemHtml(m) {
+    const d = m.date ? diff(m.date) : null;
+    let when = m.date ? md(m.date) + (m.time ? ' ' + m.time : '') : '未設日期';
+    if (!m.done && d != null) when += d < 0 ? ` <span class="over">已過 ${-d} 天</span>` : d === 0 ? ' <span class="over">今天</span>' : d === 1 ? '（明天）' : `（${d} 天後）`;
+    if (m.done && m.doneAt) when += `　完成於 ${md(m.doneAt)}`;
+    return `<div class="item ${m.done ? 'done' : ''}">
+      <input type="checkbox" ${m.done ? 'checked' : ''} onchange="toggleDone('${esc(m.id)}', this.checked)" title="完成">
+      <div class="item-main" onclick="editMemo('${esc(m.id)}')" title="點一下修改">
+        <div class="item-text">${esc(m.text)}</div><div class="item-when">${when}</div>
+      </div>
+      <button type="button" class="del" onclick="delMemo('${esc(m.id)}')" title="刪除">✕</button>
+    </div>`;
+  }
+
+  function render() {
+    const box = document.getElementById('listCard');
+    const t = today(), tmr = addDays(1);
+    const pend = memos.filter(m => !m.done);
+    const now = pend.filter(m => m.date && m.date <= t);
+    const tomorrow = pend.filter(m => m.date === tmr);
+    const later = pend.filter(m => !m.date || m.date > tmr);
+    const cutoff = addDays(-30);
+    const done = memos.filter(m => m.done && (!m.doneAt || m.doneAt >= cutoff)).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)));
+    const sec = (title, list, cls, emptyTxt) => `<div class="sec-title ${cls || ''}"><span>${title}</span><span>${list.length}</span></div>` +
+      (list.length ? list.map(itemHtml).join('') : `<div class="empty">${emptyTxt}</div>`);
+    box.innerHTML = sec('今天要做／已過期', now, now.some(m => diff(m.date) < 0) ? 'over' : '', '今天沒有待辦 👍') +
+      '<div style="height:12px"></div>' + sec('明天', tomorrow, '', '—') +
+      '<div style="height:12px"></div>' + sec('之後', later, '', '—') +
+      `<div style="height:12px"></div><details><summary>最近 30 天已完成（${done.length}）</summary>${done.map(itemHtml).join('') || '<div class="empty">—</div>'}</details>`;
+  }
+
+  function resetForm() {
+    editing = null;
+    document.getElementById('mText').value = '';
+    document.getElementById('mDate').value = addDays(1);
+    document.getElementById('mTime').value = '';
+    document.getElementById('formTitle').textContent = '待辦備忘';
+    document.getElementById('saveBtn').textContent = '儲存';
+    document.getElementById('cancelBtn').style.display = 'none';
+    document.getElementById('addCard').classList.remove('editing');
+    markChips();
+  }
+
+  async function saveForm() {
+    const text = document.getElementById('mText').value.trim();
+    if (!text) { msg('請先輸入要做的事', true); document.getElementById('mText').focus(); return; }
+    if (!R()) { msg('系統還在載入，請稍候再按', true); return; }
+    const date = document.getElementById('mDate').value || today();
+    const time = document.getElementById('mTime').value;
+    document.getElementById('saveBtn').disabled = true;
+    msg('儲存中…');
+    const r = editing ? await R().saveMemo(Object.assign(editing, { text, date, time })) : await R().addMemo({ text, date, time });
+    document.getElementById('saveBtn').disabled = false;
+    if (!r.ok) { msg('儲存失敗：' + r.error, true); return; }
+    msg(`已存好，${md(date)}${time ? ' ' + time : ''} 會跳出提醒`);
+    resetForm();
+    await load();
+  }
+
+  function editMemo(id) {
+    const m = memos.find(x => x.id === id);
+    if (!m) return;
+    editing = Object.assign({}, m);
+    document.getElementById('mText').value = m.text;
+    document.getElementById('mDate').value = m.date || today();
+    document.getElementById('mTime').value = m.time || '';
+    document.getElementById('formTitle').textContent = '修改備忘';
+    document.getElementById('saveBtn').textContent = '儲存修改';
+    document.getElementById('cancelBtn').style.display = '';
+    document.getElementById('addCard').classList.add('editing');
+    markChips();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.getElementById('mText').focus();
+  }
+
+  async function toggleDone(id, done) {
+    const m = memos.find(x => x.id === id);
+    if (!m) return;
+    const r = await R().setMemoDone(m, done);
+    if (!r.ok) { msg('儲存失敗：' + r.error, true); }
+    await load();
+    R().refresh();
+  }
+
+  async function delMemo(id) {
+    const m = memos.find(x => x.id === id);
+    if (!m || !confirm(`確定刪除「${m.text}」？`)) return;
+    const r = await R().removeMemo(id);
+    if (!r.ok) { msg('刪除失敗：' + r.error, true); return; }
+    if (editing && editing.id === id) resetForm();
+    await load();
+  }
+
+  resetForm();
+  whenReady(() => { load(); });
+  window.addEventListener('lz-memo-changed', () => { if (R()) load(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && R()) load(); });
+</script>
+</body>
+</html>

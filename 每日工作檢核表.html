@@ -252,12 +252,21 @@
         <div id="todayList"></div>
       </div>
       <div>
+        <div class="card" style="border-left:5px solid #b45309;">
+          <h2 class="card-title"><span>待辦備忘 <small>只做一次的事</small></span>
+            <span class="title-acts no-print">
+              <button type="button" class="btn btn-accent btn-sm" onclick="remWhenReady(R => R.openMemo({ date: currentDateStr }))">＋ 備忘</button>
+              <a href="待辦備忘.html" style="font-size:0.82rem;color:#475569;">全部</a>
+            </span>
+          </h2>
+          <div id="memoTodo"><div class="muted" style="font-size:0.84rem;">讀取中…</div></div>
+        </div>
         <div class="card">
           <h2 class="card-title"><span>近期到期／逾期</span><small>每月、每年、週期工作</small></h2>
           <div id="dueList"></div>
         </div>
         <div class="card">
-          <h2 class="card-title"><span>備忘</span><small>在「四、工作事項表」選「備忘」新增</small></h2>
+          <h2 class="card-title"><span>注意事項</span><small>在「四、工作事項表」選「注意事項」新增</small></h2>
           <div id="memoList"></div>
         </div>
       </div>
@@ -300,7 +309,8 @@
         </span>
       </h2>
       <div class="hint">
-        「每日」「每週」出現在一、今日工作；「每月」出現在二、每月工作；「每年」出現在三、年度行事；「週期」用於每 2 個月、每 3 週這類工作；「備忘」只記錄、不提醒。<br>
+        「每日」「每週」出現在一、今日工作；「每月」出現在二、每月工作；「每年」出現在三、年度行事；「週期」用於每 2 個月、每 3 週這類工作；「注意事項」只記錄、不提醒。<br>
+        只做一次的事（例如明天要印聖誕餐會交通資訊）請用右下角「＋ 備忘」，到時候會跳出提醒。<br>
         每月、每年、週期的工作勾「跳出提醒」，會在到期前「提前」天數起跳出通知；在檢核表勾選完成後，跳出的提醒也會跟著消失。<br>
         小技巧：在「工作事項」格貼上多行文字（例如從 Excel 複製一欄），會自動拆成多列；按 Enter 移到下一列同一格。
       </div>
@@ -368,7 +378,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   document.getElementById('sqlScriptText').textContent = SQL_CREATE_TABLE;
 
   // ===== 常數 =====
-  const FREQ = { daily: '每日', weekly: '每週', monthly: '每月', yearly: '每年', cycle: '週期', memo: '備忘' };
+  const FREQ = { daily: '每日', weekly: '每週', monthly: '每月', yearly: '每年', cycle: '週期', memo: '注意事項' };
   const FREQ_ORDER = ['daily', 'weekly', 'monthly', 'yearly', 'cycle', 'memo'];
   const REMINDABLE = { monthly: true, yearly: true, cycle: true };
   const WD = ['', '一', '二', '三', '四', '五', '六', '日'];   // 1=週一 … 7=週日
@@ -555,7 +565,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       case 'monthly': return '每月' + ((it.day || 1) >= 31 ? '月底' : (it.day || 1) + ' 日');
       case 'yearly': return '每年 ' + datesText(it.dates);
       case 'cycle': return `每 ${it.interval || 1} ${UNIT_TEXT[it.unit] || '個月'}（${it.anchor || '未設起始日'} 起）`;
-      default: return '備忘';
+      default: return '注意事項';
     }
   }
 
@@ -982,6 +992,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     }
     renderDue();
     renderMemo();
+    renderQuickMemos();
   }
 
   // 近期到期／逾期
@@ -1039,11 +1050,52 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     box.innerHTML = html;
   }
 
+  // ===== 待辦備忘（右下角「＋ 備忘」記的非固定事項） =====
+  let quickMemos = null;
+  async function loadQuickMemos() {
+    const R = window.LZ_REMIND;
+    if (!R || !R.listMemos) return;
+    try { quickMemos = await R.listMemos(); } catch (e) { quickMemos = []; }
+    renderQuickMemos();
+  }
+  function renderQuickMemos() {
+    const box = document.getElementById('memoTodo');
+    if (!box) return;
+    if (!quickMemos) { box.innerHTML = '<div class="muted" style="font-size:0.84rem;">提醒模組載入中…</div>'; return; }
+    const ref = currentDateStr, tmr = addDaysStr(ref, 1);
+    const now = quickMemos.filter(m => m.date && m.date <= ref);
+    const next = quickMemos.filter(m => m.date === tmr);
+    const later = quickMemos.filter(m => !m.date || m.date > tmr);
+    const row = m => {
+      const d = m.date ? dayDiff(m.date, ref) : 0;
+      const cls = d < 0 ? 'over' : (d === 0 ? 'today' : '');
+      return `<div class="due-row ${cls}"><input type="checkbox" data-memo="${escapeHtml(m.id)}" title="完成">
+        <div class="check-content"><div class="check-label" style="cursor:default;white-space:pre-wrap;">${escapeHtml(m.text)}</div>
+        <div class="check-meta">${m.date ? mdText(m.date) : ''}${m.time ? ' ' + escapeHtml(m.time) : ''}${m.date ? '　' + dueText(m.date, ref) : ''}</div></div></div>`;
+    };
+    let html = now.length ? now.map(row).join('') : '<div class="muted" style="font-size:0.84rem;margin-bottom:6px;">今天沒有待辦備忘</div>';
+    if (next.length) html += `<div class="due-sec">明天（${next.length}）</div>` + next.map(row).join('');
+    if (later.length) html += `<details class="sub-box"><summary>之後（${later.length}）</summary>${later.map(row).join('')}</details>`;
+    box.innerHTML = html;
+  }
+  document.addEventListener('change', async ev => {
+    const el = ev.target;
+    if (!el.dataset || !el.dataset.memo || !el.checked) return;
+    const m = (quickMemos || []).find(x => x.id === el.dataset.memo);
+    if (!m || !window.LZ_REMIND) return;
+    el.disabled = true;
+    const r = await window.LZ_REMIND.setMemoDone(m, true);
+    if (r && r.ok === false) { el.checked = false; el.disabled = false; setStatus('備忘儲存失敗：' + r.error, 'err'); return; }
+    setStatus('已完成：' + m.text, 'ok');
+    window.LZ_REMIND.refresh();
+  });
+  window.addEventListener('lz-memo-changed', loadQuickMemos);
+
   function renderMemo() {
     const box = document.getElementById('memoList');
     const memos = (workItems || []).filter(it => isOn(it) && it.freq === 'memo');
     box.innerHTML = memos.length ? memos.map(it => `<div class="memo-item"><b>${escapeHtml(it.label)}${it.cat ? `<span class="tag cat">${escapeHtml(it.cat)}</span>` : ''}</b>${it.note ? `<span>${escapeHtml(it.note)}</span>` : ''}</div>`).join('')
-      : '<div class="muted" style="font-size:0.84rem;">目前沒有備忘。</div>';
+      : '<div class="muted" style="font-size:0.84rem;">目前沒有注意事項。</div>';
   }
 
   // ===== 二、每月工作 =====
@@ -1585,6 +1637,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       try { remCfg = await R.loadConfig(); } catch (e) { remCfg = { tasks: [], settings: {} }; }
       if (!remCfg.settings) remCfg.settings = {};
       remFillSettings();
+      loadQuickMemos();
       const wait = () => workItems ? syncReminders() : setTimeout(wait, 500);
       wait();
     });
