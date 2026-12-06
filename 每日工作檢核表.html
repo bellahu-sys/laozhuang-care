@@ -142,6 +142,49 @@
     .yr-item label { cursor: pointer; }
     .yr-item.done label { color: #0f766e; text-decoration: line-through; }
 
+    /* 本月工作清單：分類分區 */
+    .mg-switch { display: inline-flex; align-items: center; gap: 0; font-size: 0.84rem; font-weight: bold; color: #475569; }
+    .mg-switch button { border: 1px solid #cbd5e1; background: #fff; color: #334155; padding: 4px 11px; font-size: 0.82rem; font-weight: bold; cursor: pointer; margin-left: -1px; }
+    .mg-switch button:first-of-type { border-radius: 6px 0 0 6px; margin-left: 6px; }
+    .mg-switch button:last-of-type { border-radius: 0 6px 6px 0; }
+    .mg-switch button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .mg-overview { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .mg-ov { display: inline-flex; align-items: baseline; gap: 5px; padding: 4px 12px; border-radius: 999px; font-size: 0.84rem; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; }
+    .mg-ov b { font-size: 1rem; }
+    .mg-ov.over { background: #fff1f2; border-color: #fecdd3; color: #be123c; }
+    .mg-ov.soon { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+    .mg-ov.done { background: #f0fdfa; border-color: #99f6e4; color: #0f766e; }
+    details.mg-sec { border: 1px solid #e2e8f0; border-left: 5px solid #94a3b8; border-radius: 8px; margin-bottom: 10px; background: #fff; }
+    details.mg-sec.has-over { border-left-color: #e11d48; }
+    details.mg-sec.all-done { border-left-color: #14b8a6; }
+    details.mg-sec.st-soon { border-left-color: #f59e0b; }
+    details.mg-sec > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #f8fafc; border-radius: 8px; user-select: none; }
+    details.mg-sec > summary::-webkit-details-marker { display: none; }
+    details.mg-sec[open] > summary { border-bottom: 1px solid #e2e8f0; border-radius: 8px 8px 0 0; }
+    .mg-arrow { color: #94a3b8; font-size: 0.75rem; width: 12px; transition: transform 0.15s; }
+    details.mg-sec[open] .mg-arrow { transform: rotate(90deg); }
+    .mg-title { font-weight: bold; color: var(--primary-dark); font-size: 0.95rem; }
+    .mg-count { font-size: 0.82rem; color: #64748b; }
+    .mg-badge { font-size: 0.76rem; font-weight: bold; padding: 1px 8px; border-radius: 999px; }
+    .mg-badge.over { background: #ffe4e6; color: #be123c; }
+    .mg-badge.ok { background: #ccfbf1; color: #0f766e; }
+    .mg-prog { margin-left: auto; width: 120px; }
+    table.mg { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.86rem; }
+    table.mg td { border-top: 1px solid #f1f5f9; padding: 6px 8px; vertical-align: top; }
+    table.mg tr:first-child td { border-top: none; }
+    table.mg td.c1 { width: 44px; text-align: center; }
+    table.mg td.c2 { width: 104px; white-space: nowrap; color: #334155; }
+    table.mg td.c3 { width: 64px; }
+    table.mg td.c5 { width: 96px; text-align: right; white-space: nowrap; }
+    table.mg tr.row-done td { background: #f8fafc; color: #94a3b8; }
+    table.mg tr.row-done .mg-label { color: #94a3b8; text-decoration: line-through; font-weight: normal; }
+    table.mg tr.row-over td.c2 { color: #be123c; font-weight: bold; }
+    .mg-label { font-weight: bold; color: #1e293b; }
+    .mg-note { font-size: 0.78rem; color: #64748b; margin-top: 2px; line-height: 1.5; }
+    .mg-empty { padding: 16px; color: #64748b; text-align: center; border: 1px dashed #cbd5e1; border-radius: 8px; }
+    @media (max-width: 700px) { table.mg td.c3 { display: none; } .mg-prog { display: none; } }
+    @media print { .mg-switch { display: none !important; } details.mg-sec > summary { background: #fff; } }
+
     /* 工作事項表（Excel 式） */
     .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
     .filter-bar .fl { font-size: 0.86rem; font-weight: bold; color: #334155; margin-right: 2px; }
@@ -277,9 +320,17 @@
   <div id="panelMonth" class="panel">
     <div class="card">
       <h2 class="card-title"><span>本月工作清單 <small id="monthLabel"></small></span>
-        <label class="no-print" style="font-size:0.84rem;font-weight:normal;color:#475569;"><input type="checkbox" id="hideDoneMonth" onchange="renderMonth()"> 只顯示未完成</label>
+        <span class="title-acts no-print">
+          <span class="mg-switch">分組
+            <button type="button" data-mg="cat" onclick="setMonthGroup('cat')">依分類</button><button type="button" data-mg="status" onclick="setMonthGroup('status')">依狀態</button>
+          </span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="setAllMonthSec(true)">全部展開</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="setAllMonthSec(false)">全部收合</button>
+          <label style="font-size:0.84rem;font-weight:normal;color:#475569;"><input type="checkbox" id="hideDoneMonth" onchange="renderMonth()"> 只顯示未完成</label>
+        </span>
       </h2>
-      <div class="table-wrap"><table class="grid" id="tblMonthList"></table></div>
+      <div id="monthOverview" class="mg-overview"></div>
+      <div id="monthGroups"></div>
     </div>
     <div class="card">
       <h2 class="card-title"><span>1–12 月檢核總表 <small>每月工作；黃底欄＝本月</small></span></h2>
@@ -1120,29 +1171,91 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     return rows.sort((a, b) => a.due.localeCompare(b.due) || (a.it.cat || '').localeCompare(b.it.cat || ''));
   }
 
+  // 本月工作清單：依分類或依狀態分區顯示
+  let monthGroupBy = 'cat';
+  try { monthGroupBy = localStorage.getItem('lz_month_group') === 'status' ? 'status' : 'cat'; } catch (e) {}
+  const monthSecOpen = {};   // 使用者手動展開／收合的區塊
+  const ST_SECS = [['over', '逾期未完成'], ['soon', '今天／3 天內到期'], ['todo', '還沒到期'], ['done', '已完成']];
+  function monthStatus(r, ref) {
+    if (r.done) return 'done';
+    const d = dayDiff(r.due, ref);
+    return d < 0 ? 'over' : (d <= 3 ? 'soon' : 'todo');
+  }
+  function setMonthGroup(g) {
+    monthGroupBy = g;
+    try { localStorage.setItem('lz_month_group', g); } catch (e) {}
+    renderMonth();
+  }
+  function setAllMonthSec(open) {
+    document.querySelectorAll('#monthGroups details.mg-sec').forEach(d => { d.open = open; monthSecOpen[d.dataset.key] = open; });
+  }
+
   function renderMonth() {
     const m = currentMonth;
     document.getElementById('monthLabel').textContent = `民國 ${currentRocYear} 年 ${m} 月`;
-    const tbl = document.getElementById('tblMonthList');
-    if (!workItems) { tbl.innerHTML = '<tbody><tr><td>讀取中…</td></tr></tbody>'; renderMatrix(); return; }
+    document.querySelectorAll('[data-mg]').forEach(b => b.classList.toggle('active', b.dataset.mg === monthGroupBy));
+    const box = document.getElementById('monthGroups');
+    const ov = document.getElementById('monthOverview');
+    if (!workItems) { box.innerHTML = '<div class="muted">讀取中…</div>'; ov.innerHTML = ''; renderMatrix(); return; }
     const hide = document.getElementById('hideDoneMonth').checked;
-    const all = monthRows(m);
-    const rows = all.filter(r => !hide || !r.done);
     const ref = currentDateStr;
-    tbl.innerHTML = `<thead><tr><th style="width:52px;">完成</th><th style="width:110px;">日期</th><th style="width:70px;">頻率</th><th style="width:120px;">分類</th><th>工作事項</th><th>說明</th><th style="width:110px;">狀態</th></tr></thead><tbody>` +
-      (rows.length ? rows.map(r => {
-        const diff = dayDiff(r.due, ref);
+    const all = monthRows(m);
+    const cnt = k => all.filter(r => monthStatus(r, ref) === k).length;
+    ov.innerHTML = all.length ? ST_SECS.map(([k, t]) => `<span class="mg-ov ${k}">${t} <b>${cnt(k)}</b></span>`).join('') : '';
+    if (!all.length) {
+      box.innerHTML = '<div class="mg-empty">本月沒有工作。請到「四、工作事項表」新增每月／每年／週期工作。</div>';
+      renderMatrix(); return;
+    }
+
+    let secs;
+    if (monthGroupBy === 'status') {
+      secs = ST_SECS.map(([k, t]) => ({ key: 'st_' + k, title: t, st: k, rows: all.filter(r => monthStatus(r, ref) === k) }));
+    } else {
+      const order = catOrder((workItems || []).filter(isOn));
+      all.forEach(r => { const c = r.it.cat || '未分類'; if (!order.includes(c)) order.push(c); });
+      secs = order.map(c => ({ key: 'cat_' + c, title: c, rows: all.filter(r => (r.it.cat || '未分類') === c) }));
+    }
+    secs = secs.filter(x => x.rows.length);
+
+    const html = secs.map(x => {
+      const doneN = x.rows.filter(r => r.done).length;
+      const overN = x.rows.filter(r => monthStatus(r, ref) === 'over').length;
+      const shown = hide ? x.rows.filter(r => !r.done) : x.rows;
+      if (!shown.length) return '';
+      const allDone = doneN === x.rows.length;
+      const open = (x.key in monthSecOpen) ? monthSecOpen[x.key] : (x.st ? x.st !== 'done' : !allDone);
+      const pct = Math.round(doneN / x.rows.length * 100);
+      const cls = ['mg-sec', x.st ? 'st-' + x.st : '', !x.st && overN ? 'has-over' : '', (x.st === 'over') ? 'has-over' : '', (x.st === 'done' || (!x.st && allDone)) ? 'all-done' : ''].filter(Boolean).join(' ');
+      const badge = x.st ? '' : (overN ? `<span class="mg-badge over">逾期 ${overN}</span>` : (allDone ? '<span class="mg-badge ok">全部完成</span>' : ''));
+      const rows = shown.map(r => {
+        const st = monthStatus(r, ref);
         const cb = r.kind === 'cycle'
           ? `<input type="checkbox" class="m-check" data-act="cycle" data-id="${escapeHtml(r.it.id)}" data-occ="${r.due}" ${r.done ? 'checked disabled' : ''}>`
           : `<input type="checkbox" class="m-check" data-act="${r.kind}" data-id="${escapeHtml(r.it.id)}" data-m="${r.m}" ${r.done ? 'checked' : ''}>`;
-        const st = r.done ? '<span class="st-done">✓ 已完成</span>' : dueText(r.due, ref);
-        return `<tr class="${r.done ? 'row-done' : (diff < 0 ? 'row-over' : '')}"><td>${cb}</td><td>${mdText(r.due)}${(r.kind === 'monthly' && (r.it.day || 1) >= 31) ? '<div class="day-sub" style="margin:0;">月底</div>' : ''}</td>
-          <td><span class="tag f-${r.it.freq}" style="margin:0;">${FREQ[r.it.freq]}</span></td><td class="left">${escapeHtml(r.it.cat || '')}</td>
-          <td class="left"><b>${escapeHtml(r.it.label)}</b></td><td class="left" style="font-size:0.8rem;color:#475569;">${nl2br(r.it.note || '')}</td><td>${st}</td></tr>`;
-      }).join('') : `<tr><td colspan="7" style="padding:16px;color:#64748b;">${all.length ? '本月工作都已完成 👍' : '本月沒有工作。請到「四、工作事項表」新增每月／每年／週期工作。'}</td></tr>`) +
-      '</tbody>';
+        const when = mdText(r.due) + ((r.kind === 'monthly' && (r.it.day || 1) >= 31) ? '<div class="day-sub" style="margin:0;">月底</div>' : '');
+        const catTag = x.st && r.it.cat ? `<span class="tag cat">${escapeHtml(r.it.cat)}</span>` : '';
+        return `<tr class="${r.done ? 'row-done' : (st === 'over' ? 'row-over' : '')}">
+          <td class="c1">${cb}</td><td class="c2">${when}</td>
+          <td class="c3"><span class="tag f-${r.it.freq}" style="margin:0;">${FREQ[r.it.freq]}</span></td>
+          <td><span class="mg-label">${escapeHtml(r.it.label)}</span>${catTag}${r.it.note ? `<div class="mg-note">${nl2br(r.it.note)}</div>` : ''}</td>
+          <td class="c5">${r.done ? '<span class="st-done">✓ 已完成</span>' : dueText(r.due, ref)}</td></tr>`;
+      }).join('');
+      return `<details class="${cls}" data-key="${escapeHtml(x.key)}"${open ? ' open' : ''}>
+        <summary><span class="mg-arrow">▶</span><span class="mg-title">${escapeHtml(x.title)}</span>
+          <span class="mg-count">${doneN} / ${x.rows.length} 完成</span>${badge}
+          <span class="mg-prog"><span class="ybar" style="display:block;"><i style="width:${pct}%"></i></span></span></summary>
+        <table class="mg"><tbody>${rows}</tbody></table></details>`;
+    }).join('');
+    box.innerHTML = html || '<div class="mg-empty">本月工作都已完成 👍</div>';
     renderMatrix();
   }
+  // 記住使用者手動展開／收合（只在點標題時記錄）
+  document.getElementById('monthGroups').addEventListener('click', ev => {
+    const sm = ev.target.closest('details.mg-sec > summary');
+    if (!sm) return;
+    const d = sm.parentElement;
+    monthSecOpen[d.dataset.key] = !d.open;
+  });
 
   function catOrder(list) {
     const out = [];
