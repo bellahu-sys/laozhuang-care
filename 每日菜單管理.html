@@ -138,8 +138,9 @@
   <div class="card">
     <h2>二、食材收據要開多少（<span id="qTitle"></span>）</h2>
     <div class="hint" style="margin-bottom:.6rem">
-      同時列出這一季 3 個月與整季合計，選擇的月份會反白。每一列右邊的「資料來源」說明數字從哪一頁來；
-      <b>下限＝核定金額 − 已登錄費用 ＋1</b>，<b>上限＝下限 ＋ 每月可超出額度 × 月數</b>。「還差」＝目標 − 已登錄食材費。
+      <b>以整季為準</b>：先算出整季食材收據要開的範圍，再分配到 3 個月，<b>⑤ 三個月相加 ＝ 整季合計</b>。
+      已登錄食材費的月份金額固定，其餘月份依缺口比例分配；改整季金額會自動重新分配，改單月金額整季合計會跟著變。
+      選擇的月份會反白，每一列都寫出資料來源與算法。
     </div>
     <div class="settings">
       <label>關懷單月核定業務費 <input type="number" id="careMonthlyApprovedInput" value="15000" step="1000" oninput="resetTargetsAndRecalc()"></label>
@@ -305,30 +306,62 @@
   function colLabel(key) { const q = quarterMonths(); return key === 'Q' ? `整季合計（${q[0]}–${q[2]}月）` : `${key} 月`; }
   function tid(kind, key) { return `${kind}T_${key}`; }
 
-  // 依目前資料畫出關懷／長照兩張表
+  /* ---------- 整季為準，分配到各月 ----------
+     AMT[kind][月] = 該月食材收據金額；已登錄食材費的月份固定為已登錄金額（不可改），
+     其餘月份分配「整季目標 − 已登錄」；整季合計 ＝ 三個月相加。 */
+  let AMT = { care: {}, ltc: {} };
+  function regFood(kind, m) { return kind === 'care' ? getCareMonthExpense(m).food : 0; }
+  function allocate(kind, qTarget) {
+    const ms = quarterMonths();
+    const fixed = ms.filter(m => regFood(kind, m) > 0);
+    const free = ms.filter(m => regFood(kind, m) <= 0);
+    fixed.forEach(m => AMT[kind][m] = regFood(kind, m));
+    let rem = Math.max(0, Math.round(qTarget) - fixed.reduce((s, m) => s + AMT[kind][m], 0));
+    if (!free.length) return;
+    let w = free.map(m => Math.max(0, BUD[m][kind].need));
+    if (w.every(x => x === 0)) w = free.map(() => 1);
+    const tw = w.reduce((a, b) => a + b, 0);
+    let used = 0;
+    free.forEach((m, i) => {
+      const v = i === free.length - 1 ? rem - used : Math.round(rem * w[i] / tw / 10) * 10;
+      AMT[kind][m] = Math.max(0, v); used += AMT[kind][m];
+    });
+  }
+  function qSum(kind) { return quarterMonths().reduce((s, m) => s + Number(AMT[kind][m] || 0), 0); }
+
   function buildTables() {
     const keys = colKeys(), cur = selMonth();
     const cls = k => (k === cur ? 'cur' : '') + (k === 'Q' ? ' q' : '');
-    const head = `<tr><th style="text-align:left">項目</th><th style="text-align:left">資料來源</th>${keys.map(k => `<th class="${cls(k)}">${colLabel(k)}</th>`).join('')}</tr>`;
+    const head = `<tr><th style="text-align:left">項目</th><th style="text-align:left">資料來源 ／ 算法</th>${keys.map(k => `<th class="${cls(k)}">${colLabel(k)}</th>`).join('')}</tr>`;
     const row = (label, src, fn, trCls) => `<tr class="${trCls || ''}"><td>${label}</td><td class="src">${src}</td>${keys.map(k => `<td class="n ${cls(k)}">${fn(k, BUD[k])}</td>`).join('')}</tr>`;
-    const tgt = kind => k => `<input type="number" step="100" id="${tid(kind, k)}" oninput="onTargetInput(this)"><span class="rng" id="${kind}R_${k}"></span>`;
-    const gapCell = (kind) => (k, b) => `<span id="${kind}G_${k}"></span>`;
+    const range = kind => (k, b) => {
+      const l = b[kind];
+      if (k === 'Q') return l.need < 0 ? '<b>已達核定，不需食材</b>' : `<b>${fmt(l.min)} ～ ${fmt(l.max)}</b>`;
+      return `<span class="rng">${l.need < 0 ? '單月已達核定' : '單月 ' + fmt(l.min) + '～' + fmt(l.max)}</span>`;
+    };
+    const amt = kind => (k, b) => {
+      if (k === 'Q') return `<input type="number" step="100" id="${kind}Q" oninput="onQInput('${kind}', this)"><span class="rng">改這裡會重新分配到未登錄的月份</span>`;
+      const reg = regFood(kind, k) > 0;
+      return `<input type="number" step="100" id="${kind}A_${k}" ${reg ? 'readonly title="已登錄食材費，金額固定"' : ''} oninput="onMonthInput('${kind}', ${k}, this)"><span class="rng">${reg ? '已登錄，固定' : '可調整'}</span>`;
+    };
+    const status = kind => (k) => `<span id="${kind}S_${k}"></span>`;
 
     document.getElementById('careTable').innerHTML = head
       + row('① 核定業務費', '關懷每季核銷統計 核定設定 ÷ 12 × 月數', (k, b) => fmt(b.careApproved))
       + row('② 已登錄業務費（不含食材）', '每月業務費記錄（瓦斯、網路、電話、電、水）＋ 臨時人員時數記錄', (k, b) => fmt(b.nonFood))
       + row('　其中 水電瓦斯網路電話', '每月業務費記錄', (k, b) => fmt(b.utilities), 'calc')
       + row('　其中 臨時人員酬勞', '臨時人員時數記錄（天數×時數×時薪）', (k, b) => fmt(b.tempFee), 'calc')
-      + row('③ 食材收據下限', '① − ② ＋ 1', (k, b) => b.care.need < 0 ? '已達核定' : fmt(b.care.min), 'key')
-      + row('④ 食材收據目標（可調整）', '預設取下限與上限的中間值', tgt('care'), 'key')
-      + row('⑤ 已登錄食材費', '每月業務費記錄「食材費」欄', (k, b) => fmt(b.foodRec))
-      + row('⑥ 還差', '④ − ⑤', gapCell('care'), 'key');
+      + row('③ 食材收據可開範圍', '整季：① − ② ＋ 1 起，最多再超出「每月可超出 × 3」', range('care'), 'key')
+      + row('④ 已登錄食材費', '每月業務費記錄「食材費」欄（已開好的收據）', (k, b) => fmt(b.foodRec))
+      + row('⑤ 每月食材收據金額', '已登錄的月份固定；其餘月份分配「整季目標 − 已登錄」', amt('care'), 'key')
+      + row('⑥ 還要開', '⑤ − ④；整季欄檢查是否落在 ③ 範圍', status('care'), 'key');
 
     document.getElementById('ltcTable').innerHTML = head
       + row('① 核定金額', '設定的長照年度核定 ÷ 12 × 月數', (k, b) => fmt(b.ltcApproved))
       + row('② 已登錄長照講師鐘點費', '講師鐘點費核銷（長照核銷，需按「儲存至資料庫」）', (k, b) => fmt(b.lecturer))
-      + row('③ 食材收據下限', '① − ② ＋ 1', (k, b) => b.ltc.need < 0 ? '已達核定' : fmt(b.ltc.min), 'key')
-      + row('④ 食材收據目標（可調整）', '預設取下限與上限的中間值', tgt('ltc'), 'key');
+      + row('③ 食材收據可開範圍', '① − ② ＋ 1 起，最多再超出「每月可超出 × 月數」', range('ltc'), 'key')
+      + row('⑤ 每月食材收據金額', '依各月缺口比例分配整季目標', amt('ltc'), 'key')
+      + row('⑥ 檢查', '整季欄檢查是否落在 ③ 範圍；各月對照單月範圍', status('ltc'), 'key');
 
     document.getElementById('aiBtns').innerHTML = keys.map(k =>
       `<button class="${k === cur ? 'btn-pri' : ''}" onclick="copyAIPrompt(${k === 'Q' ? "'Q'" : k})">${k === 'Q' ? '整季 3 個月' : k + ' 月'}</button>`).join('');
@@ -336,54 +369,77 @@
     document.getElementById('qTitle').textContent = `第 ${(q[0] + 2) / 3} 季：${q[0]}–${q[2]} 月`;
   }
 
+  function fillInputs() {
+    ['care', 'ltc'].forEach(kind => {
+      quarterMonths().forEach(m => { const el = document.getElementById(`${kind}A_${m}`); if (el) el.value = AMT[kind][m] || 0; });
+      const q = document.getElementById(`${kind}Q`); if (q && document.activeElement !== q) q.value = qSum(kind);
+    });
+  }
+
   function recalcBudget() {
     setText('ltcMonthlyText', `÷ 12 ＝ 單月 ${fmt(getNum('ltcAnnualInput', 0) / 12)} 元`);
-    const keys = colKeys();
-    const keep = {};
-    keys.forEach(k => ['care', 'ltc'].forEach(kind => { const el = document.getElementById(tid(kind, k)); if (el && targetDirty[el.id]) keep[el.id] = el.value; }));
     BUD = {};
-    keys.forEach(k => BUD[k] = computeFor(k));
+    colKeys().forEach(k => BUD[k] = computeFor(k));
     buildTables();
-    keys.forEach(k => ['care', 'ltc'].forEach(kind => {
-      const el = document.getElementById(tid(kind, k));
-      el.value = keep[el.id] != null ? keep[el.id] : BUD[k][kind].target;
-    }));
+    if (!targetDirty.alloc) {
+      AMT = { care: {}, ltc: {} };
+      allocate('care', BUD.Q.care.target);
+      allocate('ltc', BUD.Q.ltc.target);
+    }
+    fillInputs();
     updateBudgetWarnings();
   }
   function setText(id, v) { const el = document.getElementById(id); if (el) el.textContent = v; }
   function resetTargetsAndRecalc() { targetDirty = {}; recalcBudget(); }
-  function onTargetInput(el) { targetDirty[el.id] = true; updateBudgetWarnings(); }
+  function onQInput(kind, el) {
+    targetDirty.alloc = true;
+    allocate(kind, Number(el.value || 0));
+    quarterMonths().forEach(m => { const x = document.getElementById(`${kind}A_${m}`); if (x) x.value = AMT[kind][m] || 0; });
+    updateBudgetWarnings();
+  }
+  function onMonthInput(kind, m, el) {
+    targetDirty.alloc = true;
+    AMT[kind][m] = Number(el.value || 0);
+    const q = document.getElementById(`${kind}Q`); if (q) q.value = qSum(kind);
+    updateBudgetWarnings();
+  }
   function minReceipts(amount) { return amount > 0 ? Math.ceil(amount / 4999) : 0; }
 
   function updateBudgetWarnings() {
     const msgs = [], notes = [];
-    colKeys().forEach(k => {
-      const b = BUD[k]; if (!b) return;
-      const label = k === 'Q' ? '整季' : `${k}月`;
-      [['care', '關懷'], ['ltc', '長照']].forEach(([kind, name]) => {
-        const lim = b[kind];
-        const el = document.getElementById(tid(kind, k));
-        const val = getNum(el.id, 0);
-        const bad = val < lim.min || val > lim.max;
-        el.classList.toggle('bad', bad);
-        const hint = document.getElementById(`${kind}R_${k}`);
-        hint.className = 'rng' + (bad ? ' bad' : '');
-        hint.textContent = lim.need < 0 ? '不需食材' : `${fmt(lim.min)}～${fmt(lim.max)}`;
-        if (val < lim.min) msgs.push(`${label}${name}食材收據目標 ${fmt(val)} 元，低於下限 ${fmt(lim.min)} 元，不足以核銷。`);
-        else if (val > lim.max) msgs.push(`${label}${name}食材收據目標 ${fmt(val)} 元，超過上限 ${fmt(lim.max)} 元。`);
+    const ms = quarterMonths();
+    [['care', '關懷'], ['ltc', '長照']].forEach(([kind, name]) => {
+      // 各月
+      ms.forEach(m => {
+        const el = document.getElementById(`${kind}S_${m}`); if (!el) return;
+        const a = Number(AMT[kind][m] || 0), reg = regFood(kind, m), lim = BUD[m][kind];
+        if (kind === 'care') {
+          const left = a - reg;
+          el.className = left > 0 ? 'gap-need' : 'gap-ok';
+          el.textContent = reg > 0 ? (left > 0 ? `還要開 ${fmt(left)}` : '已開好') : (a > 0 ? `要開 ${fmt(a)}` : '不用開');
+        } else {
+          const ok = lim.need < 0 ? a === 0 : (a >= lim.min && a <= lim.max);
+          el.className = ok ? 'gap-ok' : 'gap-over';
+          el.textContent = ok ? (a > 0 ? `要開 ${fmt(a)}` : '不用開') : (a < lim.min ? `低於單月下限 ${fmt(lim.min - a)}` : `高於單月上限 ${fmt(a - lim.max)}`);
+        }
       });
-      // 關懷還差多少
-      const t = getNum(tid('care', k), 0), g = t - b.foodRec;
-      const gEl = document.getElementById(`careG_${k}`);
-      if (b.care.need < 0) { gEl.className = 'gap-ok'; gEl.textContent = '不需食材'; }
-      else if (b.foodRec >= b.care.min && b.foodRec <= b.care.max) { gEl.className = 'gap-ok'; gEl.textContent = '✓ 已達標'; }
-      else if (b.foodRec > b.care.max) { gEl.className = 'gap-over'; gEl.textContent = `超出上限 ${fmt(b.foodRec - b.care.max)}`; }
-      else { gEl.className = 'gap-need'; gEl.textContent = `還差 ${fmt(g)}`; }
+      // 整季
+      const total = qSum(kind), lim = BUD.Q[kind];
+      const reg = ms.reduce((s, m) => s + regFood(kind, m), 0);
+      const qel = document.getElementById(`${kind}S_Q`);
+      const qin = document.getElementById(`${kind}Q`);
+      let txt, c;
+      if (lim.need < 0) { txt = total > 0 ? `已達核定，可不開（目前 ${fmt(total)}）` : '已達核定，不需食材'; c = 'gap-ok'; }
+      else if (total < lim.min) { txt = `整季 ${fmt(total)}，還差 ${fmt(lim.min - total)} 才到下限`; c = 'gap-need'; msgs.push(`${name}整季食材收據 ${fmt(total)} 元，低於下限 ${fmt(lim.min)} 元，不足以核銷。`); }
+      else if (total > lim.max) { txt = `整季 ${fmt(total)}，超出上限 ${fmt(total - lim.max)}`; c = 'gap-over'; msgs.push(`${name}整季食材收據 ${fmt(total)} 元，超過上限 ${fmt(lim.max)} 元${reg > lim.max ? '（已登錄的食材費就已超過）' : ''}。`); }
+      else { txt = `✓ 整季 ${fmt(total)}，在範圍內`; c = 'gap-ok'; }
+      if (kind === 'care' && lim.need >= 0) txt += `<br><span class="rng">還要開 ${fmt(Math.max(0, total - reg))}</span>`;
+      qel.className = c; qel.innerHTML = txt;
+      if (qin) qin.classList.toggle('bad', c !== 'gap-ok');
     });
 
-    const q = quarterMonths();
-    const noExp = q.filter(m => getCareMonthExpense(m).nonFood === 0).map(m => m + '月');
-    const noLec = q.filter(m => getLecturerMonthFee(m) === 0).map(m => m + '月');
+    const noExp = ms.filter(m => getCareMonthExpense(m).nonFood === 0).map(m => m + '月');
+    const noLec = ms.filter(m => getLecturerMonthFee(m) === 0).map(m => m + '月');
     if (noExp.length) notes.push(`${noExp.join('、')} 尚未登錄關懷業務費，以 0 元計算（下限會偏高，請先到「每月業務費記錄」補登）。`);
     if (noLec.length) notes.push(`${noLec.join('、')} 尚未讀到長照講師費，以 0 元計算（請先到「講師鐘點費核銷」按「儲存至資料庫」）。`);
     (budgetBasis.warns || []).forEach(w => notes.push(w));
@@ -539,8 +595,10 @@
   async function copyAIPrompt(key) {
     const rocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
     const adYear = rocYear + 1911;
-    const care = getNum(tid('care', key), 0);
-    const ltc = getNum(tid('ltc', key), 0);
+    const ms0 = monthsOf(key);
+    const care = ms0.reduce((s, m) => s + Math.max(0, Number(AMT.care[m] || 0) - regFood('care', m)), 0);
+    const careReg = ms0.reduce((s, m) => s + regFood('care', m), 0);
+    const ltc = ms0.reduce((s, m) => s + Number(AMT.ltc[m] || 0), 0);
     const b = computeFor(key);
     const ms = b.months;
     const startDate = `${adYear}-${pad2(ms[0])}-01`;
@@ -552,14 +610,15 @@
     if (error || !rows || rows.length === 0) { alert('選取期間內尚無菜單資料可匯出，請先登錄菜單！'); return; }
 
     const menuLines = rows.map(r => { const p = r.menu_date.split('-'); return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}\t${r.dishes}`; }).join('\n');
-    const careRule = b.care.need < 0
-      ? `1. 關懷食材收據：本期間關懷業務費已達核定業務費，不需再估算食材收據（金額 0 元）。`
-      : `1. 關懷食材收據合計：必須介於 ${fmt(b.care.min)} ～ ${fmt(b.care.max)} 元之間（目標約 ${fmt(care)} 元）。
-   依據：關懷核定業務費（1.業務費）${fmt(b.careApproved)} 元，本期間其他業務費（瓦斯、網路、電話、電費、水費、臨時酬勞）已登錄 ${fmt(b.nonFood)} 元；食材收據加上已登錄業務費，合計須略為超過核定業務費。`;
+    const qTot = qSum('care'), qLim = BUD.Q.care;
+    const careRule = care <= 0
+      ? `1. 關懷食材收據：本期間不需再開關懷食材收據（金額 0 元）${careReg > 0 ? `，已登錄食材費 ${fmt(careReg)} 元` : ''}。`
+      : `1. 關懷食材收據：本期間請開約 ${fmt(care)} 元（盡量貼近，不要超過太多）。
+   依據：關懷以整季核銷，整季核定業務費 ${fmt(BUD.Q.careApproved)} 元，整季已登錄其他業務費（瓦斯、網路、電話、電費、水費、臨時酬勞）${fmt(BUD.Q.nonFood)} 元，整季食材收據須介於 ${fmt(qLim.min)} ～ ${fmt(qLim.max)} 元；整季規劃合計 ${fmt(qTot)} 元${careReg > 0 ? `，本期間已登錄食材費 ${fmt(careReg)} 元，只需補開差額` : ''}。`;
     const lecDetail = b.lecByMonth.map(x => `${x.month}月 ${fmt(x.fee)} 元`).join('、');
     const ltcRule = b.ltc.need < 0
       ? `2. 長照食材收據：本期間長照講師費已達核定金額，不需再估算食材收據（金額 0 元）。`
-      : `2. 長照食材收據合計：必須介於 ${fmt(b.ltc.min)} ～ ${fmt(b.ltc.max)} 元之間（目標約 ${fmt(ltc)} 元）。
+      : `2. 長照食材收據合計：約 ${fmt(ltc)} 元，必須介於 ${fmt(b.ltc.min)} ～ ${fmt(b.ltc.max)} 元之間。
    依據：長照核定金額 ${fmt(b.ltcApproved)} 元（年度 ${fmt(getNum('ltcAnnualInput', 0))} 元 ÷ 12 × ${b.n} 個月），本期間長照講師鐘點費已登錄 ${fmt(b.lecturer)} 元（${lecDetail}）；食材收據須補足差額並略為超過核定金額。`;
     const recCare = minReceipts(care), recLtc = minReceipts(ltc);
     const receiptRule = `3. 收據張數：本期間至少需 ${recCare + recLtc} 張（關懷至少 ${recCare} 張、長照至少 ${recLtc} 張，兩類分開開立），每張金額須低於 5,000 元，建議每張約 3,500～4,900 元，每張 4～7 個品名。`;
