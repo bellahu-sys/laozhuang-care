@@ -43,6 +43,7 @@ window.LZ_REGISTRY = {
     docNo: { file: '公文編號記錄.html', name: '公文編號記錄', desc: '登錄與查詢各年度公文號、發文日期、使用文件與備註（雲端資料庫儲存）。', badge: '公文號查詢' },
     supplies: { file: '物品採購清單.html', name: '物品採購清單', desc: '記錄要買的文具、清潔與廚房用品，常購物品一鍵加入、依補貨週期提醒，並保留購買記錄與花費統計。', badge: '待購清單 ＋ 補貨提醒' },
     repairs: { file: '設備報修記錄.html', name: '設備報修記錄', desc: '登記故障設備、追蹤聯絡廠商到修好的進度，統計各設備維修次數與費用，附報修流程建議。', badge: '報修追蹤 ＋ 維修履歷' },
+    property: { file: '財產設備.html', name: '財產設備', desc: '據點財產與物品清冊（編號、廠牌型號、購置日期、金額、預算來源、年限、保管人、狀態），列印財產標籤與年底核銷附件「財產清單」，並對照縣府設施設備單價標準。', badge: '財產清冊 ＋ 標籤列印', hot: true },
     calendar: { file: '年度課程安排行事曆.html', name: '年度課程安排行事曆', desc: '1-12 月跨月拖曳排課、各計畫排定日期總覽與一鍵複製。', badge: '課程安排' },
     courseTheme: { file: '課程主題管理.html', name: '課程主題管理', desc: '同一批講師在關懷計畫與多元創新方案分開管理主題名稱候選與課程說明，自動標示往年用過與重複名稱，一鍵複製課程(活動)資訊表貼到 Word。', badge: '主題命名 ＋ 課程說明' },
     courseNotes: { file: '排課注意事項.html', name: '排課注意事項', desc: '手動記錄排課要注意的規則、講師與計畫限制、特殊日期與核銷文件提醒，依分類整理並即時存雲端，方便記憶與交接。', badge: '排課備忘 ＋ 交接' },
@@ -108,6 +109,7 @@ window.LZ_REGISTRY = {
           'docNo',
           'supplies',
           'repairs',
+          'property',
           'handover',
         ] },
       ]
@@ -147,6 +149,7 @@ window.LZ_REGISTRY = {
           { page: 'printSignin', desc: '依每月上班日自動套印 02 專職人員出勤紀錄表、03 志工值班簽到表、04 臨時人員簽到表。', badge: '行政出勤簽到套印' },
           { page: 'pettyCash', desc: '將每日餐費收支明細與現鈔硬幣盤點表合併為單頁 A4 並排列印。', badge: '單頁 A4 結算列印' },
           { page: 'dailyCheck', desc: '檢視與列印每日及每月固定行政工作檢核狀態。', badge: '行政檢核表', hot: false },
+          { page: 'property', desc: '列印財產標籤（區間編號自動拆成一件一張）與年底核銷附件「財產清單」。', badge: '財產標籤 ＋ 財產清單' },
         ] },
         { key: 'course', title: '課程', navHide: true, items: [
           { page: 'printSignin', desc: '依每月排課自動產生 01 個案課程出席簽到表（一堂一頁）與 05 授課時數記錄表（Word / PDF / 直接列印）。', badge: '01 簽到表 ＋ 05 授課時數', hot: true },
