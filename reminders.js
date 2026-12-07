@@ -12,6 +12,9 @@
  *  7. 待辦備忘：導覽列「＋ 備忘」隨手記下的事（手機也能記）
  *     ・到期提醒（kind = memo）：到了指定日期／時間就跳出
  *     ・工作清單（kind = task）：還沒做完的工作，可設截止日；排進「今天安排」並排順序
+ *  8. 延緩課程當天：常駐提醒「確認平台出席率有登錄」（行事曆當天有延緩課程就出現）
+ *     ・不能按「今天不再提醒」，要按「已確認出席率」才會消失；確認前每次開頁面都會跳出
+ *     ・確認紀錄：scope_type = 'yanhuan_attend', scope_key = 日期
  *
  * 資料存放：沿用 daily_work_checklists（不必新增資料表）
  *   定期提醒清單與提醒設定 : roc_year = 0, scope_type = 'recurring_tasks'
@@ -32,6 +35,12 @@
   var MEMO_SCOPE = 'quick_todo';
   var MEMO_SEEN_KEY = 'lz_memo_seen_v1';
   var MEMO_PAGE = '待辦備忘.html';
+  var YH_SCOPE = 'yanhuan_attend';
+  // 判斷是不是延緩課程（計畫別或課程名稱含「延緩」；停課、提醒不算）
+  function isYanhuan(r) {
+    if (!r || r.plan_type === '停課' || r.plan_type === '提醒') return false;
+    return String(r.plan_type || '').indexOf('延緩') >= 0 || String(r.course_name || '').indexOf('延緩') >= 0;
+  }
 
   /* 舊版預設每月固定工作（尚未建立工作事項表時才使用） */
   var MONTHLY_DEFAULTS = [
@@ -363,6 +372,34 @@
     }
     state.error = '';
 
+    /* --- 0. 延緩課程當天：確認平台出席率（常駐，不受提醒規則設定影響） --- */
+    try {
+      var ry0 = await c.from('course_schedules').select('id,course_name,plan_type,time_slot').eq('course_date', tISO);
+      var yh = ry0.error ? [] : (ry0.data || []).filter(isYanhuan);
+      if (yh.length) {
+        var ck0 = await c.from(TABLE).select('is_done')
+          .eq('roc_year', t0.getFullYear() - 1911).eq('scope_type', YH_SCOPE).eq('scope_key', tISO);
+        var confirmed = !ck0.error && (ck0.data || []).some(function (r) { return r.is_done; });
+        if (!confirmed) {
+          items.push({
+            key: 'yh:' + tISO, kind: 'yanhuan', pinned: true,
+            level: 'urgent', sort: -99,
+            title: '確認平台出席率有登錄（今天有延緩課程）',
+            detail: yh.map(function (r) { return (r.time_slot ? r.time_slot + ' ' : '') + String(r.course_name || '').replace('｜', ' - '); }).join('、') +
+              '。名單上的長輩都要刷健保卡報到，出席率必須 100%；沒刷到的請到平台手動報到。',
+            doneLabel: '已確認出席率',
+            done: async function () {
+              var res0 = await c.from(TABLE).upsert([{
+                roc_year: t0.getFullYear() - 1911, scope_type: YH_SCOPE, scope_key: tISO, task_key: 'attend',
+                task_label: '延緩課程平台出席率確認', is_done: true, note: new Date().toISOString(), updated_at: new Date().toISOString()
+              }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+              return res0.error ? { ok: false, error: res0.error.message } : { ok: true };
+            }
+          });
+        }
+      }
+    } catch (e) {}
+
     /* --- 1 & 2. 行事曆（course_schedules） --- */
     try {
       var months = Math.max(0, Math.min(6, parseInt(S.instructorMonths, 10) || 0));
@@ -666,7 +703,7 @@
       });
     } catch (e) {}
 
-    var RANK = { memo: -1, plan: -0.5, instructor: 0, calendar: 1, repair: 2, supply: 3, recurring: 4, monthly: 5 };
+    var RANK = { yanhuan: -2, memo: -1, plan: -0.5, instructor: 0, calendar: 1, repair: 2, supply: 3, recurring: 4, monthly: 5 };
     items.sort(function (a, b) {
       var la = a.level === 'urgent' ? 0 : 1, lb = b.level === 'urgent' ? 0 : 1;
       return la - lb || (RANK[a.kind] - RANK[b.kind]) || a.sort - b.sort;
@@ -817,6 +854,7 @@
           });
           acts.appendChild(e2);
         });
+        if (it.pinned) { body.appendChild(el); return; }   // 常駐提醒：不能略過
         var s = document.createElement('button');
         s.type = 'button'; s.className = 'rm-btn'; s.textContent = '今天不再提醒';
         s.addEventListener('click', function () {
@@ -834,7 +872,7 @@
   }
 
   function applyVisible() {
-    state.visible = state.items.filter(function (x) { return !isSnoozed(x.key); });
+    state.visible = state.items.filter(function (x) { return x.pinned || !isSnoozed(x.key); });
   }
 
   function openPanel() { buildUi(); renderPanel(); ui.overlay.classList.add('open'); }
@@ -968,7 +1006,8 @@
     var last = null;
     try { last = localStorage.getItem(POPUP_KEY); } catch (e) {}
     var un = unseenDueMemos();
-    if (mode === 'every' || last !== td || un.length) {
+    var pinned = state.visible.some(function (x) { return x.pinned; });   // 延緩課程出席率還沒確認：每次開頁面都跳出
+    if (mode === 'every' || last !== td || un.length || pinned) {
       try { localStorage.setItem(POPUP_KEY, td); } catch (e) {}
       markMemosSeen(state.visible.filter(function (x) { return x.kind === 'memo' && x.memoDue; }));
       openPanel();
