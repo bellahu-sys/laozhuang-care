@@ -424,7 +424,8 @@
         每季的工作若日期不固定（例如突襲訪視），月份選「不定日（整季）」：整季每個月都會列出，做完勾一次就好，勾選時可填實際日期；季初會跳出提醒。<br>
         只做一次的事（例如明天要印聖誕餐會交通資訊）請用右下角「＋ 備忘」，到時候會跳出提醒。<br>
         每月、每季、每年、週期的工作勾「跳出提醒」，會在到期前「提前」天數起跳出通知；在檢核表勾選完成後，跳出的提醒也會跟著消失。<br>
-        一定要當天處理的工作再勾「必辦」：到期當天起（含逾期）導覽列會出現紅橘閃爍按鈕、每次開頁面都跳出，完成才會消失。<br>
+        一定要當天處理的工作再勾「必辦」（表格「跳出提醒」右邊那欄；每月、每季、每年、週期才能勾，每日／每週顯示「—」）：到期當天起（含逾期）導覽列會出現紅橘閃爍按鈕、每次開頁面都跳出，完成才會消失。每週固定的必辦事項，請把頻率選「週期」、每 1 週，起始日選那一週的星期幾。<br>
+        延緩課程的出席率、前測、後測不用在這裡設定，系統會跟著行事曆的延緩課程自動提醒；天數在下方「提醒規則設定」修改。<br>
         分類是各頻率分開的：每週、每月、每季、每年、週期、注意事項各有自己的分類，在「管理分類」改名或刪除只影響該頻率；每日是流程，不分類，依時間排列。<br>
         小技巧：在「工作事項」格貼上多行文字（例如從 Excel 複製一欄），會自動拆成多列；按 Enter 移到下一列同一格。
       </div>
@@ -446,6 +447,12 @@
           </select>
         </label>
         <label>行事曆提醒事項提前 <input type="number" id="remSetCalLead" min="0" style="width:60px;"> 天</label>
+      </div>
+      <div class="rem-form" style="border:1px dashed #fca5a5;background:#fef2f2;border-radius:8px;padding:8px 10px;">
+        <b style="color:#b91c1c;font-size:0.9rem;">延緩課程（必辦，導覽列閃爍）</b>
+        <label>前測：第一堂前 <input type="number" id="remSetYhPre" min="0" style="width:60px;"> 天開始提醒</label>
+        <label>後測：最後一堂後 <input type="number" id="remSetYhPost" min="0" style="width:60px;"> 天內完成</label>
+        <span class="hint" style="margin:0;">日期自動跟著行事曆上的延緩課程（第一堂、最後一堂）；延緩課當天另有「確認平台出席率」提醒。</span>
       </div>
       <div class="rem-form">
         <label>月底前 <input type="number" id="remSetMonthEnd" min="0" style="width:60px;"> 天彙整提醒本月未勾選的每月工作</label>
@@ -1995,6 +2002,8 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     document.getElementById('remSetMonthEnd').value = S.monthEndDays != null ? S.monthEndDays : 7;
     document.getElementById('remSetPrevMonth').value = S.prevMonthDays != null ? S.prevMonthDays : 10;
     document.getElementById('remSetPopup').value = S.popup || 'daily';
+    document.getElementById('remSetYhPre').value = S.yhPreDays != null ? S.yhPreDays : 3;
+    document.getElementById('remSetYhPost').value = S.yhPostDays != null ? S.yhPostDays : 1;
   }
   async function remSaveSettings() {
     const R = window.LZ_REMIND;
@@ -2003,7 +2012,8 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     remCfg.settings = Object.assign({}, remCfg.settings, {
       instructorMonths: num('remSetIns', 2), calLeadDays: num('remSetCalLead', 3),
       monthEndDays: num('remSetMonthEnd', 7), prevMonthDays: num('remSetPrevMonth', 10),
-      popup: document.getElementById('remSetPopup').value
+      popup: document.getElementById('remSetPopup').value,
+      yhPreDays: num('remSetYhPre', 3), yhPostDays: num('remSetYhPost', 1)
     });
     const r = await R.saveConfig(remCfg);
     if (r && r.ok) { setStatus('提醒規則已儲存', 'ok'); R.refresh(); } else setStatus('提醒規則儲存失敗：' + ((r && r.error) || ''), 'err');

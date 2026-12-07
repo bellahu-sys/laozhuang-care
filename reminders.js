@@ -16,6 +16,11 @@
  *     ・不能按「今天不再提醒」，要按「已確認出席率」才會消失；確認前每次開頁面都會跳出
  *     ・確認紀錄：scope_type = 'yanhuan_attend', scope_key = 日期
  *     ・還沒確認前，導覽列「＋ 備忘」左邊會出現紅橘閃爍的「延緩：確認出席率」按鈕
+ * 10. 延緩前測／後測（跟著行事曆的延緩課程走，不必設定日期）
+ *     ・同一期：課程名稱去掉最後的「-堂次」後相同（例如 音樂趣味肌力訓練2--1 … 2--12），相隔超過 30 天視為不同期
+ *     ・前測：第一堂前 N 天起（預設 3 天）閃爍，到按「前測已完成」為止
+ *     ・後測：最後一堂當天起閃爍，須在最後一堂後 N 天內完成（預設 1 天），按「後測已完成」為止
+ *     ・天數在每日工作檢核表「提醒規則設定」修改；完成紀錄：scope_type = 'yanhuan_test'
  *  9. 必辦事項（導覽列閃爍，按「已完成」才消失，不能按「今天不再提醒」）
  *     ・待辦備忘勾「必辦」：到期提醒到了那天／時間、工作清單排進今天或截止日到了
  *     ・工作事項表勾「必辦」的每月／每季／每年／週期工作：到期當天起（含逾期）
@@ -40,6 +45,14 @@
   var MEMO_SEEN_KEY = 'lz_memo_seen_v1';
   var MEMO_PAGE = '待辦備忘.html';
   var YH_SCOPE = 'yanhuan_attend';
+  var YH_TEST_SCOPE = 'yanhuan_test';
+  var PRETEST_PAGE = '延緩前測管理.html';
+  // 同一期延緩課程的代號：取「｜」前的分類，去掉最後的「-堂次」
+  function yhSeriesBase(name) {
+    var cat = String(name || '').split('｜')[0].trim();
+    var b = cat.replace(/[-－—]+\s*\d+\s*$/, '').trim();
+    return b || cat || '延緩課程';
+  }
   function mustLabel(text) { var t = String(text || '').replace(/\s+/g, ' ').trim(); return '必辦：' + (t.length > 12 ? t.slice(0, 12) + '…' : t); }
   // 判斷是不是延緩課程（計畫別或課程名稱含「延緩」；停課、提醒不算）
   function isYanhuan(r) {
@@ -71,6 +84,8 @@
     calLeadDays: 3,        // 行事曆提醒事項：提前幾天開始提醒（0 = 不提醒）
     monthEndDays: 7,       // 月底前幾天，提醒本月未完成的每月固定工作（0 = 不提醒）
     prevMonthDays: 0,      // 月初幾天內，提醒上個月仍未完成的每月固定工作（0 = 不提醒）
+    yhPreDays: 3,          // 延緩前測：第一堂前幾天開始閃爍提醒
+    yhPostDays: 1,         // 延緩後測：最後一堂後幾天內要完成
     popup: 'daily'         // daily 每天第一次開啟時彈出；every 每次開啟頁面都彈出；off 不自動彈出
   };
 
@@ -403,6 +418,67 @@
             }
           });
         }
+      }
+    } catch (e) {}
+
+    /* --- 0b. 延緩前測／後測（依行事曆延緩課程的第一堂與最後一堂） --- */
+    try {
+      var preDays = Math.max(0, parseInt(S.yhPreDays, 10)); if (isNaN(preDays)) preDays = 3;
+      var postDays = Math.max(0, parseInt(S.yhPostDays, 10)); if (isNaN(postDays)) postDays = 1;
+      var ryt = await c.from('course_schedules').select('course_date,course_name,plan_type')
+        .gte('course_date', toISO(addDays(t0, -150))).lte('course_date', toISO(addDays(t0, 150)))
+        .order('course_date', { ascending: true });
+      var yrows = ryt.error ? [] : (ryt.data || []).filter(isYanhuan);
+      if (yrows.length) {
+        // 依期別分組；同名但相隔超過 30 天的視為不同期
+        var groups = [], lastOf = {};
+        yrows.forEach(function (r) {
+          var base = yhSeriesBase(r.course_name), d = parseISO(r.course_date);
+          if (!d) return;
+          var g = lastOf[base];
+          if (!g || diffDays(d, parseISO(g.last)) > 30) { g = { base: base, first: r.course_date, last: r.course_date, n: 0 }; groups.push(g); lastOf[base] = g; }
+          g.last = r.course_date; g.n++;
+        });
+        var cks = await c.from(TABLE).select('scope_key,task_key,is_done').eq('roc_year', 0).eq('scope_type', YH_TEST_SCOPE);
+        var doneT = {};
+        (cks.error ? [] : (cks.data || [])).forEach(function (r) { if (r.is_done) doneT[r.scope_key + '|' + r.task_key] = true; });
+        var markTest = function (kind, g) {
+          return async function () {
+            var res1 = await c.from(TABLE).upsert([{
+              roc_year: 0, scope_type: YH_TEST_SCOPE, scope_key: kind + ':' + g.first, task_key: g.base.slice(0, 100),
+              task_label: '延緩' + (kind === 'pre' ? '前測' : '後測') + '完成：' + g.base, is_done: true,
+              note: new Date().toISOString(), updated_at: new Date().toISOString()
+            }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+            return res1.error ? { ok: false, error: res1.error.message } : { ok: true };
+          };
+        };
+        groups.forEach(function (g) {
+          var fd = parseISO(g.first), ld = parseISO(g.last);
+          var dPre = diffDays(fd, t0), dPost = diffDays(t0, ld);
+          // 前測：第一堂前 preDays 天起，第一堂後 7 天內仍未確認也繼續提醒
+          if (!doneT['pre:' + g.first + '|' + g.base.slice(0, 100)] && dPre <= preDays && dPre >= -7) {
+            items.push({
+              key: 'yhpre:' + g.base + ':' + g.first, kind: 'yanhuan', pinned: true, level: 'urgent', sort: -98,
+              navLabel: '延緩：做前測',
+              title: '延緩前測：' + g.base + (dPre > 0 ? '（' + dPre + ' 天後第一堂）' : dPre === 0 ? '（今天第一堂）' : '（第一堂已過 ' + (-dPre) + ' 天）'),
+              detail: '第一堂 ' + shortDate(fd) + '。課程開始前要完成前測（ICOPE／SPPB／MNA）。',
+              goLabel: '開啟延緩前測管理', go: function () { location.href = PRETEST_PAGE; },
+              doneLabel: '前測已完成', done: markTest('pre', g)
+            });
+          }
+          // 後測：最後一堂當天起，到確認完成為止（最多追 14 天）
+          if (!doneT['post:' + g.first + '|' + g.base.slice(0, 100)] && dPost >= 0 && dPost <= 14) {
+            var dueD = addDays(ld, postDays), left = diffDays(dueD, t0);
+            items.push({
+              key: 'yhpost:' + g.base + ':' + g.first, kind: 'yanhuan', pinned: true, level: 'urgent', sort: -97,
+              navLabel: '延緩：做後測',
+              title: '延緩後測：' + g.base + (dPost === 0 ? '（今天最後一堂）' : left >= 0 ? '（' + shortDate(dueD) + ' 前完成）' : '（已超過期限 ' + (-left) + ' 天）'),
+              detail: '最後一堂 ' + shortDate(ld) + '，課後 ' + postDays + ' 天內（' + shortDate(dueD) + ' 前）要完成後測。',
+              goLabel: '開啟延緩前測管理', go: function () { location.href = PRETEST_PAGE; },
+              doneLabel: '後測已完成', done: markTest('post', g)
+            });
+          }
+        });
       }
     } catch (e) {}
 
