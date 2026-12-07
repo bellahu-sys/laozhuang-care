@@ -244,11 +244,26 @@
     table.xl th.c-sched, table.xl td.c-sched { width: 168px; max-width: 168px; }
     table.xl td.c-sched .sched { gap: 2px 3px; }
     table.xl select.cat-sel { cursor: pointer; }
-    table.xl tr.fgrp td { background: #f1f5f9; text-align: left; padding: 7px 10px; font-weight: bold; color: var(--primary-dark); cursor: pointer; border-top: 2px solid #94a3b8; user-select: none; }
-    table.xl tr.fgrp:hover td { background: #e2e8f0; }
-    table.xl tr.fgrp .fg-arrow { display: inline-block; width: 14px; color: #64748b; font-size: 0.75rem; transition: transform 0.15s; }
-    table.xl tr.fgrp.open .fg-arrow { transform: rotate(90deg); }
-    table.xl tr.fgrp small { font-weight: normal; color: #64748b; margin-left: 8px; }
+    /* 工作事項表：每種頻率一張表，各自只顯示需要的欄位 */
+    .fsec { margin-bottom: 14px; }
+    .fgrp { display: flex; align-items: baseline; gap: 8px; background: #f1f5f9; padding: 8px 12px; font-weight: bold; color: var(--primary-dark); cursor: pointer; border: 1px solid #cbd5e1; border-left: 5px solid #94a3b8; border-radius: 8px; user-select: none; }
+    .fgrp:hover { background: #e2e8f0; }
+    .fgrp.open { border-radius: 8px 8px 0 0; }
+    .fgrp.flow { border-left-color: #b45309; }
+    .fgrp.rem { border-left-color: #0f766e; }
+    .fgrp .fg-arrow { display: inline-block; width: 14px; color: #64748b; font-size: 0.75rem; transition: transform 0.15s; }
+    .fgrp.open .fg-arrow { transform: rotate(90deg); }
+    .fgrp small { font-weight: normal; color: #64748b; }
+    .fsec table.xl { border-top: none; }
+    .fsec .table-wrap { border-radius: 0 0 8px 8px; }
+    /* 今日流程 */
+    .flow-row { display: flex; gap: 10px; align-items: flex-start; padding: 7px 10px; border-left: 3px solid #e2e8f0; margin: 0 0 4px 6px; }
+    .flow-row.now { border-left-color: #b45309; background: #fffbeb; border-radius: 0 7px 7px 0; }
+    .flow-row.past .flow-label { color: #64748b; }
+    .flow-time { min-width: 50px; font-size: 0.82rem; font-weight: bold; color: #92400e; padding-top: 1px; }
+    .flow-time.none { color: #cbd5e1; }
+    .flow-label { font-size: 0.95rem; font-weight: bold; color: #1e293b; }
+    .now-tag { display: inline-block; font-size: 0.72rem; font-weight: bold; color: #fff; background: #b45309; border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: middle; }
     .cm-freq { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 0.9rem; font-weight: bold; color: #334155; }
     .cm-freq select { padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; }
     /* 管理分類 */
@@ -315,7 +330,7 @@
       </div>
     </div>
     <div class="stat-row">
-      <span class="stat-chip">今日 <b id="sumDaily">0 / 0</b><small id="sumDailyText"></small></span>
+      <span class="stat-chip">今日流程 <b id="sumDaily">0</b><small id="sumDailyText"></small></span>
       <span class="stat-chip">本月 <b id="sumMonth">0 / 0</b><small id="sumMonthText"></small></span>
       <span class="stat-chip">全年 <b id="sumYear">0%</b><small id="sumYearText"></small></span>
       <span class="stat-chip" id="sumOverChip">逾期未完成 <b id="sumOver">0</b></span>
@@ -334,8 +349,8 @@
   <div id="panelToday" class="panel active">
     <div class="today-layout">
       <div class="card">
-        <h2 class="card-title"><span>今日例行工作 <small id="todayLabel"></small></span>
-          <label class="no-print" style="font-size:0.84rem;font-weight:normal;color:#475569;"><input type="checkbox" id="hideDoneToday" onchange="renderToday()"> 隱藏已完成</label>
+        <h2 class="card-title"><span>今日流程 <small id="todayLabel"></small></span>
+          <small class="no-print">每日與每週例行工作，依時間排列；內容到「四、工作事項表」修改</small>
         </h2>
         <div id="todayList"></div>
       </div>
@@ -420,7 +435,9 @@
       <details class="ib-help no-print" id="ibHelp">
         <summary>使用說明</summary>
       <div class="hint">
-        「每日」「每週」出現在一、今日工作；「每月」「每季」出現在二、每月工作；「每年」「每季」出現在三、年度行事；「週期」用於每 2 個月、每 3 週這類工作；「注意事項」只記錄、不提醒。<br>
+        <b>流程（不打勾、不提醒）：</b>「每日」「每週」是固定流程，只依時間排列顯示在「一、今日工作」，當天時間到的那一段會標「現在」。<br>
+        <b>要完成的工作（可勾選、可提醒）：</b>「每月」「每季」出現在二、每月工作；「每年」「每季」出現在三、年度行事；「週期」用於每 2 個月、每 3 週這類工作。<br>
+        「注意事項」只記錄、不提醒。每種頻率各自一張表，只列出需要的欄位。<br>
         每季的工作若日期不固定（例如突襲訪視），月份選「不定日（整季）」：整季每個月都會列出，做完勾一次就好，勾選時可填實際日期；季初會跳出提醒。<br>
         只做一次的事（例如明天要印聖誕餐會交通資訊）請用右下角「＋ 備忘」，到時候會跳出提醒。<br>
         每月、每季、每年、週期的工作勾「跳出提醒」，會在到期前「提前」天數起跳出通知；在檢核表勾選完成後，跳出的提醒也會跟著消失。<br>
@@ -430,7 +447,7 @@
         小技巧：在「工作事項」格貼上多行文字（例如從 Excel 複製一欄），會自動拆成多列；按 Enter 移到下一列同一格。
       </div>
       </details>
-      <div class="table-wrap"><table class="grid xl" id="tblItems"></table></div>
+      <div id="tblItems"></div>
       <datalist id="catList"></datalist>
       <div id="itemMsg" class="hint" style="margin-top:8px;"></div>
     </div>
@@ -1154,35 +1171,35 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       .slice().sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
   }
 
+  // 今日流程：只顯示，不打勾、不提醒；看今天時標出「現在」這一段
   function renderToday() {
     const box = document.getElementById('todayList');
     document.getElementById('todayLabel').textContent = mdText(currentDateStr);
-    if (!workItems) { box.innerHTML = '<div class="muted">讀取中…</div>'; return; }
-    const hide = document.getElementById('hideDoneToday').checked;
-    const items = todayItems();
-    if (!items.length) { box.innerHTML = '<div class="muted">今天沒有例行工作。請到「四、工作事項表」新增「每日」或「每週」項目。</div>'; }
+    if (!workItems) { box.innerHTML = '<div class="muted">讀取中…</div>'; }
     else {
-      const groups = {};
-      items.forEach(it => { const b = timeBlock(it.time); (groups[b] = groups[b] || []).push(it); });
-      box.innerHTML = BLOCK_ORDER.filter(b => groups[b]).map(b => {
-        const list = groups[b];
-        const doneN = list.filter(it => dailyEntry(currentDateStr, it.id).done).length;
-        const rows = list.filter(it => !hide || !dailyEntry(currentDateStr, it.id).done).map(it => {
-          const e = dailyEntry(currentDateStr, it.id);
-          const cid = 'dc_' + it.id;
-          const wk = it.freq === 'weekly' ? `<span class="tag f-weekly">每週${(it.days || []).map(d => WD[d]).join('')}</span>` : '';
-          return `<div class="check-row ${e.done ? 'done' : ''}">
-            <input type="checkbox" id="${cid}" data-act="daily" data-id="${escapeHtml(it.id)}" ${e.done ? 'checked' : ''}>
-            <div class="check-content">
-              <label for="${cid}" class="check-label">${it.time ? `<span class="t-time">${escapeHtml(it.time)}</span>` : ''}${escapeHtml(it.label)}</label>${wk}
-              <button type="button" class="note-toggle" onclick="this.nextElementSibling.nextElementSibling.style.display='block';this.nextElementSibling.nextElementSibling.focus();">備註</button>
-              ${it.note ? `<div class="check-meta">${nl2br(it.note)}</div>` : '<div></div>'}
-              <input type="text" class="check-note-input" data-act="dnote" data-id="${escapeHtml(it.id)}" placeholder="備註或完成時間（選填）" value="${escapeHtml(e.note || '')}" style="display:${e.note ? 'block' : 'none'};">
-            </div>
-          </div>`;
+      const items = todayItems();
+      if (!items.length) box.innerHTML = '<div class="muted">今天沒有例行流程。請到「四、工作事項表」新增「每日」或「每週」項目。</div>';
+      else {
+        const isToday = currentDateStr === todayStr();
+        const nowT = (() => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); })();
+        // 「現在」＝已到時間的最後一項（同時間的都算）
+        const timed = items.filter(it => it.time && it.time <= nowT);
+        const curT = isToday && timed.length ? timed[timed.length - 1].time : '';
+        const groups = {};
+        items.forEach(it => { const b = timeBlock(it.time); (groups[b] = groups[b] || []).push(it); });
+        box.innerHTML = BLOCK_ORDER.filter(b => groups[b]).map(b => {
+          const rows = groups[b].map(it => {
+            const cls = !isToday || !it.time ? '' : (it.time === curT ? 'now' : (it.time < nowT ? 'past' : ''));
+            const wk = it.freq === 'weekly' ? `<span class="tag f-weekly">每週${(it.days || []).map(d => WD[d]).join('')}</span>` : '';
+            return `<div class="flow-row ${cls}">
+              <div class="flow-time ${it.time ? '' : 'none'}">${it.time ? escapeHtml(it.time) : '—'}</div>
+              <div class="check-content"><span class="flow-label">${escapeHtml(it.label)}</span>${wk}${cls === 'now' ? '<span class="now-tag">現在</span>' : ''}
+                ${it.note ? `<div class="check-meta">${nl2br(it.note)}</div>` : ''}</div>
+            </div>`;
+          }).join('');
+          return `<div class="block-title"><span>${b}</span><span>${groups[b].length} 項</span></div>${rows}`;
         }).join('');
-        return `<div class="block-title"><span>${b}</span><span>${doneN} / ${list.length}</span></div>${rows || '<div class="muted" style="font-size:0.82rem;margin-bottom:6px;">全部完成</div>'}`;
-      }).join('');
+      }
     }
     renderDue();
     renderMemo();
@@ -1718,46 +1735,80 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     document.getElementById('catList').innerHTML = cats.filter(c => c !== '未分類').map(c => `<option value="${escapeHtml(c)}"></option>`).join('');
   }
 
+  // 每種頻率需要的欄位（每日、每週是流程，不需要提醒欄）
+  const FLOW_FREQS = { daily: true, weekly: true };
+  const FREQ_DESC = {
+    daily: '每天的流程，只顯示在「一、今日工作」，不打勾、不提醒',
+    weekly: '固定星期幾的流程，只顯示在「一、今日工作」，不打勾、不提醒',
+    monthly: '每月要完成的工作，可勾選完成、跳出提醒、必辦',
+    quarterly: '每季要完成的工作，可勾選完成、跳出提醒、必辦',
+    yearly: '每年固定日期的工作，可勾選完成、跳出提醒、必辦',
+    cycle: '每 N 天／週／月一次的工作，可跳出提醒、必辦',
+    memo: '只記錄、不提醒，顯示在「一、今日工作」右下'
+  };
+  function colsOf(f) {
+    const c = ['ord', 'active', 'freq', 'sched'];
+    if (hasCat(f)) c.push('cat');
+    c.push('label', 'note');
+    if (REMINDABLE[f]) c.push('lead', 'remind', 'must', 'next');
+    c.push('del');
+    return f === 'memo' ? c.filter(k => k !== 'sched') : c;
+  }
+  const COL_HEAD = {
+    ord: '<th style="width:58px;">順序</th>', active: '<th style="width:46px;">啟用</th>', freq: '<th style="width:86px;">頻率</th>',
+    sched: '<th class="c-sched">時間／日期</th>', cat: '<th style="width:130px;">分類</th>',
+    label: '<th style="min-width:280px;">工作事項</th>', note: '<th style="min-width:280px;">說明</th>',
+    lead: '<th style="width:62px;">提前(天)</th>', remind: '<th style="width:62px;">跳出提醒</th>',
+    must: '<th style="width:54px;" title="到期當天起在導覽列閃爍，完成才消失">必辦</th>', next: '<th style="width:120px;">下次到期</th>',
+    del: '<th style="width:44px;"></th>'
+  };
+
   function renderItems() {
-    const tbl = document.getElementById('tblItems');
-    if (!workItems) { tbl.innerHTML = '<tbody><tr><td style="padding:16px;">讀取中…</td></tr></tbody>'; return; }
+    const box = document.getElementById('tblItems');
+    if (!workItems) { box.innerHTML = '<div class="muted" style="padding:16px;">讀取中…</div>'; return; }
     renderItemFilter();
     const list = filteredItems();
-    const head = `<thead><tr><th>順序</th><th>啟用</th><th style="width:86px;">頻率</th><th class="c-sched">時間／日期</th><th style="width:130px;">分類</th>
-      <th style="min-width:280px;">工作事項</th><th style="min-width:280px;">說明</th><th style="width:62px;">提前(天)</th><th style="width:62px;">跳出提醒</th><th style="width:54px;" title="到期當天起在導覽列閃爍，完成才消失">必辦</th><th style="width:120px;">下次到期</th><th style="width:44px;"></th></tr></thead>`;
     if (!list.length) {
-      tbl.innerHTML = head + `<tbody><tr><td colspan="12" style="padding:16px;color:#64748b;">沒有符合的項目，按「＋ 新增一列」新增。</td></tr></tbody>`;
+      box.innerHTML = '<div class="mg-empty">沒有符合的項目，按「＋ 新增一列」新增。</div>';
       return;
     }
     const grouped = !itemFilter.freq;
     const openAll = !!itemFilter.q.trim();
-    const rowHtml = (it, idx, n, hidden) => {
-      const rem = REMINDABLE[it.freq];
-      const nd = nextDueOf(it);
-      return `<tr data-id="${escapeHtml(it.id)}" data-fr="${it.freq}" class="${isOn(it) ? '' : 'inactive'}"${hidden ? ' hidden' : ''}>
-        <td class="c-ord"><button type="button" class="ord-btn" data-mv="-1" ${idx === 0 ? 'disabled' : ''} title="往上移">▲</button> <button type="button" class="ord-btn" data-mv="1" ${idx === n - 1 ? 'disabled' : ''} title="往下移">▼</button></td>
-        <td class="c-chk"><input type="checkbox" class="m-check" data-f="active" ${isOn(it) ? 'checked' : ''} title="取消勾選＝暫停，不出現在檢核表"></td>
-        <td><select class="freq-sel" data-f="freq">${FREQ_ORDER.map(f => `<option value="${f}" ${it.freq === f ? 'selected' : ''}>${FREQ[f]}</option>`).join('')}</select></td>
-        <td class="left c-sched">${schedCell(it)}</td>
-        <td>${hasCat(it.freq) ? catSelect(it.cat, it.freq) : '<span class="muted" title="每日是流程，不分類">—</span>'}</td>
-        <td><textarea rows="1" data-f="label" placeholder="輸入工作事項（可一次貼上多行）">${escapeHtml(it.label || '')}</textarea></td>
-        <td><textarea rows="1" data-f="note" placeholder="說明（選填）">${escapeHtml(it.note || '')}</textarea></td>
-        <td>${rem ? `<input type="number" min="0" data-f="lead" value="${leadOf(it)}" style="text-align:center;">` : '<span class="muted">—</span>'}</td>
-        <td class="c-chk">${rem ? `<input type="checkbox" class="m-check" data-f="remind" ${it.remind ? 'checked' : ''}>` : '<span class="muted">—</span>'}</td>
-        <td class="c-chk">${rem ? `<input type="checkbox" class="m-check" data-f="must" ${it.must ? 'checked' : ''} title="到期當天起在導覽列閃爍，完成才消失" style="accent-color:#b91c1c;">` : '<span class="muted">—</span>'}</td>
-        <td class="next-cell">${nd ? `${mdText(nd)}<br><small>${dueText(nd, todayStr())}</small>` : '<span class="muted">—</span>'}</td>
-        <td><button type="button" class="del-btn" data-del="1" title="刪除這一列">✕</button></td>
-      </tr>`;
+    const cell = (k, it, idx, n) => {
+      switch (k) {
+        case 'ord': return `<td class="c-ord"><button type="button" class="ord-btn" data-mv="-1" ${idx === 0 ? 'disabled' : ''} title="往上移">▲</button> <button type="button" class="ord-btn" data-mv="1" ${idx === n - 1 ? 'disabled' : ''} title="往下移">▼</button></td>`;
+        case 'active': return `<td class="c-chk"><input type="checkbox" class="m-check" data-f="active" ${isOn(it) ? 'checked' : ''} title="取消勾選＝暫停，不顯示"></td>`;
+        case 'freq': return `<td><select class="freq-sel" data-f="freq">${FREQ_ORDER.map(f => `<option value="${f}" ${it.freq === f ? 'selected' : ''}>${FREQ[f]}</option>`).join('')}</select></td>`;
+        case 'sched': return `<td class="left c-sched">${schedCell(it)}</td>`;
+        case 'cat': return `<td>${catSelect(it.cat, it.freq)}</td>`;
+        case 'label': return `<td><textarea rows="1" data-f="label" placeholder="輸入工作事項（可一次貼上多行）">${escapeHtml(it.label || '')}</textarea></td>`;
+        case 'note': return `<td><textarea rows="1" data-f="note" placeholder="說明（選填）">${escapeHtml(it.note || '')}</textarea></td>`;
+        case 'lead': return `<td><input type="number" min="0" data-f="lead" value="${leadOf(it)}" style="text-align:center;"></td>`;
+        case 'remind': return `<td class="c-chk"><input type="checkbox" class="m-check" data-f="remind" ${it.remind ? 'checked' : ''}></td>`;
+        case 'must': return `<td class="c-chk"><input type="checkbox" class="m-check" data-f="must" ${it.must ? 'checked' : ''} title="到期當天起在導覽列閃爍，完成才消失" style="accent-color:#b91c1c;"></td>`;
+        case 'next': { const nd = nextDueOf(it); return `<td class="next-cell">${nd ? `${mdText(nd)}<br><small>${dueText(nd, todayStr())}</small>` : '<span class="muted">—</span>'}</td>`; }
+        case 'del': return `<td><button type="button" class="del-btn" data-del="1" title="刪除這一列">✕</button></td>`;
+      }
+      return '<td></td>';
     };
-    let body = '';
+    let html = '';
     FREQ_ORDER.forEach(f => {
       const sub = list.filter(it => it.freq === f);
       if (!sub.length) return;
       const open = !grouped || openAll || !fgClosed[f];
-      if (grouped) body += `<tr class="fgrp${open ? ' open' : ''}" data-fg="${f}"><td colspan="12"><span class="fg-arrow">▶</span>${FREQ[f]}<small>${sub.length} 項</small></td></tr>`;
-      body += sub.map((it, i) => rowHtml(it, i, sub.length, !open)).join('');
+      const cols = colsOf(f);
+      const kindCls = FLOW_FREQS[f] ? 'flow' : (REMINDABLE[f] ? 'rem' : '');
+      html += `<div class="fsec">`;
+      html += `<div class="fgrp ${kindCls}${open ? ' open' : ''}" data-fg="${f}"><span class="fg-arrow">▶</span>${FREQ[f]}<small>${sub.length} 項・${FREQ_DESC[f]}</small></div>`;
+      if (open) {
+        const minW = REMINDABLE[f] ? 1180 : 820;
+        html += `<div class="table-wrap"><table class="grid xl" style="min-width:${minW}px;"><thead><tr>${cols.map(k => COL_HEAD[k]).join('')}</tr></thead><tbody>` +
+          sub.map((it, i) => `<tr data-id="${escapeHtml(it.id)}" data-fr="${it.freq}" class="${isOn(it) ? '' : 'inactive'}">${cols.map(k => cell(k, it, i, sub.length)).join('')}</tr>`).join('') +
+          '</tbody></table></div>';
+      }
+      html += '</div>';
     });
-    tbl.innerHTML = head + '<tbody>' + body + '</tbody>';
+    box.innerHTML = html;
     autoSizeAll();
   }
 
@@ -1793,6 +1844,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const idx = afterId ? workItems.findIndex(x => x.id === afterId) : -1;
     if (idx >= 0) workItems.splice(idx + 1, 0, it); else workItems.push(it);
     if (!preset) {
+      fgClosed[it.freq] = false; saveFg();
       renderItems();
       const ta = document.querySelector(`#tblItems tr[data-id="${CSS.escape(it.id)}"] textarea[data-f="label"]`);
       if (ta) { ta.scrollIntoView({ block: 'center' }); ta.focus(); }
@@ -1851,7 +1903,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     renderAllButItems();
   });
   tblItems.addEventListener('click', async ev => {
-    const fg = ev.target.closest('tr.fgrp');
+    const fg = ev.target.closest('.fgrp');
     if (fg) { const f = fg.dataset.fg; fgClosed[f] = fg.classList.contains('open'); saveFg(); renderItems(); return; }
     const btn = ev.target.closest('button');
     if (!btn) return;
@@ -2024,8 +2076,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   function updateSummary() {
     if (!workItems) return;
     const ti = todayItems();
-    const tDone = ti.filter(it => dailyEntry(currentDateStr, it.id).done).length;
-    document.getElementById('sumDaily').textContent = `${tDone} / ${ti.length}`;
+    document.getElementById('sumDaily').textContent = `${ti.length} 項`;
     document.getElementById('sumDailyText').textContent = mdText(currentDateStr);
 
     const mr = monthRows(currentMonth);
@@ -2093,7 +2144,6 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (!workItems) return;
     setStatus('正在儲存整年度檢核紀錄...', 'warn');
     const rows = [];
-    todayItems().forEach(it => { const e = dailyEntry(currentDateStr, it.id); rows.push({ roc_year: rocOf(currentDateStr), scope_type: 'daily', scope_key: currentDateStr, task_key: it.id, task_label: it.label, is_done: e.done, note: e.note }); });
     workItems.filter(isOn).forEach(it => {
       if (it.freq === 'monthly') for (let m = 1; m <= 12; m++) {
         const e = monthlyEntry(currentRocYear, m, it.id);
@@ -2112,6 +2162,10 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   }
 
   window.addEventListener('beforeunload', () => { if (saveTimer) saveWorkItemsNow(); });
+  // 今日流程的「現在」標記：每 5 分鐘更新一次
+  setInterval(() => {
+    if (!document.hidden && document.getElementById('panelToday').classList.contains('active') && currentDateStr === todayStr()) renderToday();
+  }, 5 * 60 * 1000);
 
   // 置頂工具列：接在分頁按鈕下方
   function updateTabsHeight() {
