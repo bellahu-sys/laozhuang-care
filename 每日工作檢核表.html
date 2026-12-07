@@ -355,8 +355,8 @@
       <div class="card">
         <h2 class="card-title"><span>今日流程 <small id="todayLabel"></small></span>
           <span class="title-acts no-print">
-            <small id="flowHint">每天的固定流程，依時間排列</small>
-            <button type="button" class="btn btn-outline btn-sm" id="flowEditBtn" onclick="toggleFlowEdit()">編輯每日流程</button>
+            <small id="flowHint">每日與每週的固定流程，依時間排列</small>
+            <button type="button" class="btn btn-outline btn-sm" id="flowEditBtn" onclick="toggleFlowEdit()">編輯流程</button>
           </span>
         </h2>
         <div id="flowEditor" style="display:none;"></div>
@@ -443,13 +443,13 @@
       <details class="ib-help no-print" id="ibHelp">
         <summary>使用說明</summary>
       <div class="hint">
-        <b>流程（不打勾、不提醒）：</b>「每日」流程不放在這張表，請到「一、今日工作」按「編輯每日流程」修改；「每週」也是流程，會依星期幾排進今日流程。<br>
+        <b>流程（不打勾、不提醒）：</b>「每日」「每週」是固定流程，不放在這張表，請到「一、今日工作」按「編輯流程」修改。<br>
         <b>要完成的工作（可勾選、可提醒）：</b>「每月」「每季」出現在二、每月工作；「每年」「每季」出現在三、年度行事；「週期」用於每 2 個月、每 3 週這類工作。<br>
         「注意事項」只記錄、不提醒。每種頻率各自一張表，只列出需要的欄位。<br>
         每季的工作若日期不固定（例如突襲訪視），月份選「不定日（整季）」：整季每個月都會列出，做完勾一次就好，勾選時可填實際日期；季初會跳出提醒。<br>
         只做一次的事（例如明天要印聖誕餐會交通資訊）請用右下角「＋ 備忘」，到時候會跳出提醒。<br>
         每月、每季、每年、週期的工作勾「跳出提醒」，會在到期前「提前」天數起跳出通知；在檢核表勾選完成後，跳出的提醒也會跟著消失。<br>
-        一定要當天處理的工作再勾「必辦」（表格「跳出提醒」右邊那欄；每月、每季、每年、週期才能勾，每日／每週顯示「—」）：到期當天起（含逾期）導覽列會出現紅橘閃爍按鈕、每次開頁面都跳出，完成才會消失。每週固定的必辦事項，請把頻率選「週期」、每 1 週，起始日選那一週的星期幾。<br>
+        一定要當天處理的工作再勾「必辦」（表格「跳出提醒」右邊那欄）：到期當天起（含逾期）導覽列會出現紅橘閃爍按鈕、每次開頁面都跳出，完成才會消失。每週固定的必辦事項，請把頻率選「週期」、每 1 週，起始日選那一週的星期幾。<br>
         延緩課程的出席率、前測、後測不用在這裡設定，系統會跟著行事曆的延緩課程自動提醒；天數在下方「提醒規則設定」修改。<br>
         分類是各頻率分開的：每週、每月、每季、每年、週期、注意事項各有自己的分類，在「管理分類」改名或刪除只影響該頻率；每日是流程，不分類，依時間排列。<br>
         小技巧：在「工作事項」格貼上多行文字（例如從 Excel 複製一欄），會自動拆成多列；按 Enter 移到下一列同一格。
@@ -526,8 +526,9 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   // ===== 常數 =====
   const FREQ = { daily: '每日', weekly: '每週', monthly: '每月', quarterly: '每季', yearly: '每年', cycle: '週期', memo: '注意事項' };
   const FREQ_ORDER = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly', 'cycle', 'memo'];
-  // 工作事項表不放每日（每日流程在「一、今日工作」直接編輯）
-  const ITEM_FREQS = FREQ_ORDER.filter(f => f !== 'daily');
+  // 每日、每週是流程，不放在工作事項表（在「一、今日工作」按「編輯流程」修改）
+  const isFlow = f => f === 'daily' || f === 'weekly';
+  const ITEM_FREQS = FREQ_ORDER.filter(f => !isFlow(f));
   const REMINDABLE = { monthly: true, quarterly: true, yearly: true, cycle: true };
   const QM_TEXT = ['不定日：每季內隨時（例如突襲訪視），季末前完成即可', '每季第 1 個月（1、4、7、10 月）', '每季第 2 個月（2、5、8、11 月）', '每季第 3 個月（3、6、9、12 月）'];
   const QM_SHORT = ['不定日（整季）', '1、4、7、10 月', '2、5、8、11 月', '3、6、9、12 月'];
@@ -664,7 +665,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   let rStatus = {};              // 提醒狀態 { taskId: { lastDone, nextDue } }
   let itemFilter = { freq: '', cat: '', q: '' };
   try { itemFilter.freq = localStorage.getItem('lz_work_filter_freq') || ''; } catch (e) {}
-  if (itemFilter.freq === 'daily') itemFilter.freq = '';
+  if (isFlow(itemFilter.freq)) itemFilter.freq = '';
 
   // ===== 小工具 =====
   const pad = n => String(n).padStart(2, '0');
@@ -1186,8 +1187,11 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   let flowEditing = false;
   function toggleFlowEdit() {
     flowEditing = !flowEditing;
-    document.getElementById('flowEditBtn').textContent = flowEditing ? '完成編輯' : '編輯每日流程';
+    document.getElementById('flowEditBtn').textContent = flowEditing ? '完成編輯' : '編輯流程';
     document.getElementById('flowEditBtn').className = 'btn btn-sm ' + (flowEditing ? 'btn-primary' : 'btn-outline');
+    // 編輯時改成整頁寬，表格比較好填
+    const lay = document.querySelector('#panelToday .today-layout');
+    if (lay) lay.style.gridTemplateColumns = flowEditing ? '1fr' : '';
     renderFlowEditor(true);
   }
   function renderFlowEditor(force) {
@@ -1198,22 +1202,31 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     // 正在格子裡打字時不重繪，以免游標跳掉
     const ae = document.activeElement;
     if (!force && ae && box.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
-    const list = workItems.filter(it => it.freq === 'daily').slice().sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
-    box.innerHTML = `<div class="fe-bar"><b>每日流程</b><span>改完自動存入雲端；時間改好後會自動重新排序。在「工作事項」貼上多行文字可一次新增多項。</span>
-        <button type="button" class="btn btn-accent btn-sm" style="margin-left:auto;" onclick="addFlowRow()">＋ 新增一項</button></div>
-      <div class="table-wrap"><table class="grid xl"><thead><tr><th style="width:46px;">啟用</th><th style="width:130px;">時間</th><th>工作事項</th><th>說明</th><th style="width:44px;"></th></tr></thead><tbody>` +
-      (list.length ? list.map(it => `<tr data-id="${escapeHtml(it.id)}" data-fr="daily" class="${isOn(it) ? '' : 'inactive'}">
+    const byTime = (a, b) => (a.time || '99:99').localeCompare(b.time || '99:99');
+    const row = it => `<tr data-id="${escapeHtml(it.id)}" data-fr="${it.freq}" class="${isOn(it) ? '' : 'inactive'}">
         <td class="c-chk"><input type="checkbox" class="m-check" data-f="active" ${isOn(it) ? 'checked' : ''} title="取消勾選＝暫停，不顯示在流程"></td>
+        <td><select class="freq-sel" data-f="freq"><option value="daily" ${it.freq === 'daily' ? 'selected' : ''}>每日</option><option value="weekly" ${it.freq === 'weekly' ? 'selected' : ''}>每週</option></select></td>
+        <td class="left">${it.freq === 'weekly'
+          ? `<div class="sched">${[1, 2, 3, 4, 5, 6, 7].map(d => `<button type="button" class="wd-btn ${(it.days || []).includes(d) ? 'on' : ''}" data-wd="${d}">${WD[d]}</button>`).join('')}</div>`
+          : '<span class="muted" style="padding:0 8px;">每天</span>'}</td>
         <td><input type="time" data-f="time" value="${escapeHtml(it.time || '')}"></td>
         <td><textarea rows="1" data-f="label" placeholder="輸入流程項目">${escapeHtml(it.label || '')}</textarea></td>
         <td><textarea rows="1" data-f="note" placeholder="說明（選填）">${escapeHtml(it.note || '')}</textarea></td>
-        <td><button type="button" class="del-btn" data-del="1" title="刪除這一項">✕</button></td></tr>`).join('')
-        : '<tr><td colspan="5" style="padding:14px;color:#64748b;">還沒有每日流程，按「＋ 新增一項」。</td></tr>') +
-      '</tbody></table></div>';
+        <td><button type="button" class="del-btn" data-del="1" title="刪除這一項">✕</button></td></tr>`;
+    const sec = (f, title) => {
+      const list = workItems.filter(it => it.freq === f).slice().sort(byTime);
+      return `<div class="fe-bar" style="margin-top:6px;"><b>${title}</b><span>${list.length} 項</span>
+          <button type="button" class="btn btn-accent btn-sm" style="margin-left:auto;" onclick="addFlowRow('${f}')">＋ 新增${title}</button></div>
+        <div class="table-wrap" style="margin-bottom:10px;"><table class="grid xl"><thead><tr><th style="width:46px;">啟用</th><th style="width:80px;">頻率</th><th style="width:${f === 'weekly' ? 190 : 70}px;">星期</th><th style="width:130px;">時間</th><th>工作事項</th><th>說明</th><th style="width:44px;"></th></tr></thead><tbody>` +
+        (list.length ? list.map(row).join('') : `<tr><td colspan="7" style="padding:12px;color:#64748b;">還沒有${title}，按「＋ 新增${title}」。</td></tr>`) +
+        '</tbody></table></div>';
+    };
+    box.innerHTML = `<div class="fe-bar"><span>改完自動存入雲端；時間改好會自動重新排序。在「工作事項」貼上多行文字可一次新增多項。每週的項目只在勾選的星期出現。</span></div>` +
+      sec('daily', '每日流程') + sec('weekly', '每週流程');
     box.querySelectorAll('textarea').forEach(autoSize);
   }
-  function addFlowRow() {
-    const it = addItemRow(null, { freq: 'daily', time: '', label: '' });
+  function addFlowRow(freq) {
+    const it = addItemRow(null, { freq: freq || 'daily', time: '', label: '' });
     if (!it) return;
     renderFlowEditor(true);
     const ta = document.querySelector(`#flowEditor tr[data-id="${CSS.escape(it.id)}"] textarea[data-f="label"]`);
@@ -1229,7 +1242,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (!workItems) { box.innerHTML = '<div class="muted">讀取中…</div>'; }
     else {
       const items = todayItems();
-      if (!items.length) box.innerHTML = '<div class="muted">今天沒有例行流程。按右上「編輯每日流程」新增。</div>';
+      if (!items.length) box.innerHTML = '<div class="muted">今天沒有例行流程。按右上「編輯流程」新增。</div>';
       else {
         const isToday = currentDateStr === todayStr();
         const nowT = (() => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); })();
@@ -1699,7 +1712,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   // ===== 四、工作事項表 =====
   function filteredItems() {
     const q = itemFilter.q.trim().toLowerCase();
-    return (workItems || []).filter(it => it.freq !== 'daily' &&
+    return (workItems || []).filter(it => !isFlow(it.freq) &&
       (!itemFilter.freq || it.freq === itemFilter.freq) &&
       (!itemFilter.cat || !hasCat(it.freq) || (it.cat || '未分類') === itemFilter.cat) &&
       (!q || ((it.label || '') + ' ' + (it.note || '') + ' ' + (it.cat || '')).toLowerCase().includes(q)));
@@ -1773,7 +1786,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
 
   function renderItemFilter() {
     const box = document.getElementById('itemFilter');
-    const all = (workItems || []).filter(it => it.freq !== 'daily');
+    const all = (workItems || []).filter(it => !isFlow(it.freq));
     const chip = (f, txt, n) => `<button type="button" class="chip ${itemFilter.freq === f ? 'active' : ''}" data-ff="${f}">${txt}<span class="n">${n}</span></button>`;
     const cats = catOrder(itemFilter.freq ? all.filter(it => it.freq === itemFilter.freq) : all);
     if (itemFilter.cat && !cats.includes(itemFilter.cat)) itemFilter.cat = '';
@@ -1888,7 +1901,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
 
   function addItemRow(afterId, preset) {
     if (!workItems) return null;
-    const freq = (preset && preset.freq) || (itemFilter.freq && itemFilter.freq !== 'daily' ? itemFilter.freq : 'monthly');
+    const freq = (preset && preset.freq) || (itemFilter.freq && !isFlow(itemFilter.freq) ? itemFilter.freq : 'monthly');
     const it = Object.assign({ id: newId(), freq, cat: hasCat(freq) && itemFilter.cat && itemFilter.cat !== '未分類' ? itemFilter.cat : '', label: '', note: '', active: true, lead: 3, remind: !!REMINDABLE[freq] }, preset || {});
     applyFreqDefaults(it);
     if (hasCat(it.freq) && it.cat && !catsOf(it.freq).includes(it.cat)) catsOf(it.freq).push(it.cat);
@@ -1954,6 +1967,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (rerender) renderItems();
     else if (f === 'active') el.closest('tr').classList.toggle('inactive', !el.checked);
     if (f === 'time' && el.closest('#flowEditor')) setTimeout(() => renderFlowEditor(false), 0);
+    if (f === 'freq' && el.closest('#flowEditor')) setTimeout(() => renderFlowEditor(true), 0);
     saveWorkItemsSoon(300);
     renderAllButItems();
   });
