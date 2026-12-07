@@ -465,7 +465,7 @@
         分類是各頻率分開的：每週、每月、每季、每年、週期、注意事項各有自己的分類，在「管理分類」改名或刪除只影響該頻率；每日是流程，不分類，依時間排列。<br>
         欄寬：把滑鼠移到表頭右邊的細線，按住左右拖曳即可調整，每種頻率分開記住；雙擊細線還原該欄，「匯出／備份／欄寬」選單可全部還原。<br>
         改頻率：在「頻率」欄直接選新的頻率（例如週期改成每年），這一列會移到新的頻率表，畫面會跟著切過去，再補上日期即可。<br>
-        小技巧：在「工作事項」格貼上多行文字（例如從 Excel 複製一欄），會自動拆成多列；按 Enter 移到下一列同一格。
+        小技巧：在「工作事項」格貼上多行文字（例如從 Excel 複製一欄），會自動拆成多列；「工作事項」「說明」格按 Enter 換行（跟 Word 一樣）；日期、數字格按 Enter 移到下一列同一格。
       </div>
       </details>
       <div id="tblItems"></div>
@@ -1270,7 +1270,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
             const wk = it.freq === 'weekly' ? `<span class="tag f-weekly">每週${(it.days || []).map(d => WD[d]).join('')}</span>` : '';
             return `<div class="flow-row ${cls}">
               <div class="flow-time ${it.time ? '' : 'none'}">${it.time ? escapeHtml(it.time) : '—'}</div>
-              <div class="check-content"><span class="flow-label">${escapeHtml(it.label)}</span>${wk}${cls === 'now' ? '<span class="now-tag">現在</span>' : ''}
+              <div class="check-content"><span class="flow-label">${nl2br(it.label)}</span>${wk}${cls === 'now' ? '<span class="now-tag">現在</span>' : ''}
                 ${it.note ? `<div class="check-meta">${nl2br(it.note)}</div>` : ''}</div>
             </div>`;
           }).join('');
@@ -1329,7 +1329,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     return `<div class="due-row ${cls}">${cb}
       <div class="check-content">
         <div><span class="due-when">${mdText(x.due)}　${dueText(x.due)}</span><span class="tag f-${x.it.freq}">${FREQ[x.it.freq]}</span>${x.it.cat ? `<span class="tag cat">${escapeHtml(x.it.cat)}</span>` : ''}</div>
-        <div class="check-label" style="cursor:default;">${escapeHtml(x.it.label)}</div>
+        <div class="check-label" style="cursor:default;">${nl2br(x.it.label)}</div>
         ${x.it.note ? `<div class="check-meta">${nl2br(x.it.note)}</div>` : ''}
       </div></div>`;
   }
@@ -1400,7 +1400,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   function renderMemo() {
     const box = document.getElementById('memoList');
     const memos = (workItems || []).filter(it => isOn(it) && it.freq === 'memo');
-    box.innerHTML = memos.length ? memos.map(it => `<div class="memo-item"><b>${escapeHtml(it.label)}${it.cat ? `<span class="tag cat">${escapeHtml(it.cat)}</span>` : ''}</b>${it.note ? `<span>${escapeHtml(it.note)}</span>` : ''}</div>`).join('')
+    box.innerHTML = memos.length ? memos.map(it => `<div class="memo-item"><b>${nl2br(it.label)}${it.cat ? `<span class="tag cat">${escapeHtml(it.cat)}</span>` : ''}</b>${it.note ? `<span>${escapeHtml(it.note)}</span>` : ''}</div>`).join('')
       : '<div class="muted" style="font-size:0.84rem;">目前沒有注意事項。</div>';
   }
 
@@ -1485,7 +1485,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
         return `<tr class="${r.done ? 'row-done' : (st === 'over' ? 'row-over' : '')}">
           <td class="c1">${cb}</td><td class="c2">${when}</td>
           <td class="c3"><span class="tag f-${r.it.freq}" style="margin:0;">${FREQ[r.it.freq]}</span></td>
-          <td><span class="mg-label">${escapeHtml(r.it.label)}</span>${catTag}${r.it.note ? `<div class="mg-note">${nl2br(r.it.note)}</div>` : ''}</td>
+          <td><span class="mg-label">${nl2br(r.it.label)}</span>${catTag}${r.it.note ? `<div class="mg-note">${nl2br(r.it.note)}</div>` : ''}</td>
           <td class="c5">${r.done ? `<span class="st-done">✓ ${r.float && r.note ? escapeHtml(r.note) + ' ' : ''}已完成</span>` : (r.float ? `本季剩 ${Math.max(0, dayDiff(r.due, ref))} 天` : dueText(r.due, ref))}</td></tr>`;
       }).join('');
       return `<details class="${cls}" data-key="${escapeHtml(x.key)}"${open ? ' open' : ''}>
@@ -1668,7 +1668,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
           const e = monthlyEntry(currentRocYear, m, it.id);
           tds += `<td${cur(m)}><input type="checkbox" class="m-check" data-act="monthly" data-id="${escapeHtml(it.id)}" data-m="${m}" ${e.done ? 'checked' : ''} title="${m}月 - ${escapeHtml(it.label)}"></td>`;
         }
-        return `<tr><td class="left"><b>${escapeHtml(it.label)}</b><span class="day-sub">${(it.day || 1) >= 31 ? '月底' : (it.day || 1) + ' 日'}</span></td>${tds}</tr>`;
+        return `<tr><td class="left"><b>${nl2br(it.label)}</b><span class="day-sub">${(it.day || 1) >= 31 ? '月底' : (it.day || 1) + ' 日'}</span></td>${tds}</tr>`;
       }).join('');
     }).join('');
     tbl.innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
@@ -1697,12 +1697,12 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
         const en = (q ? monthlyEntry : yearlyEntry)(currentRocYear, m, it.id), done = en.done;
         const cid = `yc_${it.id}_${m}`;
         return `<div class="yr-item ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="${q ? 'quarterly' : 'yearly'}" data-id="${escapeHtml(it.id)}" data-m="${m}" ${done ? 'checked' : ''}>
-          <label for="${cid}" title="${escapeHtml(it.note || '')}"><b>${fl ? `${m - 2}–${m} 月` : `${m}/${d}`}</b> ${escapeHtml(it.label)}${q ? `<span class="tag f-quarterly">${fl ? '每季不定日' : '每季'}</span>` : ''}${fl && done && en.note ? `<small class="muted">（${escapeHtml(en.note)}）</small>` : ''}</label></div>`;
+          <label for="${cid}" title="${escapeHtml(it.note || '')}"><b>${fl ? `${m - 2}–${m} 月` : `${m}/${d}`}</b> ${nl2br(it.label)}${q ? `<span class="tag f-quarterly">${fl ? '每季不定日' : '每季'}</span>` : ''}${fl && done && en.note ? `<small class="muted">（${escapeHtml(en.note)}）</small>` : ''}</label></div>`;
       }).join('') || '<span class="muted">—</span>';
       const cy = [];
       cycles.forEach(it => cycleOccurrences(it, ymd(y, m, 1), ymd(y, m, dim(y, m))).forEach(occ => cy.push({ it, occ })));
       cy.sort((a, b) => a.occ.localeCompare(b.occ));
-      const cHtml = cy.map(({ it, occ }) => `<div class="yr-item ${cycleOccDone(it, occ) ? 'done' : ''}"><span>${cycleOccDone(it, occ) ? '✓' : '○'}</span><label>${+occ.slice(5, 7)}/${+occ.slice(8)} ${escapeHtml(it.label)}</label></div>`).join('') || '<span class="muted">—</span>';
+      const cHtml = cy.map(({ it, occ }) => `<div class="yr-item ${cycleOccDone(it, occ) ? 'done' : ''}"><span>${cycleOccDone(it, occ) ? '✓' : '○'}</span><label>${+occ.slice(5, 7)}/${+occ.slice(8)} ${nl2br(it.label)}</label></div>`).join('') || '<span class="muted">—</span>';
       const mDone = monthly.filter(it => monthlyEntry(currentRocYear, m, it.id).done).length;
       const pct = monthly.length ? Math.round(mDone / monthly.length * 100) : 0;
       const c = m === currentMonth ? ' class="cur-m"' : '';
@@ -2107,11 +2107,12 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     delete colW[f + ':' + th.dataset.col]; saveColW(); renderItems();
   });
 
-  // Enter → 下一列同一格；在「工作事項」貼上多行 → 拆成多列
+  // 文字格（工作事項、說明）按 Enter 換行；日期、數字等格子按 Enter → 下一列同一格
   tblItems.addEventListener('keydown', ev => {
     const el = ev.target;
     if (ev.key !== 'Enter' || ev.shiftKey || !el.dataset.f || ev.isComposing) return;
-    if (!['INPUT', 'TEXTAREA'].includes(el.tagName)) return;
+    if (el.tagName === 'TEXTAREA') { setTimeout(() => autoSize(el), 0); return; }
+    if (el.tagName !== 'INPUT') return;
     ev.preventDefault();
     el.dispatchEvent(new Event('change', { bubbles: true }));
     const tr = el.closest('tr');
@@ -2124,8 +2125,9 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const text = (ev.clipboardData || window.clipboardData).getData('text');
     const lines = text.split(/\r?\n/).map(s => s.split('\t')[0].trim()).filter(Boolean);
     if (lines.length < 2) return;
+    // 按「確定」拆成多列；按「取消」照原樣貼上（保留換行）
+    if (!confirm(`要把貼上的 ${lines.length} 行拆成 ${lines.length} 列工作事項嗎？\n\n按「取消」＝保留換行，貼在同一格裡`)) return;
     ev.preventDefault();
-    if (!confirm(`要把貼上的 ${lines.length} 行拆成 ${lines.length} 列工作事項嗎？`)) return;
     it.label = it.label ? it.label + lines[0] : lines[0];
     let after = it.id;
     lines.slice(1).forEach(l => { const n = addItemRow(after, { freq: it.freq, cat: it.cat, label: l, day: it.day, dates: it.dates ? it.dates.slice() : undefined, days: it.days ? it.days.slice() : undefined, time: it.time }); after = n.id; });
