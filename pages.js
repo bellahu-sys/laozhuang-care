@@ -210,7 +210,8 @@ window.LZ_REGISTRY = {
   quick: [
     { key: 'personnel', title: '人事資料', from: ['personnel'] },
     { key: 'admin', title: '行政類與每日記錄', from: ['admin'] },
-    { key: 'course', title: '課程安排與報表套印', from: ['course', 'print:all'] },
+    { key: 'course', title: '課程安排', from: ['course'] },
+    { key: 'print', title: '報表套印', from: ['print:all'] },
     { key: 'care', title: '關懷核銷', from: ['reimburse:care', 'reimburse:guide'] },
     { key: 'ltc', title: '長照與延緩核銷', from: ['reimburse:ltc_delay', 'reimburse:guide'] },
     { key: 'multi', title: '多元核銷', from: ['reimburse:multi', 'reimburse:guide'] },
