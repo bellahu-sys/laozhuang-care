@@ -247,6 +247,9 @@
     table.xl .col-rs { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; z-index: 3; }
     table.xl .col-rs::after { content: ""; position: absolute; top: 20%; bottom: 20%; left: 4px; width: 1px; background: #94a3b8; }
     table.xl .col-rs:hover, table.xl .col-rs.on { background: rgba(37,99,235,0.25); }
+    /* 表頭列置頂：捲動時固定在工具列下方 */
+    table.xl thead th.pinned { box-shadow: 0 3px 6px -2px rgba(15,23,42,0.22); background: #e8eef5; }
+    @media print { table.xl thead th { transform: none !important; box-shadow: none !important; } }
     body.col-dragging, body.col-dragging * { cursor: col-resize !important; user-select: none !important; }
     table.xl td.c-sched .sched { gap: 2px 3px; }
     table.xl select.cat-sel { cursor: pointer; }
@@ -1895,7 +1898,29 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     });
     box.innerHTML = html;
     autoSizeAll();
+    pinItemHeads();
   }
+
+  // 表頭列置頂：表格捲到工具列下方時，表頭跟著往下移，一直看得到欄位名稱
+  function pinItemHeads() {
+    const panel = document.getElementById('panelItems'), bar = document.getElementById('itemsBar');
+    if (!panel || !bar || !panel.classList.contains('active')) return;
+    const top = bar.getBoundingClientRect().bottom;
+    document.querySelectorAll('#tblItems table.xl').forEach(tbl => {
+      const head = tbl.tHead;
+      if (!head) return;
+      const r = tbl.getBoundingClientRect(), hh = head.offsetHeight;
+      const off = r.top < top ? Math.max(0, Math.min(top - r.top, r.height - hh)) : 0;
+      head.querySelectorAll('th').forEach(th => {
+        th.style.transform = off ? `translateY(${off}px)` : '';
+        th.classList.toggle('pinned', off > 0);
+      });
+    });
+  }
+  let pinRaf = 0;
+  const schedulePin = () => { if (!pinRaf) pinRaf = requestAnimationFrame(() => { pinRaf = 0; pinItemHeads(); }); };
+  window.addEventListener('scroll', schedulePin, { passive: true });
+  window.addEventListener('resize', schedulePin);
 
   // 「全部」時各頻率區塊的收合狀態
   let fgClosed = {};
@@ -2260,6 +2285,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       document.getElementById('panel' + name).classList.toggle('active', on);
     });
     if (mode === 'items') { renderItems(); remWhenReady(() => remFillSettings()); }
+    else document.querySelectorAll('#tblItems thead th').forEach(th => { th.style.transform = ''; th.classList.remove('pinned'); });
     try { history.replaceState(null, '', mode === 'today' ? location.pathname + location.search : '#' + mode); } catch (e) {}
   }
 
