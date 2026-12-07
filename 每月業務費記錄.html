@@ -157,7 +157,7 @@
 
   <div class="toolbar no-print">
     <label><strong>民國年：</strong>
-      <select id="rocYearSelect" onchange="loadExpenses()">
+      <select id="rocYearSelect" onchange="changeYear()">
         <option value="115">115 年 (2026)</option>
         <option value="116">116 年 (2027)</option>
         <option value="117">117 年 (2028)</option>
@@ -172,13 +172,14 @@
         <option value="4" selected>第 4 季（10～12 月）</option>
       </select>
     </label>
-    <button type="button" class="btn btn-primary" onclick="saveAllExpenses()">儲存全部月份變更</button>
+    <button type="button" class="btn btn-primary" onclick="saveAllExpenses()">立即儲存</button>
     <button type="button" class="btn btn-amber" onclick="syncFoodFeeFromReceipts(true)">重新同步關懷食材費</button>
     <button type="button" class="btn btn-blue" onclick="syncTempLaborFromHours(true)">重新同步臨時酬勞費</button>
   </div>
 
   <div class="tip-box no-print">
-    1. <strong>食材費自動連動</strong>：「食材費」直接讀取「<a href="關懷核銷食材費.html" style="color:#0369a1; text-decoration:underline;">關懷核銷食材費</a>」當月收據總計，無需手動輸入；按「重新同步關懷食材費」或「儲存全部月份變更」即可同步至業務費紀錄。<br>
+    1. <strong>食材費自動連動</strong>：「食材費」直接讀取「<a href="關懷核銷食材費.html" style="color:#0369a1; text-decoration:underline;">關懷核銷食材費</a>」當月收據總計，無需手動輸入；按「重新同步關懷食材費」即可同步至業務費紀錄。<br>
+    <strong>自動儲存</strong>：每一格輸入後約 1 秒自動存到雲端，右上角會顯示「已自動儲存」；看到「尚未儲存」或「儲存失敗」時請先不要離開本頁。<br>
     2. <strong>多筆金額算式與字級自適應</strong>：在<strong>「瓦斯費、電話費、電費、水費」</strong>欄位中可輸入如 <strong><code>214+2148+2603</code></strong> 或 <strong><code>=315+256+110</code></strong>，算式較長時系統會自動縮小字級完整顯示全部金額與筆數。<br>
     3. <strong>臨時酬勞費自動連動</strong>：每月「臨時酬勞費」會自動讀取並連動<strong>「<a href="臨時人員時數記錄.html" style="color:#0f766e; text-decoration:underline;">3. 臨時人員時數記錄</a>」</strong>的單月實領金額總計。
   </div>
@@ -217,6 +218,98 @@
   const MULTI_FIELDS = ['gas_fee', 'phone_fee', 'electricity_fee', 'water_fee'];
   let monthDataMap = {};
   let foodTotalsByMonth = {};
+  let loadedRows = {};          // 雲端目前的資料（比對用）
+  let dirtyMonths = new Set();  // 已修改、還沒存到雲端的月份
+  let autoTimer = null, saving = false, loadedYear = null;
+
+  function setStatus(text, color) {
+    const el = document.getElementById('statusText');
+    el.style.color = color || '#166534';
+    el.textContent = text;
+  }
+  function hhmm() { const d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+
+  function buildPayloadRow(m, rocYear) {
+    const r = monthDataMap[m];
+    return {
+      program_type: '關懷',
+      roc_year: rocYear,
+      month: m,
+      food_fee: Math.round(Number(foodTotalsByMonth[m] ?? r.food_fee) || 0),
+      gas_fee: Number(r.gas_fee) || 0,
+      internet_fee: Number(r.internet_fee) || 0,
+      phone_fee: Number(r.phone_fee) || 0,
+      electricity_fee: Number(r.electricity_fee) || 0,
+      water_fee: Number(r.water_fee) || 0,
+      temp_labor_fee: Number(r.temp_labor_fee) || 0,
+      remark: r.remark || null,
+      detail_formulas: r.detail_formulas || {}
+    };
+  }
+
+  // 標記某月已修改，1 秒後自動存雲端
+  function markDirty(m) {
+    if (!monthDataMap[m]) return;
+    dirtyMonths.add(m);
+    setStatus('尚未儲存…', '#b45309');
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(autoSave, 1000);
+  }
+
+  async function autoSave() {
+    autoTimer = null;
+    if (saving || !dirtyMonths.size || !supabaseClient || loadedYear == null) return;
+    saving = true;
+    const months = Array.from(dirtyMonths);
+    dirtyMonths.clear();
+    const payload = months.map(m => buildPayloadRow(m, loadedYear));
+    setStatus('儲存到雲端中…');
+    const { error } = await supabaseClient
+      .from('monthly_business_expenses')
+      .upsert(payload, { onConflict: 'program_type,roc_year,month' });
+    saving = false;
+    if (error) {
+      months.forEach(m => dirtyMonths.add(m));
+      setStatus('儲存失敗：' + error.message + '（10 秒後自動重試）', '#dc2626');
+      clearTimeout(autoTimer);
+      autoTimer = setTimeout(autoSave, 10000);
+      return;
+    }
+    payload.forEach(r => { loadedRows[r.month] = JSON.stringify(r); });
+    if (dirtyMonths.size) { autoTimer = setTimeout(autoSave, 300); return; }
+    setStatus('已自動儲存到雲端 ' + hhmm());
+  }
+
+  // 關閉或離開頁面時，還沒存的資料用瀏覽器背景請求送出
+  function flushOnLeave() {
+    if (!dirtyMonths.size || typeof SUPABASE_URL === 'undefined' || loadedYear == null) return;
+    clearTimeout(autoTimer);
+    let token = SUPABASE_ANON_KEY;
+    try {
+      const ref = new URL(SUPABASE_URL).hostname.split('.')[0];
+      const sess = JSON.parse(localStorage.getItem('sb-' + ref + '-auth-token') || 'null');
+      if (sess && sess.access_token) token = sess.access_token;
+    } catch (e) {}
+    const payload = Array.from(dirtyMonths).map(m => buildPayloadRow(m, loadedYear));
+    try {
+      fetch(String(SUPABASE_URL).replace(/\/+$/, '') + '/rest/v1/monthly_business_expenses?on_conflict=program_type,roc_year,month', {
+        method: 'POST', keepalive: true,
+        headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
+                   'Prefer': 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify(payload)
+      });
+    } catch (e) {}
+  }
+  window.addEventListener('pagehide', flushOnLeave);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushOnLeave(); });
+  window.addEventListener('beforeunload', e => {
+    if (dirtyMonths.size || saving) { e.preventDefault(); e.returnValue = '還有資料正在儲存，確定要離開嗎？'; }
+  });
+
+  async function changeYear() {
+    if (dirtyMonths.size) { clearTimeout(autoTimer); await autoSave(); }
+    loadExpenses();
+  }
 
   function getCompactFontClass(str) {
     const len = String(str ?? '').trim().length;
@@ -369,6 +462,8 @@
     }
 
     monthDataMap = {};
+    loadedRows = {};
+    dirtyMonths.clear();
     for (let m = 1; m <= 12; m++) {
       monthDataMap[m] = {
         program_type: '關懷', roc_year: rocYear, month: m,
@@ -404,9 +499,17 @@
       };
     });
 
-    statusEl.style.color = '#166534';
-    statusEl.textContent = '資料已同步（食材費與臨時人員實領總計已連動）';
+    loadedYear = rocYear;
+    (expRes.data || []).forEach(r => { loadedRows[r.month] = JSON.stringify(buildPayloadRow(r.month, rocYear)); });
+    // 連動來的食材費、臨時酬勞費和雲端存的不一樣 → 自動補存，讓其他頁讀到最新數字
+    const stale = [];
+    (expRes.data || []).forEach(r => {
+      if (Number(r.food_fee) !== Number(monthDataMap[r.month].food_fee) ||
+          Number(r.temp_labor_fee) !== Number(monthDataMap[r.month].temp_labor_fee)) stale.push(r.month);
+    });
     renderTable();
+    if (stale.length) { stale.forEach(m => dirtyMonths.add(m)); autoSave(); }
+    else setStatus('資料已載入（每一格修改後會自動存雲端）');
   }
 
   async function syncFoodFeeFromReceipts(showMsg = false) {
@@ -420,13 +523,12 @@
     for (let m = 1; m <= 12; m++) {
       if (monthDataMap[m]) {
         monthDataMap[m].food_fee = Math.round(Number(foodTotalsByMonth[m] || 0));
+        if (loadedRows[m] !== JSON.stringify(buildPayloadRow(m, rocYear)) && (loadedRows[m] || monthDataMap[m].food_fee)) dirtyMonths.add(m);
       }
     }
     renderTable();
-    if (showMsg) {
-      statusEl.style.color = '#166534';
-      statusEl.textContent = '已同步關懷核銷食材費總計（請記得按儲存）！';
-    }
+    if (dirtyMonths.size) await autoSave();
+    else if (showMsg) setStatus('食材費已是最新，不需更新');
   }
 
   function getVisibleMonths() {
@@ -446,6 +548,7 @@
     }
     recalcTotals();
     applyAutoFontSizes();
+    markDirty(m);
   }
 
   function onFormulaFieldChange(m, field, rawVal) {
@@ -468,6 +571,7 @@
     }
     recalcTotals();
     applyAutoFontSizes();
+    markDirty(m);
   }
 
   function recalcTotals() {
@@ -603,14 +707,13 @@
       if (monthDataMap[m]) {
         monthDataMap[m].temp_labor_fee = sumMap[m] || 0;
         monthDataMap[m].linked_temp_detail = detailMap[m].join(' + ');
+        if (loadedRows[m] !== JSON.stringify(buildPayloadRow(m, rocYear)) && (loadedRows[m] || monthDataMap[m].temp_labor_fee)) dirtyMonths.add(m);
       }
     }
 
     renderTable();
-    if (showMsg) {
-      statusEl.style.color = '#166534';
-      statusEl.textContent = '已成功同步臨時人員時數實領金額（請記得按儲存）！';
-    }
+    if (dirtyMonths.size) await autoSave();
+    else if (showMsg) setStatus('臨時酬勞費已是最新，不需更新');
   }
 
   async function saveAllExpenses() {
@@ -618,7 +721,8 @@
       alert('尚未連線至 Supabase 資料庫');
       return;
     }
-    const rocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
+    clearTimeout(autoTimer); dirtyMonths.clear();
+    const rocYear = loadedYear != null ? loadedYear : parseInt(document.getElementById('rocYearSelect').value, 10);
     const months = getVisibleMonths();
     const payload = months.map(m => {
       const syncedFood = Math.round(Number(foodTotalsByMonth[m] ?? monthDataMap[m].food_fee) || 0);
@@ -646,11 +750,12 @@
       .upsert(payload, { onConflict: 'program_type,roc_year,month' });
 
     if (error) {
+      months.forEach(m => dirtyMonths.add(m));
       alert('儲存失敗：' + error.message);
-      statusEl.textContent = '儲存失敗';
+      setStatus('儲存失敗，請再按一次「立即儲存」', '#dc2626');
     } else {
-      statusEl.style.color = '#166534';
-      statusEl.textContent = '已成功儲存至雲端！';
+      payload.forEach(r => { loadedRows[r.month] = JSON.stringify(r); });
+      setStatus('已儲存到雲端 ' + hhmm());
     }
   }
 
