@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>每月每季固定統計</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script src="cloud-store.js"></script>
+<script src="nav.js" defer></script>
+<style>
+  :root{
+    --bg:#e7ecf1; --panel:#eef2f6; --panel2:#dfe6ed; --line:#c5d0db;
+    --ink:#2f3b48; --sub:#5d6b7a; --accent:#5b7c99; --accent2:#46647f;
+    --warn:#a5604f; --ok:#4f7d63; --cell:#f4f7fa;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft JhengHei","微軟正黑體",sans-serif;font-size:1rem;line-height:1.5}
+  .wrap{max-width:1500px;margin:0 auto;padding:1rem 1.2rem 3rem}
+  h1{font-size:1.6rem;margin:.4rem 0 .2rem}
+  .lead{color:var(--sub);margin:0 0 1rem;font-size:.95rem}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1rem 1.1rem;margin-bottom:1rem}
+  .card h2{font-size:1.2rem;margin:0 0 .6rem;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+  .card h2 .hint{font-size:.85rem;font-weight:normal;color:var(--sub)}
+  .bar{display:flex;flex-wrap:wrap;gap:.5rem .8rem;align-items:center;margin-bottom:.7rem}
+  .bar label{color:var(--sub);font-size:.92rem}
+  select,input,textarea{font-family:inherit;font-size:.95rem;color:var(--ink);background:var(--cell);border:1px solid var(--line);border-radius:6px;padding:.3rem .45rem}
+  textarea{resize:vertical;width:100%;min-height:4.2rem;font-size:.85rem;line-height:1.4}
+  button{font-family:inherit;font-size:.92rem;border:1px solid var(--accent);background:var(--accent);color:#f3f6f9;border-radius:6px;padding:.35rem .8rem;cursor:pointer}
+  button:hover{background:var(--accent2)}
+  button.ghost{background:transparent;color:var(--accent2)}
+  button.ghost:hover{background:var(--panel2)}
+  button.small{padding:.15rem .5rem;font-size:.8rem}
+  .saved{font-size:.85rem;color:var(--ok);min-width:5rem}
+  .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+  table{border-collapse:collapse;width:100%}
+  th,td{border:1px solid var(--line);padding:.35rem .4rem;vertical-align:top;font-size:.9rem}
+  thead th{background:#d3dce5;font-weight:600;white-space:nowrap}
+  tbody th{background:#dde4eb;text-align:left;white-space:nowrap;font-weight:600}
+  td{background:var(--cell)}
+  td.sum{background:#e3e9ef}
+  .sched td{min-width:9.5rem}
+  .np{display:flex;gap:.3rem;align-items:center;font-size:.85rem;color:var(--sub);white-space:nowrap}
+  .np input{width:4.2rem;text-align:right;padding:.2rem .3rem}
+  .cnt{font-size:.78rem;color:var(--sub);display:flex;justify-content:space-between;align-items:center;margin-top:.15rem}
+  .num{text-align:right}
+  .rice th,.rice td{text-align:center;vertical-align:middle}
+  .rice td.big{font-weight:700;font-size:1.05rem}
+  .muted{color:var(--sub);font-size:.88rem}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.5rem .9rem}
+  .grid2 label{display:flex;flex-direction:column;font-size:.88rem;color:var(--sub);gap:.15rem}
+  details summary{cursor:pointer;color:var(--accent2);font-weight:600}
+  .msg{margin-top:.5rem;font-size:.9rem;white-space:pre-wrap}
+  .msg.err{color:var(--warn)}
+  .msg.ok{color:var(--ok)}
+  .tag{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 .35rem;font-size:.78rem;color:var(--sub)}
+  @media print{
+    .noprint,nav,.lz-nav{display:none!important}
+    body{background:#fff}
+    .card{border:none;background:#fff;padding:0}
+    td,th{background:#fff!important}
+    textarea,input{border:none;background:#fff}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>每月每季固定統計</h1>
+  <p class="lead">服務期程表（關懷訪視、電話問安、健康促進、共餐、預防及延緩失能）與餐飲服務糧食救助需求表。資料可由平台匯出的出席 Excel 自動計算，也可手動填寫，修改後自動儲存。</p>
+
+  <div class="card noprint">
+    <div class="bar">
+      <label>年度（民國）</label><select id="year"></select>
+      <label>檢視範圍</label>
+      <select id="range">
+        <option value="all">全年 1–12 月</option>
+        <option value="q1">第1季（1–3月）</option><option value="q2">第2季（4–6月）</option>
+        <option value="q3">第3季（7–9月）</option><option value="q4">第4季（10–12月）</option>
+        <option value="m">單月</option>
+      </select>
+      <select id="month" style="display:none"></select>
+      <label>日期格式</label>
+      <select id="dfmt"><option value="md">1/7</option><option value="mmdd">01/07</option></select>
+      <span class="saved" id="saved"></span>
+    </div>
+  </div>
+
+  <!-- 一、期程表 -->
+  <div class="card">
+    <h2>一、服務期程表 <span class="hint">日期以「、」分隔，人數、人次可手動修改</span></h2>
+    <div class="bar noprint">
+      <button onclick="copySchedule()">複製表格（貼到 Excel）</button>
+      <button class="ghost" onclick="exportSchedule()">匯出 Excel</button>
+      <button class="ghost" onclick="window.print()">列印</button>
+      <button class="ghost" onclick="copyMonthSummary()">複製本期摘要文字</button>
+    </div>
+    <div class="scroll"><table class="sched" id="schedTable"></table></div>
+    <p class="muted" id="schedNote"></p>
+  </div>
+
+  <!-- 二、匯入 -->
+  <div class="card noprint">
+    <h2>二、匯入平台出席資料 <span class="hint">從關懷據點服務入口網匯出的出席／簽到 Excel，自動算出各月日期、人數、人次</span></h2>
+    <div class="bar">
+      <input type="file" id="file" accept=".xls,.xlsx,.csv">
+      <label>工作表</label><select id="sheet"></select>
+      <label>標題列在第</label><input id="hdrRow" type="number" min="1" style="width:4rem"><label>列</label>
+    </div>
+    <div class="grid2" id="mapBox" style="display:none">
+      <label>日期欄<select id="cDate"></select></label>
+      <label>個案欄（姓名或身分證，算人數用）<select id="cPerson"></select></label>
+      <label>服務項目
+        <select id="svcMode"></select>
+      </label>
+      <label>服務項目欄（選「依欄位分類」時）<select id="cSvc"></select></label>
+      <label>篩選欄（例如出席狀態，可不選）<select id="cFilter"></select></label>
+      <label>篩選欄需包含文字<input id="fKey" placeholder="例如：出席"></label>
+      <label style="flex-direction:row;align-items:center;gap:.4rem"><input type="checkbox" id="dedupe" checked> 同一人同一天只算 1 人次</label>
+    </div>
+    <div class="bar" style="margin-top:.7rem">
+      <button onclick="previewImport()">計算預覽</button>
+      <button class="ghost" onclick="applyImport()">套用到期程表</button>
+    </div>
+    <div class="msg" id="impMsg"></div>
+    <div class="scroll" id="impPrev" style="display:none;margin-top:.5rem"></div>
+  </div>
+
+  <!-- 三、系統帶入 -->
+  <div class="card noprint">
+    <h2>三、從本系統帶入 <span class="hint">讀取雲端資料表，只覆蓋所選年度</span></h2>
+    <div class="bar">
+      <button class="ghost" onclick="pullPhone()">電話問安記錄 → 電話問安（日期、人數、人次）</button>
+      <button class="ghost" onclick="pullCalendar()">年度課程行事曆 → 健康促進、延緩失能日期</button>
+    </div>
+    <div class="msg" id="pullMsg"></div>
+  </div>
+
+  <!-- 四、米糧 -->
+  <div class="card">
+    <h2>四、餐飲服務糧食救助需求表 <span class="hint">取期程表「共餐服務」連續 3 個月的人數、人次</span></h2>
+    <div class="bar noprint">
+      <label>起始月份</label><select id="rStart"></select>
+      <label>需求季別</label><select id="rQ"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+      <label>需求年度</label><input id="rYear" type="number" style="width:5rem">
+      <label>製表日期</label><input id="rMade" style="width:8rem" placeholder="115.6.10">
+      <label>填表日期</label><input id="rFill" style="width:8rem" placeholder="115.9.22">
+    </div>
+    <div class="scroll"><table class="rice" id="riceTable"></table></div>
+    <p class="muted">季需求公斤數＝季人次 × 0.1 公斤；包數＝公斤數 ÷ 5 公斤，無條件進位。季服務人數為三個月人數相加（與縣府表格相同）。</p>
+    <div class="bar noprint">
+      <button onclick="copyRice()">複製數字列（貼到縣府表格）</button>
+      <button class="ghost" onclick="exportRice()">匯出 Excel</button>
+    </div>
+  </div>
+
+  <!-- 單位資料 -->
+  <div class="card noprint">
+    <details>
+      <summary>單位資料設定（匯出表格時使用）</summary>
+      <div class="grid2" style="margin-top:.7rem" id="setBox"></div>
+    </details>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var KEY='lz_monthly_quarter_stats_v1';
+var SVCS=[
+  {k:'visit', name:'關懷訪視服務'},
+  {k:'phone', name:'電話問安服務'},
+  {k:'health',name:'健康促進服務'},
+  {k:'meal',  name:'共餐服務'},
+  {k:'delay', name:'預防及延緩失能課程'}
+];
+var SET_FIELDS=[
+  ['unit','受補助／申請單位','苗栗縣卓蘭鎮老庄社區發展協會'],
+  ['schedTitle','期程表標題','苗栗縣卓蘭鎮老庄社區發展協會辦理巷弄長照站期程表'],
+  ['taxId','統一編號','95820915'],
+  ['town','鄉鎮別','卓蘭鎮'],
+  ['leader','單位負責人','詹秉憲'],
+  ['filler','填表人','胡靜如'],
+  ['phone','聯絡電話','04-25895602']
+];
+/* 115年期程表原有資料（首次開啟時帶入，之後以雲端為準） */
+var SEED115={"phone": {"1": {"dates": "1/7、1/14、1/15、1/16、1/21、1/22、1/23、1/28、1/29、1/30", "people": "14", "times": "17"}, "2": {"dates": "2/2、2/3、2/9、2/13、2/23、2/24", "people": "14", "times": "17"}, "3": {"dates": "3/2、3/9、3/13、3/16、3/23、3/30", "people": "14", "times": "17"}, "4": {"dates": "4/1、4/8、4/15、4/16、4/22、4/29", "people": "14", "times": "17"}, "5": {"dates": "5/1、5/8、5/15、5/20、5/26", "people": "14", "times": "17"}, "6": {"dates": "6/1、6/2、6/3、6/5、6/8、6/9、6/10、6/11、6/15、6/16、6/17、6/18、6/22、6/23、6/25、6/26", "people": "7", "times": "20"}, "7": {"dates": "7/3、7/8、7/9、7/13、7/14、7/15、7/16、17、7/20", "people": "19", "times": "19"}, "8": {"dates": "8/3、8/5、8/12、8/13、8/14、8/17、8/20、8/21、8/26", "people": "17", "times": "19"}, "9": {"dates": "9/1、9/3、9/4、9/11、9/15、9/18、9/22、9/23、9/29", "people": "22", "times": "22"}, "10": {"dates": "10/02、10/08、10/12、10/15、10/16、10/22、10/28", "people": "20", "times": "21"}, "11": {"dates": "11/06、11/13、11/16、11/18、11/20、11/23、11/24、11/26", "people": "20", "times": "21"}}, "health": {"1": {"dates": "1/2、1/5、1/6、1/7、1/8、1/9、1/12、1/13、1/14、1/15、1/16、1/19、1/20、1/21、1/22、1/23、1/26、1/27、1/28、1/29、1/30", "people": "178", "times": "818"}, "2": {"dates": "2/2、2/3、2/4、2/5、2/6、2/9、2/10、2/11、2/12、2/13、2/23、2/24、2/25、2/26", "people": "150", "times": "350"}, "3": {"dates": "3/2、3/3、3/4、3/5、3/6、3/9、3/10、3/11、3/12、3/13、3/16、3/17、3/18、3/19、3/20、3/23、3/24、3/25、3/26、3/27、3/30、3/31", "people": "162", "times": "316"}, "4": {"dates": "4/1、4/2、4/7、4/8、4/9、4/10、4/13、4/14、4/15、4/16、4/17、4/20、4/21、4/22、4/23、4/24、4/27、4/28、4/29、4/30", "people": "186", "times": "596"}, "5": {"dates": "5/4、5/5、5/6、5/7、5/8、5/11、5/12、5/13、5/14、5/15、5/18、5/19、5/20、5/21、5/22、5/25、5/26、5/27、5/28、5/29", "people": "254", "times": "633"}, "6": {"dates": "6/1、6/2、6/3、6/4、6/5、6/8、6/9、6/10、6/11、6/12、6/15、6/16、6/17、6/18、6/22、6/23、6/24、6/25、6/26、6/29、6/30", "people": "41", "times": "592"}, "7": {"dates": "7/1、7/2、7/3、7/6、7/7、7/8、7/9、7/13、7/14、7/15、7/16、7/17、7/20、7/21、7/22、7/23、7/24、7/27、7/28、7/29、7/30、7/31", "people": "44", "times": "987"}, "8": {"dates": "8/3、8/4、8/5、8/6、8/7、8/10、8/11、8/12、8/13、8/14、8/17、8/18、8/19、8/20、8/21、8/24、8/25、8/26、8/27、8/28、8/31", "people": "42", "times": "795"}, "9": {"dates": "9/1、9/2、9/3、9/4、9/7、9/8、9/9、9/10、9/11、9/14、9/15、9/16、9/17、9/18、9/21、9/22、9/23、9/24、9/29、9/30", "people": "40", "times": "810"}, "10": {"dates": "10/1、10/2、10/5、10/6、10/7、10/8、10/12、10/13、10/14、10/15、10/16、10/19、10/20、10/21、10/22、10/27、10/28、10/29、10/30", "people": "38", "times": "822"}, "11": {"dates": "11/2、11/3、11/4、11/5、11/6、11/9、11/10、11/11、11/12、11/13、11/16、11/17、11/18、11/19、11/20、11/23、11/24、11/25、11/26、11/27、11/30", "people": "41", "times": "831"}}, "meal": {"1": {"dates": "1/2、1/5、1/6、1/7、1/8、1/9、1/12、1/13、1/14、1/15、1/16、1/19、1/20、1/21、1/22、1/23、1/26、1/27、1/28、1/29、1/30", "people": "63", "times": "575"}, "2": {"dates": "2/2、2/3、2/4、2/5、2/6、2/9、2/10、2/11、2/12、2/13、2/23、2/24、2/25、2/26", "people": "53", "times": "411"}, "3": {"dates": "3/2、3/3、3/4、3/5、3/6、3/9、3/10、3/11、3/12、3/13、3/16、3/17、3/18、3/19、3/20、3/23、3/24、3/25、3/26、3/27、3/30、3/31", "people": "61", "times": "598"}, "4": {"dates": "4/1、4/2、4/7、4/8、4/9、4/10、4/13、4/14、4/15、4/16、4/17、4/20、4/21、4/22、4/23、4/24、4/27、4/28、4/29、4/30", "people": "67", "times": "580"}, "5": {"dates": "5/4、5/5、5/6、5/7、5/8、5/11、5/12、5/13、5/14、5/15、5/18、5/19、5/20、5/21、5/22、5/25、5/26、5/27、5/28、5/29", "people": "68", "times": "744"}, "6": {"dates": "6/1、6/2、6/3、6/4、6/5、6/8、6/9、6/10、6/11、6/12、6/15、6/16、6/17、6/18、6/22、6/23、6/24、6/25、6/26、6/29、6/30", "people": "69", "times": "741"}, "7": {"dates": "7/1、7/2、7/3、7/6、7/7、7/8、7/9、7/13、7/14、7/15、7/16、7/17、7/20、7/21、7/22、7/23、7/24、7/27、7/28、7/29、7/30、7/31", "people": "69", "times": "858"}, "8": {"dates": "8/3、8/4、8/5、8/6、8/7、8/10、8/11、8/12、8/13、8/14、8/17、8/18、8/19、8/20、8/21、8/24、8/25、8/26、8/27、8/28、8/31", "people": "74", "times": "731"}, "9": {"dates": "9/1、9/2、9/3、9/4、9/7、9/8、9/9、9/10、9/11、9/14、9/15、9/16、9/17、9/18、9/21、9/22、9/23、9/24、9/29、9/30", "people": "70", "times": "723"}, "10": {"dates": "10/1、10/2、10/5、10/6、10/7、10/8、10/12、10/13、10/14、10/15、10/16、10/19、10/20、10/21、10/22、10/27、10/28、10/29、10/30", "people": "69", "times": "697"}, "11": {"dates": "11/2、11/3、11/4、11/5、11/6、11/9、11/10、11/11、11/12、11/13、11/16、11/17、11/18、11/19、11/20、11/23、11/24、11/25、11/26、11/27、11/30", "people": "76", "times": "728"}}, "delay": {"6": {"dates": "6/29", "people": "12", "times": "12"}, "7": {"dates": "7/6、7/13、7/20、7/27", "people": "12", "times": "48"}, "8": {"dates": "8/3、8/10、8/17、8/24、8/31", "people": "12", "times": "60"}, "9": {"dates": "9/7、9/14、9/21", "people": "12", "times": "34"}, "10": {"dates": "10/5、10/12、10/19", "people": "11", "times": "33"}, "11": {"dates": "11/2、11/9、11/16、11/23、11/30", "people": "11", "times": "55"}}};
+var $=function(id){return document.getElementById(id)};
+var thisRoc=new Date().getFullYear()-1911;
+
+/* ---------- 儲存 ---------- */
+var S;
+function load(){
+  try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
+  if(!S||typeof S!=='object')S={};
+  S.years=S.years||{}; S.settings=S.settings||{}; S.ui=S.ui||{};
+  SET_FIELDS.forEach(function(f){ if(S.settings[f[0]]==null)S.settings[f[0]]=f[2]; });
+  if(!S.seeded115){ if(!S.years['115'])S.years['115']=JSON.parse(JSON.stringify(SEED115)); S.seeded115=true; S._needSave=true; }
+}
+var tSave;
+function save(){
+  clearTimeout(tSave);
+  tSave=setTimeout(function(){
+    try{localStorage.setItem(KEY,JSON.stringify(S));$('saved').textContent='已儲存 '+new Date().toTimeString().slice(0,5);}
+    catch(e){$('saved').textContent='儲存失敗';}
+  },300);
+}
+function Y(){return String($('year').value)}
+function cell(y,svc,m){
+  y=String(y);
+  S.years[y]=S.years[y]||{};
+  S.years[y][svc]=S.years[y][svc]||{};
+  S.years[y][svc][m]=S.years[y][svc][m]||{dates:'',people:'',times:''};
+  return S.years[y][svc][m];
+}
+function peek(y,svc,m){var a=S.years[String(y)];return a&&a[svc]&&a[svc][m]||{dates:'',people:'',times:''};}
+
+/* ---------- 日期工具 ---------- */
+function splitDates(s){return String(s||'').split(/[、,，;；\s]+/).map(function(x){return x.trim()}).filter(Boolean)}
+function fmtMD(m,d){return $('dfmt').value==='mmdd'?(('0'+m).slice(-2)+'/'+('0'+d).slice(-2)):(m+'/'+d)}
+function datesFromDays(m,days){
+  return days.slice().sort(function(a,b){return a-b}).map(function(d){return fmtMD(m,d)}).join('、');
+}
+function reformatDates(s){
+  return splitDates(s).map(function(t){var x=t.match(/^(\d{1,2})\/(\d{1,2})$/);return x?fmtMD(+x[1],+x[2]):t}).join('、');
+}
+/* 解析各種日期 → {y:西元, m, d} */
+function parseDate(v){
+  if(v==null||v==='')return null;
+  if(v instanceof Date&&!isNaN(v))return {y:v.getFullYear(),m:v.getMonth()+1,d:v.getDate()};
+  if(typeof v==='number'){
+    if(v>1000000&&v<2000000){var s7=String(Math.round(v));return mk(+s7.slice(0,3)+1911,+s7.slice(3,5),+s7.slice(5,7));}
+    if(v>20000&&v<80000&&window.XLSX){var p=XLSX.SSF.parse_date_code(v);if(p)return mk(p.y,p.m,p.d);}
+    if(v>19000000&&v<21000000){var s8=String(Math.round(v));return mk(+s8.slice(0,4),+s8.slice(4,6),+s8.slice(6,8));}
+    return null;
+  }
+  var s=String(v).trim(), x;
+  if((x=s.match(/(\d{2,4})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})/))){var yy=+x[1];if(yy<1911)yy+=1911;return mk(yy,+x[2],+x[3]);}
+  if((x=s.match(/^(\d{3})(\d{2})(\d{2})$/)))return mk(+x[1]+1911,+x[2],+x[3]);
+  if((x=s.match(/^(\d{4})(\d{2})(\d{2})$/)))return mk(+x[1],+x[2],+x[3]);
+  return null;
+  function mk(y,m,d){return (m>=1&&m<=12&&d>=1&&d<=31)?{y:y,m:m,d:d}:null}
+}
+
+/* ---------- 範圍 ---------- */
+function months(){
+  var r=$('range').value;
+  if(r==='all')return [1,2,3,4,5,6,7,8,9,10,11,12];
+  if(r==='m')return [+$('month').value];
+  var q=+r.slice(1);return [q*3-2,q*3-1,q*3];
+}
+function rangeLabel(){
+  var r=$('range').value;
+  if(r==='all')return Y()+'年全年';
+  if(r==='m')return Y()+'年'+$('month').value+'月';
+  return Y()+'年第'+r.slice(1)+'季';
+}
+function npText(c){
+  var p=String(c.people||'').trim(), t=String(c.times||'').trim();
+  if(!p&&!t)return '';
+  return (p?p+'人':'')+'/'+(t?t+'人次':'');
+}
+function num(v){var n=parseFloat(v);return isNaN(n)?0:n}
+
+/* ---------- 期程表 ---------- */
+function renderSchedule(){
+  var ms=months(), showSum=ms.length>1, y=Y();
+  var h='<thead><tr><th>服務項目</th>';
+  ms.forEach(function(m){h+='<th>'+m+'月</th>'});
+  if(showSum)h+='<th>'+(ms.length===12?'全年':'本季')+'合計</th>';
+  h+='</tr></thead><tbody>';
+  SVCS.forEach(function(s){
+    h+='<tr><th rowspan="2">'+s.name+'</th>';
+    ms.forEach(function(m){
+      var c=peek(y,s.k,m), n=splitDates(c.dates).length;
+      h+='<td><textarea data-s="'+s.k+'" data-m="'+m+'" data-f="dates" placeholder="日期">'+esc(c.dates)+'</textarea>'+
+         '<div class="cnt"><span>'+(n?n+' 天':'')+'</span><button class="ghost small noprint" data-copy="'+s.k+'|'+m+'">複製日期</button></div></td>';
+    });
+    if(showSum){
+      var days=0;ms.forEach(function(m){days+=splitDates(peek(y,s.k,m).dates).length});
+      h+='<td class="sum" rowspan="2"><div>服務 '+days+' 天</div>';
+      var P=0,T=0;ms.forEach(function(m){var c=peek(y,s.k,m);P+=num(c.people);T+=num(c.times)});
+      h+='<div>人數（各月相加）'+P+' 人</div><div>人次 '+T+' 人次</div></td>';
+    }
+    h+='</tr><tr>';
+    ms.forEach(function(m){
+      var c=peek(y,s.k,m);
+      h+='<td><div class="np"><input data-s="'+s.k+'" data-m="'+m+'" data-f="people" value="'+esc(c.people)+'">人 / '+
+         '<input data-s="'+s.k+'" data-m="'+m+'" data-f="times" value="'+esc(c.times)+'">人次</div></td>';
+    });
+    h+='</tr>';
+  });
+  h+='</tbody>';
+  $('schedTable').innerHTML=h;
+  $('schedNote').textContent=rangeLabel()+'。人數為當月不重複人數；跨月合計的人數是各月相加，不是全期不重複人數。';
+}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+
+document.addEventListener('input',function(e){
+  var t=e.target;
+  if(t.dataset&&t.dataset.s&&t.dataset.f){
+    var c=cell(Y(),t.dataset.s,+t.dataset.m);
+    c[t.dataset.f]=t.value; save();
+    if(t.dataset.f==='dates'){var n=splitDates(t.value).length;t.parentNode.querySelector('.cnt span').textContent=n?n+' 天':'';}
+    if(t.dataset.s==='meal')renderRice();
+  }
+});
+document.addEventListener('change',function(e){
+  var t=e.target;
+  if(t.dataset&&t.dataset.s&&t.dataset.f)renderSchedule();
+});
+document.addEventListener('click',function(e){
+  var b=e.target.closest&&e.target.closest('[data-copy]');
+  if(b){var a=b.dataset.copy.split('|');copyText(peek(Y(),a[0],+a[1]).dates,'已複製日期');}
+});
+
+function scheduleAOA(){
+  var ms=months(), y=Y(), rows=[];
+  rows.push(['受補助單位名稱：'+(S.settings.schedTitle||'')]);
+  rows.push([''].concat(ms.map(function(m){return m+'月'})));
+  SVCS.forEach(function(s){
+    rows.push([s.name+'日期'].concat(ms.map(function(m){return peek(y,s.k,m).dates})));
+    rows.push(['服務人數/人次'].concat(ms.map(function(m){return npText(peek(y,s.k,m))})));
+  });
+  return rows;
+}
+window.copySchedule=function(){
+  var rows=scheduleAOA().slice(1);
+  copyText(rows.map(function(r){return r.map(function(v){return String(v).replace(/[\t\n]/g,' ')}).join('\t')}).join('\r\n'),'已複製，到 Excel 期程表左上角（月份列）貼上即可');
+};
+window.exportSchedule=function(){
+  if(!window.XLSX)return alert('Excel 元件未載入，請確認網路連線');
+  var aoa=scheduleAOA();
+  aoa.push([]);aoa.push(['業務承辦人：','','會計：','','','負責人：(單位大小章)']);
+  var ws=XLSX.utils.aoa_to_sheet(aoa);
+  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:aoa[1].length-1}}];
+  ws['!cols']=[{wch:24}].concat(months().map(function(){return {wch:28}}));
+  var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'期程表');
+  XLSX.writeFile(wb,'期程表_'+rangeLabel()+'.xlsx');
+};
+window.copyMonthSummary=function(){
+  var ms=months(), y=Y(), out=[rangeLabel()+' 服務統計'];
+  SVCS.forEach(function(s){
+    var d=0,P=0,T=0;ms.forEach(function(m){var c=peek(y,s.k,m);d+=splitDates(c.dates).length;P+=num(c.people);T+=num(c.times)});
+    out.push(s.name+'：'+d+' 天，'+P+' 人／'+T+' 人次');
+  });
+  copyText(out.join('\r\n'),'已複製摘要');
+};
+
+/* ---------- 米糧需求表 ---------- */
+function riceMonths(){
+  var st=+$('rStart').value, y=+Y(), arr=[];
+  for(var i=0;i<3;i++){var m=st+i, yy=y;if(m>12){m-=12;yy+=1}arr.push({y:yy,m:m})}
+  return arr;
+}
+function riceCalc(){
+  var ms=riceMonths(), r={ms:ms,P:0,T:0};
+  ms.forEach(function(o){var c=peek(o.y,'meal',o.m);o.p=num(c.people);o.t=num(c.times);r.P+=o.p;r.T+=o.t});
+  r.kg=Math.round(r.T*0.1*10)/10; r.bags=Math.ceil(r.kg/5-1e-9);
+  return r;
+}
+function renderRice(){
+  var r=riceCalc(), q=$('rQ').value, ry=$('rYear').value||Y();
+  var st=S.settings;
+  var h='<thead><tr><th colspan="13">'+esc(ry)+'年第'+q+'季-社區照顧關懷據點-餐飲服務糧食救助需求表</th></tr>'+
+    '<tr><th rowspan="2">統一編號</th><th rowspan="2">鄉鎮別</th><th rowspan="2">申請單位</th>';
+  r.ms.forEach(function(o){h+='<th colspan="2">'+o.y+'年'+o.m+'月份<br>餐飲服務</th>'});
+  h+='<th colspan="2">第'+q+'季<br>餐飲服務</th><th colspan="1" rowspan="2">季需求<br>公斤數合計</th><th rowspan="2">季需求<br>包數合計</th></tr><tr>';
+  ['(1)','(2)','(3)'].forEach(function(n,i){h+='<th>月服務<br>人數'+n+'</th><th>月服務<br>人次('+'ABC'[i]+')</th>'});
+  h+='<th>季服務人數<br>(1+2+3)</th><th>季服務人次<br>(A+B+C)</th></tr></thead><tbody><tr>'+
+    '<td>'+esc(st.taxId)+'</td><td>'+esc(st.town)+'</td><td>'+esc(st.unit)+'</td>';
+  r.ms.forEach(function(o){h+='<td class="num">'+o.p+'</td><td class="num">'+o.t+'</td>'});
+  h+='<td class="big">'+r.P+'</td><td class="big">'+r.T+'</td><td class="big">'+r.kg+'</td><td class="big">'+r.bags+'</td></tr></tbody>';
+  $('riceTable').innerHTML=h;
+}
+window.copyRice=function(){
+  var r=riceCalc(), st=S.settings, row=[st.taxId,st.town,st.unit];
+  r.ms.forEach(function(o){row.push(o.p,o.t)});
+  row.push(r.P,r.T,r.kg,r.bags);
+  copyText(row.join('\t'),'已複製一整列，到縣府表格「統一編號」那一格貼上');
+};
+window.exportRice=function(){
+  if(!window.XLSX)return alert('Excel 元件未載入，請確認網路連線');
+  var r=riceCalc(), st=S.settings, q=$('rQ').value, ry=$('rYear').value||Y();
+  var aoa=[
+    ['',ry+'年第'+q+'季-社區照顧關懷據點-餐飲服務糧食救助需求表'],
+    ['','','','','','','','','','','','製表日期：'+($('rMade').value||'')],
+    [],
+    ['統一編號','鄉鎮別','申請單位\n(請填完整名稱)'].concat(r.ms.reduce(function(a,o){return a.concat([o.y+'年'+o.m+'月份\n餐飲服務',''])},[])).concat(['第'+q+'季\n餐飲服務','','第'+q+'季糧食米需求數\n(季人次*0.1公斤)','']),
+    ['','',''].concat(['月服務\n人數(1)','月服務\n人次(A)','月服務\n人數(2)','月服務\n人次(B)','月服務\n人數(3)','月服務\n人次(C)','季服務\n人數(1+2+3)','季服務\n人次(A+B+C)','季需求公斤數合計','季需求\n包數合計']),
+    [st.taxId,st.town,st.unit].concat(r.ms.reduce(function(a,o){return a.concat([o.p,o.t])},[])).concat([r.P,r.T,r.kg,r.bags]),
+    ['','','','','','','','','','','↑此欄數字×','0.1=↑季合計','↑每包白米為5公斤包裝'],
+    [],
+    ['單位負責人：','',st.leader,'','','聯絡電話：'+st.phone],
+    ['填 表 人 ：','',st.filler,'','','聯絡電話：'+st.phone],
+    ['填表日期 ：','',($('rFill').value||'')]
+  ];
+  var ws=XLSX.utils.aoa_to_sheet(aoa);
+  ws['!merges']=[{s:{r:0,c:1},e:{r:0,c:12}},{s:{r:3,c:3},e:{r:3,c:4}},{s:{r:3,c:5},e:{r:3,c:6}},{s:{r:3,c:7},e:{r:3,c:8}},{s:{r:3,c:9},e:{r:3,c:10}},{s:{r:3,c:11},e:{r:3,c:12}}];
+  ws['!cols']=[{wch:11},{wch:8},{wch:28}].concat(new Array(10).fill({wch:11}));
+  var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'單位自填需求表');
+  XLSX.writeFile(wb,'米糧需求表_'+ry+'年第'+q+'季.xlsx');
+};
+
+/* ---------- 匯入平台 Excel ---------- */
+var WB=null, AOA=null;
+var CLASSIFY=[['meal',/共餐|餐飲|用餐/],['phone',/電話|問安/],['visit',/訪視|關懷訪/],['delay',/延緩|預防|失能/],['health',/健康促進|健促|課程|活動/]];
+$('file').addEventListener('change',function(){
+  var f=this.files[0];if(!f)return;
+  if(!window.XLSX){msg('impMsg','Excel 元件未載入，請確認網路連線',1);return;}
+  var rd=new FileReader();
+  rd.onload=function(ev){
+    try{
+      WB=XLSX.read(new Uint8Array(ev.target.result),{type:'array',cellDates:true});
+      $('sheet').innerHTML=WB.SheetNames.map(function(n,i){return '<option value="'+i+'">'+esc(n)+'</option>'}).join('');
+      loadSheet();
+    }catch(err){msg('impMsg','讀檔失敗：'+err.message,1)}
+  };
+  rd.readAsArrayBuffer(f);
+});
+$('sheet').addEventListener('change',loadSheet);
+$('hdrRow').addEventListener('change',function(){buildCols(+this.value-1)});
+function loadSheet(){
+  var ws=WB.Sheets[WB.SheetNames[+$('sheet').value]];
+  AOA=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
+  var hr=0;
+  for(var i=0;i<Math.min(20,AOA.length);i++){
+    var t=AOA[i].join('|');
+    if(/日期|姓名|身分證|服務|個案/.test(t)&&AOA[i].filter(function(v){return String(v).trim()}).length>=2){hr=i;break;}
+  }
+  $('hdrRow').value=hr+1;buildCols(hr);
+}
+function buildCols(hr){
+  if(!AOA)return;
+  var hdr=(AOA[hr]||[]).map(function(v,i){return String(v).replace(/\s+/g,'')||('第'+(i+1)+'欄')});
+  var opt=function(none){return (none?'<option value="-1">（不選）</option>':'')+hdr.map(function(h,i){return '<option value="'+i+'">'+esc(h)+'</option>'}).join('')};
+  $('cDate').innerHTML=opt(false);$('cPerson').innerHTML=opt(true);$('cSvc').innerHTML=opt(true);$('cFilter').innerHTML=opt(true);
+  var g=function(re){for(var i=0;i<hdr.length;i++)if(re.test(hdr[i]))return i;return -1};
+  var d=g(/服務日期|出席日期|簽到日期|活動日期|日期/);if(d>=0)$('cDate').value=d;
+  var p=g(/身分證|身份證|證號/);if(p<0)p=g(/姓名|個案|長者/);$('cPerson').value=p;
+  var s=g(/服務項目|服務類別|服務內容|項目|類別/);$('cSvc').value=s;
+  var f=g(/出席|狀態|簽到/);if(f>=0&&f!==d){$('cFilter').value=f;}
+  var fname=($('file').files[0]||{}).name||'';
+  var guess='auto';CLASSIFY.forEach(function(c){if(c[1].test(fname))guess=c[0]});
+  if(guess==='auto'&&s<0)guess='meal';
+  $('svcMode').value=guess;
+  $('mapBox').style.display='';
+  msg('impMsg','已讀取 '+(AOA.length-hr-1)+' 列。請確認欄位後按「計算預覽」。');
+}
+$('svcMode').innerHTML='<option value="auto">依「服務項目欄」自動分類</option>'+SVCS.map(function(s){return '<option value="'+s.k+'">整份都是：'+s.name+'</option>'}).join('');
+
+var PREV=null;
+window.previewImport=function(){
+  if(!AOA){msg('impMsg','請先選擇檔案',1);return}
+  var hr=+$('hdrRow').value-1, cD=+$('cDate').value, cP=+$('cPerson').value, cS=+$('cSvc').value, cF=+$('cFilter').value;
+  var fk=$('fKey').value.trim(), mode=$('svcMode').value, dedupe=$('dedupe').checked, yr=+Y()+1911;
+  if(mode==='auto'&&cS<0){msg('impMsg','選「自動分類」時要指定服務項目欄',1);return}
+  var R={}, bad=0, other=0, skipYear=0, unk={};
+  for(var i=hr+1;i<AOA.length;i++){
+    var row=AOA[i];if(!row||!row.join('').trim())continue;
+    if(cF>=0&&fk&&String(row[cF]).indexOf(fk)<0)continue;
+    var dt=parseDate(row[cD]);if(!dt){bad++;continue}
+    if(dt.y!==yr){skipYear++;continue}
+    var svc=mode;
+    if(mode==='auto'){
+      var sv=String(row[cS]);svc=null;
+      for(var k=0;k<CLASSIFY.length;k++)if(CLASSIFY[k][1].test(sv)){svc=CLASSIFY[k][0];break}
+      if(!svc){other++;unk[sv]=1;continue}
+    }
+    var who=cP>=0?String(row[cP]).trim().toUpperCase():'';
+    R[svc]=R[svc]||{};var b=R[svc][dt.m]=R[svc][dt.m]||{days:{},people:{},times:0,seen:{}};
+    b.days[dt.d]=1;
+    if(who)b.people[who]=1;
+    var sk=who+'@'+dt.d;
+    if(dedupe&&who){if(b.seen[sk])continue;b.seen[sk]=1}
+    b.times++;
+  }
+  PREV={R:R,hasP:cP>=0};
+  var keys=SVCS.filter(function(s){return R[s.k]});
+  if(!keys.length){msg('impMsg','沒有算出 '+Y()+' 年的資料。日期無法辨識 '+bad+' 列、非本年度 '+skipYear+' 列、無法分類 '+other+' 列。',1);$('impPrev').style.display='none';return}
+  var h='<table><thead><tr><th>服務項目</th>';for(var m=1;m<=12;m++)h+='<th>'+m+'月</th>';h+='</tr></thead><tbody>';
+  keys.forEach(function(s){
+    h+='<tr><th>'+s.name+'</th>';
+    for(var m=1;m<=12;m++){var b=R[s.k][m];
+      h+='<td class="num">'+(b?Object.keys(b.days).length+' 天<br>'+(PREV.hasP?Object.keys(b.people).length+' 人':'—')+' / '+b.times+' 人次':'')+'</td>'}
+    h+='</tr>';
+  });
+  $('impPrev').innerHTML=h+'</tbody></table>';$('impPrev').style.display='';
+  var note='預覽完成。只有預覽中有資料的月份會被覆蓋。';
+  if(bad)note+='\n日期無法辨識 '+bad+' 列（已略過）。';
+  if(skipYear)note+='\n非 '+Y()+' 年 '+skipYear+' 列（已略過，可切換上方年度再匯入）。';
+  if(other)note+='\n無法分類 '+other+' 列：'+Object.keys(unk).slice(0,6).join('、');
+  if(!PREV.hasP)note+='\n未指定個案欄，人數不會覆蓋。';
+  msg('impMsg',note);
+};
+window.applyImport=function(){
+  if(!PREV){msg('impMsg','請先按「計算預覽」',1);return}
+  if(!confirm('要用預覽結果覆蓋 '+Y()+' 年對應月份的日期、人數、人次嗎？'))return;
+  var n=0;
+  Object.keys(PREV.R).forEach(function(k){
+    Object.keys(PREV.R[k]).forEach(function(m){
+      var b=PREV.R[k][m], c=cell(Y(),k,+m);
+      c.dates=datesFromDays(+m,Object.keys(b.days).map(Number));
+      if(PREV.hasP)c.people=String(Object.keys(b.people).length);
+      c.times=String(b.times);n++;
+    });
+  });
+  save();renderSchedule();renderRice();
+  msg('impMsg','已套用 '+n+' 個月份格。',0,1);
+};
+
+/* ---------- 從本系統帶入 ---------- */
+function getSb(){
+  var cands=[window.sb,window.supabaseClient,window.supa,window.db,window.client,window.LZ_SB];
+  for(var i=0;i<cands.length;i++)if(cands[i]&&typeof cands[i].from==='function')return cands[i];
+  if(window.__lzStatSb)return window.__lzStatSb;
+  try{
+    var g=function(n){try{return (new Function('return typeof '+n+'!=="undefined"?'+n+':undefined'))()}catch(e){return undefined}};
+    var cfg=g('CONFIG')||g('APP_CONFIG')||g('LZ_CONFIG')||{};
+    var u=g('SUPABASE_URL')||cfg.SUPABASE_URL||cfg.supabaseUrl||cfg.url;
+    var k=g('SUPABASE_ANON_KEY')||g('SUPABASE_KEY')||cfg.SUPABASE_ANON_KEY||cfg.SUPABASE_KEY||cfg.supabaseKey||cfg.anonKey;
+    if(u&&k&&window.supabase&&window.supabase.createClient)return (window.__lzStatSb=window.supabase.createClient(u,k));
+  }catch(e){}
+  return null;
+}
+async function fetchAll(table,sel){
+  var sb=getSb();if(!sb)throw new Error('找不到雲端連線（config.js）');
+  var out=[],from=0,step=1000;
+  while(true){
+    var r=await sb.from(table).select(sel||'*').range(from,from+step-1);
+    if(r.error)throw new Error(r.error.message);
+    out=out.concat(r.data||[]);if(!r.data||r.data.length<step)break;from+=step;
+  }
+  return out;
+}
+function pickField(rows,re,test){
+  if(!rows.length)return null;
+  var ks=Object.keys(rows[0]);
+  for(var i=0;i<ks.length;i++)if(re.test(ks[i])&&(!test||rows.some(function(r){return test(r[ks[i]])})))return ks[i];
+  return null;
+}
+window.pullPhone=async function(){
+  msg('pullMsg','讀取電話問安記錄中…');
+  try{
+    var rows=await fetchAll('phone_checkins');
+    if(!rows.length){msg('pullMsg','phone_checkins 沒有資料',1);return}
+    var fD=pickField(rows,/date|日期/i,parseDate)||pickField(rows,/created|time/i,parseDate);
+    var fP=pickField(rows,/^case_id$|case_no|caseid|case_code/i)||pickField(rows,/case|name|姓名|個案/i);
+    if(!fD){msg('pullMsg','找不到日期欄位：'+Object.keys(rows[0]).join(', '),1);return}
+    var yr=+Y()+1911,R={},cnt=0;
+    rows.forEach(function(r){
+      var d=parseDate(r[fD]);if(!d||d.y!==yr)return;
+      var b=R[d.m]=R[d.m]||{days:{},people:{},times:0};
+      b.days[d.d]=1;if(fP&&r[fP]!=null)b.people[String(r[fP])]=1;b.times++;cnt++;
+    });
+    if(!cnt){msg('pullMsg',Y()+' 年沒有電話問安記錄',1);return}
+    if(!confirm('找到 '+Y()+' 年電話問安 '+cnt+' 筆（'+Object.keys(R).sort(function(a,b){return a-b}).join('、')+' 月），要覆蓋期程表的電話問安嗎？'))return;
+    Object.keys(R).forEach(function(m){var b=R[m],c=cell(Y(),'phone',+m);
+      c.dates=datesFromDays(+m,Object.keys(b.days).map(Number));if(fP)c.people=String(Object.keys(b.people).length);c.times=String(b.times);});
+    save();renderSchedule();
+    msg('pullMsg','已帶入電話問安（日期欄：'+fD+(fP?'，個案欄：'+fP:'，未找到個案欄，人數未更新')+'）。',0,1);
+  }catch(e){msg('pullMsg','讀取失敗：'+e.message,1)}
+};
+window.pullCalendar=async function(){
+  msg('pullMsg','讀取年度課程行事曆中…');
+  try{
+    var sb=getSb();if(!sb)throw new Error('找不到雲端連線（config.js）');
+    var y0=(+Y()+1911)+'-01-01',y1=(+Y()+1911)+'-12-31';
+    var r=await sb.from('course_schedules').select('course_date,plan_type,course_name').gte('course_date',y0).lte('course_date',y1);
+    if(r.error)throw new Error(r.error.message);
+    var H={},D={};
+    (r.data||[]).forEach(function(x){
+      var d=parseDate(x.course_date);if(!d)return;
+      var t=String(x.plan_type||'')+' '+String(x.course_name||'');
+      if(/延緩|預防/.test(t)){(D[d.m]=D[d.m]||{})[d.d]=1}
+      else if(/關懷|長照|健康/.test(t)||!x.plan_type){(H[d.m]=H[d.m]||{})[d.d]=1}
+    });
+    var hm=Object.keys(H),dm=Object.keys(D);
+    if(!hm.length&&!dm.length){msg('pullMsg',Y()+' 年行事曆沒有課程',1);return}
+    if(!confirm('健康促進 '+hm.length+' 個月、延緩失能 '+dm.length+' 個月有課。只覆蓋「日期」，人數人次不變，要繼續嗎？'))return;
+    hm.forEach(function(m){cell(Y(),'health',+m).dates=datesFromDays(+m,Object.keys(H[m]).map(Number))});
+    dm.forEach(function(m){cell(Y(),'delay',+m).dates=datesFromDays(+m,Object.keys(D[m]).map(Number))});
+    save();renderSchedule();
+    msg('pullMsg','已帶入課程日期。人數、人次請由平台出席資料匯入或手填。',0,1);
+  }catch(e){msg('pullMsg','讀取失敗：'+e.message,1)}
+};
+
+/* ---------- 共用 ---------- */
+function msg(id,t,err,ok){var el=$(id);el.textContent=t;el.className='msg'+(err?' err':ok?' ok':'')}
+function copyText(t,tip){
+  var done=function(){$('saved').textContent=tip||'已複製'};
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done,fb)}else fb();
+  function fb(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){alert('複製失敗')}a.remove()}
+}
+
+/* ---------- 初始化 ---------- */
+function init(){
+  load();
+  var ys=[];for(var y=thisRoc+1;y>=thisRoc-3;y--)ys.push(y);
+  Object.keys(S.years).forEach(function(y){if(ys.indexOf(+y)<0)ys.push(+y)});
+  ys.sort(function(a,b){return b-a});
+  $('year').innerHTML=ys.map(function(y){return '<option>'+y+'</option>'}).join('');
+  $('year').value=S.ui.year||thisRoc;
+  var mo='';for(var m=1;m<=12;m++)mo+='<option value="'+m+'">'+m+'月</option>';
+  $('month').innerHTML=mo;$('rStart').innerHTML=mo;
+  var nowM=new Date().getMonth()+1;
+  $('range').value=S.ui.range||('q'+Math.ceil(nowM/3));
+  $('month').value=S.ui.month||nowM;
+  $('dfmt').value=S.ui.dfmt||'md';
+  $('rStart').value=S.ui.rStart||Math.max(1,nowM-2);
+  $('rQ').value=S.ui.rQ||(Math.ceil(nowM/3)%4+1);
+  $('rYear').value=S.ui.rYear||(nowM>=10?thisRoc+1:thisRoc);
+  $('rMade').value=S.ui.rMade||'';$('rFill').value=S.ui.rFill||'';
+  $('month').style.display=$('range').value==='m'?'':'none';
+
+  $('setBox').innerHTML=SET_FIELDS.map(function(f){return '<label>'+f[1]+'<input data-set="'+f[0]+'" value="'+esc(S.settings[f[0]])+'"></label>'}).join('');
+  $('setBox').addEventListener('input',function(e){var k=e.target.dataset.set;if(k){S.settings[k]=e.target.value;save();renderRice()}});
+
+  ['year','range','month','dfmt','rStart','rQ','rYear','rMade','rFill'].forEach(function(id){
+    $(id).addEventListener('change',function(){
+      S.ui[id]=$(id).value;
+      if(id==='dfmt'){Object.keys(S.years).forEach(function(y){SVCS.forEach(function(s){var o=S.years[y][s.k];if(o)Object.keys(o).forEach(function(m){o[m].dates=reformatDates(o[m].dates)})})})}
+      $('month').style.display=$('range').value==='m'?'':'none';
+      save();renderSchedule();renderRice();
+    });
+  });
+  renderSchedule();renderRice();
+  if(S._needSave){delete S._needSave;save();}
+}
+/* cloud-store.js 從雲端回填後重新載入 */
+window.addEventListener('storage',function(e){if(e.key===KEY){load();renderSchedule();renderRice()}});
+window.addEventListener('lz-cloud-synced',function(){load();renderSchedule();renderRice()});
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
+</body>
+</html>

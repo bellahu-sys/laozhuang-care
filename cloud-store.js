@@ -23,7 +23,8 @@
     'lz_doc_assoc_pool': '公文編號：協會常用文件',
     'laozhuang_weekly_courses': '月報表套印：每週固定課表',
     'lz_rate_cfg_sal_teachers': '講師鐘點費：薪資勾選講師',
-    'lz_rate_cfg_reb_teachers': '講師鐘點費：核銷勾選講師'
+    'lz_rate_cfg_reb_teachers': '講師鐘點費：核銷勾選講師',
+    'lz_monthly_quarter_stats_v1': '每月每季固定統計：期程表與米糧需求表'
   };
   var SYNC_PREFIX = {
     'lz_care_quarter_stats_': '關懷每季核銷：實際支出',
