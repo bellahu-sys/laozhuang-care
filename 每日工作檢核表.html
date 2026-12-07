@@ -2052,7 +2052,11 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const btn = ev.target.closest('button');
     if (!btn) return;
     const it = itemOfEl(btn);
-    if (!it) return;
+    if (!it) {
+      // 畫面上殘留、資料裡已不存在的列：按 ✕ 直接重繪移除
+      if (btn.dataset.del) { btn.blur(); renderItems(); renderFlowEditor(true); }
+      return;
+    }
     if (btn.dataset.wd) {
       const d = parseInt(btn.dataset.wd, 10);
       it.days = (it.days || []).includes(d) ? it.days.filter(x => x !== d) : [...(it.days || []), d].sort();
@@ -2066,10 +2070,13 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       renderItems(); saveWorkItemsSoon(800);
     } else if (btn.dataset.del) {
       if (!confirm(`確定要刪除「${it.label || '(未命名)'}」嗎？\n（過去的勾選紀錄會保留在雲端，但不再顯示）`)) return;
-      workItems = workItems.filter(x => x !== it);
+      const delId = it.id;
+      workItems = workItems.filter(x => x !== it && x.id !== delId);   // 同代號的重複列一併刪除
       // 舊版定期提醒轉來的週期項目：一併刪除原提醒
       if (it.taskId && !String(it.taskId).startsWith('wk_') && remCfg) remCfg.tasks = (remCfg.tasks || []).filter(t => t.id !== it.taskId);
-      renderAll(); renderFlowEditor(true); saveWorkItemsNow();
+      btn.blur();   // 按鈕仍有焦點時 renderAll 會略過重繪，造成刪除後列還留在畫面上
+      renderAll(); renderItems(); renderFlowEditor(true); saveWorkItemsNow();
+      itemMsg(`已刪除「${it.label || '(未命名)'}」`);
     }
   });
   // 拖曳表頭右邊的細線調整欄寬；雙擊還原該欄
@@ -2273,8 +2280,11 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   function renderAll() {
     renderAllButItems();
     // 正在表格內打字時不要重繪，以免游標跳掉
+    // 只有在文字格、下拉選單裡輸入時才略過；按鈕、勾選框有焦點時照常重繪
     const ae = document.activeElement;
-    if (!(ae && ae.closest && ae.closest('#tblItems'))) renderItems();
+    const typing = ae && ae.closest && ae.closest('#tblItems') &&
+      (ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || (ae.tagName === 'INPUT' && !['checkbox', 'button'].includes(ae.type)));
+    if (!typing) renderItems();
   }
 
   // ===== 分頁與日期 =====
