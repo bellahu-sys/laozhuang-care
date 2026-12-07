@@ -24,6 +24,7 @@ window.LZ_REGISTRY = {
     course: { main: '#3b5f80', dark: '#284763', bg: '#edf2f7', border: '#d2dde8', badgeBg: '#e2eaf2', badgeText: '#284763', hotBg: '#edf2f7', hotBorder: '#b5c7d9', tint: '#fafbfd' },
     print: { main: '#7b6f98', dark: '#574d73', bg: '#f3f1f7', border: '#dcd7e8', badgeBg: '#e9e5f1', badgeText: '#574d73', hotBg: '#f3f1f7', hotBorder: '#c6bedb', tint: '#fbfafd' },
     reimburse: { main: '#b0646e', dark: '#86434d', bg: '#f9eff0', border: '#ecd4d7', badgeBg: '#f4e2e4', badgeText: '#86434d', hotBg: '#f9eff0', hotBorder: '#ddb3b9', tint: '#fdfafa' },
+    system: { main: '#64707d', dark: '#454f5a', bg: '#f0f2f4', border: '#d6dbe0', badgeBg: '#e5e8eb', badgeText: '#454f5a', hotBg: '#f0f2f4', hotBorder: '#bcc4cc', tint: '#fafbfb' },
   },
 
   /* ===== 二、每一頁的名稱與說明 ===== */
@@ -77,6 +78,7 @@ window.LZ_REGISTRY = {
     outcomeReport: { file: '計畫成果報告.html', name: '計畫成果報告', desc: '關懷據點、多元創新方案、伯公計畫的年度成果報告：關懷月報表數據自動加總帶入受益人數，成果照片上傳，一鍵列印或匯出 Word；可複製前一年度或預設範本，並產生 AI 撰寫資料包。', badge: '年度成果報告 ＋ 照片', hot: true },
     periodStats: { file: '每月每季固定統計.html', name: '每月每季固定統計', desc: '每月／每季服務期程表（關懷訪視、電話問安、健康促進、共餐、延緩失能的日期與人數人次）與餐飲服務糧食救助需求表；可匯入平台出席 Excel 自動計算，一鍵複製貼上或匯出 Excel。', badge: '期程表 ＋ 米糧需求表', hot: true },
     planGuide: { file: '計畫核銷說明.html', name: '計畫核銷說明', desc: '整理關懷、長照、延緩、多元、伯公等各計畫的申請方式、核定金額、核銷送件份數、注意事項與承辦聯絡方式，可直接修改並存雲端，方便交接。', badge: '各計畫核銷說明＋交接', hot: true },
+    sysSettings: { file: '系統設定.html', name: '系統設定', desc: '安裝 App（電腦／手機）、打包下載與資料庫備份等系統相關設定，集中在這一頁。', badge: '安裝 App ＋ 備份', hot: true },
     handover: { file: '交接打包.html', name: '交接打包', desc: '填寫交接單，一鍵把系統程式檔、全部雲端資料（JSON＋Excel 總表）與本機設定打包成 .zip 下載到本地端；可設定雲端每天自動快照與定時下載備份到這台電腦。', badge: '交接打包 ＋ 定時備份', hot: true },
   },
 
@@ -111,7 +113,6 @@ window.LZ_REGISTRY = {
           'supplies',
           'repairs',
           'property',
-          'handover',
         ] },
       ]
     },
@@ -204,6 +205,16 @@ window.LZ_REGISTRY = {
         ] },
       ]
     },
+    {
+      // navMenu: false → 不在導覽列另開下拉選單，改由導覽列右側「系統設定」按鈕進入
+      key: 'system', title: '六、系統設定', short: '系統設定', tag: 'System', navMenu: false,
+      tabs: [
+        { key: 'main', title: '', items: [
+          'sysSettings',
+          'handover',
+        ] },
+      ]
+    },
   ],
 
   /* ===== 四、第二列「快速切換」分組 ===== */
@@ -215,7 +226,8 @@ window.LZ_REGISTRY = {
     { key: 'care', title: '關懷核銷', from: ['reimburse:care', 'reimburse:guide'] },
     { key: 'ltc', title: '長照與延緩核銷', from: ['reimburse:ltc_delay', 'reimburse:guide'] },
     { key: 'multi', title: '多元核銷', from: ['reimburse:multi', 'reimburse:guide'] },
-    { key: 'bogong', title: '伯公核銷', from: ['reimburse:bogong', 'reimburse:guide'] }
+    { key: 'bogong', title: '伯公核銷', from: ['reimburse:bogong', 'reimburse:guide'] },
+    { key: 'system', title: '系統設定', from: ['system'] }
   ]
 };
 
@@ -223,7 +235,7 @@ window.LZ_REGISTRY = {
 (function (R) {
   'use strict';
   // 區塊 key → 首頁 CSS 類別
-  R.sectionClass = { personnel: 'section-1', admin: 'section-2', course: 'section-3', print: 'section-print', reimburse: 'section-4' };
+  R.sectionClass = { personnel: 'section-1', admin: 'section-2', course: 'section-3', print: 'section-print', reimburse: 'section-4', system: 'section-5' };
 
   // 把清單裡的一個項目（頁面代號或覆寫物件）整理成完整資料
   R.resolve = function (item) {
@@ -270,7 +282,7 @@ window.LZ_REGISTRY = {
 
   // 上方導覽列下拉選單：每個區塊一個選單，每個（未隱藏的）分頁一欄
   R.navZones = function () {
-    return R.sections.map(function (s) {
+    return R.sections.filter(function (s) { return s.navMenu !== false; }).map(function (s) {
       return {
         key: s.key, label: s.short || s.title, color: R.colors[s.key],
         cols: s.tabs.filter(function (t) { return !t.navHide; }).map(function (t) {

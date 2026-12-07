@@ -4,6 +4,8 @@
  * 選單與快速切換列的名稱、順序、顏色，全部來自 pages.js（window.LZ_REGISTRY）。
  * 要改標籤或增減頁面，只改 pages.js，不必改本檔。
  * 若某一頁不想顯示，可在 <body> 加上 data-lz-nav="off"。
+ * 右側「系統設定」按鈕通往 系統設定.html（安裝 App、打包下載與資料庫備份都在那一頁）；
+ * pwa.js 原本放在導覽列的「安裝 App」按鈕會自動隱藏，改到 系統設定.html 安裝。
  * 另會自動載入 reminders.js（提醒）、text-mode.js（文字模式，方便複製）與 pwa.js（手機 App 安裝）。
  */
 (function () {
@@ -38,9 +40,14 @@
 
   /* ========== 從 pages.js 取得選單與快速切換列資料 ========== */
   var ZONES = [], QUICK = [];
+  var SYS_PAGE = '系統設定.html', SYS_FILES = [SYS_PAGE];
   function loadRegistry() {
     var R = window.LZ_REGISTRY;
     if (!R) return;
+    var sysSec = R.section && R.section('system');
+    if (sysSec) sysSec.tabs.forEach(function (t) {
+      t.items.forEach(function (it) { var r = R.resolve(it); if (r && SYS_FILES.indexOf(r.file) < 0) SYS_FILES.push(r.file); });
+    });
     ZONES = R.navZones().map(function (z) {
       return { key: z.key, label: z.label, color: z.color, cols: z.cols.map(function (c) {
         return { title: c.title, items: c.items.map(function (i) { return [i.file, i.short, z.key]; }) };
@@ -144,6 +151,9 @@
     '#lz-nav .lz-btn.active{background:#3b5f80;color:#f5ecd9}',
     '#lz-nav .lz-caret{font-size:.7em;margin-left:5px;opacity:.6}',
     '#lz-nav #lz-remind-btn{border-color:#c6d1dc}',
+    '#lz-nav #lz-sys-btn{border-color:#c6d1dc}',
+    '#lz-nav #lz-sys-btn.active{border-color:#3b5f80}',
+    '[data-lz-pwa-hidden]{display:none!important}',
     '#lz-nav #lz-remind-btn .lz-badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#e4f06e;color:#23303d;font-size:.78rem;font-weight:700;line-height:1.5;text-align:center}',
     '#lz-nav #lz-remind-btn.has-urgent .lz-badge{background:#b0646e;color:#fff}',
     '#lz-nav #lz-memo-btn{background:#a7804f;border-color:#a7804f;color:#fff}',
@@ -269,6 +279,16 @@
       if (window.LZ_REMIND) window.LZ_REMIND.open();
       else alert('提醒功能尚未載入。\n請確認 reminders.js 與本頁放在同一個資料夾，並按 Ctrl+F5 重新整理。');
     });
+    // 「系統設定」：放在原本「安裝 App」的位置（安裝 App、打包下載、資料庫備份都在系統設定.html）
+    var sItem = el('div', 'lz-item');
+    var sBtn = el('a', 'lz-btn' + (SYS_FILES.indexOf(CUR) >= 0 ? ' active' : ''), '系統設定');
+    sBtn.id = 'lz-sys-btn';
+    sBtn.href = SYS_PAGE;
+    sBtn.title = '安裝 App、打包下載與資料庫備份';
+    sBtn.setAttribute('data-lz-owned', '1');
+    sItem.appendChild(sBtn);
+    menu.appendChild(sItem);
+
     rItem.style.display = 'inline-flex';
     rItem.style.gap = '4px';
     rItem.appendChild(mBtn);
@@ -366,9 +386,31 @@
       document.head.appendChild(ts);
     }
 
+    hidePwaInstall();
+    if (window.MutationObserver) {
+      var pwaTimer = null;
+      new MutationObserver(function () {
+        if (pwaTimer) return;
+        pwaTimer = setTimeout(function () { pwaTimer = null; hidePwaInstall(); }, 50);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+
     hideOldBars();
     setTimeout(hideOldBars, 600);
     setTimeout(hideOldBars, 2000);
+  }
+
+  /* ========== 隱藏 pwa.js 自動加的「安裝 App」按鈕（改到 系統設定.html 安裝） ========== */
+  // 只隱藏不刪除：系統設定.html 的安裝按鈕會借用它（標記 data-lz-pwa-hidden）
+  function hidePwaInstall() {
+    var list = document.querySelectorAll('button,a,[role="button"]');
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      if (b.hasAttribute('data-lz-pwa-hidden') || b.hasAttribute('data-lz-owned')) continue;
+      if (b.closest('[data-lz-keep-install]')) continue;
+      var t = (b.textContent || '').replace(/\s+/g, ' ').trim();
+      if (t.length <= 20 && /安裝\s*App/i.test(t)) b.setAttribute('data-lz-pwa-hidden', '1');
+    }
   }
 
   /* ========== 隱藏各頁原本自帶的舊導覽列與舊快速切換列 ========== */
