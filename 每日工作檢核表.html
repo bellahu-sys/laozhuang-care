@@ -241,7 +241,13 @@
     .del-btn { border: none; background: none; color: #be123c; cursor: pointer; font-size: 0.9rem; padding: 4px 8px; }
     .next-cell { font-size: 0.8rem; white-space: nowrap; padding: 0 6px !important; }
     .freq-sel { font-weight: bold; }
-    table.xl th.c-sched, table.xl td.c-sched { width: 168px; max-width: 168px; }
+    /* 可拖曳調整欄寬（寬度記在各電腦，會跟著雲端同步） */
+    table.xl.rs { table-layout: fixed; }
+    table.xl.rs td { overflow: hidden; }
+    table.xl .col-rs { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; z-index: 3; }
+    table.xl .col-rs::after { content: ""; position: absolute; top: 20%; bottom: 20%; left: 4px; width: 1px; background: #94a3b8; }
+    table.xl .col-rs:hover, table.xl .col-rs.on { background: rgba(37,99,235,0.25); }
+    body.col-dragging, body.col-dragging * { cursor: col-resize !important; user-select: none !important; }
     table.xl td.c-sched .sched { gap: 2px 3px; }
     table.xl select.cat-sel { cursor: pointer; }
     /* 工作事項表：每種頻率一張表，各自只顯示需要的欄位 */
@@ -425,8 +431,10 @@
           <div class="ib-right">
             <button type="button" class="btn btn-accent btn-sm" onclick="addItemRow()">＋ 新增一列</button>
             <details class="ib-more" id="ibMore">
-              <summary class="btn btn-outline btn-sm">匯出／備份 ▾</summary>
+              <summary class="btn btn-outline btn-sm">匯出／備份／欄寬 ▾</summary>
               <div class="ib-menu">
+                <button type="button" onclick="closeIbMore(); resetColW()">還原預設欄寬<small>表頭右邊細線可拖曳調整</small></button>
+                <div class="ib-sep"></div>
                 <button type="button" onclick="closeIbMore(); exportItemsExcel()">匯出 Excel<small>Excel 2007 可直接開啟</small></button>
                 <div class="ib-sep"></div>
                 <button type="button" onclick="closeIbMore(); exportBackup()">下載備份檔<small>存成 .json，放在自己電腦</small></button>
@@ -452,6 +460,8 @@
         一定要當天處理的工作再勾「必辦」（表格「跳出提醒」右邊那欄）：到期當天起（含逾期）導覽列會出現紅橘閃爍按鈕、每次開頁面都跳出，完成才會消失。每週固定的必辦事項，請把頻率選「週期」、每 1 週，起始日選那一週的星期幾。<br>
         延緩課程的出席率、前測、後測不用在這裡設定，系統會跟著行事曆的延緩課程自動提醒；天數在下方「提醒規則設定」修改。<br>
         分類是各頻率分開的：每週、每月、每季、每年、週期、注意事項各有自己的分類，在「管理分類」改名或刪除只影響該頻率；每日是流程，不分類，依時間排列。<br>
+        欄寬：把滑鼠移到表頭右邊的細線，按住左右拖曳即可調整，每種頻率分開記住；雙擊細線還原該欄，「匯出／備份／欄寬」選單可全部還原。<br>
+        改頻率：在「頻率」欄直接選新的頻率（例如週期改成每年），這一列會移到新的頻率表，畫面會跟著切過去，再補上日期即可。<br>
         小技巧：在「工作事項」格貼上多行文字（例如從 Excel 複製一欄），會自動拆成多列；按 Enter 移到下一列同一格。
       </div>
       </details>
@@ -1818,14 +1828,25 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     c.push('del');
     return f === 'memo' ? c.filter(k => k !== 'sched') : c;
   }
-  const COL_HEAD = {
-    ord: '<th style="width:58px;">順序</th>', active: '<th style="width:46px;">啟用</th>', freq: '<th style="width:86px;">頻率</th>',
-    sched: '<th class="c-sched">時間／日期</th>', cat: '<th style="width:130px;">分類</th>',
-    label: '<th style="min-width:280px;">工作事項</th>', note: '<th style="min-width:280px;">說明</th>',
-    lead: '<th style="width:62px;">提前(天)</th>', remind: '<th style="width:62px;">跳出提醒</th>',
-    must: '<th style="width:54px;" title="到期當天起在導覽列閃爍，完成才消失">必辦</th>', next: '<th style="width:120px;">下次到期</th>',
-    del: '<th style="width:44px;"></th>'
+  const COL_TITLE = {
+    ord: '順序', active: '啟用', freq: '頻率', sched: '時間／日期', cat: '分類', label: '工作事項', note: '說明',
+    lead: '提前(天)', remind: '跳出提醒', must: '必辦', next: '下次到期', del: ''
   };
+  // 預設欄寬（0＝自動分配剩下的寬度）
+  const COL_W = { ord: 58, active: 46, freq: 86, sched: 168, cat: 130, label: 0, note: 0, lead: 62, remind: 62, must: 54, next: 120, del: 44 };
+  let colW = {};
+  try { colW = JSON.parse(localStorage.getItem('lz_items_colw') || '{}') || {}; } catch (e) { colW = {}; }
+  function saveColW() { try { localStorage.setItem('lz_items_colw', JSON.stringify(colW)); } catch (e) {} }
+  function colWidth(f, k) { const v = colW[f + ':' + k]; return v ? v : COL_W[k]; }
+  function resetColW() { colW = {}; saveColW(); renderItems(); itemMsg('已還原預設欄寬'); }
+  function colHead(k) {
+    const tip = k === 'must' ? ' title="到期當天起在導覽列閃爍，完成才消失"' : '';
+    const rs = k === 'del' ? '' : '<span class="col-rs" title="拖曳調整欄寬，雙擊還原這一欄"></span>';
+    return `<th data-col="${k}"${tip}>${COL_TITLE[k]}${rs}</th>`;
+  }
+  function colGroup(f, cols) {
+    return '<colgroup>' + cols.map(k => { const w = colWidth(f, k); return `<col data-col="${k}"${w ? ` style="width:${w}px"` : ''}>`; }).join('') + '</colgroup>';
+  }
 
   function renderItems() {
     const box = document.getElementById('tblItems');
@@ -1866,7 +1887,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       html += `<div class="fgrp ${kindCls}${open ? ' open' : ''}" data-fg="${f}"><span class="fg-arrow">▶</span>${FREQ[f]}<small>${sub.length} 項・${FREQ_DESC[f]}</small></div>`;
       if (open) {
         const minW = REMINDABLE[f] ? 1180 : 820;
-        html += `<div class="table-wrap"><table class="grid xl" style="min-width:${minW}px;"><thead><tr>${cols.map(k => COL_HEAD[k]).join('')}</tr></thead><tbody>` +
+        html += `<div class="table-wrap"><table class="grid xl rs" data-fr="${f}" style="min-width:${minW}px;">${colGroup(f, cols)}<thead><tr>${cols.map(colHead).join('')}</tr></thead><tbody>` +
           sub.map((it, i) => `<tr data-id="${escapeHtml(it.id)}" data-fr="${it.freq}" class="${isOn(it) ? '' : 'inactive'}">${cols.map(k => cell(k, it, i, sub.length)).join('')}</tr>`).join('') +
           '</tbody></table></div>';
       }
@@ -1931,6 +1952,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       saveWorkItemsSoon(1200);
     }
   });
+  let movedId = null;
   tblItems.addEventListener('change', ev => {
     const el = ev.target, it = itemOfEl(el);
     if (!it || !el.dataset.f) return;
@@ -1942,9 +1964,27 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     }
     else if (f === 'must') { it.must = el.checked; if (el.checked && !it.remind) { it.remind = true; rerender = true; } }
     else if (f === 'freq') {
-      it.freq = el.value; applyFreqDefaults(it);
+      const old = it.freq;
+      it.freq = el.value;
+      if (old === 'cycle' && it.freq !== 'cycle') {
+        // 週期改成每年：沿用原本的起始日當作每年日期，之後可再修改
+        if (it.freq === 'yearly' && (!Array.isArray(it.dates) || !it.dates.length) && it.anchor) it.dates = [[+it.anchor.slice(5, 7), +it.anchor.slice(8, 10)]];
+        // 舊版定期提醒轉來的項目：一併移除原提醒，避免繼續用週期跳出
+        if (it.taskId && !String(it.taskId).startsWith('wk_') && remCfg) remCfg.tasks = (remCfg.tasks || []).filter(t => t.id !== it.taskId);
+        delete it.taskId;
+      }
+      applyFreqDefaults(it);
       if (hasCat(it.freq) && it.cat && !catsOf(it.freq).includes(it.cat)) catsOf(it.freq).push(it.cat);
       rerender = true;
+      // 目前只看某個頻率時，跟著切到新的頻率，才看得到移過去的這一列
+      if (!el.closest('#flowEditor') && old !== it.freq) {
+        if (itemFilter.freq && itemFilter.freq !== it.freq) {
+          itemFilter.freq = it.freq;
+          try { localStorage.setItem('lz_work_filter_freq', itemFilter.freq); } catch (e) {}
+        }
+        fgClosed[it.freq] = false; saveFg();
+        movedId = it.id;
+      }
     }
     else if (f === 'day' || f === 'interval') it[f] = Math.max(1, parseInt(el.value, 10) || 1);
     else if (f === 'qm') { const v = parseInt(el.value, 10); it.qm = isNaN(v) ? 3 : Math.min(3, Math.max(0, v)); rerender = true; }
@@ -1966,6 +2006,16 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     else if (f === 'label' || f === 'note') it[f] = el.value.trim();
     if (rerender) renderItems();
     else if (f === 'active') el.closest('tr').classList.toggle('inactive', !el.checked);
+    if (movedId) {
+      const row = document.querySelector(`#tblItems tr[data-id="${CSS.escape(movedId)}"]`);
+      if (row) {
+        row.scrollIntoView({ block: 'center' });
+        const inp = row.querySelector('.c-sched input, .c-sched select');
+        if (inp) inp.focus();
+      }
+      itemMsg(`已移到「${FREQ[it.freq]}」，請確認日期${it.freq === 'yearly' ? '（可輸入多個，例如 9/1 或 3/1、6/1）' : ''}。`);
+      movedId = null;
+    }
     if (f === 'time' && el.closest('#flowEditor')) setTimeout(() => renderFlowEditor(false), 0);
     if (f === 'freq' && el.closest('#flowEditor')) setTimeout(() => renderFlowEditor(true), 0);
     saveWorkItemsSoon(300);
@@ -1997,6 +2047,34 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       renderAll(); renderFlowEditor(true); saveWorkItemsNow();
     }
   });
+  // 拖曳表頭右邊的細線調整欄寬；雙擊還原該欄
+  document.getElementById('tblItems').addEventListener('mousedown', ev => {
+    const h = ev.target.closest('.col-rs');
+    if (!h) return;
+    ev.preventDefault();
+    const th = h.closest('th'), tbl = th.closest('table'), k = th.dataset.col, f = tbl.dataset.fr;
+    const col = tbl.querySelector(`col[data-col="${k}"]`);
+    const startX = ev.clientX, startW = th.offsetWidth;
+    // 自動寬度的欄位先固定成目前寬度，拖曳時其他欄才不會跳動
+    tbl.querySelectorAll('thead th').forEach(t => { const c = tbl.querySelector(`col[data-col="${t.dataset.col}"]`); if (c && !c.style.width) c.style.width = t.offsetWidth + 'px'; });
+    h.classList.add('on'); document.body.classList.add('col-dragging');
+    let w = startW;
+    const move = e => { w = Math.max(36, startW + e.clientX - startX); col.style.width = w + 'px'; };
+    const up = () => {
+      document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+      h.classList.remove('on'); document.body.classList.remove('col-dragging');
+      colW[f + ':' + k] = Math.round(w); saveColW();
+      tbl.querySelectorAll('textarea').forEach(autoSize);
+    };
+    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+  });
+  document.getElementById('tblItems').addEventListener('dblclick', ev => {
+    const h = ev.target.closest('.col-rs');
+    if (!h) return;
+    const th = h.closest('th'), f = th.closest('table').dataset.fr;
+    delete colW[f + ':' + th.dataset.col]; saveColW(); renderItems();
+  });
+
   // Enter → 下一列同一格；在「工作事項」貼上多行 → 拆成多列
   tblItems.addEventListener('keydown', ev => {
     const el = ev.target;
