@@ -3,208 +3,171 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>每日菜單管理與採購估算中心 - 老庄社區照顧關懷據點</title>
+  <title>每日菜單管理</title>
   <script src="config.js"></script>
   <script src="cloud-store.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    :root { --primary: #2c5e4f; --bg: #f1f5f9; --border: #cbd5e1; --text: #1e293b; }
-    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
-
-    .container {
-      max-width: 1120px; margin: 0 auto 30px auto; background: #fff;
-      padding: 24px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    :root{
+      --bg:#e4eaf0; --card:#edf1f5; --card2:#f4f7fa; --line:#c9d3dd; --ink:#23303d; --sub:#5d6c7b;
+      --accent:#3b5f80;
+      --care:#4f7d66; --care-dark:#355a48; --care-bg:#e6efe9; --care-soft:#d2e3d8;
+      --ltc:#4b6a9b; --ltc-dark:#30496f; --ltc-bg:#e5ebf4; --ltc-soft:#cfdbeb;
+      --ok:#2f7a52; --bad:#b04545; --warn:#a0652a;
     }
-    h1 { color: var(--primary); font-size: 1.38rem; margin: 0 0 16px 0; border-bottom: 2px solid var(--primary); padding-bottom: 10px; }
-    h2 { color: var(--primary); font-size: 1.12rem; margin: 0 0 12px 0; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft JhengHei","微軟正黑體",sans-serif}
+    .wrap{max-width:1240px;margin:0 auto;padding:1rem 1rem 3rem}
+    h1{font-size:1.45rem;margin:.3rem 0 .8rem;letter-spacing:.05em}
+    h2{font-size:1.1rem;margin:0 0 .6rem}
+    select,input[type=text],input[type=number]{font-family:inherit;font-size:.95rem;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:.3rem .5rem}
+    button{font-family:inherit;font-size:.92rem;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--card2);color:var(--ink);padding:.35rem .8rem}
+    button:hover{filter:brightness(.96)}
+    .btn-pri{background:var(--accent);border-color:var(--accent);color:#f4f7fa;font-weight:bold}
+    .btn-care{background:var(--care);border-color:var(--care);color:#fff}
+    .btn-ltc{background:var(--ltc);border-color:var(--ltc);color:#fff}
+    .sm{font-size:.82rem;padding:.15rem .55rem}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem}
+    .bar{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.6rem .9rem;margin-bottom:.8rem}
+    .grow{flex:1}
+    .hint{font-size:.85rem;color:var(--sub);line-height:1.55}
 
-    .toolbar {
-      display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
-      margin-bottom: 18px; background: #f8fafc; padding: 12px 15px; border-radius: 6px; border: 1px solid var(--border);
-    }
-    select, input[type="text"], input[type="number"], textarea {
-      padding: 7px 10px; border: 1px solid var(--border); border-radius: 4px; font-size: 0.95rem;
-    }
-    button.btn {
-      padding: 8px 15px; border: none; border-radius: 5px; font-weight: bold;
-      cursor: pointer; font-size: 0.94rem; transition: background 0.15s;
-    }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover { background: #1e4237; }
-    .btn-amber { background: #d97706; color: #fff; }
-    .btn-amber:hover { background: #b45309; }
-    .btn-blue { background: #2563eb; color: #fff; }
-    .btn-blue:hover { background: #1d4ed8; }
-    .btn-sec { background: #64748b; color: #fff; }
-    .btn-sec:hover { background: #475569; }
-    .btn-sm { padding: 4px 10px; font-size: 0.85rem; }
+    /* 上半：登錄＋本月一覽 */
+    .top{display:grid;grid-template-columns:minmax(320px,5fr) 7fr;gap:.9rem;margin-bottom:1rem}
+    @media (max-width:900px){.top{grid-template-columns:1fr}}
+    .day-status{border-radius:8px;padding:.6rem .8rem;margin-bottom:.8rem;font-size:.95rem;line-height:1.5}
+    .day-status.saved{background:#dcebe2;border:1px solid #a9cdb7;color:#24543a}
+    .day-status.empty{background:#efe6d8;border:1px solid #d9c3a0;color:#6e4e22}
+    .day-status b{font-size:1.05rem}
+    .frm label{display:block;font-size:.88rem;color:var(--sub);margin:.5rem 0 .2rem}
+    .frm input[type=text]{width:100%}
+    .flex{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+    .list{max-height:22rem;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card2)}
+    table.menu{width:100%;border-collapse:collapse;font-size:.9rem}
+    table.menu th{position:sticky;top:0;background:#dbe3ea;font-weight:normal;padding:.35rem;border-bottom:1px solid var(--line)}
+    table.menu td{padding:.35rem .45rem;border-bottom:1px solid #dde4eb;vertical-align:top}
+    table.menu tr.sel td{background:#e8dcc4}
+    table.menu tr.flash td{background:#cfe6d7;transition:background 1.2s}
+    table.menu tr{cursor:pointer}
+    table.menu tr:hover td{background:#e3e9ef}
+    .count{font-size:.85rem;color:var(--sub)}
 
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 20px; }
-    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
-
-    .card {
-      background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 16px;
-    }
-    .form-row { margin-bottom: 12px; display: flex; flex-direction: column; gap: 5px; }
-    .form-inline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-
-    table.data-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    table.data-table th, table.data-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; font-size: 0.94rem; }
-    table.data-table th { background: #e2e8f0; text-align: center; color: #1e293b; }
-    table.data-table tr:nth-child(even) { background: #f8fafc; }
-
-    .budget-table { width: 100%; border-collapse: collapse; margin: 8px 0 10px 0; font-size: 0.86rem; }
-    .budget-table th, .budget-table td { border: 1px solid var(--border); padding: 5px 7px; vertical-align: middle; }
-    .budget-table th { background: #e2e8f0; text-align: center; }
-    .budget-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
-    .budget-table tr.sec td { background: #f1f5f9; font-weight: bold; color: var(--primary); }
-    .budget-table tr.key td { font-weight: bold; }
-    .budget-table tr.ref td { color: #64748b; font-size: 0.8rem; }
-    .budget-table input.target-input { width: 92px; text-align: right; font-weight: bold; background: #fffbeb; padding: 4px 6px; border-color: #94a3b8; }
-    .range-hint { display: block; text-align: right; font-size: 0.75rem; color: #64748b; font-weight: normal; margin-top: 2px; }
-    .range-hint.bad { color: #dc2626; font-weight: bold; }
-    .src-note { font-size: 0.8rem; color: #64748b; }
-    .budget-notes { font-size: 0.82rem; color: #92400e; line-height: 1.55; }
-    .badge-warn { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; padding: 6px 10px; border-radius: 5px; font-size: 0.88rem; font-weight: bold; display: none; margin-top: 8px; }
-    .hint { font-size: 0.88rem; color: #475569; line-height: 1.5; }
-
+    /* 下半：食材收據估算 */
+    .settings{display:flex;flex-wrap:wrap;gap:.6rem 1.4rem;align-items:center;font-size:.9rem;margin-bottom:.7rem}
+    .settings input{width:7rem;text-align:right}
+    .blk{border-radius:10px;margin:.8rem 0;overflow:hidden;border:1px solid}
+    .blk .hd{padding:.55rem .9rem;color:#fff;font-weight:bold;display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+    .blk .hd .rule{font-weight:normal;font-size:.88rem;opacity:.95}
+    .blk.care{border-color:var(--care);background:var(--care-bg)} .blk.care .hd{background:var(--care)}
+    .blk.ltc{border-color:var(--ltc);background:var(--ltc-bg)} .blk.ltc .hd{background:var(--ltc)}
+    table.bud{width:100%;border-collapse:collapse;font-size:.92rem}
+    table.bud th,table.bud td{padding:.4rem .55rem;border-bottom:1px solid rgba(0,0,0,.08)}
+    table.bud th{font-weight:normal;color:var(--sub);text-align:right;background:rgba(255,255,255,.35)}
+    table.bud th:first-child,table.bud td:first-child{text-align:left}
+    table.bud td.src{font-size:.78rem;color:var(--sub);width:16rem}
+    table.bud td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+    table.bud .cur{background:rgba(255,255,255,.55)}
+    table.bud th.cur{color:var(--ink);font-weight:bold}
+    table.bud th.q,table.bud td.q{border-left:2px solid rgba(0,0,0,.15)}
+    table.bud tr.key td{font-weight:bold}
+    table.bud tr.calc td{font-size:.8rem;color:var(--sub);font-weight:normal}
+    table.bud input{width:6.5rem;text-align:right;font-weight:bold;background:#fffdf6}
+    table.bud input.bad{border-color:var(--bad);color:var(--bad)}
+    .rng{display:block;font-size:.74rem;color:var(--sub);font-weight:normal}
+    .rng.bad{color:var(--bad);font-weight:bold}
+    .gap-ok{color:var(--ok)} .gap-need{color:var(--bad)} .gap-over{color:var(--warn)}
+    .blk.care .key td:first-child{color:var(--care-dark)} .blk.ltc .key td:first-child{color:var(--ltc-dark)}
+    .notes{font-size:.85rem;color:#7a4e1f;line-height:1.6;margin-top:.4rem}
+    .warnbox{display:none;background:#f6e3e3;border:1px solid #e0b4b4;color:var(--bad);border-radius:8px;padding:.5rem .8rem;font-size:.9rem;font-weight:bold;margin-top:.5rem}
+    .ai{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:.8rem;padding-top:.8rem;border-top:1px dashed var(--line)}
   </style>
   <script src="nav.js" defer></script>
 </head>
 <body>
+<div class="wrap">
+  <h1>每日菜單管理</h1>
 
-<div class="container">
-  <h1>每日菜單管理與採購估算中心</h1>
-
-  <div class="toolbar">
-    <label><strong>選擇民國年：</strong>
-      <select id="rocYearSelect" onchange="loadMenuData()">
-        <option value="115">115 年 (2026)</option>
-        <option value="116">116 年 (2027)</option>
-        <option value="117">117 年 (2028)</option>
-      </select>
-    </label>
-    <label><strong>選擇月份：</strong>
-      <select id="monthSelect" onchange="loadMenuData()">
-        <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option>
-        <option value="4">4 月</option><option value="5">5 月</option><option value="6">6 月</option>
-        <option value="7">7 月</option><option value="8">8 月</option><option value="9">9 月</option>
-        <option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
-      </select>
-    </label>
-    <span id="statusText" style="font-weight:bold; color:#166534;"></span>
+  <div class="bar">
+    <label>年度 <select id="rocYearSelect" onchange="loadMenuData()">
+      <option value="115">115 年</option><option value="116">116 年</option><option value="117">117 年</option>
+    </select></label>
+    <label>月份 <select id="monthSelect" onchange="loadMenuData()">
+      <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option>
+      <option value="4">4 月</option><option value="5">5 月</option><option value="6">6 月</option>
+      <option value="7">7 月</option><option value="8">8 月</option><option value="9">9 月</option>
+      <option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
+    </select></label>
+    <span class="grow"></span>
+    <span id="statusText" class="hint"></span>
   </div>
 
-  <div class="grid-2">
-    <!-- 左側：登錄與編輯單日菜色 -->
-    <div class="card">
-      <h2>1. 登錄 / 編輯單日菜色</h2>
-      <div class="form-inline">
-        <label><strong>供餐日期：</strong>
-          <select id="dateSelect" onchange="onDateSelectChange()"></select>
-        </label>
+  <!-- ===== 一、登錄菜單 ＋ 本月一覽（並排，存完立刻看得到） ===== -->
+  <div class="top">
+    <div class="card frm">
+      <h2>一、登錄 / 編輯單日菜色</h2>
+      <div id="dayStatus" class="day-status empty">載入中…</div>
+      <label>供餐日期</label>
+      <select id="dateSelect" onchange="onDateSelectChange()"></select>
+      <label>當日菜色（以頓號分隔）</label>
+      <input type="text" id="dishesInput" placeholder="例如：滷肉、滷豆輪、炒青江菜、炒南瓜">
+      <div class="flex" style="margin-top:.5rem">
+        <label style="margin:0">人數 <input type="number" id="mealCountInput" value="40" min="1" max="150" style="width:5rem"> 人</label>
+        <label style="margin:0;flex:1">備註 <input type="text" id="remarkInput" placeholder="選填" style="width:100%"></label>
       </div>
-      <div class="form-row">
-        <label for="dishesInput"><strong>當日菜色（以頓號分隔）：</strong></label>
-        <input type="text" id="dishesInput" placeholder="例如：滷肉、滷豆輪、炒青江菜、炒南瓜">
-      </div>
-      <div class="form-inline">
-        <label><strong>預估供餐人數：</strong>
-          <input type="number" id="mealCountInput" value="40" min="1" max="150" style="width:80px;"> 人
-        </label>
-        <label><strong>備註：</strong>
-          <input type="text" id="remarkInput" placeholder="選填" style="width:160px;">
-        </label>
-      </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
-        <button type="button" class="btn btn-primary" onclick="saveSingleMenu()">儲存此日菜單</button>
-        <button type="button" class="btn btn-sec" onclick="clearForm()">清空欄位</button>
+      <div class="flex" style="margin-top:.8rem">
+        <button class="btn-pri" onclick="saveSingleMenu()">儲存此日菜單</button>
+        <button onclick="clearForm()">清空欄位</button>
+        <button onclick="stepDay(-1)">◀ 前一天</button>
+        <button onclick="stepDay(1)">後一天 ▶</button>
       </div>
     </div>
 
-    <!-- 右側：依核定金額反推食材收據金額，一鍵組裝給 Gemini 採購估算技能 -->
     <div class="card">
-      <h2>2. 銜接【據點】食材費估算 AI 技能</h2>
-      <p class="hint" style="margin:0 0 10px 0;">
-        收據金額必須<strong>超過核定金額</strong>才能核銷，但不能超出太多。系統會自動讀取已登錄的業務費與長照講師費，反推本月／整季<strong>食材收據</strong>至少要開多少，再一鍵組裝給 Gemini 產生 TSV 採購單。
-      </p>
-
-      <div class="form-inline">
-        <label><strong>關懷單月核定業務費 (元)：</strong>
-          <input type="number" id="careMonthlyApprovedInput" value="15000" step="1000" style="width:110px;" oninput="recalcBudget()">
-        </label>
-        <button type="button" class="btn btn-sec btn-sm" onclick="reloadCareApproved()">重新帶入</button>
+      <div class="flex" style="margin-bottom:.5rem"><h2 style="margin:0">本月已登錄菜單</h2><span class="count" id="monthCount"></span></div>
+      <div class="list">
+        <table class="menu">
+          <thead><tr><th style="width:5.5rem">日期</th><th style="text-align:left">菜色</th><th style="width:3.5rem">人數</th><th style="width:7rem">備註</th><th style="width:3rem"></th></tr></thead>
+          <tbody id="menuTableBody"><tr><td colspan="5" class="hint">載入中…</td></tr></tbody>
+        </table>
       </div>
-      <div class="src-note" id="careApprovedSrc" style="margin:-4px 0 8px 0;">1.業務費（縣府1級＋社家署1級 ÷ 12）</div>
-      <div class="form-inline">
-        <label><strong>長照年度核定 (元)：</strong>
-          <input type="number" id="ltcAnnualInput" value="480000" step="10000" style="width:115px;" oninput="recalcBudget()">
-        </label>
-        <span class="src-note" id="ltcMonthlyText">÷ 12 ＝ 單月 40,000 元</span>
-      </div>
-      <div class="form-inline">
-        <label><strong>每月最多可超出核定 (元)：</strong>
-          <input type="number" id="overAllowInput" value="1000" step="100" min="0" style="width:90px;" oninput="resetTargetsAndRecalc()">
-        </label>
-        <span class="src-note">超出上限 ＝ 核定缺口 ＋ 此額度 × 月數</span>
-      </div>
-
-      <table class="budget-table">
-        <thead>
-          <tr>
-            <th style="width:46%;">項目</th>
-            <th id="colMonthTitle">本月</th>
-            <th id="colQuarterTitle">整季</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr class="sec"><td colspan="3">關懷核銷：食材費＋業務費須超過核定業務費</td></tr>
-          <tr><td>核定業務費（1.業務費）</td><td class="num" id="careApprM"></td><td class="num" id="careApprQ"></td></tr>
-          <tr><td>已登錄業務費（瓦斯、網路、電話、電費、水費、臨時酬勞，不含食材）</td><td class="num" id="careNonfoodM"></td><td class="num" id="careNonfoodQ"></td></tr>
-          <tr class="key"><td>食材收據須超過（下限）</td><td class="num" id="careMinM"></td><td class="num" id="careMinQ"></td></tr>
-          <tr class="key"><td>關懷食材收據目標（可調整）</td>
-            <td class="num"><input type="number" class="target-input" id="careTargetM" step="100" oninput="onTargetInput(this)"><span class="range-hint" id="careRangeM"></span></td>
-            <td class="num"><input type="number" class="target-input" id="careTargetQ" step="100" oninput="onTargetInput(this)"><span class="range-hint" id="careRangeQ"></span></td></tr>
-          <tr class="ref"><td>（參考）已登錄食材費，未列入計算</td><td class="num" id="careFoodRecM"></td><td class="num" id="careFoodRecQ"></td></tr>
-
-          <tr class="sec"><td colspan="3">長照核銷：食材費＋講師費須超過核定金額</td></tr>
-          <tr><td>核定金額（年度 ÷ 12 × 月數）</td><td class="num" id="ltcApprM"></td><td class="num" id="ltcApprQ"></td></tr>
-          <tr><td>已登錄講師鐘點費（長照）</td><td class="num" id="ltcLecM"></td><td class="num" id="ltcLecQ"></td></tr>
-          <tr class="key"><td>食材收據須超過（下限）</td><td class="num" id="ltcMinM"></td><td class="num" id="ltcMinQ"></td></tr>
-          <tr class="key"><td>長照食材收據目標（可調整）</td>
-            <td class="num"><input type="number" class="target-input" id="ltcTargetM" step="100" oninput="onTargetInput(this)"><span class="range-hint" id="ltcRangeM"></span></td>
-            <td class="num"><input type="number" class="target-input" id="ltcTargetQ" step="100" oninput="onTargetInput(this)"><span class="range-hint" id="ltcRangeQ"></span></td></tr>
-
-          <tr class="key"><td>兩類食材收據合計</td><td class="num" id="sumTargetM"></td><td class="num" id="sumTargetQ"></td></tr>
-        </tbody>
-      </table>
-      <div class="budget-notes" id="budgetNotes"></div>
-      <div id="budgetWarnBox" class="badge-warn"></div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
-        <button type="button" class="btn btn-amber" onclick="copyAIPrompt('month')">一鍵複製「本月菜單＋預算」AI 指令</button>
-        <button type="button" class="btn btn-blue" onclick="copyAIPrompt('quarter')">一鍵複製「整季 3 個月菜單」AI 指令</button>
-      </div>
+      <div class="hint" style="margin-top:.4rem">點一列即可在左邊編輯。</div>
     </div>
   </div>
 
-  <!-- 本月菜單總表 -->
-  <h2>3. 本月已登錄每日菜單一覽</h2>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th style="width:110px;">供餐日期</th>
-        <th style="width:85px;">星期</th>
-        <th>當日菜色明細</th>
-        <th style="width:90px;">人數</th>
-        <th style="width:120px;">備註</th>
-        <th style="width:120px;">操作</th>
-      </tr>
-    </thead>
-    <tbody id="menuTableBody">
-      <tr><td colspan="6" style="text-align:center; color:#64748b;">載入中...</td></tr>
-    </tbody>
-  </table>
+  <!-- ===== 二、食材收據估算 ===== -->
+  <div class="card">
+    <h2>二、食材收據要開多少（<span id="qTitle"></span>）</h2>
+    <div class="hint" style="margin-bottom:.6rem">
+      同時列出這一季 3 個月與整季合計，選擇的月份會反白。每一列右邊的「資料來源」說明數字從哪一頁來；
+      <b>下限＝核定金額 − 已登錄費用 ＋1</b>，<b>上限＝下限 ＋ 每月可超出額度 × 月數</b>。「還差」＝目標 − 已登錄食材費。
+    </div>
+    <div class="settings">
+      <label>關懷單月核定業務費 <input type="number" id="careMonthlyApprovedInput" value="15000" step="1000" oninput="resetTargetsAndRecalc()"></label>
+      <button class="sm" onclick="reloadCareApproved()">重新帶入</button>
+      <label>長照年度核定 <input type="number" id="ltcAnnualInput" value="480000" step="10000" oninput="resetTargetsAndRecalc()"></label>
+      <span class="hint" id="ltcMonthlyText"></span>
+      <label>每月最多可超出 <input type="number" id="overAllowInput" value="1000" step="100" min="0" style="width:5rem" oninput="resetTargetsAndRecalc()"> 元</label>
+    </div>
+    <div class="hint" id="careApprovedSrc"></div>
+
+    <div class="blk care">
+      <div class="hd">關懷核銷<span class="rule">食材收據 ＋ 業務費，須超過核定「1.業務費」</span></div>
+      <table class="bud" id="careTable"></table>
+    </div>
+
+    <div class="blk ltc">
+      <div class="hd">長照核銷<span class="rule">食材收據 ＋ 長照講師鐘點費，須超過核定金額（年度 ÷ 12）</span></div>
+      <table class="bud" id="ltcTable"></table>
+    </div>
+
+    <div class="notes" id="budgetNotes"></div>
+    <div class="warnbox" id="budgetWarnBox"></div>
+
+    <div class="ai">
+      <b>複製給 Gemini 的採購估算指令：</b>
+      <span id="aiBtns" class="flex"></span>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -222,36 +185,36 @@
   const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
   let currentMenuMap = {};
   let allDatesIsoList = [];
+  let lastSavedIso = null, lastSavedAt = '';
 
   function pad2(n) { return String(n).padStart(2, '0'); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
-  // 頁面載入時自動將年、月下拉選單對齊系統今天日期
   (function initCurrentYearMonth() {
     const today = new Date();
     const curRocYear = String(today.getFullYear() - 1911);
-    const curMonth = String(today.getMonth() + 1);
     const yearSel = document.getElementById('rocYearSelect');
-    const monthSel = document.getElementById('monthSelect');
-    if ([...yearSel.options].some(o => o.value === curRocYear)) {
-      yearSel.value = curRocYear;
+    if (![...yearSel.options].some(o => o.value === curRocYear)) {
+      yearSel.insertAdjacentHTML('afterbegin', `<option value="${curRocYear}">${curRocYear} 年</option>`);
     }
-    monthSel.value = curMonth;
+    yearSel.value = curRocYear;
+    document.getElementById('monthSelect').value = String(today.getMonth() + 1);
   })();
 
-  // ===== 食材收據金額推估：依核定金額反推 =====
+  /* ================= 食材收據推估（計算規則與原版相同） ================= */
   const DEFAULT_CARE_CFG = { biz_county: 34200, biz_ncfa: 145800, meal_annual: 120000, meal_town: 2000, tier_annual: 300000 };
   let budgetBasis = { year: null, expenseRows: [], tempRows: [], lecturerRows: [], warns: [] };
-  let lastBudget = { month: null, quarter: null };
+  let BUD = {};          // key: 月份數字或 'Q' → calcBudget 結果
   let targetDirty = {};
   let budgetSeq = 0;
 
   function fmt(n) { return Math.round(Number(n || 0)).toLocaleString('en-US'); }
   function getNum(id, def) {
-    const v = parseFloat(document.getElementById(id).value);
+    const el = document.getElementById(id);
+    const v = el ? parseFloat(el.value) : NaN;
     return isNaN(v) ? def : v;
   }
 
-  // 讀取「關懷每季核銷統計」儲存的核定金額設定（同網站瀏覽器儲存），算出單月核定合計
   function readCareApprovedMonthly(rocYear) {
     let cfg = { ...DEFAULT_CARE_CFG };
     let found = false;
@@ -259,18 +222,19 @@
       const raw = localStorage.getItem(`lz_care_approved_cfg_${rocYear}`);
       if (raw) { cfg = { ...cfg, ...JSON.parse(raw) }; found = true; }
     } catch (e) {}
-    // 關懷核銷門檻只看「1.業務費」（縣府1級＋社家署1級 ÷ 12），不含餐飲加值費與據點加值費
     const monthly = (Number(cfg.biz_county) + Number(cfg.biz_ncfa)) / 12;
     return { monthly: Math.round(monthly), found };
   }
-
+  function showCareSrc(found) {
+    document.getElementById('careApprovedSrc').textContent = found
+      ? '關懷單月核定業務費：已自動帶入「關懷每季核銷統計」的核定金額設定（縣府1級＋社家署1級 ÷ 12）。'
+      : '關懷單月核定業務費：尚未讀到「關懷每季核銷統計」的設定，暫用預設值（縣府1級＋社家署1級 ÷ 12）；調整後按「重新帶入」。';
+  }
   function reloadCareApproved() {
     const rocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
     const r = readCareApprovedMonthly(rocYear);
     document.getElementById('careMonthlyApprovedInput').value = r.monthly;
-    document.getElementById('careApprovedSrc').textContent = r.found
-      ? '1.業務費（已自動帶入「關懷每季核銷統計」的核定金額設定）'
-      : '1.業務費（尚未讀到已儲存設定，暫用預設值；可至「關懷每季核銷統計」調整後按「重新帶入」）';
+    showCareSrc(r.found);
     resetTargetsAndRecalc();
   }
 
@@ -291,39 +255,35 @@
     budgetBasis = { year: rocYear, expenseRows, tempRows, lecturerRows, warns };
   }
 
-  // 單月：關懷已登錄的業務費（不含食材）與食材費
   function getCareMonthExpense(m) {
     const found = budgetBasis.expenseRows.find(r => Number(r.month) === Number(m) && (r.program_type === '關懷' || !r.program_type)) || {};
     const mTemp = budgetBasis.tempRows.filter(t => Number(t.month) === Number(m));
     const calcTemp = mTemp.reduce((sum, t) => sum + Math.round(Number(t.work_days || 0) * Number(t.hours_per_day || 3) * Number(t.hourly_rate || 196)), 0);
     const tempFee = calcTemp > 0 ? calcTemp : Number(found.temp_labor_fee || 0);
-    const nonFood = Number(found.gas_fee || 0) + Number(found.internet_fee || 0) + Number(found.phone_fee || 0)
-      + Number(found.electricity_fee || 0) + Number(found.water_fee || 0) + tempFee;
-    return { nonFood, food: Number(found.food_fee || 0) };
+    const utilities = Number(found.gas_fee || 0) + Number(found.internet_fee || 0) + Number(found.phone_fee || 0)
+      + Number(found.electricity_fee || 0) + Number(found.water_fee || 0);
+    return { nonFood: utilities + tempFee, utilities, tempFee, food: Number(found.food_fee || 0) };
   }
 
-  // 單月：長照講師費（講師鐘點費核銷頁儲存的長照核銷金額）
   function getLecturerMonthFee(m) {
     return budgetBasis.lecturerRows
       .filter(r => String(r.col_key || '').replace(/講師$/, '').trim() === `${m}月`)
       .reduce((sum, r) => sum + Number(r.amount || 0), 0);
   }
 
-  // 純計算：回傳關懷／長照食材收據的下限、上限與建議目標
-  function calcBudget(months, careMonthly, ltcAnnual, allowPerMonth, getCare, getLec) {
+  function calcBudget(months, careMonthly, ltcAnnual, allowPerMonth) {
     const n = months.length;
-    let nonFood = 0, foodRec = 0, lecturer = 0;
+    let nonFood = 0, foodRec = 0, lecturer = 0, utilities = 0, tempFee = 0;
     const lecByMonth = [];
     months.forEach(m => {
-      const c = getCare(m);
-      nonFood += c.nonFood; foodRec += c.food;
-      const l = getLec(m);
+      const c = getCareMonthExpense(m);
+      nonFood += c.nonFood; foodRec += c.food; utilities += c.utilities; tempFee += c.tempFee;
+      const l = getLecturerMonthFee(m);
       lecturer += l; lecByMonth.push({ month: m, fee: l });
     });
     const careApproved = Math.round(careMonthly * n);
     const ltcApproved = Math.round(ltcAnnual / 12 * n);
     const span = Math.round(allowPerMonth * n);
-
     const build = need => {
       if (need < 0) return { need, min: 0, max: 0, target: 0 };
       const min = need + 1;
@@ -331,104 +291,106 @@
       const target = Math.min(max, Math.max(min, Math.round((min + max) / 2 / 10) * 10));
       return { need, min, max, target };
     };
-    return {
-      months, n, careApproved, nonFood, foodRec, care: build(careApproved - nonFood),
-      ltcApproved, lecturer, lecByMonth, ltc: build(ltcApproved - lecturer)
-    };
+    return { months, n, careApproved, nonFood, utilities, tempFee, foodRec, care: build(careApproved - nonFood),
+             ltcApproved, lecturer, lecByMonth, ltc: build(ltcApproved - lecturer) };
   }
 
-  function getPeriodMonths(mode) {
-    const month = parseInt(document.getElementById('monthSelect').value, 10);
-    if (mode === 'month') return [month];
-    const qStart = Math.floor((month - 1) / 3) * 3 + 1;
-    return [qStart, qStart + 1, qStart + 2];
+  function selMonth() { return parseInt(document.getElementById('monthSelect').value, 10); }
+  function quarterMonths() { const q = Math.floor((selMonth() - 1) / 3) * 3 + 1; return [q, q + 1, q + 2]; }
+  function colKeys() { return [...quarterMonths(), 'Q']; }
+  function monthsOf(key) { return key === 'Q' ? quarterMonths() : [key]; }
+  function computeFor(key) {
+    return calcBudget(monthsOf(key), getNum('careMonthlyApprovedInput', 0), getNum('ltcAnnualInput', 0), getNum('overAllowInput', 0));
   }
+  function colLabel(key) { const q = quarterMonths(); return key === 'Q' ? `整季合計（${q[0]}–${q[2]}月）` : `${key} 月`; }
+  function tid(kind, key) { return `${kind}T_${key}`; }
 
-  function computeBudget(mode) {
-    return calcBudget(
-      getPeriodMonths(mode),
-      getNum('careMonthlyApprovedInput', 0),
-      getNum('ltcAnnualInput', 0),
-      getNum('overAllowInput', 0),
-      getCareMonthExpense,
-      getLecturerMonthFee
-    );
+  // 依目前資料畫出關懷／長照兩張表
+  function buildTables() {
+    const keys = colKeys(), cur = selMonth();
+    const cls = k => (k === cur ? 'cur' : '') + (k === 'Q' ? ' q' : '');
+    const head = `<tr><th style="text-align:left">項目</th><th style="text-align:left">資料來源</th>${keys.map(k => `<th class="${cls(k)}">${colLabel(k)}</th>`).join('')}</tr>`;
+    const row = (label, src, fn, trCls) => `<tr class="${trCls || ''}"><td>${label}</td><td class="src">${src}</td>${keys.map(k => `<td class="n ${cls(k)}">${fn(k, BUD[k])}</td>`).join('')}</tr>`;
+    const tgt = kind => k => `<input type="number" step="100" id="${tid(kind, k)}" oninput="onTargetInput(this)"><span class="rng" id="${kind}R_${k}"></span>`;
+    const gapCell = (kind) => (k, b) => `<span id="${kind}G_${k}"></span>`;
+
+    document.getElementById('careTable').innerHTML = head
+      + row('① 核定業務費', '關懷每季核銷統計 核定設定 ÷ 12 × 月數', (k, b) => fmt(b.careApproved))
+      + row('② 已登錄業務費（不含食材）', '每月業務費記錄（瓦斯、網路、電話、電、水）＋ 臨時人員時數記錄', (k, b) => fmt(b.nonFood))
+      + row('　其中 水電瓦斯網路電話', '每月業務費記錄', (k, b) => fmt(b.utilities), 'calc')
+      + row('　其中 臨時人員酬勞', '臨時人員時數記錄（天數×時數×時薪）', (k, b) => fmt(b.tempFee), 'calc')
+      + row('③ 食材收據下限', '① − ② ＋ 1', (k, b) => b.care.need < 0 ? '已達核定' : fmt(b.care.min), 'key')
+      + row('④ 食材收據目標（可調整）', '預設取下限與上限的中間值', tgt('care'), 'key')
+      + row('⑤ 已登錄食材費', '每月業務費記錄「食材費」欄', (k, b) => fmt(b.foodRec))
+      + row('⑥ 還差', '④ − ⑤', gapCell('care'), 'key');
+
+    document.getElementById('ltcTable').innerHTML = head
+      + row('① 核定金額', '設定的長照年度核定 ÷ 12 × 月數', (k, b) => fmt(b.ltcApproved))
+      + row('② 已登錄長照講師鐘點費', '講師鐘點費核銷（長照核銷，需按「儲存至資料庫」）', (k, b) => fmt(b.lecturer))
+      + row('③ 食材收據下限', '① − ② ＋ 1', (k, b) => b.ltc.need < 0 ? '已達核定' : fmt(b.ltc.min), 'key')
+      + row('④ 食材收據目標（可調整）', '預設取下限與上限的中間值', tgt('ltc'), 'key');
+
+    document.getElementById('aiBtns').innerHTML = keys.map(k =>
+      `<button class="${k === cur ? 'btn-pri' : ''}" onclick="copyAIPrompt(${k === 'Q' ? "'Q'" : k})">${k === 'Q' ? '整季 3 個月' : k + ' 月'}</button>`).join('');
+    const q = quarterMonths();
+    document.getElementById('qTitle').textContent = `第 ${(q[0] + 2) / 3} 季：${q[0]}–${q[2]} 月`;
   }
-
-  function setText(id, v) { const el = document.getElementById(id); if (el) el.textContent = v; }
 
   function recalcBudget() {
-    const month = parseInt(document.getElementById('monthSelect').value, 10);
-    const qMonths = getPeriodMonths('quarter');
-    setText('colMonthTitle', `本月（${month} 月）`);
-    setText('colQuarterTitle', `整季（${qMonths[0]}–${qMonths[2]} 月）`);
     setText('ltcMonthlyText', `÷ 12 ＝ 單月 ${fmt(getNum('ltcAnnualInput', 0) / 12)} 元`);
-
-    [['month', 'M'], ['quarter', 'Q']].forEach(([mode, sfx]) => {
-      const c = computeBudget(mode);
-      lastBudget[mode] = c;
-      setText('careAppr' + sfx, fmt(c.careApproved));
-      setText('careNonfood' + sfx, fmt(c.nonFood));
-      setText('careMin' + sfx, c.care.need < 0 ? '已達核定，不需食材' : fmt(c.care.min));
-      setText('careFoodRec' + sfx, fmt(c.foodRec));
-      setText('ltcAppr' + sfx, fmt(c.ltcApproved));
-      setText('ltcLec' + sfx, fmt(c.lecturer));
-      setText('ltcMin' + sfx, c.ltc.need < 0 ? '已達核定，不需食材' : fmt(c.ltc.min));
-      const careIn = document.getElementById('careTarget' + sfx);
-      const ltcIn = document.getElementById('ltcTarget' + sfx);
-      if (!targetDirty[careIn.id]) careIn.value = c.care.target;
-      if (!targetDirty[ltcIn.id]) ltcIn.value = c.ltc.target;
-    });
+    const keys = colKeys();
+    const keep = {};
+    keys.forEach(k => ['care', 'ltc'].forEach(kind => { const el = document.getElementById(tid(kind, k)); if (el && targetDirty[el.id]) keep[el.id] = el.value; }));
+    BUD = {};
+    keys.forEach(k => BUD[k] = computeFor(k));
+    buildTables();
+    keys.forEach(k => ['care', 'ltc'].forEach(kind => {
+      const el = document.getElementById(tid(kind, k));
+      el.value = keep[el.id] != null ? keep[el.id] : BUD[k][kind].target;
+    }));
     updateBudgetWarnings();
   }
-
+  function setText(id, v) { const el = document.getElementById(id); if (el) el.textContent = v; }
   function resetTargetsAndRecalc() { targetDirty = {}; recalcBudget(); }
-
-  function onTargetInput(el) {
-    targetDirty[el.id] = true;
-    updateBudgetWarnings();
-  }
-
-  // 單張收據須低於 5,000 元（上限 4,999），回傳該金額至少需要幾張
+  function onTargetInput(el) { targetDirty[el.id] = true; updateBudgetWarnings(); }
   function minReceipts(amount) { return amount > 0 ? Math.ceil(amount / 4999) : 0; }
 
   function updateBudgetWarnings() {
-    const msgs = [];
-    const notes = [];
-    [['month', 'M', '本月'], ['quarter', 'Q', '整季']].forEach(([mode, sfx, label]) => {
-      const c = lastBudget[mode];
-      if (!c) return;
-      const care = getNum('careTarget' + sfx, 0);
-      const ltc = getNum('ltcTarget' + sfx, 0);
-      [['care', care, '關懷', c.care], ['ltc', ltc, '長照', c.ltc]].forEach(([key, val, name, b]) => {
-        const hint = document.getElementById(key + 'Range' + sfx);
-        const bad = val < b.min || val > b.max;
-        hint.className = 'range-hint' + (bad ? ' bad' : '');
-        hint.textContent = `須介於 ${fmt(b.min)}～${fmt(b.max)}`;
-        if (val < b.min) msgs.push(`${label}${name}食材收據目標（${fmt(val)} 元）低於下限 ${fmt(b.min)} 元，收據金額不足以核銷！`);
-        else if (val > b.max) msgs.push(`${label}${name}食材收據目標（${fmt(val)} 元）超過上限 ${fmt(b.max)} 元，超出核定太多。`);
+    const msgs = [], notes = [];
+    colKeys().forEach(k => {
+      const b = BUD[k]; if (!b) return;
+      const label = k === 'Q' ? '整季' : `${k}月`;
+      [['care', '關懷'], ['ltc', '長照']].forEach(([kind, name]) => {
+        const lim = b[kind];
+        const el = document.getElementById(tid(kind, k));
+        const val = getNum(el.id, 0);
+        const bad = val < lim.min || val > lim.max;
+        el.classList.toggle('bad', bad);
+        const hint = document.getElementById(`${kind}R_${k}`);
+        hint.className = 'rng' + (bad ? ' bad' : '');
+        hint.textContent = lim.need < 0 ? '不需食材' : `${fmt(lim.min)}～${fmt(lim.max)}`;
+        if (val < lim.min) msgs.push(`${label}${name}食材收據目標 ${fmt(val)} 元，低於下限 ${fmt(lim.min)} 元，不足以核銷。`);
+        else if (val > lim.max) msgs.push(`${label}${name}食材收據目標 ${fmt(val)} 元，超過上限 ${fmt(lim.max)} 元。`);
       });
-      setText('sumTarget' + sfx, fmt(care + ltc));
+      // 關懷還差多少
+      const t = getNum(tid('care', k), 0), g = t - b.foodRec;
+      const gEl = document.getElementById(`careG_${k}`);
+      if (b.care.need < 0) { gEl.className = 'gap-ok'; gEl.textContent = '不需食材'; }
+      else if (b.foodRec >= b.care.min && b.foodRec <= b.care.max) { gEl.className = 'gap-ok'; gEl.textContent = '✓ 已達標'; }
+      else if (b.foodRec > b.care.max) { gEl.className = 'gap-over'; gEl.textContent = `超出上限 ${fmt(b.foodRec - b.care.max)}`; }
+      else { gEl.className = 'gap-need'; gEl.textContent = `還差 ${fmt(g)}`; }
     });
 
-    // 資料缺漏提醒（以本月與整季所涵蓋月份為準）
-    const qm = lastBudget.quarter;
-    if (qm) {
-      const noExp = qm.months.filter(m => getCareMonthExpense(m).nonFood === 0).map(m => m + '月');
-      const noLec = qm.months.filter(m => getLecturerMonthFee(m) === 0).map(m => m + '月');
-      if (noExp.length) notes.push(`${noExp.join('、')} 尚未登錄關懷業務費，已視為 0 元（食材下限會偏高，請先到「每月業務費記錄」補登）。`);
-      if (noLec.length) notes.push(`${noLec.join('、')} 尚未讀到長照講師費，已視為 0 元（請先到「講師鐘點費核銷」按「儲存至資料庫」）。`);
-    }
+    const q = quarterMonths();
+    const noExp = q.filter(m => getCareMonthExpense(m).nonFood === 0).map(m => m + '月');
+    const noLec = q.filter(m => getLecturerMonthFee(m) === 0).map(m => m + '月');
+    if (noExp.length) notes.push(`${noExp.join('、')} 尚未登錄關懷業務費，以 0 元計算（下限會偏高，請先到「每月業務費記錄」補登）。`);
+    if (noLec.length) notes.push(`${noLec.join('、')} 尚未讀到長照講師費，以 0 元計算（請先到「講師鐘點費核銷」按「儲存至資料庫」）。`);
     (budgetBasis.warns || []).forEach(w => notes.push(w));
     document.getElementById('budgetNotes').innerHTML = notes.join('<br>');
-
     const warnBox = document.getElementById('budgetWarnBox');
-    if (msgs.length > 0) {
-      warnBox.style.display = 'block';
-      warnBox.innerHTML = msgs.join('<br>');
-    } else {
-      warnBox.style.display = 'none';
-    }
+    warnBox.style.display = msgs.length ? 'block' : 'none';
+    warnBox.innerHTML = msgs.join('<br>');
   }
 
   async function refreshBudget(force = false) {
@@ -439,87 +401,91 @@
       if (seq !== budgetSeq) return;
       const r = readCareApprovedMonthly(rocYear);
       document.getElementById('careMonthlyApprovedInput').value = r.monthly;
-      document.getElementById('careApprovedSrc').textContent = r.found
-        ? '1.業務費（已自動帶入「關懷每季核銷統計」的核定金額設定）'
-        : '1.業務費（尚未讀到已儲存設定，暫用預設值；可至「關懷每季核銷統計」調整後按「重新帶入」）';
+      showCareSrc(r.found);
     }
     targetDirty = {};
     recalcBudget();
   }
 
+  /* ================= 菜單 ================= */
   async function loadMenuData() {
     refreshBudget();
     const rocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
-    const month = parseInt(document.getElementById('monthSelect').value, 10);
+    const month = selMonth();
     const adYear = rocYear + 1911;
     const daysInMonth = new Date(adYear, month, 0).getDate();
     const startDate = `${adYear}-${pad2(month)}-01`;
     const endDate = `${adYear}-${pad2(month)}-${pad2(daysInMonth)}`;
-
     const statusEl = document.getElementById('statusText');
-    statusEl.textContent = '載入雲端菜單中...';
+    statusEl.textContent = '載入雲端菜單中…';
 
+    const prevSel = document.getElementById('dateSelect').value;
     const { data: menuRows, error } = await supabaseClient
-      .from('daily_menus')
-      .select('*')
-      .gte('menu_date', startDate)
-      .lte('menu_date', endDate)
+      .from('daily_menus').select('*')
+      .gte('menu_date', startDate).lte('menu_date', endDate)
       .order('menu_date', { ascending: true });
-
-    if (error) {
-      statusEl.style.color = '#dc2626';
-      statusEl.textContent = '讀取失敗：' + error.message;
-      return;
-    }
+    if (error) { statusEl.style.color = 'var(--bad)'; statusEl.textContent = '讀取失敗：' + error.message; return; }
 
     currentMenuMap = {};
     (menuRows || []).forEach(r => { currentMenuMap[r.menu_date] = r; });
-
     allDatesIsoList = [];
-    for (let d = 1; d <= daysInMonth; d++) {
-      allDatesIsoList.push(`${adYear}-${pad2(month)}-${pad2(d)}`);
-    }
+    for (let d = 1; d <= daysInMonth; d++) allDatesIsoList.push(`${adYear}-${pad2(month)}-${pad2(d)}`);
+    renderDateOptions();
 
     const dateSel = document.getElementById('dateSelect');
-    dateSel.innerHTML = allDatesIsoList.map(iso => {
-      const p = iso.split('-');
-      const dt = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
-      const mark = currentMenuMap[iso] ? ' ✔' : '';
-      return `<option value="${iso}">${parseInt(p[1], 10)}/${parseInt(p[2], 10)} (${WEEKDAYS[dt.getDay()]})${mark}</option>`;
-    }).join('');
-
-    // 若選取的年月為系統當月，則預設選中今天日期
     const now = new Date();
     const todayIso = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-    if (allDatesIsoList.includes(todayIso)) {
-      dateSel.value = todayIso;
-    }
+    if (allDatesIsoList.includes(prevSel)) dateSel.value = prevSel;
+    else if (allDatesIsoList.includes(todayIso)) dateSel.value = todayIso;
 
     onDateSelectChange();
-    renderMenuTable();
+    statusEl.style.color = '';
+    statusEl.textContent = `雲端已連線，本月 ${(menuRows || []).length} 筆`;
+  }
 
-    statusEl.style.color = '#166534';
-    statusEl.textContent = `已載入 ${(menuRows || []).length} 筆菜單記錄`;
+  function dayLabel(iso) {
+    const p = iso.split('-');
+    const dt = new Date(+p[0], +p[1] - 1, +p[2]);
+    return `${+p[1]}/${+p[2]}（${WEEKDAYS[dt.getDay()]}）`;
+  }
+  function renderDateOptions() {
+    const sel = document.getElementById('dateSelect'), v = sel.value;
+    sel.innerHTML = allDatesIsoList.map(iso => `<option value="${iso}">${dayLabel(iso)}${currentMenuMap[iso] ? '  ✔ 已登錄' : ''}</option>`).join('');
+    if (v) sel.value = v;
+  }
+
+  function renderDayStatus() {
+    const iso = document.getElementById('dateSelect').value;
+    const box = document.getElementById('dayStatus');
+    const r = currentMenuMap[iso];
+    if (r) {
+      box.className = 'day-status saved';
+      box.innerHTML = `<b>✔ ${dayLabel(iso)} 已存入雲端</b>${iso === lastSavedIso ? `（剛剛 ${lastSavedAt} 儲存）` : ''}<br>${esc(r.dishes)}　｜　${r.meal_count || 40} 人${r.remark ? '　｜　' + esc(r.remark) : ''}`;
+    } else {
+      box.className = 'day-status empty';
+      box.innerHTML = `<b>${iso ? dayLabel(iso) : ''} 尚未登錄菜單</b>`;
+    }
   }
 
   function onDateSelectChange() {
     const iso = document.getElementById('dateSelect').value;
     const existing = currentMenuMap[iso];
-    if (existing) {
-      document.getElementById('dishesInput').value = existing.dishes || '';
-      document.getElementById('mealCountInput').value = existing.meal_count || 40;
-      document.getElementById('remarkInput').value = existing.remark || '';
-    } else {
-      document.getElementById('dishesInput').value = '';
-      document.getElementById('remarkInput').value = '';
-    }
+    document.getElementById('dishesInput').value = existing ? (existing.dishes || '') : '';
+    document.getElementById('remarkInput').value = existing ? (existing.remark || '') : '';
+    if (existing) document.getElementById('mealCountInput').value = existing.meal_count || 40;
+    renderDayStatus();
+    renderMenuTable();
   }
-
+  function stepDay(d) {
+    const sel = document.getElementById('dateSelect');
+    const i = allDatesIsoList.indexOf(sel.value) + d;
+    if (i < 0 || i >= allDatesIsoList.length) return;
+    sel.value = allDatesIsoList[i]; onDateSelectChange();
+  }
   function clearForm() {
     document.getElementById('dishesInput').value = '';
     document.getElementById('remarkInput').value = '';
   }
-
   function editRow(iso) {
     document.getElementById('dateSelect').value = iso;
     onDateSelectChange();
@@ -531,121 +497,61 @@
     const dishes = document.getElementById('dishesInput').value.trim();
     const mealCount = parseInt(document.getElementById('mealCountInput').value, 10) || 40;
     const remark = document.getElementById('remarkInput').value.trim();
-
-    if (!iso || !dishes) {
-      alert('請選擇供餐日期並輸入當日菜色！');
-      return;
-    }
-
+    if (!iso || !dishes) { alert('請選擇供餐日期並輸入當日菜色！'); return; }
     const p = iso.split('-');
-    const rocYear = parseInt(p[0], 10) - 1911;
-    const month = parseInt(p[1], 10);
-
-    const { error } = await supabaseClient
-      .from('daily_menus')
-      .upsert({
-        menu_date: iso,
-        roc_year: rocYear,
-        month: month,
-        dishes: dishes,
-        meal_count: mealCount,
-        remark: remark || null
-      }, { onConflict: 'menu_date' });
-
-    if (error) {
-      alert('儲存失敗：' + error.message);
-    } else {
-      await loadMenuData();
-      document.getElementById('dateSelect').value = iso;
-      onDateSelectChange();
-    }
+    const { error } = await supabaseClient.from('daily_menus').upsert({
+      menu_date: iso, roc_year: parseInt(p[0], 10) - 1911, month: parseInt(p[1], 10),
+      dishes: dishes, meal_count: mealCount, remark: remark || null
+    }, { onConflict: 'menu_date' });
+    if (error) { alert('儲存失敗：' + error.message); return; }
+    lastSavedIso = iso; lastSavedAt = new Date().toTimeString().slice(0, 5);
+    await loadMenuData();
+    document.getElementById('dateSelect').value = iso;
+    onDateSelectChange();
   }
 
-  async function deleteRow(iso) {
-    const p = iso.split('-');
-    const shortDate = `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
-    if (!confirm(`確定要刪除 ${shortDate} 的菜單記錄嗎？`)) return;
-    const { error } = await supabaseClient
-      .from('daily_menus')
-      .delete()
-      .eq('menu_date', iso);
-
-    if (error) {
-      alert('刪除失敗：' + error.message);
-    } else {
-      await loadMenuData();
-    }
+  async function deleteRow(iso, ev) {
+    if (ev) ev.stopPropagation();
+    if (!confirm(`確定要刪除 ${dayLabel(iso)} 的菜單記錄嗎？`)) return;
+    const { error } = await supabaseClient.from('daily_menus').delete().eq('menu_date', iso);
+    if (error) alert('刪除失敗：' + error.message);
+    else await loadMenuData();
   }
 
   function renderMenuTable() {
     const tbody = document.getElementById('menuTableBody');
     const keys = Object.keys(currentMenuMap).sort();
-    if (keys.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b;">本月尚無已登錄的菜單資料，請從上方「1. 登錄 / 編輯單日菜色」開始輸入。</td></tr>';
-      return;
-    }
-
+    const sel = document.getElementById('dateSelect').value;
+    document.getElementById('monthCount').textContent = `（${keys.length} 天）`;
+    if (!keys.length) { tbody.innerHTML = '<tr><td colspan="5" class="hint">本月尚無已登錄的菜單。</td></tr>'; return; }
     tbody.innerHTML = keys.map(iso => {
       const r = currentMenuMap[iso];
-      const p = iso.split('-');
-      const dt = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
-      return `
-        <tr>
-          <td style="text-align:center;"><strong>${parseInt(p[1], 10)}/${parseInt(p[2], 10)}</strong></td>
-          <td style="text-align:center;">星期${WEEKDAYS[dt.getDay()]}</td>
-          <td>${r.dishes}</td>
-          <td style="text-align:center;">${r.meal_count || 40} 人</td>
-          <td>${r.remark || ''}</td>
-          <td style="text-align:center;">
-            <button type="button" class="btn btn-primary btn-sm" onclick="editRow('${iso}')">編輯</button>
-            <button type="button" class="btn btn-sec btn-sm" onclick="deleteRow('${iso}')">刪除</button>
-          </td>
-        </tr>
-      `;
+      const c = (iso === sel ? 'sel' : '') + (iso === lastSavedIso ? ' flash' : '');
+      return `<tr class="${c}" id="row_${iso}" onclick="editRow('${iso}')">
+        <td><b>${dayLabel(iso)}</b></td><td>${esc(r.dishes)}</td><td style="text-align:center">${r.meal_count || 40}</td>
+        <td>${esc(r.remark || '')}</td><td><button class="sm" onclick="deleteRow('${iso}', event)">刪</button></td></tr>`;
     }).join('');
+    const row = document.getElementById('row_' + sel);
+    if (row) row.scrollIntoView({ block: 'nearest' });
   }
 
-  async function copyAIPrompt(mode) {
+  /* ================= 複製 AI 指令 ================= */
+  async function copyAIPrompt(key) {
     const rocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
-    const month = parseInt(document.getElementById('monthSelect').value, 10);
     const adYear = rocYear + 1911;
-    const sfx = mode === 'month' ? 'M' : 'Q';
-    const care = getNum('careTarget' + sfx, 0);
-    const ltc = getNum('ltcTarget' + sfx, 0);
-    const b = computeBudget(mode);
+    const care = getNum(tid('care', key), 0);
+    const ltc = getNum(tid('ltc', key), 0);
+    const b = computeFor(key);
+    const ms = b.months;
+    const startDate = `${adYear}-${pad2(ms[0])}-01`;
+    const endDate = `${adYear}-${pad2(ms[ms.length - 1])}-${pad2(new Date(adYear, ms[ms.length - 1], 0).getDate())}`;
+    const periodTitle = key === 'Q' ? `${rocYear}年${ms[0]}-${ms[2]}月（整季3個月）` : `${rocYear}年${key}月`;
 
-    let startDate, endDate, periodTitle;
-    if (mode === 'month') {
-      const days = new Date(adYear, month, 0).getDate();
-      startDate = `${adYear}-${pad2(month)}-01`;
-      endDate = `${adYear}-${pad2(month)}-${pad2(days)}`;
-      periodTitle = `${rocYear}年${month}月`;
-    } else {
-      const qStart = b.months[0];
-      const qEnd = b.months[2];
-      const days = new Date(adYear, qEnd, 0).getDate();
-      startDate = `${adYear}-${pad2(qStart)}-01`;
-      endDate = `${adYear}-${pad2(qEnd)}-${pad2(days)}`;
-      periodTitle = `${rocYear}年${qStart}-${qEnd}月（整季3個月）`;
-    }
+    const { data: rows, error } = await supabaseClient.from('daily_menus').select('*')
+      .gte('menu_date', startDate).lte('menu_date', endDate).order('menu_date', { ascending: true });
+    if (error || !rows || rows.length === 0) { alert('選取期間內尚無菜單資料可匯出，請先登錄菜單！'); return; }
 
-    const { data: rows, error } = await supabaseClient
-      .from('daily_menus')
-      .select('*')
-      .gte('menu_date', startDate)
-      .lte('menu_date', endDate)
-      .order('menu_date', { ascending: true });
-
-    if (error || !rows || rows.length === 0) {
-      alert('選取期間內尚無菜單資料可匯出，請先登錄菜單！');
-      return;
-    }
-
-    const menuLines = rows.map(r => {
-      const p = r.menu_date.split('-');
-      return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}\t${r.dishes}`;
-    }).join('\n');
-
+    const menuLines = rows.map(r => { const p = r.menu_date.split('-'); return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}\t${r.dishes}`; }).join('\n');
     const careRule = b.care.need < 0
       ? `1. 關懷食材收據：本期間關懷業務費已達核定業務費，不需再估算食材收據（金額 0 元）。`
       : `1. 關懷食材收據合計：必須介於 ${fmt(b.care.min)} ～ ${fmt(b.care.max)} 元之間（目標約 ${fmt(care)} 元）。
@@ -655,7 +561,6 @@
       ? `2. 長照食材收據：本期間長照講師費已達核定金額，不需再估算食材收據（金額 0 元）。`
       : `2. 長照食材收據合計：必須介於 ${fmt(b.ltc.min)} ～ ${fmt(b.ltc.max)} 元之間（目標約 ${fmt(ltc)} 元）。
    依據：長照核定金額 ${fmt(b.ltcApproved)} 元（年度 ${fmt(getNum('ltcAnnualInput', 0))} 元 ÷ 12 × ${b.n} 個月），本期間長照講師鐘點費已登錄 ${fmt(b.lecturer)} 元（${lecDetail}）；食材收據須補足差額並略為超過核定金額。`;
-
     const recCare = minReceipts(care), recLtc = minReceipts(ltc);
     const receiptRule = `3. 收據張數：本期間至少需 ${recCare + recLtc} 張（關懷至少 ${recCare} 張、長照至少 ${recLtc} 張，兩類分開開立），每張金額須低於 5,000 元，建議每張約 3,500～4,900 元，每張 4～7 個品名。`;
 
@@ -672,7 +577,7 @@ ${menuLines}`;
 
     try {
       await navigator.clipboard.writeText(promptText);
-      alert(`已成功複製「${periodTitle}菜單與預算指令」（共 ${rows.length} 天）！\n請直接切換到 Gemini 對話框按 Ctrl + V 貼上即可生成 TSV 採購單。`);
+      alert(`已複製「${periodTitle}菜單與預算指令」（共 ${rows.length} 天）！\n請到 Gemini 對話框按 Ctrl + V 貼上。`);
     } catch (e) {
       prompt('請按 Ctrl + C 複製以下指令貼給 Gemini：', promptText);
     }
