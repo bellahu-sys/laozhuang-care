@@ -15,6 +15,7 @@
  *  8. 延緩課程當天：常駐提醒「確認平台出席率有登錄」（行事曆當天有延緩課程就出現）
  *     ・不能按「今天不再提醒」，要按「已確認出席率」才會消失；確認前每次開頁面都會跳出
  *     ・確認紀錄：scope_type = 'yanhuan_attend', scope_key = 日期
+ *     ・還沒確認前，導覽列「＋ 備忘」左邊會出現紅橘閃爍的「延緩：確認出席率」按鈕
  *
  * 資料存放：沿用 daily_work_checklists（不必新增資料表）
  *   定期提醒清單與提醒設定 : roc_year = 0, scope_type = 'recurring_tasks'
@@ -385,6 +386,7 @@
             key: 'yh:' + tISO, kind: 'yanhuan', pinned: true,
             level: 'urgent', sort: -99,
             title: '確認平台出席率有登錄（今天有延緩課程）',
+            navLabel: '延緩：確認出席率',
             detail: yh.map(function (r) { return (r.time_slot ? r.time_slot + ' ' : '') + String(r.course_name || '').replace('｜', ' - '); }).join('、') +
               '。名單上的長輩都要刷健保卡報到，出席率必須 100%；沒刷到的請到平台手動報到。',
             doneLabel: '已確認出席率',
@@ -754,7 +756,14 @@
     '#lz-memo-box .mm-msg{margin-right:auto;font-size:.84rem;color:#0f766e;font-weight:bold}',
     '#lz-memo-box .mm-btn{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:6px;padding:7px 14px;font-weight:bold;cursor:pointer;font-size:.92rem}',
     '#lz-memo-box .mm-btn.primary{background:#2c5e4f;border-color:#2c5e4f;color:#fff}',
-    '@media print{#lz-remind-overlay,#lz-memo-fab,#lz-memo-ov{display:none!important}}'
+    /* 導覽列閃爍提醒（延緩課程出席率未確認等常駐提醒） */
+    '@keyframes lzPinBlink{0%,100%{background:#b91c1c;box-shadow:0 0 0 0 rgba(185,28,28,.55)}50%{background:#f97316;box-shadow:0 0 0 6px rgba(249,115,22,0)}}',
+    '#lz-nav #lz-pin-alert{background:#b91c1c;border-color:#b91c1c;color:#fff;font-weight:700;animation:lzPinBlink 1.1s ease-in-out infinite}',
+    '#lz-nav #lz-pin-alert:hover{animation-play-state:paused;background:#991b1b;color:#fff}',
+    '@media (prefers-reduced-motion:reduce){#lz-nav #lz-pin-alert{animation:none}}',
+    '#lz-remind-box .rm-item.pinned{border-left-color:#b91c1c;background:#fee2e2;border-color:#fca5a5}',
+    '#lz-remind-box .rm-item.pinned .rm-title{color:#991b1b;font-size:1.02rem}',
+    '@media print{#lz-remind-overlay,#lz-memo-fab,#lz-memo-ov,#lz-pin-alert{display:none!important}}'
   ].join('\n');
 
   var ui = {};
@@ -794,12 +803,30 @@
       mbb.textContent = mn;
       mbb.style.display = mn > 0 ? 'inline-block' : 'none';
     }
+    updatePinAlert();
     if (!ui.btn || !ui.badge) return;
     var n = state.visible.length;
     var urgent = state.visible.some(function (x) { return x.level === 'urgent'; });
     ui.badge.textContent = n;
     ui.badge.style.display = n > 0 ? 'inline-block' : 'none';
     ui.btn.classList.toggle('has-urgent', urgent);
+  }
+
+  // 導覽列閃爍按鈕：有常駐提醒（例如延緩課程出席率未確認）時出現在「＋ 備忘」左邊，按了就打開提醒
+  function updatePinAlert() {
+    var pins = state.visible.filter(function (x) { return x.pinned; });
+    var btn = document.getElementById('lz-pin-alert');
+    if (!pins.length) { if (btn) btn.remove(); return; }
+    var anchor = document.getElementById('lz-memo-btn') || document.getElementById('lz-remind-btn');
+    if (!anchor || !anchor.parentNode) return;
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button'; btn.id = 'lz-pin-alert'; btn.className = 'lz-btn';
+      btn.addEventListener('click', function (ev) { ev.stopPropagation(); openPanel(); });
+    }
+    if (btn.nextSibling !== anchor) anchor.parentNode.insertBefore(btn, anchor);
+    btn.textContent = pins.length === 1 ? (pins[0].navLabel || pins[0].title) : pins.length + ' 項必辦提醒';
+    btn.title = pins.map(function (x) { return x.title; }).join('\n') + '\n（按一下開啟提醒，確認後就不再閃爍）';
   }
 
   function renderPanel() {
@@ -822,7 +849,7 @@
       body.appendChild(g);
       list.forEach(function (it) {
         var el = document.createElement('div');
-        el.className = 'rm-item' + (it.level === 'urgent' ? ' urgent' : '');
+        el.className = 'rm-item' + (it.level === 'urgent' ? ' urgent' : '') + (it.pinned ? ' pinned' : '');
         el.innerHTML = '<div class="rm-title">' + esc(it.title) + '</div>' +
           '<div class="rm-detail">' + esc(it.detail) + '</div><div class="rm-acts"></div>';
         var acts = el.querySelector('.rm-acts');
