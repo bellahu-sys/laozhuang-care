@@ -424,6 +424,7 @@
         每季的工作若日期不固定（例如突襲訪視），月份選「不定日（整季）」：整季每個月都會列出，做完勾一次就好，勾選時可填實際日期；季初會跳出提醒。<br>
         只做一次的事（例如明天要印聖誕餐會交通資訊）請用右下角「＋ 備忘」，到時候會跳出提醒。<br>
         每月、每季、每年、週期的工作勾「跳出提醒」，會在到期前「提前」天數起跳出通知；在檢核表勾選完成後，跳出的提醒也會跟著消失。<br>
+        一定要當天處理的工作再勾「必辦」：到期當天起（含逾期）導覽列會出現紅橘閃爍按鈕、每次開頁面都跳出，完成才會消失。<br>
         分類是各頻率分開的：每週、每月、每季、每年、週期、注意事項各有自己的分類，在「管理分類」改名或刪除只影響該頻率；每日是流程，不分類，依時間排列。<br>
         小技巧：在「工作事項」格貼上多行文字（例如從 Excel 複製一欄），會自動拆成多列；按 Enter 移到下一列同一格。
       </div>
@@ -930,7 +931,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       };
       workItems.forEach(it => {
         const on = isOn(it) && !!it.remind;
-        const common = { label: it.label || '(未命名)', note: it.note || '', category: it.cat || '', lead: leadOf(it), active: on };
+        const common = { label: it.label || '(未命名)', note: it.note || '', category: it.cat || '', lead: leadOf(it), active: on, must: on && !!it.must };
         if (it.freq === 'monthly') {
           const dd = remDay(it.day);
           put('wk_' + it.id, Object.assign({ interval: 1, unit: 'month' }, common),
@@ -1716,9 +1717,9 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     renderItemFilter();
     const list = filteredItems();
     const head = `<thead><tr><th>順序</th><th>啟用</th><th style="width:86px;">頻率</th><th class="c-sched">時間／日期</th><th style="width:130px;">分類</th>
-      <th style="min-width:280px;">工作事項</th><th style="min-width:280px;">說明</th><th style="width:62px;">提前(天)</th><th style="width:62px;">跳出提醒</th><th style="width:120px;">下次到期</th><th style="width:44px;"></th></tr></thead>`;
+      <th style="min-width:280px;">工作事項</th><th style="min-width:280px;">說明</th><th style="width:62px;">提前(天)</th><th style="width:62px;">跳出提醒</th><th style="width:54px;" title="到期當天起在導覽列閃爍，完成才消失">必辦</th><th style="width:120px;">下次到期</th><th style="width:44px;"></th></tr></thead>`;
     if (!list.length) {
-      tbl.innerHTML = head + `<tbody><tr><td colspan="11" style="padding:16px;color:#64748b;">沒有符合的項目，按「＋ 新增一列」新增。</td></tr></tbody>`;
+      tbl.innerHTML = head + `<tbody><tr><td colspan="12" style="padding:16px;color:#64748b;">沒有符合的項目，按「＋ 新增一列」新增。</td></tr></tbody>`;
       return;
     }
     const grouped = !itemFilter.freq;
@@ -1736,6 +1737,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
         <td><textarea rows="1" data-f="note" placeholder="說明（選填）">${escapeHtml(it.note || '')}</textarea></td>
         <td>${rem ? `<input type="number" min="0" data-f="lead" value="${leadOf(it)}" style="text-align:center;">` : '<span class="muted">—</span>'}</td>
         <td class="c-chk">${rem ? `<input type="checkbox" class="m-check" data-f="remind" ${it.remind ? 'checked' : ''}>` : '<span class="muted">—</span>'}</td>
+        <td class="c-chk">${rem ? `<input type="checkbox" class="m-check" data-f="must" ${it.must ? 'checked' : ''} title="到期當天起在導覽列閃爍，完成才消失" style="accent-color:#b91c1c;">` : '<span class="muted">—</span>'}</td>
         <td class="next-cell">${nd ? `${mdText(nd)}<br><small>${dueText(nd, todayStr())}</small>` : '<span class="muted">—</span>'}</td>
         <td><button type="button" class="del-btn" data-del="1" title="刪除這一列">✕</button></td>
       </tr>`;
@@ -1745,7 +1747,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       const sub = list.filter(it => it.freq === f);
       if (!sub.length) return;
       const open = !grouped || openAll || !fgClosed[f];
-      if (grouped) body += `<tr class="fgrp${open ? ' open' : ''}" data-fg="${f}"><td colspan="11"><span class="fg-arrow">▶</span>${FREQ[f]}<small>${sub.length} 項</small></td></tr>`;
+      if (grouped) body += `<tr class="fgrp${open ? ' open' : ''}" data-fg="${f}"><td colspan="12"><span class="fg-arrow">▶</span>${FREQ[f]}<small>${sub.length} 項</small></td></tr>`;
       body += sub.map((it, i) => rowHtml(it, i, sub.length, !open)).join('');
     });
     tbl.innerHTML = head + '<tbody>' + body + '</tbody>';
@@ -1808,7 +1810,11 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (!it || !el.dataset.f) return;
     const f = el.dataset.f;
     let rerender = false;
-    if (f === 'active' || f === 'remind') it[f] = el.checked;
+    if (f === 'active' || f === 'remind') {
+      it[f] = el.checked;
+      if (f === 'remind' && !el.checked && it.must) { it.must = false; rerender = true; }   // 必辦要靠跳出提醒
+    }
+    else if (f === 'must') { it.must = el.checked; if (el.checked && !it.remind) { it.remind = true; rerender = true; } }
     else if (f === 'freq') {
       it.freq = el.value; applyFreqDefaults(it);
       if (hasCat(it.freq) && it.cat && !catsOf(it.freq).includes(it.cat)) catsOf(it.freq).push(it.cat);
@@ -1925,13 +1931,13 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     let rows = '';
     FREQ_ORDER.forEach(f => workItems.filter(it => it.freq === f).forEach(it => {
       rows += '<tr>' + td(FREQ[f]) + td(scheduleText(it)) + td(hasCat(f) ? (it.cat || '') : '') + td(it.label || '') + td(it.note || '') +
-        td(REMINDABLE[f] ? leadOf(it) + ' 天' : '') + td(REMINDABLE[f] ? (it.remind ? '是' : '否') : '') + td(isOn(it) ? '啟用' : '暫停') + '</tr>';
+        td(REMINDABLE[f] ? leadOf(it) + ' 天' : '') + td(REMINDABLE[f] ? (it.remind ? '是' : '否') : '') + td(REMINDABLE[f] ? (it.must ? '是' : '') : '') + td(isOn(it) ? '啟用' : '暫停') + '</tr>';
     }));
     const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">' +
       '<head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>' +
       `<h3>老庄據點 工作事項表（匯出時間：${new Date().toLocaleString('zh-TW')}）</h3>` +
       '<table style="border-collapse:collapse;font-family:Microsoft JhengHei;"><tr>' +
-      ['頻率', '時間／日期', '分類', '工作事項', '說明', '提前', '跳出提醒', '狀態'].map(th).join('') + '</tr>' + rows + '</table></body></html>';
+      ['頻率', '時間／日期', '分類', '工作事項', '說明', '提前', '跳出提醒', '必辦', '狀態'].map(th).join('') + '</tr>' + rows + '</table></body></html>';
     download('\ufeff' + html, `工作事項表_${stamp()}.xls`, 'application/vnd.ms-excel;charset=utf-8');
     itemMsg(`已匯出 ${workItems.length} 項（Excel 開啟時若出現格式提示，按「是」即可）`);
   }

@@ -67,6 +67,9 @@
     .del { border: none; background: none; color: #94a3b8; font-size: 1.05rem; cursor: pointer; padding: 2px 6px; }
     .tag { display: inline-block; font-size: .72rem; font-weight: bold; padding: 1px 7px; border-radius: 999px; background: #fef3c7; color: #92400e; margin-right: 4px; }
     .tag.rem { background: #ffedd5; color: #9a3412; }
+    .tag.must { background: #b91c1c; color: #fff; }
+    .must-row { margin-top: 8px; padding: 7px 10px; border: 1px dashed #fca5a5; border-radius: 8px; background: #fef2f2; }
+    .must-row .chk { color: #b91c1c; }
     .empty { color: var(--muted); font-size: .9rem; padding: 6px 2px; }
     .sub-title { font-size: .86rem; font-weight: bold; color: #475569; margin: 12px 0 4px 0; display: flex; justify-content: space-between; }
     .carry { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: .88rem; color: #9a3412; }
@@ -118,6 +121,8 @@
       </div>
       <div class="row"><b>幾點</b><input type="time" id="mTime"><span class="hint">選填；不填＝當天第一次開系統就跳出</span></div>
     </div>
+    <div class="must-row"><label class="chk"><input type="checkbox" id="mMust"> 必辦</label>
+      <span class="hint">當天在導覽列紅橘閃爍、每次開頁面都跳出，按「已完成」才消失。工作清單：排進今天或截止日到了就閃；到期提醒：到了那天／時間就閃。</span></div>
     <div class="acts">
       <button type="button" class="btn btn-primary" id="saveBtn" onclick="saveForm()">儲存</button>
       <button type="button" class="btn btn-outline" id="cancelBtn" style="display:none;" onclick="resetForm()">取消修改</button>
@@ -153,6 +158,7 @@
     <div class="hint">
       <b>怎麼用：</b>想到要做的事先丟進「工作清單」；每天早上從清單按「＋ 今天」挑出今天要做的幾項，用 ▲▼ 排先後順序，做完打勾。今天沒做完的，明天會提醒你「全部排到今天」或放回清單。<br>
       <b>到期提醒：</b>只在某一天要記得做的事（例如明天要印交通資訊），到了那天打開系統就會跳出。<br>
+      <b>必辦：</b>一定要當天處理的事勾「必辦」，到時候導覽列會出現閃爍按鈕，做完按「已完成」才會停。每月、每年固定的必辦事項，請到「每日工作檢核表 → 四、工作事項表」勾「必辦」。<br>
       <b>手機：</b>用手機瀏覽器打開這一頁，選「加入主畫面」，以後點圖示就能直接記。電腦上任何一頁上方的「＋ 備忘」也能隨時記。
     </div>
   </div>
@@ -196,6 +202,7 @@
     editing = null;
     ['mText', 'mDetail', 'mDeadline', 'mTime'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('mToday').checked = false;
+    document.getElementById('mMust').checked = false;
     document.getElementById('detailBox').open = false;
     document.getElementById('mDate').value = addDays(1);
     document.getElementById('formTitle').textContent = '新增待辦';
@@ -210,6 +217,7 @@
     if (!text) { msg('請先輸入要做的事', true); document.getElementById('mText').focus(); return; }
     if (!R()) { msg('系統還在載入，請稍候再按', true); return; }
     const t = today();
+    const must = document.getElementById('mMust').checked;
     let fields;
     if (kind === 'task') {
       const wantToday = document.getElementById('mToday').checked;
@@ -219,6 +227,7 @@
     } else {
       fields = { kind: 'memo', date: document.getElementById('mDate').value || t, time: document.getElementById('mTime').value, plan: '', deadline: '' };
     }
+    fields.must = must;
     document.getElementById('saveBtn').disabled = true;
     msg('儲存中…');
     const r = editing ? await R().saveMemo(Object.assign(editing, { text }, fields)) : await R().addMemo(Object.assign({ text }, fields));
@@ -239,6 +248,7 @@
     document.getElementById('detailBox').open = !!m.detail;
     document.getElementById('mDeadline').value = m.deadline || '';
     document.getElementById('mToday').checked = m.plan === today();
+    document.getElementById('mMust').checked = !!m.must;
     document.getElementById('mDate').value = m.date || addDays(1);
     document.getElementById('mTime').value = m.time || '';
     document.getElementById('formTitle').textContent = '修改';
@@ -340,7 +350,7 @@
       <input type="checkbox" ${m.done ? 'checked' : ''} onchange="toggleDone('${id}', this.checked)" title="完成">
       ${opt.num ? `<span class="num">${opt.num}</span>` : ''}
       <div class="item-main" onclick="editMemo('${id}')" title="點一下修改">
-        <div class="item-text">${opt.tag || ''}${esc(m.text)}</div>${subLine(m)}
+        <div class="item-text">${m.must ? '<span class="tag must">必辦</span>' : ''}${opt.tag || ''}${esc(m.text)}</div>${subLine(m)}
       </div>
       <div class="item-btns">${btns}</div>
     </div>`;

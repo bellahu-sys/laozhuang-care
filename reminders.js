@@ -16,6 +16,9 @@
  *     ・不能按「今天不再提醒」，要按「已確認出席率」才會消失；確認前每次開頁面都會跳出
  *     ・確認紀錄：scope_type = 'yanhuan_attend', scope_key = 日期
  *     ・還沒確認前，導覽列「＋ 備忘」左邊會出現紅橘閃爍的「延緩：確認出席率」按鈕
+ *  9. 必辦事項（導覽列閃爍，按「已完成」才消失，不能按「今天不再提醒」）
+ *     ・待辦備忘勾「必辦」：到期提醒到了那天／時間、工作清單排進今天或截止日到了
+ *     ・工作事項表勾「必辦」的每月／每季／每年／週期工作：到期當天起（含逾期）
  *
  * 資料存放：沿用 daily_work_checklists（不必新增資料表）
  *   定期提醒清單與提醒設定 : roc_year = 0, scope_type = 'recurring_tasks'
@@ -37,6 +40,7 @@
   var MEMO_SEEN_KEY = 'lz_memo_seen_v1';
   var MEMO_PAGE = '待辦備忘.html';
   var YH_SCOPE = 'yanhuan_attend';
+  function mustLabel(text) { var t = String(text || '').replace(/\s+/g, ' ').trim(); return '必辦：' + (t.length > 12 ? t.slice(0, 12) + '…' : t); }
   // 判斷是不是延緩課程（計畫別或課程名稱含「延緩」；停課、提醒不算）
   function isYanhuan(r) {
     if (!r || r.plan_type === '停課' || r.plan_type === '提醒') return false;
@@ -257,7 +261,7 @@
     return { id: r.scope_key, text: r.task_label || '', date: o.date || '', time: o.time || '',
       done: !!r.is_done, doneAt: o.doneAt || '', created: o.created || '',
       kind: o.kind === 'task' ? 'task' : 'memo', deadline: o.deadline || '', plan: o.plan || '',
-      order: typeof o.order === 'number' ? o.order : 0, detail: o.detail || '' };
+      order: typeof o.order === 'number' ? o.order : 0, detail: o.detail || '', must: !!o.must };
   }
   function sortMemos(a, b) {
     return String(a.date || '9999').localeCompare(String(b.date || '9999')) ||
@@ -281,7 +285,7 @@
       task_label: String(m.text || '').slice(0, 500), is_done: !!m.done,
       note: JSON.stringify({ date: m.date || '', time: m.time || '', created: m.created || '', doneAt: m.doneAt || '',
         kind: m.kind === 'task' ? 'task' : 'memo', deadline: m.deadline || '', plan: m.plan || '',
-        order: typeof m.order === 'number' ? m.order : 0, detail: m.detail || '' }),
+        order: typeof m.order === 'number' ? m.order : 0, detail: m.detail || '', must: !!m.must }),
       updated_at: new Date().toISOString()
     }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
     if (res.error) return { ok: false, error: res.error.message };
@@ -296,7 +300,7 @@
       kind: isTask ? 'task' : 'memo',
       date: isTask ? '' : ((o && o.date) || toISO(today0())), time: isTask ? '' : ((o && o.time) || ''),
       deadline: (o && o.deadline) || '', plan: (o && o.plan) || '', order: (o && typeof o.order === 'number') ? o.order : Date.now() / 1e6,
-      detail: (o && o.detail) || '', done: false, doneAt: '', created: new Date().toISOString() });
+      detail: (o && o.detail) || '', must: !!(o && o.must), done: false, doneAt: '', created: new Date().toISOString() });
   }
   async function setMemoDone(m, done) {
     m.done = !!done; m.doneAt = done ? toISO(today0()) : '';
@@ -326,7 +330,7 @@
   }
   function unseenDueMemos() {
     var s = readSeen(), td = toISO(today0());
-    return state.visible.filter(function (x) { return x.kind === 'memo' && x.memoDue && s[x.memoId] !== td; });
+    return state.visible.filter(function (x) { return x.memoId && x.memoDue && s[x.memoId] !== td; });
   }
 
   /* ========== 略過（今天不再提醒） ========== */
@@ -492,10 +496,12 @@
           var days3 = diffDays(ld, t0);
           var missed = pending.length - 1;
           var when = days3 < 0 ? '已逾期 ' + (-days3) + ' 天' : (days3 === 0 ? '今天到期' : days3 + ' 天後到期');
+          var mustNow = !!t.must && days3 <= 0;   // 必辦：到期當天起（含逾期）導覽列閃爍
           items.push({
-            key: 'rt:' + t.id + ':' + latest, kind: 'recurring',
+            key: 'rt:' + t.id + ':' + latest, kind: mustNow ? 'must' : 'recurring', pinned: mustNow,
+            navLabel: mustNow ? mustLabel(t.label) : '',
             level: days3 <= 0 ? 'urgent' : 'soon', sort: days3,
-            title: t.label,
+            title: (mustNow ? '【必辦】' : '') + t.label,
             detail: shortDate(ld) + ' ' + when + '（' + cycleText(t) + '）' +
               (missed > 0 ? '，另有 ' + missed + ' 次更早的未完成' : '') + (t.note ? '。' + t.note : ''),
             goLabel: '',
@@ -654,6 +660,18 @@
       // 工作清單：截止日快到或已過；今天安排的進度
       var tasks = memos.filter(function (m) { return m.kind === 'task'; });
       tasks.forEach(function (m) {
+        // 必辦的工作：排進今天、或截止日已到 → 導覽列閃爍
+        if (m.must && (m.plan === tISO || (m.deadline && m.deadline <= tISO))) {
+          items.push({
+            key: 'must:' + m.id, kind: 'must', pinned: true, memoId: m.id, memoDue: false,
+            level: 'urgent', sort: -50, navLabel: mustLabel(m.text),
+            title: '【必辦】' + m.text,
+            detail: '工作清單' + (m.deadline ? '・截止 ' + shortDate(parseISO(m.deadline)) : '・今天要做') + (m.detail ? '。' + m.detail : ''),
+            doneLabel: '已完成', done: function () { return setMemoDone(m, true); },
+            goLabel: '打開工作清單', go: function () { location.href = MEMO_PAGE; }
+          });
+          return;
+        }
         if (!m.deadline || m.deadline > tmrISO) return;
         var dl = parseISO(m.deadline);
         if (!dl) return;
@@ -692,6 +710,16 @@
         var md = parseISO(m.date);
         if (!md) return;
         var dd = diffDays(md, t0);
+        if (m.must && due) {
+          items.push({
+            key: 'must:' + m.id, kind: 'must', pinned: true, memoId: m.id, memoDue: true,
+            level: 'urgent', sort: -50 + dd, navLabel: mustLabel(m.text),
+            title: '【必辦】' + m.text,
+            detail: '待辦備忘・' + shortDate(md) + (m.time ? ' ' + m.time : '') + (dd < 0 ? '（已過 ' + (-dd) + ' 天）' : '（今天）'),
+            doneLabel: '已完成', done: function () { return setMemoDone(m, true); }
+          });
+          return;
+        }
         var whenTxt = dd < 0 ? '（已過 ' + (-dd) + ' 天）' : dd === 0 ? '（今天）' : '（明天）';
         items.push({
           key: 'memo:' + m.id + (due ? '' : ':pre'), kind: 'memo', memoId: m.id, memoDue: due,
@@ -705,7 +733,7 @@
       });
     } catch (e) {}
 
-    var RANK = { yanhuan: -2, memo: -1, plan: -0.5, instructor: 0, calendar: 1, repair: 2, supply: 3, recurring: 4, monthly: 5 };
+    var RANK = { yanhuan: -3, must: -2, memo: -1, plan: -0.5, instructor: 0, calendar: 1, repair: 2, supply: 3, recurring: 4, monthly: 5 };
     items.sort(function (a, b) {
       var la = a.level === 'urgent' ? 0 : 1, lb = b.level === 'urgent' ? 0 : 1;
       return la - lb || (RANK[a.kind] - RANK[b.kind]) || a.sort - b.sort;
@@ -797,7 +825,7 @@
     var mb = document.getElementById('lz-memo-btn');
     var mbb = mb && mb.querySelector('.lz-badge');
     if (mbb) {
-      var mn = state.items.filter(function (x) { return x.kind === 'memo' && x.memoDue; }).length;
+      var mn = state.items.filter(function (x) { return (x.kind === 'memo' || x.kind === 'must') && x.memoId && x.memoDue; }).length;
       var pl = state.items.filter(function (x) { return x.kind === 'plan' && /^今天安排/.test(x.title); })[0];
       if (pl) { var pm = /還有 (\d+) 項/.exec(pl.title); if (pm) mn += parseInt(pm[1], 10); }
       mbb.textContent = mn;
@@ -924,6 +952,7 @@
       '<button type="button" class="mm-chip" data-d="0">今天</button><button type="button" class="mm-chip" data-d="1">明天</button>' +
       '<button type="button" class="mm-chip" data-d="2">後天</button><button type="button" class="mm-chip" data-d="mon">下週一</button>' +
       '<input type="date" id="mm-date"></div>' +
+      '<div class="mm-row"><label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:#b91c1c;font-weight:bold;"><input type="checkbox" id="mm-must"> 必辦（當天在導覽列閃爍，按「已完成」才消失）</label></div>' +
       '<div class="mm-row mm-rem-row"><b>幾點</b><input type="time" id="mm-time"><span style="color:#64748b;font-size:.82rem;">選填；不填＝當天第一次開系統就提醒</span></div>' +
       '</div>' +
       '<div class="mm-foot"><span class="mm-msg" id="mm-msg"></span><button type="button" class="mm-btn" id="mm-cancel">取消</button><button type="button" class="mm-btn primary" id="mm-save">儲存</button></div>' +
@@ -960,11 +989,11 @@
       var text = ov.querySelector('#mm-text').value.trim();
       if (!text) { msg.style.color = '#be123c'; msg.textContent = '請先輸入要做的事'; return; }
       btn.disabled = true; msg.style.color = '#0f766e'; msg.textContent = '儲存中…';
-      var isTask = taskEl.checked;
+      var isTask = taskEl.checked, must = ov.querySelector('#mm-must').checked;
       var r = isTask
-        ? await addMemo({ text: text, kind: 'task', deadline: ov.querySelector('#mm-deadline').value,
+        ? await addMemo({ text: text, kind: 'task', deadline: ov.querySelector('#mm-deadline').value, must: must,
             plan: ov.querySelector('#mm-today').checked ? toISO(today0()) : '', order: Date.now() / 1e6 })
-        : await addMemo({ text: text, date: dateEl.value || toISO(today0()), time: ov.querySelector('#mm-time').value });
+        : await addMemo({ text: text, date: dateEl.value || toISO(today0()), time: ov.querySelector('#mm-time').value, must: must });
       btn.disabled = false;
       if (!r.ok) { msg.style.color = '#be123c'; msg.textContent = '儲存失敗：' + r.error; return; }
       if (isTask) msg.textContent = r.memo.plan ? '已放進工作清單，並排進今天' : '已放進工作清單';
@@ -984,6 +1013,7 @@
     u.ov.querySelector('#mm-msg').textContent = '';
     u.ov.querySelector('#mm-task').checked = !!(preset && preset.kind === 'task');
     u.ov.querySelector('#mm-today').checked = false;
+    u.ov.querySelector('#mm-must').checked = !!(preset && preset.must);
     u.ov.querySelector('#mm-deadline').value = '';
     u.syncKind();
     u.markChips();
@@ -1036,7 +1066,7 @@
     var pinned = state.visible.some(function (x) { return x.pinned; });   // 延緩課程出席率還沒確認：每次開頁面都跳出
     if (mode === 'every' || last !== td || un.length || pinned) {
       try { localStorage.setItem(POPUP_KEY, td); } catch (e) {}
-      markMemosSeen(state.visible.filter(function (x) { return x.kind === 'memo' && x.memoDue; }));
+      markMemosSeen(state.visible.filter(function (x) { return x.memoId && x.memoDue; }));
       openPanel();
     }
   }
