@@ -84,6 +84,9 @@
     .tag { display: inline-block; font-size: .74rem; font-weight: bold; padding: 1px 8px; border-radius: 999px; background: #e2e8f0; color: #334155; }
     .tag.red { background: #ffe4e6; color: #be123c; }
     .tag.amber { background: #fef3c7; color: #92400e; }
+    .remind-cell { text-align: center; white-space: nowrap; }
+    .remind-cell input { width: 17px; height: 17px; cursor: pointer; vertical-align: middle; }
+    .remind-on td:first-child { box-shadow: inset 3px 0 0 #b45309; }
     .over { color: #be123c; font-weight: bold; }
     .empty { color: var(--muted); padding: 16px; text-align: center; }
     .sum-row td { background: #f8fafc; font-weight: bold; }
@@ -166,7 +169,8 @@
         <input type="text" id="reqUnit" placeholder="單位（串、盒）" style="width:100px;">
         <select id="reqCat" onchange="onCatSelect(this)"></select>
         <label>需要日期 <input type="date" id="reqNeedBy"></label>
-        <label><input type="checkbox" id="reqUrgent"> 急用</label>
+        <label><input type="checkbox" id="reqUrgent" onchange="if (this.checked) document.getElementById('reqRemind').checked = true;"> 急用</label>
+        <label title="有勾才會在導覽列「提醒」跳出；沒勾只記錄在清單"><input type="checkbox" id="reqRemind"> 提醒</label>
       </div>
       <div class="form-row">
         <input type="text" id="reqNote" placeholder="備註（規格、品牌、誰要用…）" style="min-width:260px;flex:1;">
@@ -177,7 +181,7 @@
       <div class="form-row quick-row">
         <label>從常購物品加入</label>
         <select id="quickSel" onchange="onQuickSelect(this)"></select>
-        <span class="hint">選了就直接加入待購（數量 1，可再按「編輯」修改）</span>
+        <span class="hint">選了就直接加入待購（數量 1、不提醒，可再按「編輯」或勾「提醒」修改）</span>
       </div>
     </div>
 
@@ -286,6 +290,7 @@ CREATE TABLE IF NOT EXISTS supply_requests (
   unit TEXT DEFAULT '',
   need_by DATE,
   urgent BOOLEAN NOT NULL DEFAULT FALSE,
+  remind BOOLEAN NOT NULL DEFAULT FALSE,   -- 有勾才在導覽列「提醒」跳出
   status TEXT NOT NULL DEFAULT 'pending',  -- pending 待購 | bought 已購 | cancelled 取消
   note TEXT DEFAULT '',
   bought_date DATE,
@@ -301,7 +306,29 @@ ALTER TABLE supply_requests ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS lz_admin_all ON supply_catalog;
 DROP POLICY IF EXISTS lz_admin_all ON supply_requests;
 CREATE POLICY lz_admin_all ON supply_catalog FOR ALL TO authenticated USING (is_app_admin()) WITH CHECK (is_app_admin());
-CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is_app_admin()) WITH CHECK (is_app_admin());`;
+CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is_app_admin()) WITH CHECK (is_app_admin());
+-- 已建過資料表的：補上「提醒」欄位
+ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS remind BOOLEAN NOT NULL DEFAULT FALSE;`;
+
+  const SQL_REMIND = `ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS remind BOOLEAN NOT NULL DEFAULT FALSE;`;
+  let remindColOk = true;   // 雲端還沒有 remind 欄位時，先照常存其他資料
+  function isRemindColErr(err) { return !!err && /remind/i.test(String(err.message || '') + ' ' + String(err.details || '')); }
+  function noRemind(row) { const o = Object.assign({}, row); delete o.remind; return o; }
+  function warnRemindCol() {
+    remindColOk = false;
+    const box = document.getElementById('setupBox');
+    box.querySelector('b').textContent = '雲端的待購資料表還沒有「提醒」欄位，勾選提醒暫時存不進去。';
+    document.getElementById('setupSql').textContent = SQL_REMIND;
+    box.classList.add('show');
+  }
+  // 寫入 supply_requests：缺 remind 欄位時自動去掉再存一次
+  async function reqWrite(row, id) {
+    const run = r => id ? sb.from('supply_requests').update(r).eq('id', id) : sb.from('supply_requests').insert(r);
+    if (!remindColOk || !('remind' in row)) return run(remindColOk ? row : noRemind(row));
+    const res = await run(row);
+    if (res.error && isRemindColErr(res.error)) { warnRemindCol(); return run(noRemind(row)); }
+    return res;
+  }
 
   const CATEGORIES = ['文具', '清潔用品', '廚房用品', '衛生用品', '活動耗材', '其他'];
   const NEW_CAT = '__new__';
@@ -501,8 +528,10 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
       (b.urgent - a.urgent) || String(a.need_by || '9999').localeCompare(String(b.need_by || '9999')) || (a.id - b.id));
     document.getElementById('pendingCountText').textContent = list.length ? `（${list.length} 項）` : '';
     if (!list.length) { tbl.innerHTML = '<tbody><tr><td class="empty">目前沒有要買的東西。</td></tr></tbody>'; return; }
+    const remindN = list.filter(x => x.remind).length;
+    document.getElementById('pendingCountText').textContent = `（${list.length} 項${remindN ? `，${remindN} 項會提醒` : '，都不提醒'}）`;
     const t = today();
-    tbl.innerHTML = '<thead><tr><th>品名</th><th>數量</th><th>分類</th><th>需要日期</th><th>常買店家</th><th>備註</th><th class="acts">操作</th></tr></thead><tbody>' +
+    tbl.innerHTML = '<thead><tr><th>品名</th><th>數量</th><th>分類</th><th>需要日期</th><th>常買店家</th><th>備註</th><th class="acts" title="有勾才會在導覽列「提醒」跳出">提醒</th><th class="acts">操作</th></tr></thead><tbody>' +
       list.map(x => {
         const c = catByName(x.item_name);
         let need = x.need_by ? shortDate(x.need_by) : '';
@@ -510,13 +539,14 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
           const d = daysBetween(t, x.need_by);
           need += d < 0 ? ` <span class="over">（已過 ${-d} 天）</span>` : d === 0 ? ' <span class="over">（今天）</span>' : `（${d} 天後）`;
         }
-        return `<tr class="${x.urgent ? 'urgent' : ''}">
+        return `<tr class="${x.urgent ? 'urgent' : ''}${x.remind ? ' remind-on' : ''}">
           <td><b>${esc(x.item_name)}</b>${x.urgent ? ' <span class="tag red">急用</span>' : ''}</td>
           <td class="num">${fmtNum(num(x.qty))} ${esc(x.unit || '')}</td>
           <td>${esc(x.category || '')}</td>
           <td>${need}</td>
           <td>${esc(c && c.store || '')}</td>
           <td>${esc(x.note || '')}</td>
+          <td class="acts remind-cell"><input type="checkbox" ${x.remind ? 'checked' : ''} onchange="toggleRemind(${x.id}, this)" title="有勾才會在導覽列「提醒」跳出"></td>
           <td class="acts">
             <button type="button" class="btn btn-primary btn-sm" onclick="openBuy(${x.id})">已購買</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="editRequest(${x.id})">編輯</button>
@@ -639,6 +669,7 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
     document.getElementById('reqQty').value = 1;
     document.getElementById('reqCat').value = '其他';
     document.getElementById('reqUrgent').checked = false;
+    document.getElementById('reqRemind').checked = false;
     document.getElementById('reqHint').textContent = '';
     document.getElementById('reqSaveBtn').textContent = '加入待購';
     document.getElementById('reqCancelBtn').style.display = 'none';
@@ -659,12 +690,13 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
       category: document.getElementById('reqCat').value,
       need_by: document.getElementById('reqNeedBy').value || null,
       urgent: document.getElementById('reqUrgent').checked,
+      remind: document.getElementById('reqRemind').checked,
       note: norm(document.getElementById('reqNote').value),
       updated_at: new Date().toISOString()
     };
     const res = editingReqId
-      ? await sb.from('supply_requests').update(row).eq('id', editingReqId)
-      : await sb.from('supply_requests').insert(Object.assign({ status: 'pending' }, row));
+      ? await reqWrite(row, editingReqId)
+      : await reqWrite(Object.assign({ status: 'pending' }, row));
     if (res.error) { setStatus('儲存失敗：' + res.error.message, 'err'); return; }
     setStatus(editingReqId ? '已更新' : `已加入待購：${name}`, 'ok');
     resetReqForm();
@@ -695,6 +727,7 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
     setCatValue(document.getElementById('reqCat'), x.category);
     document.getElementById('reqNeedBy').value = x.need_by || '';
     document.getElementById('reqUrgent').checked = !!x.urgent;
+    document.getElementById('reqRemind').checked = !!x.remind;
     document.getElementById('reqNote').value = x.note || '';
     document.getElementById('reqSaveBtn').textContent = '儲存修改';
     document.getElementById('reqCancelBtn').style.display = '';
@@ -702,6 +735,25 @@ CREATE POLICY lz_admin_all ON supply_requests FOR ALL TO authenticated USING (is
     document.getElementById('reqFormTitle').textContent = '修改待購：' + x.item_name;
     switchMode('list');
     document.getElementById('reqForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  // 清單上直接勾／取消「提醒」，立即存雲端
+  async function toggleRemind(id, el) {
+    const x = requests.find(r => r.id === id);
+    if (!x) return;
+    el.disabled = true;
+    const on = el.checked;
+    const res = await reqWrite({ remind: on, updated_at: new Date().toISOString() }, id);
+    el.disabled = false;
+    if (res.error || !remindColOk) {
+      el.checked = !on;
+      if (res.error) setStatus('儲存失敗：' + res.error.message, 'err');
+      return;
+    }
+    x.remind = on;
+    setStatus(on ? `「${x.item_name}」會在導覽列提醒` : `「${x.item_name}」不再提醒，只留在清單`, 'ok');
+    renderPending();
+    refreshRemind();
   }
 
   async function cancelRequest(id) {
