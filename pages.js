@@ -14,6 +14,9 @@
  *                項目可寫頁面代號，或 { page: '代號', desc/badge: '此處專用文字' } 覆寫說明（名稱不可覆寫）
  *                navHide: true 的分頁不會出現在導覽列（只是首頁的篩選檢視）
  * 四、quick   ：第二列快速切換列的分組（from 指定來源區塊或分頁，名稱自動帶入）
+ * 五、scripts ：共用程式檔（.js）清單：用途、哪些頁面用到、要改什麼功能時要一起給 Claude
+ *                頁面若用到特定 .js，在 pages 裡加 js: ['檔名.js']，首頁「檔名對照表」會一起列出
+ * 新增頁面或新增 .js 時，記得同時更新這裡，檔名對照表才會完整
  */
 window.LZ_REGISTRY = {
 
@@ -37,29 +40,29 @@ window.LZ_REGISTRY = {
     phoneCare: { file: '電話問安管理.html', name: '電話問安管理', desc: '篩選常來長輩一筆一筆登錄每月電訪（目標每月 20 位以上），一鍵匯出政府平台上傳 Excel 範本。', badge: '每月電訪 ＋ 政府範本匯出', hot: true },
     delayPretest: { file: '延緩前測管理.html', name: '延緩前測管理', desc: '管理每年 2–3 期延緩失能課程前測名單（ICOPE／SPPB／MNA），支援重複套用既有前測紀錄。', badge: '分期前測 ＋ 重複套用', hot: true },
     contacts: { file: '聯絡電話.html', name: '聯絡電話', desc: '政府各計畫承辦與非政府機關／其它聯絡電話總表、翻閱本與新增。', badge: '人事記錄' },
-    dailyCheck: { file: '每日工作檢核表.html', name: '每日工作檢核表', desc: '每日、每週、每月、每年與週期工作的檢核表，工作事項可像 Excel 一樣直接輸入，勾「跳出提醒」到期前自動提醒。', badge: '工作檢核 ＋ 跳出提醒', hot: true },
-    memo: { file: '待辦備忘.html', name: '待辦備忘', desc: '工作清單、到期提醒與靈感筆記：每天排今天要做的事，到了指定日期或時間電腦會跳出提醒；導覽列「＋ 備忘」隨時記，手機可在通知列一按就記靈感。', badge: '待辦 ＋ 提醒 ＋ 靈感', hot: true },
-    workNotes: { file: '工作注意事項.html', name: '工作注意事項', desc: '代班與請假、開關門與鑰匙、外出上課等據點日常要注意的事，依分類記錄並即時存雲端；可一鍵排進某天的必辦提醒，或複製給代班同事。', badge: '注意事項 ＋ 排進提醒', hot: true },
+    dailyCheck: { file: '每日工作檢核表.html', name: '每日工作檢核表', desc: '每日、每週、每月、每年與週期工作的檢核表，工作事項可像 Excel 一樣直接輸入，勾「跳出提醒」到期前自動提醒。', badge: '工作檢核 ＋ 跳出提醒', hot: true, js: ['reminders.js'] },
+    memo: { file: '待辦備忘.html', name: '待辦備忘', desc: '工作清單、到期提醒與靈感筆記：每天排今天要做的事，到了指定日期或時間電腦會跳出提醒；導覽列「＋ 備忘」隨時記，手機可在通知列一按就記靈感。', badge: '待辦 ＋ 提醒 ＋ 靈感', hot: true, js: ['reminders.js'] },
+    workNotes: { file: '工作注意事項.html', name: '工作注意事項', desc: '代班與請假、開關門與鑰匙、外出上課等據點日常要注意的事，依分類記錄並即時存雲端；可一鍵排進某天的必辦提醒，或複製給代班同事。', badge: '注意事項 ＋ 排進提醒', hot: true, js: ['reminders.js'] },
     pettyCash: { file: '零用金管理中心.html', name: '零用金管理中心', desc: '記錄每日餐費收入、支出、現鈔硬幣盤點與月底結算列印。', badge: '每日記錄' },
     menu: { file: '每日菜單管理.html', name: '每日菜單管理', desc: '登錄每日供餐菜色與人數，組裝關懷／長照採購估算指令。', badge: '每日記錄' },
     docNo: { file: '公文編號記錄.html', name: '公文編號記錄', desc: '登錄與查詢各年度公文號、發文日期、使用文件與備註（雲端資料庫儲存）。', badge: '公文號查詢' },
-    supplies: { file: '物品採購清單.html', name: '物品採購清單', desc: '記錄要買的文具、清潔與廚房用品，常購物品一鍵加入、依補貨週期提醒，並保留購買記錄與花費統計。', badge: '待購清單 ＋ 補貨提醒' },
-    repairs: { file: '設備報修記錄.html', name: '設備報修記錄', desc: '登記故障設備、追蹤聯絡廠商到修好的進度，統計各設備維修次數與費用，附報修流程建議。', badge: '報修追蹤 ＋ 維修履歷' },
+    supplies: { file: '物品採購清單.html', name: '物品採購清單', desc: '記錄要買的文具、清潔與廚房用品，常購物品一鍵加入、依補貨週期提醒，並保留購買記錄與花費統計。', badge: '待購清單 ＋ 補貨提醒', js: ['reminders.js'] },
+    repairs: { file: '設備報修記錄.html', name: '設備報修記錄', desc: '登記故障設備、追蹤聯絡廠商到修好的進度，統計各設備維修次數與費用，附報修流程建議。', badge: '報修追蹤 ＋ 維修履歷', js: ['reminders.js'] },
     property: { file: '財產設備.html', name: '財產設備', desc: '據點財產與物品清冊（編號、廠牌型號、購置日期、金額、預算來源、年限、保管人、狀態），列印財產標籤與年底核銷附件「財產清單」，並對照縣府設施設備單價標準。', badge: '財產清冊 ＋ 標籤列印', hot: true },
-    calendar: { file: '年度課程安排行事曆.html', name: '年度課程安排行事曆', desc: '1-12 月跨月拖曳排課、各計畫排定日期總覽與一鍵複製。', badge: '課程安排' },
+    calendar: { file: '年度課程安排行事曆.html', name: '年度課程安排行事曆', desc: '1-12 月跨月拖曳排課、各計畫排定日期總覽與一鍵複製。', badge: '課程安排', js: ['office-calendar.js', 'reminders.js'] },
     courseTheme: { file: '課程主題管理.html', name: '課程主題管理', desc: '同一批講師在關懷計畫與多元創新方案分開管理主題名稱候選與課程說明，自動標示往年用過與重複名稱，一鍵複製課程(活動)資訊表貼到 Word。', badge: '主題命名 ＋ 課程說明' },
     courseNotes: { file: '排課注意事項.html', name: '排課注意事項', desc: '手動記錄排課要注意的規則、講師與計畫限制、特殊日期與核銷文件提醒，依分類整理並即時存雲端，方便記憶與交接。', badge: '排課備忘 ＋ 交接' },
     courseSheet: { file: '課程活動表.html', name: '課程活動表', desc: '依年度／月份編排週一至週五課程活動表、講師與時間，支援資料庫儲存與列印。', badge: '課程安排' },
     lecturerFee: { file: '講師鐘點費記錄.html', name: '講師鐘點費記錄', desc: '講師鐘點費設定（薪資／核銷）、鐘點費計算、個人所得稅計算（講師／臨時人員）。', badge: '課程安排', hot: true },
     incomeTax: { file: '個人所得稅.html', name: '個人所得稅', desc: '彙整各年度講師長照分季與延緩 1–3 期核銷金額與累計上課堂數，自動連動來源資料並支援儲存至資料庫。', badge: '所得稅彙總＋雲端儲存', hot: true },
-    printSetup: { file: '報表套印設定.html', name: '報表套印設定', desc: '上傳 Word／Excel 表格並對應資料庫欄位，自動加入套印變數；表格改版時重新上傳即可，依首頁分類分區管理。', badge: '自訂 Word / Excel 套印', hot: true },
+    printSetup: { file: '報表套印設定.html', name: '報表套印設定', desc: '上傳 Word／Excel 表格並對應資料庫欄位，自動加入套印變數；表格改版時重新上傳即可，依首頁分類分區管理。', badge: '自訂 Word / Excel 套印', hot: true, js: ['print.js'] },
     printCase: { file: '個案基本資料表套印.html', name: '個案基本資料表套印', desc: '依個案資料批次套印 Word 檔、合併 1 份 PDF 檔或直接網頁 A4 列印。', badge: '人事報表套印' },
     printHealth: { file: '健康管理表套印.html', name: '健康管理表套印', desc: '批次套印服務中長輩健康管理表單（自動排除暫停／結案，一人一頁合併 Word 檔）。', badge: '人事報表套印' },
     printSignin: { file: '月報表套印中心.html', name: '月報表套印中心', desc: '設定上班日並一鍵套印 01 個案簽到表、02 專職出勤、03 志工值班、04 臨時人員、05 授課時數記錄表（Word / PDF / 直接列印）。', badge: '月報表與課程套印' },
     oftenList: { file: '常來名冊報表.html', name: '常來名冊報表', desc: '管理常來據點名單，一鍵產生常來健促點名表、常來生日名單（依月份統計）與常來關懷名冊並直接列印。', badge: '常來名單 ＋ 多格式列印', hot: true },
-    careQuarter: { file: '關懷每季核銷統計.html', name: '關懷每季核銷統計', desc: '自動產生關懷計畫《執行概況考核表》與《支出憑證明細表》，一鍵複製貼上 Word 核銷文件。', badge: '關懷核銷表格輸出', hot: true },
-    ltcStats: { file: '長照講師核銷記錄.html', name: '長照講師核銷記錄', desc: '彙整長照食材費與講師鐘點費，產出《接受衛生福利部補助經費支出憑證明細表》一鍵複製貼上 Word。', badge: '長照憑證明細表' },
-    delayStats: { file: '延緩核銷統計.html', name: '延緩核銷統計', desc: '連動延緩講師費與材料費，產出《接受衛生福利部補助經費支出憑證明細表》一鍵複製貼上 Word。', badge: '延緩憑證明細表' },
+    careQuarter: { file: '關懷每季核銷統計.html', name: '關懷每季核銷統計', desc: '自動產生關懷計畫《執行概況考核表》與《支出憑證明細表》，一鍵複製貼上 Word 核銷文件。', badge: '關懷核銷表格輸出', hot: true, js: ['print.js'] },
+    ltcStats: { file: '長照講師核銷記錄.html', name: '長照講師核銷記錄', desc: '彙整長照食材費與講師鐘點費，產出《接受衛生福利部補助經費支出憑證明細表》一鍵複製貼上 Word。', badge: '長照憑證明細表', js: ['print.js'] },
+    delayStats: { file: '延緩核銷統計.html', name: '延緩核銷統計', desc: '連動延緩講師費與材料費，產出《接受衛生福利部補助經費支出憑證明細表》一鍵複製貼上 Word。', badge: '延緩憑證明細表', js: ['print.js'] },
     ltcDelayFund: { file: '長照與延緩核銷統計.html', name: '長照與延緩核銷統計', desc: '跨期累計長照與延緩經費收支與餘額，一鍵複製貼上《補助經費收支明細表》。', badge: '收支明細表複製', variant: 'ltc' },
     careCheck: { file: '關懷核銷檢核表.html', name: '關懷核銷檢核表', desc: '包含關懷、長照、延緩、多元、伯公核銷送件排列順序勾選與專屬檢核表列印。', badge: '送件順序檢核列印' },
     careFood: { file: '關懷核銷食材費.html', name: '關懷核銷食材費', desc: '匯入 Gemini 技能產生的每月關懷核銷食材費收據，自動分張計算小計與月總計，並直接存入雲端資料庫。', badge: '關懷食材費匯入', hot: true },
@@ -230,6 +233,31 @@ window.LZ_REGISTRY = {
     { key: 'multi', title: '多元核銷', from: ['reimburse:multi', 'reimburse:guide'] },
     { key: 'bogong', title: '伯公核銷', from: ['reimburse:bogong', 'reimburse:guide'] },
     { key: 'system', title: '系統設定', from: ['system'] }
+  ],
+
+  /* ===== 五、共用程式檔（.js 與設定檔） =====
+   * file：檔名　role：一句話用途　usedBy：哪些頁面用到　sendWhen：要改哪些功能時，請把這個檔一起給 Claude
+   * 注意：config.js 內含資料庫金鑰，上傳 GitHub 時不要用別人的版本覆蓋 */
+  scripts: [
+    { file: 'pages.js', role: '全站頁面清單（本檔）', desc: '每一頁的名稱、說明、標籤、所在區塊與分頁、區塊顏色、快速切換分組，以及這份共用程式清單。', usedBy: 'index.html、nav.js', sendWhen: '新增／刪除頁面、改首頁卡片名稱說明或順序、改導覽列下拉選單或快速切換列的內容' },
+    { file: 'nav.js', role: '共用導覽列', desc: '每頁上方的導覽列、快速切換列、「＋ 備忘」「提醒」「系統設定」按鈕與全站字級；會自動載入 reminders.js、text-mode.js、pwa.js、backup.js。', usedBy: '幾乎所有頁面', sendWhen: '改導覽列外觀或按鈕、全站字體大小、導覽列自動載入的功能' },
+    { file: 'config.js', role: '資料庫連線與登入', desc: 'Supabase 網址與金鑰、通行密碼與登入檢查（沒登入轉到登入頁）。', usedBy: '所有頁面', sendWhen: '登入、連線出問題；內含金鑰，修改後只在自己電腦覆蓋' },
+    { file: 'cloud-store.js', role: '雲端即時儲存', desc: '把各頁原本只存在瀏覽器的設定同步到雲端（daily_work_checklists，scope_type = local_sync），換電腦也看得到。', usedBy: '所有頁面（config.js 後載入）', sendWhen: '某頁的設定換電腦就不見、要把新的瀏覽器設定加入雲端同步' },
+    { file: 'reminders.js', role: '提醒中心＋待辦備忘', desc: '導覽列「提醒」與「＋ 備忘」：未指派講師、行事曆提醒、定期提醒、每月工作、物品採購、設備報修、延緩出席率與前後測、必辦事項。', usedBy: 'nav.js 自動載入（每日工作檢核表、待辦備忘、工作注意事項、物品採購清單、設備報修記錄、行事曆會用到）', sendWhen: '提醒的內容、規則、跳出時機，或「＋ 備忘」視窗；改完要同步更新 nav.js 裡的版本號' },
+    { file: 'text-mode.js', role: '文字模式', desc: '導覽列「文字模式」：輸入框暫時變成純文字，方便複製貼到 Word／Excel。', usedBy: 'nav.js 自動載入', sendWhen: '文字模式切換或複製出問題' },
+    { file: 'print.js', role: '表格套印', desc: '表格加 data-print 屬性就出現「套印」按鈕，用上傳的 Word／Excel 範本套印；範本存 print_templates。', usedBy: '報表套印設定、關懷每季核銷統計、長照講師核銷記錄、延緩核銷統計', sendWhen: '套印按鈕、範本對應、套印結果有問題' },
+    { file: 'office-calendar.js', role: '政府辦公日曆', desc: '匯入行政院辦公日曆 CSV，判斷國定假日、補行上班與據點照常服務日。', usedBy: '年度課程安排行事曆', sendWhen: '假日判斷、匯入辦公日曆、填滿本月／全年跳過假日的規則' },
+    { file: 'backup.js', role: '備份工具', desc: '交接打包頁的打包下載、Excel 備份、雲端快照；在交接打包頁勾「這台電腦負責定時備份」後，nav.js 也會自動載入它，定時把雲端資料下載到這台電腦。', usedBy: 'nav.js（只在負責備份的電腦）、交接打包', sendWhen: '打包或 Excel 備份少了資料表、資料表中文名稱不對、定時備份沒有執行、雲端快照有問題' },
+
+    /* --- 以下 group: 'phone' 顯示在「手機 App」分頁 --- */
+    { group: 'phone', file: 'manifest.json', role: 'App 設定檔', desc: 'App 名稱（老庄據點）、開啟頁、主題色與三個圖示檔名。手機「加入主畫面／安裝」時讀這個檔；沒有這個檔就無法安裝成 App。', usedBy: 'pwa.js 自動加到每一頁、sw.js 快取', sendWhen: '改 App 名稱、圖示或開啟後的第一頁' },
+    { group: 'phone', file: 'pwa.js', role: '安裝成 App', desc: '自動替每頁加上 manifest.json 與 App 圖示、主題色等設定，註冊 sw.js；系統設定頁顯示「安裝 App」按鈕；用 App 開啟時頁面上多一個「返回」按鈕。', usedBy: 'nav.js 自動載入、系統設定', sendWhen: '安裝按鈕不見、裝好後沒有返回鍵、App 圖示或名稱不對（連 manifest.json、sw.js 一起給）' },
+    { group: 'phone', file: 'sw.js', role: 'App 背景程式', desc: 'App 的快取：有網路時一律先抓最新版本，沒網路才用快取。檔內 VERSION 改個數字，所有手機就會清掉舊快取。', usedBy: 'pwa.js 註冊', sendWhen: '裝成 App 後一直看到舊版、離線打不開' },
+    { group: 'phone', file: 'memo-sw.js', role: '通知列快速記錄', desc: '手機通知列常駐「記靈感／記待辦」按鈕，點了直接開待辦備忘的快速輸入（待辦備忘.html?quick=）。', usedBy: 'reminders.js 註冊', sendWhen: '手機通知列的快速記錄按鈕不見或點了沒反應（連 reminders.js 一起給）' },
+    { group: 'phone', file: 'app-icon-192.png', role: 'App 圖示（小）', desc: '192×192 圓角圖示，Android 主畫面與網頁分頁圖示。', usedBy: 'manifest.json、pwa.js', sendWhen: '換圖示時四個 png 一起換' },
+    { group: 'phone', file: 'app-icon-512.png', role: 'App 圖示（大）', desc: '512×512 圓角圖示，安裝畫面與啟動畫面。', usedBy: 'manifest.json', sendWhen: '換圖示時四個 png 一起換' },
+    { group: 'phone', file: 'app-icon-maskable-512.png', role: 'App 圖示（可裁切）', desc: '512×512 滿版方形，字縮在中間，讓 Android 裁成圓形或水滴形時不會切到字。', usedBy: 'manifest.json', sendWhen: '換圖示時四個 png 一起換' },
+    { group: 'phone', file: 'apple-touch-icon.png', role: 'iPhone 主畫面圖示', desc: '180×180 方形，iPhone「加入主畫面」用，iPhone 會自己切圓角。', usedBy: 'pwa.js', sendWhen: '換圖示時四個 png 一起換' }
   ]
 };
 
@@ -252,7 +280,8 @@ window.LZ_REGISTRY = {
       badge: o.badge != null ? o.badge : p.badge,
       hot: o.hot != null ? !!o.hot : !!p.hot,
       variant: o.variant || p.variant || '',
-      homeHidden: !!p.homeHidden
+      homeHidden: !!p.homeHidden,
+      js: p.js || []
     };
   };
 
@@ -266,13 +295,13 @@ window.LZ_REGISTRY = {
           var r = R.resolve(it);
           if (!r || seen[r.file]) return;
           seen[r.file] = 1;
-          out.push({ file: r.file, name: r.name, where: (s.short || s.title) + (t.title ? '／' + t.title : ''), desc: r.desc || '' });
+          out.push({ file: r.file, name: r.name, section: s.key, sectionName: s.short || s.title, tab: t.title || '', where: (s.short || s.title) + (t.title ? '／' + t.title : ''), desc: r.desc || '', js: r.js });
         });
       });
     });
     Object.keys(R.pages).forEach(function (k) {
       var r = R.resolve(k);
-      if (r && !seen[r.file]) { seen[r.file] = 1; out.push({ file: r.file, name: r.name, where: '（未放在首頁）', desc: r.desc || '' }); }
+      if (r && !seen[r.file]) { seen[r.file] = 1; out.push({ file: r.file, name: r.name, section: '', sectionName: '未放在首頁', tab: '', where: '（未放在首頁）', desc: r.desc || '', js: r.js }); }
     });
     return out;
   };

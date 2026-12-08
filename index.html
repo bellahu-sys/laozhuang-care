@@ -235,17 +235,30 @@
     body.compact-mode .module-desc,
     body.compact-mode .module-badge { display: none; }
 
-    /* ===== 檔名對照表 ===== */
+    /* ===== 檔名對照表（放在「系統設定」區塊內，依首頁位置分頁） ===== */
     .file-index {
-      margin: 22px 0 26px 0; background: var(--paper); border: 1px solid var(--line);
-      border-radius: 16px; overflow: hidden;
+      margin: 14px 0 0 0; background: var(--card); border: 1px solid var(--line-soft);
+      border-radius: 12px; overflow: hidden;
     }
     .file-index > summary {
-      cursor: pointer; padding: 14px 22px; font-family: var(--serif); font-weight: 700;
-      letter-spacing: 0.1em; color: var(--ink);
+      cursor: pointer; padding: 11px 16px; font-weight: 700; font-size: 0.95rem;
+      letter-spacing: 0.06em; color: var(--ink);
     }
-    .file-index[open] > summary { border-bottom: 1px solid var(--line); }
-    .file-index-body { padding: 8px 16px 14px 16px; overflow-x: auto; }
+    .file-index > summary small { font-weight: 400; color: var(--muted); margin-left: 8px; font-size: 0.8rem; }
+    .file-index[open] > summary { border-bottom: 1px solid var(--line-soft); }
+    .file-index-body { padding: 10px 14px 14px 14px; overflow-x: auto; }
+    .fi-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+    .fi-tab {
+      padding: 5px 13px; border-radius: 999px; font: 500 0.84rem var(--sans); letter-spacing: 0.03em;
+      border: 1px solid var(--line); background: var(--paper); color: var(--ink-soft); cursor: pointer;
+    }
+    .fi-tab:hover { border-color: var(--navy); color: var(--navy-deep); }
+    .fi-tab.active { background: var(--navy); border-color: var(--navy); color: var(--cream); }
+    .fi-tab .n { font-size: 0.74rem; opacity: 0.8; margin-left: 4px; }
+    .fi-tab.js-tab { border-style: dashed; }
+    .fi-search { margin-left: auto; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: #f8fafb; font: 400 0.85rem var(--sans); min-width: 180px; }
+    .fi-tip { font-size: 0.8rem; color: var(--ink-soft); background: var(--paper); border: 1px solid var(--line-soft); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; line-height: 1.7; }
+    .fi-js { display: inline-block; font-size: 0.74rem; padding: 0 7px; margin: 1px 3px 1px 0; border-radius: 999px; background: #e2eaf2; color: #284763; white-space: nowrap; }
     .file-index-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
     .file-index-table th, .file-index-table td { border-bottom: 1px solid var(--line-soft); padding: 8px 10px; text-align: left; vertical-align: top; }
     .file-index-table th { color: var(--muted); font-weight: 500; font-size: 0.78rem; letter-spacing: 0.12em; white-space: nowrap; }
@@ -318,11 +331,6 @@
   <div id="sec-reimburse" class="section-block section-4"></div>
   <div id="sec-system" class="section-block section-5"></div>
 
-  <!-- 檔名對照表：由 pages.js 自動產生；頁面名稱一律等於檔名 -->
-  <details class="file-index" id="fileIndex">
-    <summary>檔名對照表</summary>
-    <div class="file-index-body"><table class="file-index-table"><thead><tr><th>檔名</th><th>首頁位置</th><th>說明</th></tr></thead><tbody id="fileIndexBody"></tbody></table></div>
-  </details>
 
   <footer class="site-footer">
     <span class="footer-mark">庄</span>
@@ -456,18 +464,104 @@
   }
   renderHome();
 
+  // 檔名對照表：放在「系統設定」區塊內，依首頁位置分頁；另有「共用程式 .js」分頁（資料都來自 pages.js）
   (function renderFileIndex() {
     const R = window.LZ_REGISTRY;
-    const body = document.getElementById('fileIndexBody');
-    if (!R || !R.fileIndex || !body) return;
-    R.fileIndex().forEach(x => {
-      const tr = mk('tr');
-      const td1 = mk('td'); const a = mk('a', '', x.file); a.href = x.file; td1.appendChild(a);
-      tr.appendChild(td1);
-      tr.appendChild(mk('td', '', x.where));
-      tr.appendChild(mk('td', 'fi-desc', x.desc));
-      body.appendChild(tr);
+    if (!R || !R.fileIndex) return;
+    const pages = R.fileIndex();
+    const scripts = R.scripts || [];
+    const host = document.getElementById('sec-system') || document.querySelector('.container');
+    const det = mk('details', 'file-index');
+    det.id = 'fileIndex';
+    const sum = mk('summary', '', '檔名對照表');
+    sum.appendChild(mk('small', '', `${pages.length} 個頁面（.html）・${scripts.length} 個共用程式（.js）`));
+    det.appendChild(sum);
+    const body = mk('div', 'file-index-body');
+    det.appendChild(body);
+    host.appendChild(det);
+
+    // 分頁：首頁各區塊 → 未放在首頁 → 共用程式 .js
+    const tabs = [];
+    R.sections.forEach(sec => {
+      const n = pages.filter(x => x.section === sec.key).length;
+      if (n) tabs.push({ key: sec.key, label: sec.short || sec.title, n });
     });
+    const hidden = pages.filter(x => !x.section).length;
+    if (hidden) tabs.push({ key: '_hidden', label: '未放在首頁', n: hidden });
+    const core = scripts.filter(x => x.group !== 'phone');
+    const phone = scripts.filter(x => x.group === 'phone');
+    tabs.push({ key: '_js', label: '共用程式 .js', n: core.length, js: true });
+    if (phone.length) tabs.push({ key: '_phone', label: '手機 App', n: phone.length, js: true });
+    let cur = sessionStorage.getItem('lz_fileindex_tab') || tabs[0].key;
+    if (!tabs.some(t => t.key === cur)) cur = tabs[0].key;
+
+    const bar = mk('div', 'fi-bar');
+    const search = mk('input', 'fi-search');
+    search.type = 'search';
+    search.placeholder = '搜尋檔名或說明…';
+    const tip = mk('div', 'fi-tip');
+    tip.textContent = '請 Claude 修改時：給「該頁 .html」＋表中「相關 .js」。新增頁面、改首頁卡片或導覽列選單內容，另附 pages.js；改首頁版面附 index.html；改導覽列外觀附 nav.js；改提醒附 reminders.js。';
+    const wrap = mk('div');
+    body.appendChild(bar); body.appendChild(tip); body.appendChild(wrap);
+
+    function link(file) { const a = mk('a', '', file); a.href = file; return a; }
+    function jsChips(list) { const td = mk('td'); (list || []).forEach(f => td.appendChild(mk('span', 'fi-js', f))); return td; }
+
+    function draw() {
+      const q = search.value.trim().toLowerCase();
+      bar.querySelectorAll('.fi-tab').forEach(b => b.classList.toggle('active', !q && b.dataset.k === cur));
+      wrap.textContent = '';
+      const tbl = mk('table', 'file-index-table');
+      const thead = mk('thead'); const tb = mk('tbody');
+      tbl.appendChild(thead); tbl.appendChild(tb); wrap.appendChild(tbl);
+      const head = cols => { const tr = mk('tr'); cols.forEach(c => tr.appendChild(mk('th', '', c))); thead.appendChild(tr); };
+      const hit = (...t) => !q || t.join(' ').toLowerCase().includes(q);
+
+      const isJs = cur === '_js' || cur === '_phone';
+      const showJs = q ? scripts.filter(x => hit(x.file, x.role, x.desc, x.usedBy, x.sendWhen)) : (cur === '_js' ? core : cur === '_phone' ? phone : []);
+      const showPages = q ? pages.filter(x => hit(x.file, x.where, x.desc, (x.js || []).join(' ')))
+        : isJs ? [] : pages.filter(x => cur === '_hidden' ? !x.section : x.section === cur);
+
+      if (showPages.length) {
+        head(['檔名', q ? '首頁位置' : '分頁', '說明', '相關 .js']);
+        showPages.forEach(x => {
+          const tr = mk('tr');
+          const td1 = mk('td'); td1.appendChild(link(x.file)); tr.appendChild(td1);
+          tr.appendChild(mk('td', '', q ? x.where : (x.tab || '—')));
+          tr.appendChild(mk('td', 'fi-desc', x.desc));
+          tr.appendChild(jsChips(x.js));
+          tb.appendChild(tr);
+        });
+      }
+      if (showJs.length) {
+        if (cur === '_phone' && !q) { const tr = mk('tr'); const td = mk('td', 'fi-desc', '這些檔都放在網站最上層資料夾（和 index.html 同一層）。手機安裝 App：Android 用 Chrome 開首頁 → 選單「安裝應用程式」；iPhone 用 Safari 開首頁 → 分享 →「加入主畫面」。'); td.colSpan = 4; td.style.cssText = 'white-space:normal;font-weight:400;padding:10px 12px'; tr.appendChild(td); tb.appendChild(tr); }
+        if (showPages.length) { const tr = mk('tr'); const td = mk('td', '', '共用程式（.js）'); td.colSpan = 4; td.style.paddingTop = '14px'; tr.appendChild(td); tb.appendChild(tr); }
+        else head(['檔名', '用途', '說明與用到的頁面', '要改這些時一起給 Claude']);
+        showJs.forEach(x => {
+          const tr = mk('tr');
+          tr.appendChild(mk('td', '', x.file));
+          tr.appendChild(mk('td', '', x.role));
+          const d = mk('td', 'fi-desc', x.desc);
+          d.appendChild(mk('div', '', '用到：' + x.usedBy));
+          tr.appendChild(d);
+          tr.appendChild(mk('td', 'fi-desc', x.sendWhen));
+          tb.appendChild(tr);
+        });
+      }
+      if (!showPages.length && !showJs.length) {
+        const tr = mk('tr'); const td = mk('td', 'fi-desc', '找不到符合的檔案'); tr.appendChild(td); tb.appendChild(tr);
+      }
+    }
+    tabs.forEach(t => {
+      const b = mk('button', 'fi-tab' + (t.js ? ' js-tab' : ''), t.label);
+      b.type = 'button'; b.dataset.k = t.key;
+      b.appendChild(mk('span', 'n', String(t.n)));
+      b.addEventListener('click', () => { cur = t.key; search.value = ''; try { sessionStorage.setItem('lz_fileindex_tab', cur); } catch (e) {} draw(); });
+      bar.appendChild(b);
+    });
+    bar.appendChild(search);
+    search.addEventListener('input', draw);
+    draw();
   })();
 
   (function initDensityPreference() {

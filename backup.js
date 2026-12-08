@@ -33,12 +33,13 @@
     program_reimburse_checklists: '各計畫核銷檢核表', multi_plan_budgets: '多元經費預算',
     multi_plan_budget_items: '多元經費預算明細', plan_reimburse_guides: '計畫核銷說明',
     work_calendar: '工作行事曆', office_calendar: '辦公行事曆', office_calendar_years: '辦公行事曆年度',
-    share_links: '分享連結', temp_db_records: '資料庫臨時記錄'
+    share_links: '分享連結', temp_db_records: '資料庫臨時記錄',
+    work_notes: '工作注意事項', course_schedule_notes: '排課注意事項', property_items: '財產設備'
   };
   var KNOWN_TABLES = Object.keys(TABLE_ZH);
   var SKIP_TABLES = ['lz_db_snapshots'];   // 雲端快照本身不再備份一次
 
-  var CORE_FILES = ['index.html', '登入.html', '分享檢視.html', '分享連結管理.html', '資料庫臨時記錄.html', '交接打包.html',
+  var CORE_FILES = ['index.html', '登入.html', '分享檢視.html', '分享連結管理.html', '交接打包.html',
     'config.js', 'cloud-store.js', 'pages.js', 'nav.js', 'pwa.js', 'sw.js', 'backup.js', 'manifest.json',
     'reminders.js', 'text-mode.js', 'print.js', 'office-calendar.js',
     'app-icon-192.png', 'app-icon-512.png', 'app-icon-maskable-512.png', 'apple-touch-icon.png'];
