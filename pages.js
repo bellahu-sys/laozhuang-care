@@ -39,6 +39,7 @@ window.LZ_REGISTRY = {
     contacts: { file: '聯絡電話.html', name: '聯絡電話', desc: '政府各計畫承辦與非政府機關／其它聯絡電話總表、翻閱本與新增。', badge: '人事記錄' },
     dailyCheck: { file: '每日工作檢核表.html', name: '每日工作檢核表', desc: '每日、每週、每月、每年與週期工作的檢核表，工作事項可像 Excel 一樣直接輸入，勾「跳出提醒」到期前自動提醒。', badge: '工作檢核 ＋ 跳出提醒', hot: true },
     memo: { file: '待辦備忘.html', name: '待辦備忘', desc: '工作清單、到期提醒與靈感筆記：每天排今天要做的事，到了指定日期或時間電腦會跳出提醒；導覽列「＋ 備忘」隨時記，手機可在通知列一按就記靈感。', badge: '待辦 ＋ 提醒 ＋ 靈感', hot: true },
+    workNotes: { file: '工作注意事項.html', name: '工作注意事項', desc: '代班與請假、開關門與鑰匙、外出上課等據點日常要注意的事，依分類記錄並即時存雲端；可一鍵排進某天的必辦提醒，或複製給代班同事。', badge: '注意事項 ＋ 排進提醒', hot: true },
     pettyCash: { file: '零用金管理中心.html', name: '零用金管理中心', desc: '記錄每日餐費收入、支出、現鈔硬幣盤點與月底結算列印。', badge: '每日記錄' },
     menu: { file: '每日菜單管理.html', name: '每日菜單管理', desc: '登錄每日供餐菜色與人數，組裝關懷／長照採購估算指令。', badge: '每日記錄' },
     docNo: { file: '公文編號記錄.html', name: '公文編號記錄', desc: '登錄與查詢各年度公文號、發文日期、使用文件與備註（雲端資料庫儲存）。', badge: '公文號查詢' },
@@ -107,6 +108,7 @@ window.LZ_REGISTRY = {
         { key: 'main', title: '', items: [
           'dailyCheck',
           'memo',
+          'workNotes',
           'pettyCash',
           'menu',
           'docNo',

@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="工作注意事項.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>工作注意事項 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #dfe5eb; --paper: #eaeff3; --card: #f4f7f9;
+      --line: #cfd8e1; --line-soft: #dde4eb;
+      --ink: #23303d; --ink-soft: #4a5866; --muted: #7c8a98;
+      --navy: #3b5f80; --navy-deep: #2f4d69; --cream: #f5ecd9;
+      --accent: #a7804f; --accent-dark: #7a5a33; --accent-bg: #f8f2e8; --accent-border: #eadcc6;
+      --must: #a14450;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); }
+    .container { max-width: 1180px; margin: 16px auto 50px auto; padding: 0 16px; }
+
+    .page-card { background: var(--paper); border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 14px; padding: 14px 20px; margin-bottom: 14px; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .page-title { margin: 0; font-size: 1.3rem; color: var(--accent-dark); letter-spacing: .06em; }
+    .page-sub { margin: 6px 0 0 0; font-size: .88rem; color: var(--ink-soft); line-height: 1.6; }
+    .status-msg { font-size: .84rem; font-weight: bold; }
+    .status-ok { color: #3f7a5f; } .status-warn { color: var(--accent-dark); } .status-err { color: var(--must); }
+
+    .btn { padding: 7px 14px; border-radius: 999px; border: 1px solid transparent; font-size: .9rem; font-weight: bold; cursor: pointer; font-family: inherit; }
+    .btn-primary { background: var(--navy); color: #fff; } .btn-primary:hover { background: var(--navy-deep); }
+    .btn-accent { background: var(--accent); color: #fff; } .btn-accent:hover { background: var(--accent-dark); }
+    .btn-outline { background: var(--card); color: var(--ink-soft); border-color: var(--line); } .btn-outline:hover { border-color: var(--navy); color: var(--navy-deep); }
+    .btn-must { background: var(--must); color: #fff; } .btn-must:hover { background: #86353f; }
+    .btn-sm { padding: 4px 11px; font-size: .82rem; }
+    .btn:disabled { opacity: .5; cursor: default; }
+
+    /* 新增／修改表單 */
+    .form-box { background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+    .form-box.editing { background: #e6edf4; border-color: #b5c7d9; }
+    .form-title { font-size: .9rem; font-weight: bold; color: var(--accent-dark); margin-bottom: 8px; }
+    .form-box.editing .form-title { color: var(--navy-deep); }
+    .form-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+    .form-row + .form-row { margin-top: 8px; }
+    .form-row label { font-size: .88rem; font-weight: bold; color: var(--ink-soft); display: inline-flex; align-items: center; gap: 5px; }
+    input[type=text], input[type=date], input[type=time], select, textarea {
+      padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: .95rem; background: #f8fafb; color: var(--ink); font-family: inherit;
+    }
+    textarea { width: 100%; min-height: 76px; line-height: 1.55; resize: vertical; }
+    .hint { font-size: .8rem; color: var(--muted); }
+
+    /* 分類分頁與工具列 */
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .cat-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cat-tab { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink-soft); font-size: .88rem; font-weight: bold; cursor: pointer; font-family: inherit; }
+    .cat-tab:hover { border-color: var(--navy); color: var(--navy-deep); }
+    .cat-tab.active { background: var(--navy); border-color: var(--navy); color: var(--cream); }
+    .cat-tab .n { font-weight: normal; font-size: .76rem; opacity: .8; margin-left: 4px; }
+    .search { margin-left: auto; min-width: 200px; }
+
+    /* 注意事項卡片 */
+    .cat-group { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px 14px; margin-bottom: 14px; }
+    .cat-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+    .cat-name { font-size: 1.05rem; font-weight: bold; color: var(--ink); letter-spacing: .06em; }
+    .cat-name small { font-weight: normal; color: var(--muted); font-size: .8rem; margin-left: 6px; }
+    .cat-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+    .note { background: var(--card); border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 14px; margin-bottom: 8px; display: flex; gap: 12px; align-items: flex-start; }
+    .note.pinned { box-shadow: inset 4px 0 0 var(--accent); }
+    .note-no { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--line-soft); color: var(--ink-soft); font-weight: bold; font-size: .82rem; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+    .note.pinned .note-no { background: var(--accent); color: #fff; }
+    .note-main { flex: 1; min-width: 0; }
+    .note-title { font-weight: bold; font-size: 1rem; color: var(--ink); }
+    .note-content { margin-top: 4px; font-size: .92rem; color: var(--ink-soft); line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+    .note-meta { margin-top: 5px; font-size: .76rem; color: var(--muted); }
+    .note-acts { flex: none; display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; max-width: 330px; }
+    .empty { color: var(--muted); padding: 22px; text-align: center; background: var(--paper); border: 1px dashed var(--line); border-radius: 12px; }
+    mark { background: #fbf0c2; color: inherit; padding: 0 1px; border-radius: 3px; }
+
+    /* 排進提醒視窗 */
+    .modal-ov { display: none; position: fixed; inset: 0; background: rgba(35,48,61,.45); z-index: 1300; align-items: flex-start; justify-content: center; padding: 70px 14px 20px; overflow-y: auto; }
+    .modal-ov.open { display: flex; }
+    .modal { background: var(--paper); border-radius: 16px; width: 100%; max-width: 500px; box-shadow: 0 18px 40px rgba(35,48,61,.28); overflow: hidden; border: 1px solid var(--line); }
+    .modal-head { background: var(--navy); color: var(--cream); padding: 12px 18px; font-weight: bold; letter-spacing: .04em; }
+    .modal-body { padding: 14px 18px; display: flex; flex-direction: column; gap: 11px; }
+    .modal-body .preview { background: var(--card); border: 1px solid var(--line-soft); border-radius: 10px; padding: 9px 12px; font-size: .88rem; color: var(--ink-soft); white-space: pre-wrap; max-height: 150px; overflow-y: auto; }
+    .slot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .92rem; }
+    .slot label { display: inline-flex; align-items: center; gap: 6px; font-weight: bold; cursor: pointer; }
+    .must-row { color: var(--must); font-weight: bold; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 18px 14px; }
+
+    .setup-box { background: #f9eff0; border: 1px solid #ecd4d7; border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; display: none; }
+    .setup-box.show { display: block; }
+    .sql-box { background: #23303d; color: #e7ecf1; padding: 12px 14px; border-radius: 8px; font-family: Consolas, monospace; font-size: .8rem; overflow-x: auto; white-space: pre; margin-top: 8px; }
+
+    @media (max-width: 720px) {
+      .note { flex-direction: column; }
+      .note-acts { max-width: none; justify-content: flex-start; }
+      .search { margin-left: 0; width: 100%; }
+    }
+    @media print {
+      .no-print, .form-box, .toolbar, .note-acts, .cat-acts, .setup-box { display: none !important; }
+      body { background: #fff; }
+      .cat-group, .page-card { border: 1px solid #999; background: #fff; }
+      .note { background: #fff; break-inside: avoid; }
+    }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="page-card">
+    <div class="page-header">
+      <h1 class="page-title">工作注意事項</h1>
+      <div class="no-print" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span id="cloudStatus" class="status-msg status-warn">正在連線雲端資料庫...</span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
+      </div>
+    </div>
+    <p class="page-sub">代班、請假、開關門與鑰匙等據點日常要注意的事，依分類記下來，方便自己記得、也方便交接。
+      需要在某一天被提醒時，按「排進提醒」，會變成待辦備忘的必辦事項，當天導覽列會閃爍，按「已完成」才消失。</p>
+  </div>
+
+  <div class="setup-box" id="setupBox">
+    <b style="color:#a14450;">雲端尚未建立「工作注意事項」的資料表。</b>
+    <div class="hint" style="margin-top:4px;">請到 Supabase → SQL Editor 貼上下面整段後按 Run，完成後重新整理本頁。</div>
+    <div class="sql-box" id="setupSql"></div>
+  </div>
+
+  <!-- 新增／修改 -->
+  <div class="form-box no-print" id="noteForm">
+    <div class="form-title" id="formTitle">＋ 新增注意事項</div>
+    <div class="form-row">
+      <select id="fCat" onchange="onCatSelect(this)"></select>
+      <input type="text" id="fTitle" placeholder="要注意什麼（例如：出門前確認單位鑰匙在身上）" style="flex:1;min-width:260px;">
+      <label title="置頂的會排在該分類最前面"><input type="checkbox" id="fPinned"> 置頂</label>
+    </div>
+    <div class="form-row">
+      <textarea id="fContent" placeholder="補充說明（選填）：為什麼、怎麼做、找誰、放在哪裡…"></textarea>
+    </div>
+    <div class="form-row">
+      <button type="button" class="btn btn-accent btn-sm" id="saveBtn" onclick="saveNote()">新增</button>
+      <button type="button" class="btn btn-outline btn-sm" id="cancelBtn" style="display:none;" onclick="resetForm()">取消修改</button>
+      <span class="hint">輸入完按 Ctrl＋Enter 也可以儲存</span>
+    </div>
+  </div>
+
+  <div class="toolbar no-print">
+    <div class="cat-tabs" id="catTabs"></div>
+    <input type="text" class="search" id="searchBox" placeholder="搜尋注意事項…" oninput="renderList()">
+  </div>
+
+  <div id="listBox"></div>
+</div>
+
+<!-- 排進提醒 -->
+<div class="modal-ov" id="schedModal">
+  <div class="modal">
+    <div class="modal-head" id="schedTitle">排進提醒</div>
+    <div class="modal-body">
+      <div class="preview" id="schedPreview"></div>
+      <div class="slot"><label>哪一天 <input type="date" id="sDate" onchange="updateSlotHints()"></label>
+        <span class="hint">例如代班、請假、外出上課的那天</span></div>
+      <div class="slot"><label><input type="checkbox" id="sPrevOn" checked> 前一天提醒</label>
+        <input type="time" id="sPrevTime" value="16:30"><span class="hint" id="sPrevHint"></span></div>
+      <div class="slot"><label><input type="checkbox" id="sDayOn" checked> 當天提醒</label>
+        <input type="time" id="sDayTime" value="07:30"><span class="hint" id="sDayHint"></span></div>
+      <div class="slot must-row"><label><input type="checkbox" id="sMust" checked> 設為必辦</label>
+        <span class="hint">導覽列閃爍，按「已完成」才會消失</span></div>
+      <div class="hint">提醒會加到「待辦備忘」。到了設定的時間，只要電腦或手機有開著老庄系統就會跳出。</div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-outline btn-sm" onclick="closeSchedule()">取消</button>
+      <button type="button" class="btn btn-must btn-sm" id="schedOk" onclick="confirmSchedule()">排進提醒</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const TABLE = 'work_notes';
+  const SQL_SETUP = `-- 工作注意事項（代班、請假、開關門與鑰匙等）
+CREATE TABLE IF NOT EXISTS work_notes (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  category TEXT NOT NULL DEFAULT '其他',
+  title TEXT NOT NULL,
+  content TEXT DEFAULT '',
+  pinned BOOLEAN NOT NULL DEFAULT FALSE,
+  sort_order NUMERIC DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- 與其他資料表相同：登入且為管理員才能讀寫
+ALTER TABLE work_notes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS lz_admin_all ON work_notes;
+CREATE POLICY lz_admin_all ON work_notes FOR ALL TO authenticated USING (is_app_admin()) WITH CHECK (is_app_admin());`;
+
+  const DEFAULT_CATS = ['代班與請假', '開關門與鑰匙', '外出上課與出差', '日常作業', '其他'];
+  const NEW_CAT = '__new__';
+  let sb = null, ready = false, notes = [], extraCats = [];
+  let catFilter = '';
+  let editingId = null;
+  let sched = null;   // { label, text, detail }
+
+  /* ---------- 工具 ---------- */
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function toISO(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function addDaysISO(iso, n) { const p = iso.split('-').map(Number); return toISO(new Date(p[0], p[1] - 1, p[2] + n)); }
+  const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+  function shortDate(iso) { const p = iso.split('-').map(Number); const d = new Date(p[0], p[1] - 1, p[2]); return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WEEK[d.getDay()] + '）'; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function norm(s) { return String(s || '').trim(); }
+  function localDay(ts) { const d = ts ? new Date(ts) : null; return d && !isNaN(d) ? toISO(d) : ''; }
+  function setStatus(text, type) {
+    const el = document.getElementById('cloudStatus');
+    el.textContent = text;
+    el.className = 'status-msg ' + (type === 'err' ? 'status-err' : type === 'warn' ? 'status-warn' : 'status-ok');
+  }
+  function isMissingTable(err) { return err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|schema cache/i.test(err.message || '')); }
+  function copyText(text, okMsg) {
+    const done = () => setStatus(okMsg || '已複製', 'ok');
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+  function fallbackCopy(text, done) {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { alert('無法自動複製，請手動選取'); }
+    ta.remove();
+  }
+
+  /* ---------- 分類 ---------- */
+  function allCats() {
+    const out = DEFAULT_CATS.filter(c => c !== '其他');
+    const add = c => { c = norm(c); if (c && c !== '其他' && !out.includes(c)) out.push(c); };
+    notes.forEach(n => add(n.category));
+    extraCats.forEach(add);
+    out.push('其他');
+    return out;
+  }
+  function fillCatSelect() {
+    const el = document.getElementById('fCat');
+    const keep = el.value || catFilter || DEFAULT_CATS[0];
+    el.innerHTML = allCats().map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('') + `<option value="${NEW_CAT}">＋ 新增分類…</option>`;
+    el.value = allCats().includes(keep) ? keep : DEFAULT_CATS[0];
+    el.dataset.last = el.value;
+  }
+  function onCatSelect(el) {
+    if (el.value !== NEW_CAT) { el.dataset.last = el.value; return; }
+    const name = norm(prompt('請輸入新的分類名稱（例如：颱風天、長輩緊急狀況）：') || '');
+    if (!name || name === NEW_CAT) { el.value = el.dataset.last || DEFAULT_CATS[0]; return; }
+    if (!allCats().includes(name)) extraCats.push(name);
+    fillCatSelect();
+    el.value = name; el.dataset.last = name;
+    setStatus(`已新增分類「${name}」，存入第一條注意事項後就會保留`, 'ok');
+  }
+  function sortedNotes(list) {
+    return list.slice().sort((a, b) => (b.pinned - a.pinned) || ((a.sort_order || 0) - (b.sort_order || 0)) || (a.id - b.id));
+  }
+
+  /* ---------- 讀取 ---------- */
+  async function loadAll() {
+    if (!sb) { setStatus('未設定 Supabase 連線（config.js）', 'err'); return; }
+    setStatus('正在讀取雲端資料...', 'warn');
+    const res = await sb.from(TABLE).select('*').order('category').order('id');
+    if (res.error) {
+      ready = false;
+      if (isMissingTable(res.error)) { document.getElementById('setupBox').classList.add('show'); setStatus('尚未建立資料表', 'err'); }
+      else setStatus('讀取失敗：' + res.error.message, 'err');
+      renderAll();
+      return;
+    }
+    document.getElementById('setupBox').classList.remove('show');
+    ready = true;
+    notes = res.data || [];
+    setStatus('已載入雲端資料', 'ok');
+    renderAll();
+  }
+
+  /* ---------- 畫面 ---------- */
+  function renderAll() { fillCatSelect(); renderTabs(); renderList(); }
+
+  function renderTabs() {
+    const cats = allCats();
+    if (catFilter && !cats.includes(catFilter)) catFilter = '';
+    const tab = (key, label, n) => `<button type="button" class="cat-tab${catFilter === key ? ' active' : ''}" onclick="setCat('${esc(key)}')">${esc(label)}<span class="n">${n}</span></button>`;
+    document.getElementById('catTabs').innerHTML = tab('', '全部', notes.length) +
+      cats.map(c => tab(c, c, notes.filter(n => (n.category || '其他') === c).length)).join('');
+  }
+  function setCat(c) {
+    catFilter = c;
+    if (!editingId && c) { const el = document.getElementById('fCat'); el.value = c; el.dataset.last = c; }
+    renderTabs(); renderList();
+  }
+
+  function hl(text, q) {
+    const t = esc(text);
+    if (!q) return t;
+    const qq = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return t.replace(new RegExp(qq, 'gi'), m => `<mark>${m}</mark>`);
+  }
+
+  function renderList() {
+    const box = document.getElementById('listBox');
+    const q = norm(document.getElementById('searchBox').value);
+    const cats = allCats().filter(c => !catFilter || c === catFilter);
+    let html = '';
+    cats.forEach(c => {
+      let list = notes.filter(n => (n.category || '其他') === c);
+      if (q) list = list.filter(n => (n.title + '\n' + (n.content || '')).toLowerCase().includes(q.toLowerCase()));
+      if (!list.length) return;
+      list = sortedNotes(list);
+      html += `<div class="cat-group">
+        <div class="cat-head">
+          <span class="cat-name">${esc(c)}<small>${list.length} 條</small></span>
+          <span class="cat-acts">
+            <button type="button" class="btn btn-must btn-sm" onclick="openSchedule('cat', '${esc(c)}')" title="把這個分類的全部注意事項，排進某一天的提醒">整類排進提醒</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="copyCategory('${esc(c)}')" title="複製成文字，可貼到 LINE 給代班的人">複製給同事</button>
+          </span>
+        </div>
+        ${list.map((n, i) => `
+          <div class="note${n.pinned ? ' pinned' : ''}">
+            <span class="note-no">${i + 1}</span>
+            <div class="note-main">
+              <div class="note-title">${hl(n.title, q)}</div>
+              ${n.content ? `<div class="note-content">${hl(n.content, q)}</div>` : ''}
+              <div class="note-meta">${n.pinned ? '置頂・' : ''}更新 ${esc(localDay(n.updated_at || n.created_at))}</div>
+            </div>
+            <div class="note-acts">
+              <button type="button" class="btn btn-must btn-sm" onclick="openSchedule('note', ${n.id})">排進提醒</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="editNote(${n.id})">編輯</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="togglePin(${n.id})">${n.pinned ? '取消置頂' : '置頂'}</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="deleteNote(${n.id})">刪除</button>
+            </div>
+          </div>`).join('')}
+      </div>`;
+    });
+    if (!html) {
+      html = q ? `<div class="empty">找不到含「${esc(q)}」的注意事項。</div>`
+        : notes.length ? '<div class="empty">這個分類還沒有注意事項，在上方填寫後按「新增」。</div>'
+        : `<div class="empty">還沒有任何注意事項。<br><br>
+            <button type="button" class="btn btn-accent btn-sm" onclick="addExample()">先加入一條範例：代班日出門前確認鑰匙</button></div>`;
+    }
+    box.innerHTML = html;
+  }
+
+  /* ---------- 新增／修改／刪除 ---------- */
+  function resetForm() {
+    editingId = null;
+    document.getElementById('fTitle').value = '';
+    document.getElementById('fContent').value = '';
+    document.getElementById('fPinned').checked = false;
+    document.getElementById('saveBtn').textContent = '新增';
+    document.getElementById('cancelBtn').style.display = 'none';
+    document.getElementById('noteForm').classList.remove('editing');
+    document.getElementById('formTitle').textContent = '＋ 新增注意事項';
+  }
+
+  async function saveNote() {
+    if (!ready) { alert('雲端資料表尚未就緒'); return; }
+    const title = norm(document.getElementById('fTitle').value);
+    const category = document.getElementById('fCat').value;
+    if (!title) { alert('請輸入要注意什麼'); document.getElementById('fTitle').focus(); return; }
+    if (category === NEW_CAT) { alert('請選擇分類'); return; }
+    const row = {
+      category, title,
+      content: (document.getElementById('fContent').value || '').replace(/\s+$/, ''),
+      pinned: document.getElementById('fPinned').checked,
+      updated_at: new Date().toISOString()
+    };
+    if (!editingId) {
+      const same = notes.filter(n => n.category === category);
+      row.sort_order = same.length ? Math.max(...same.map(n => Number(n.sort_order) || 0)) + 1 : 1;
+    }
+    const btn = document.getElementById('saveBtn');
+    btn.disabled = true;
+    const res = editingId
+      ? await sb.from(TABLE).update(row).eq('id', editingId)
+      : await sb.from(TABLE).insert(row);
+    btn.disabled = false;
+    if (res.error) { setStatus('儲存失敗：' + res.error.message, 'err'); return; }
+    setStatus(editingId ? '已更新' : `已新增到「${category}」`, 'ok');
+    catFilter = catFilter && catFilter !== category ? category : catFilter;
+    resetForm();
+    await loadAll();
+  }
+
+  function editNote(id) {
+    const n = notes.find(x => x.id === id);
+    if (!n) return;
+    editingId = id;
+    fillCatSelect();
+    document.getElementById('fCat').value = allCats().includes(n.category) ? n.category : '其他';
+    document.getElementById('fTitle').value = n.title;
+    document.getElementById('fContent').value = n.content || '';
+    document.getElementById('fPinned').checked = !!n.pinned;
+    document.getElementById('saveBtn').textContent = '儲存修改';
+    document.getElementById('cancelBtn').style.display = '';
+    document.getElementById('noteForm').classList.add('editing');
+    document.getElementById('formTitle').textContent = '修改注意事項';
+    document.getElementById('noteForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.getElementById('fTitle').focus();
+  }
+
+  async function togglePin(id) {
+    const n = notes.find(x => x.id === id);
+    if (!n) return;
+    const res = await sb.from(TABLE).update({ pinned: !n.pinned, updated_at: new Date().toISOString() }).eq('id', id);
+    if (res.error) { setStatus('儲存失敗：' + res.error.message, 'err'); return; }
+    await loadAll();
+  }
+
+  async function deleteNote(id) {
+    const n = notes.find(x => x.id === id);
+    if (!n || !confirm(`確定刪除「${n.title}」？`)) return;
+    const res = await sb.from(TABLE).delete().eq('id', id);
+    if (res.error) { setStatus('刪除失敗：' + res.error.message, 'err'); return; }
+    if (editingId === id) resetForm();
+    setStatus('已刪除', 'ok');
+    await loadAll();
+  }
+
+  async function addExample() {
+    if (!ready) { alert('雲端資料表尚未就緒'); return; }
+    const res = await sb.from(TABLE).insert({
+      category: '代班與請假', title: '代班日我先開門再去上課：出門前確認單位鑰匙在身上', pinned: true, sort_order: 1,
+      content: '換包包時特別注意，鑰匙要先放進今天要帶的包包。\n代班的人幾點到、由誰關門、鑰匙最後交給誰，前一天先講好。'
+    });
+    if (res.error) { setStatus('新增失敗：' + res.error.message, 'err'); return; }
+    await loadAll();
+  }
+
+  /* ---------- 複製給同事 ---------- */
+  function categoryText(c) {
+    const list = sortedNotes(notes.filter(n => (n.category || '其他') === c));
+    const lines = [`【老庄據點 ${c}注意事項】`];
+    list.forEach((n, i) => {
+      lines.push(`${i + 1}. ${n.title}`);
+      if (n.content) n.content.split('\n').forEach(l => lines.push('   ' + l));
+    });
+    return { list, text: lines.join('\n') };
+  }
+  function copyCategory(c) {
+    const r = categoryText(c);
+    if (!r.list.length) return;
+    copyText(r.text, `已複製「${c}」${r.list.length} 條，可貼到 LINE`);
+  }
+
+  /* ---------- 排進提醒（寫成待辦備忘的必辦事項） ---------- */
+  function openSchedule(type, key) {
+    if (type === 'note') {
+      const n = notes.find(x => x.id === key);
+      if (!n) return;
+      sched = { label: n.title, text: n.title + (n.content ? '：' + n.content.replace(/\s*\n\s*/g, '；') : ''), detail: n.content || '' };
+      document.getElementById('schedTitle').textContent = '排進提醒：' + n.title;
+      document.getElementById('schedPreview').textContent = n.title + (n.content ? '\n' + n.content : '');
+    } else {
+      const r = categoryText(key);
+      if (!r.list.length) return;
+      sched = {
+        label: key,
+        text: `${key}注意事項：` + r.list.map((n, i) => `${i + 1}. ${n.title}`).join(' '),
+        detail: r.text
+      };
+      document.getElementById('schedTitle').textContent = `排進提醒：${key}（${r.list.length} 條）`;
+      document.getElementById('schedPreview').textContent = r.text;
+    }
+    if (sched.text.length > 480) sched.text = sched.text.slice(0, 478) + '…';
+    document.getElementById('sDate').value = addDaysISO(toISO(new Date()), 1);
+    document.getElementById('sPrevOn').checked = true;
+    document.getElementById('sDayOn').checked = true;
+    document.getElementById('sMust').checked = true;
+    updateSlotHints();
+    document.getElementById('schedModal').classList.add('open');
+  }
+  function closeSchedule() { sched = null; document.getElementById('schedModal').classList.remove('open'); }
+  function updateSlotHints() {
+    const d = document.getElementById('sDate').value;
+    document.getElementById('sPrevHint').textContent = d ? shortDate(addDaysISO(d, -1)) : '';
+    document.getElementById('sDayHint').textContent = d ? shortDate(d) : '';
+  }
+  function waitRemind() {
+    if (window.LZ_REMIND) return Promise.resolve(window.LZ_REMIND);
+    return new Promise(res => {
+      window.addEventListener('lz-remind-ready', () => res(window.LZ_REMIND), { once: true });
+      setTimeout(() => res(window.LZ_REMIND || null), 5000);
+    });
+  }
+  async function confirmSchedule() {
+    if (!sched) return;
+    const d = document.getElementById('sDate').value;
+    if (!d) { alert('請選擇哪一天'); return; }
+    const slots = [];
+    if (document.getElementById('sPrevOn').checked) slots.push({ date: addDaysISO(d, -1), time: document.getElementById('sPrevTime').value, pre: true });
+    if (document.getElementById('sDayOn').checked) slots.push({ date: d, time: document.getElementById('sDayTime').value, pre: false });
+    if (!slots.length) { alert('請至少勾選「前一天」或「當天」其中一個'); return; }
+    const today = toISO(new Date());
+    if (slots.some(s => s.date < today) && !confirm('有提醒日期已經過了，仍要排進去嗎？（會立刻跳出）')) return;
+    const R = await waitRemind();
+    if (!R || !R.addMemo) { alert('提醒功能尚未載入，請確認 reminders.js 與本頁在同一個資料夾，並重新整理。'); return; }
+    const must = document.getElementById('sMust').checked;
+    const btn = document.getElementById('schedOk');
+    btn.disabled = true;
+    try {
+      for (const s of slots) {
+        const prefix = s.pre ? `明天 ${shortDate(d)}：` : '';
+        const r = await R.addMemo({ text: prefix + sched.text, kind: 'memo', date: s.date, time: s.time, must, detail: sched.detail });
+        if (!r || !r.ok) { alert('排進提醒失敗：' + (r && r.error ? r.error : '未知錯誤')); return; }
+      }
+      setStatus(`已排進提醒：「${sched.label}」` + slots.map(s => ' ' + shortDate(s.date) + (s.time ? ' ' + s.time : '')).join('、'), 'ok');
+      closeSchedule();
+      try { R.refresh(); } catch (e) {}
+    } finally { btn.disabled = false; }
+  }
+
+  /* ---------- 初始化 ---------- */
+  (function init() {
+    document.getElementById('setupSql').textContent = SQL_SETUP;
+    if (typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined' && window.supabase) {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+    document.getElementById('fTitle').addEventListener('keydown', e => { if (e.key === 'Enter') saveNote(); });
+    document.getElementById('fContent').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNote(); } });
+    document.getElementById('schedModal').addEventListener('click', e => { if (e.target.id === 'schedModal') closeSchedule(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSchedule(); });
+    renderAll();
+    loadAll();
+  })();
+</script>
+
+</body>
+</html>
