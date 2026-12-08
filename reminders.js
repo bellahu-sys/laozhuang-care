@@ -277,6 +277,8 @@
   function memoFromRow(r) {
     var o = {};
     try { o = JSON.parse(r.note || '{}') || {}; } catch (e) {}
+    // 舊版程式把靈感誤存成「沒有日期的到期提醒」；到期提醒一定有日期，沒日期的一律視為靈感
+    if (o.kind !== 'task' && o.kind !== 'idea' && !o.date) o.kind = 'idea';
     return { id: r.scope_key, text: r.task_label || '', date: o.date || '', time: o.time || '',
       done: !!r.is_done, doneAt: o.doneAt || '', created: o.created || '',
       kind: normKind(o.kind), deadline: o.deadline || '', plan: o.plan || '',
@@ -1315,6 +1317,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
+    version: '20261208b',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,

@@ -12,6 +12,8 @@
   <script src="config.js"></script>
   <script src="cloud-store.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- 本頁直接載入新版提醒程式（帶版本號，避免手機沿用舊版快取把靈感存成提醒） -->
+  <script src="reminders.js?v=20261208b" data-lz-remind="1"></script>
   <style>
     /* 與首頁同一套霧藍色系：底色最深、欄位次之、項目最亮，用深淺做層次，不用大片白色 */
     :root {
@@ -128,6 +130,7 @@
     .guide { font-size: .86rem; color: var(--ink-soft); line-height: 1.85; }
     .guide b { color: var(--ink); }
     .qn-state { font-size: .86rem; font-weight: bold; margin: 8px 0; }
+    .old-warn { background: var(--red-bg); border: 1px solid #d9a9ae; color: var(--red); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: .9rem; font-weight: bold; line-height: 1.6; }
     .qn-on { color: var(--green); } .qn-off { color: var(--muted); }
 
     /* 手機：從通知列開啟時，輸入區放大 */
@@ -156,6 +159,7 @@
 </script>
 
 <div class="wrap">
+  <div class="old-warn" id="oldWarn" style="display:none;"></div>
   <div class="page-head">
     <h1>待辦備忘</h1>
     <div class="stats" id="stats"><span class="stat">讀取中…</span></div>
@@ -315,7 +319,15 @@
     markChips();
   }
 
+  const NEED_VER = '20261208b';
+  function isOldRemind() { return !R() || R().version !== NEED_VER; }
+  function showOldWarn() {
+    const w = document.getElementById('oldWarn');
+    w.style.display = isOldRemind() ? '' : 'none';
+    w.innerHTML = '目前載入的是舊版提醒程式（reminders.js），靈感會被存成提醒，所以先暫停儲存。<br>電腦請按 Ctrl＋F5 重新整理；手機請關掉這個分頁或 App 再重開。若還是出現，表示 GitHub 上的 reminders.js 還沒換成新版。';
+  }
   async function saveForm() {
+    if (isOldRemind()) { showOldWarn(); msg('請先更新提醒程式（見上方紅框）', true); return; }
     const text = document.getElementById('mText').value.trim();
     if (!text) { msg('請先輸入內容', true); document.getElementById('mText').focus(); return; }
     if (!R()) { msg('系統還在載入，請稍候再按', true); return; }
@@ -561,7 +573,7 @@
   setKind('task');
   resetForm();
   applyQuick();
-  whenReady(() => { load(); qnRender(); });
+  whenReady(() => { showOldWarn(); load(); qnRender(); });
   window.addEventListener('lz-memo-changed', () => { if (R()) load(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && R()) load(); });
 </script>
