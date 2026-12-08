@@ -8,7 +8,8 @@
  *  3. 定期提醒：每日工作檢核表「四、工作事項表」勾「跳出提醒」的每月／每年／週期工作
  *  4. 每月工作檢核：月底前或月初仍未勾選完成的每月工作（讀工作事項表；未勾「跳出提醒」的項目才彙整在這裡）
  *  5. 物品採購清單：急用或 3 天內要用的待購物品、依補貨週期該補貨的常購物品
- *  6. 設備報修：緊急、尚未聯絡廠商或超過 7 天未修好的報修，以及修好但收據未收
+ *  6. 設備報修：只追蹤有勾「提醒追蹤」（remind = true）的報修：緊急、尚未聯絡廠商或超過 7 天未修好；
+ *     沒勾的只做記錄、不跳提醒。修好但收據未收仍會提醒（核銷要用）
  *  7. 待辦備忘：導覽列「＋ 備忘」隨手記下的事（手機也能記）
  *     ・到期提醒（kind = memo）：到了指定日期／時間就跳出
  *     ・工作清單（kind = task）：還沒做完的工作，可設截止日；排進「今天安排」並排順序
@@ -694,10 +695,17 @@
 
     /* --- 6. 設備報修（repair_tickets；資料表未建立時略過） --- */
     try {
-      var rt = await c.from('repair_tickets').select('equipment,report_date,urgency,status,cost,receipt_ok')
-        .in('status', ['reported', 'contacted', 'repairing', 'done']);
+      var REP_STATUS = ['reported', 'contacted', 'repairing', 'done'];
+      var rt = await c.from('repair_tickets').select('equipment,report_date,urgency,status,cost,receipt_ok,remind')
+        .in('status', REP_STATUS);
+      // 雲端還沒加「提醒追蹤」欄位時：改讀舊欄位，所有報修都當作不提醒（只保留收據提醒）
+      if (rt.error && /remind/i.test(rt.error.message || '')) {
+        rt = await c.from('repair_tickets').select('equipment,report_date,urgency,status,cost,receipt_ok')
+          .in('status', REP_STATUS);
+      }
       if (!rt.error) {
-        var openT = (rt.data || []).filter(function (x) { return x.status !== 'done'; });
+        // 只追蹤有勾「提醒追蹤」的報修；沒勾的只做記錄
+        var openT = (rt.data || []).filter(function (x) { return x.status !== 'done' && x.remind === true; });
         var needAct = openT.filter(function (x) {
           var rd = parseISO(x.report_date);
           return x.urgency === 'high' || x.status === 'reported' || (rd && diffDays(t0, rd) > 7);

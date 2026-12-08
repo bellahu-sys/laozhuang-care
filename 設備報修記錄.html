@@ -79,6 +79,9 @@
     .tag.red { background: #ffe4e6; color: #be123c; }
     .tag.amber { background: #fef3c7; color: #92400e; }
     .tag.green { background: #ccfbf1; color: #0f766e; }
+    .tag.blue { background: #dbeafe; color: #1d4ed8; }
+    .remind-opt { background: #fff; border: 1px dashed #fbbf24; border-radius: 6px; padding: 3px 8px; }
+    .btn-remind-on { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
     .over { color: #be123c; font-weight: bold; }
     .empty { color: var(--muted); padding: 16px; text-align: center; }
 
@@ -140,10 +143,18 @@
     </div>
     <div class="stat-row">
       <span class="stat-chip" id="chipOpen">處理中 <b>0</b> 件</span>
-      <span class="stat-chip" id="chipStale">超過 7 天未完成 <b>0</b> 件</span>
+      <span class="stat-chip" id="chipRemind">開啟提醒 <b>0</b> 件</span>
+      <span class="stat-chip" id="chipStale">提醒中且超過 7 天未完成 <b>0</b> 件</span>
       <span class="stat-chip" id="chipReceipt">已修好但收據未收 <b>0</b> 件</span>
       <span class="stat-chip">今年維修花費 <b id="chipYearCost">0</b> 元</span>
     </div>
+  </div>
+
+  <div class="setup-box" id="colBox">
+    <b style="color:#be123c;">雲端資料表還沒有「提醒追蹤」欄位，所以提醒開關暫時無法儲存。</b>
+    <div class="hint" style="margin-top:4px;">請到 Supabase → SQL Editor，貼上下面這段後按 Run，完成後按本頁「重新整理」。</div>
+    <div class="sql-box" id="colSql"></div>
+    <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="copyText(SQL_ADD_REMIND, '已複製新增欄位語法')">複製新增欄位語法</button>
   </div>
 
   <div class="setup-box" id="setupBox">
@@ -182,6 +193,7 @@
         <input type="text" id="tkVendor" list="vendorNames" placeholder="維修廠商（可之後再填）" style="width:180px;" oninput="onVendorInput()">
         <input type="text" id="tkPhone" placeholder="廠商電話" style="width:140px;">
         <label><input type="checkbox" id="tkWarranty"> 還在保固內</label>
+        <label class="remind-opt" title="預設不提醒，只做記錄。勾選後，超過 7 天沒修好會在導覽列「提醒」跳出"><input type="checkbox" id="tkRemind"> 提醒追蹤</label>
         <input type="text" id="tkNote" placeholder="備註（財產編號、購買年份、照片放哪…）" style="min-width:240px;flex:1;">
       </div>
       <div class="form-row" id="tkEditExtra" style="display:none;">
@@ -233,7 +245,7 @@
       <ol>
         <li><b>先確保安全</b>：漏電、冒煙、瓦斯味、漏水的設備先斷電、關瓦斯或關水，並貼上「故障勿用」紙條。</li>
         <li><b>拍照或錄影</b>：拍下故障情形、設備銘牌（廠牌、型號、序號）和財產標籤。廠商報價、核銷、報廢都會用到。</li>
-        <li><b>在本頁登記</b>：寫清楚「什麼症狀、何時開始」，緊急程度照實選。登記後，上方「提醒」會一直追蹤到修好為止。</li>
+        <li><b>在本頁登記</b>：寫清楚「什麼症狀、何時開始」，緊急程度照實選。預設只做記錄、不跳提醒；需要盯進度的，勾選「提醒追蹤」（或在清單上按「開啟提醒」），超過 7 天沒修好就會在導覽列「提醒」跳出。</li>
       </ol>
 
       <h3>二、決定找誰修</h3>
@@ -299,6 +311,7 @@ CREATE TABLE IF NOT EXISTS repair_tickets (
   done_date DATE,
   note TEXT DEFAULT '',
   log JSONB NOT NULL DEFAULT '[]'::jsonb,     -- 處理進度 [{d:日期, t:內容}]
+  remind BOOLEAN NOT NULL DEFAULT FALSE,      -- 是否提醒追蹤（預設不提醒）
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -306,6 +319,11 @@ CREATE TABLE IF NOT EXISTS repair_tickets (
 ALTER TABLE repair_tickets ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS lz_admin_all ON repair_tickets;
 CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_app_admin()) WITH CHECK (is_app_admin());`;
+
+  const SQL_ADD_REMIND = `-- 設備報修記錄：新增「提醒追蹤」欄位（預設不提醒）
+ALTER TABLE repair_tickets ADD COLUMN IF NOT EXISTS remind BOOLEAN NOT NULL DEFAULT FALSE;
+NOTIFY pgrst, 'reload schema';`;
+  const REMIND_DAYS = 7;
 
   const CATEGORIES = ['廚房設備', '電器', '水電', '冷氣空調', '資訊設備', '健康量測器材', '運動器材', '桌椅家具', '門窗建物', '其他'];
   const FUNDS = ['', '零用金', '關懷業務費', '長照業務費', '協會自籌', '保固免費', '房東／場地單位負擔', '其他'];
@@ -322,6 +340,7 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
   let ready = false;
   let tickets = [];
   let editingId = null;
+  let hasRemindCol = true;
 
   /* ---------- 工具 ---------- */
   function pad2(n) { return String(n).padStart(2, '0'); }
@@ -351,6 +370,8 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
     ta.remove();
   }
   function toggleSql() { const b = document.getElementById('sqlGuide'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; }
+  function isMissingRemindCol(err) { return err && /remind/i.test(err.message || '') && /column|schema cache/i.test(err.message || ''); }
+  function showColBox(on) { hasRemindCol = !on; document.getElementById('colBox').classList.toggle('show', !!on); }
   function isMissingTable(err) { return err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|schema cache/i.test(err.message || '')); }
   function refreshRemind() { try { if (window.LZ_REMIND) window.LZ_REMIND.refresh(); } catch (e) {} }
 
@@ -378,6 +399,11 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
     document.getElementById('setupBox').classList.remove('show');
     ready = true;
     tickets = r.data || [];
+    if (tickets.length) showColBox(!('remind' in tickets[0]));
+    else {
+      const p = await sb.from('repair_tickets').select('remind').limit(1);
+      showColBox(!!(p.error && isMissingRemindCol(p.error)));
+    }
     setStatus('已載入雲端資料', 'ok');
     renderAll();
   }
@@ -407,13 +433,16 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
   function renderStats() {
     const t = today();
     const open = tickets.filter(x => OPEN(x.status));
-    const stale = open.filter(x => daysBetween(x.report_date, t) > 7);
+    const reminded = open.filter(x => x.remind);
+    const stale = reminded.filter(x => daysBetween(x.report_date, t) > REMIND_DAYS);
     const noReceipt = tickets.filter(x => x.status === 'done' && (num(x.cost) || 0) > 0 && !x.receipt_ok);
     const y = t.slice(0, 4);
     const cost = tickets.filter(x => String(x.done_date || x.report_date).slice(0, 4) === y).reduce((s, x) => s + (num(x.cost) || 0), 0);
     const set = (id, label, n, unit) => { const el = document.getElementById(id); el.innerHTML = `${label} <b>${n}</b> ${unit}`; el.classList.toggle('warn', n > 0); };
     set('chipOpen', '處理中', open.length, '件');
-    set('chipStale', '超過 7 天未完成', stale.length, '件');
+    document.getElementById('chipOpen').classList.remove('warn');
+    document.getElementById('chipRemind').innerHTML = `開啟提醒 <b>${reminded.length}</b> 件`;
+    set('chipStale', `提醒中且超過 ${REMIND_DAYS} 天未完成`, stale.length, '件');
     set('chipReceipt', '已修好但收據未收', noReceipt.length, '件');
     document.getElementById('chipYearCost').textContent = fmtNum(cost);
   }
@@ -442,8 +471,9 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
             <div class="t-name">${esc(x.equipment)}${x.location ? `<span class="hint">（${esc(x.location)}）</span>` : ''}
               ${x.urgency !== 'normal' ? `<span class="tag ${x.urgency === 'high' ? 'red' : 'amber'}">${URG[x.urgency]}</span>` : ''}
               ${x.warranty ? '<span class="tag green">保固內</span>' : ''}
+              ${x.remind ? '<span class="tag blue" title="超過 ' + REMIND_DAYS + ' 天沒修好會在導覽列「提醒」跳出">提醒中</span>' : ''}
               ${prev ? `<span class="tag" title="這台設備之前的報修次數">之前修過 ${prev} 次</span>` : ''}</div>
-            <div class="t-meta">${esc(x.report_date)} 登記${x.reporter ? '，' + esc(x.reporter) + ' 發現' : ''}，<span class="${d > 7 ? 'over' : ''}">已 ${d} 天</span>｜${esc(x.category || '')}</div>
+            <div class="t-meta">${esc(x.report_date)} 登記${x.reporter ? '，' + esc(x.reporter) + ' 發現' : ''}，<span class="${x.remind && d > REMIND_DAYS ? 'over' : ''}">已 ${d} 天</span>｜${esc(x.category || '')}</div>
           </div>
           ${stepsHtml(x.status)}
         </div>
@@ -459,6 +489,7 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
           <button type="button" class="btn btn-primary btn-sm" onclick="markDone(${x.id})">已修好</button>
           <input type="text" id="logIn_${x.id}" placeholder="記一筆進度（例如：已打電話，週五來看）" onkeydown="if(event.key==='Enter')addLog(${x.id})">
           <button type="button" class="btn btn-outline btn-sm" onclick="addLog(${x.id})">記進度</button>
+          <button type="button" class="btn btn-outline btn-sm${x.remind ? ' btn-remind-on' : ''}" onclick="toggleRemind(${x.id})" title="${x.remind ? '改回只記錄、不提醒' : '超過 ' + REMIND_DAYS + ' 天沒修好就在導覽列跳出提醒'}">${x.remind ? '關閉提醒' : '開啟提醒'}</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="editTicket(${x.id})">編輯</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="scrap(${x.id})">報廢不修</button>
         </div>
@@ -542,6 +573,7 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
     document.getElementById('tkUrg').value = 'normal';
     document.getElementById('tkFund').value = '';
     document.getElementById('tkWarranty').checked = false;
+    document.getElementById('tkRemind').checked = false;
     document.getElementById('tkReceipt').checked = false;
     document.getElementById('tkEditExtra').style.display = 'none';
     document.getElementById('tkHint').textContent = '';
@@ -569,6 +601,9 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
       note: norm(document.getElementById('tkNote').value),
       updated_at: new Date().toISOString()
     };
+    const wantRemind = document.getElementById('tkRemind').checked;
+    if (hasRemindCol) row.remind = wantRemind;
+    else if (wantRemind) { showColBox(true); setStatus('雲端還沒有「提醒追蹤」欄位，這筆先以「不提醒」儲存', 'warn'); }
     if (editingId) {
       Object.assign(row, {
         quote: num(document.getElementById('tkQuote').value),
@@ -581,8 +616,12 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
     const res = editingId
       ? await sb.from('repair_tickets').update(row).eq('id', editingId)
       : await sb.from('repair_tickets').insert(Object.assign({ status: 'reported', log: [] }, row));
-    if (res.error) { setStatus('儲存失敗：' + res.error.message, 'err'); return; }
-    setStatus(editingId ? '已更新報修' : `已登記報修：${equipment}`, 'ok');
+    if (res.error) {
+      if (isMissingRemindCol(res.error)) { showColBox(true); setStatus('雲端還沒有「提醒追蹤」欄位，請先執行上方語法後再存一次', 'err'); }
+      else setStatus('儲存失敗：' + res.error.message, 'err');
+      return;
+    }
+    if (!(!hasRemindCol && wantRemind)) setStatus(editingId ? '已更新報修' : `已登記報修：${equipment}` + (wantRemind ? '（提醒追蹤）' : ''), 'ok');
     resetForm();
     await loadAll();
     refreshRemind();
@@ -598,6 +637,7 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
     set('tkPhone', x.vendor_phone); set('tkNote', x.note); set('tkQuote', x.quote); set('tkCost', x.cost);
     set('tkFund', x.fund_source || ''); set('tkDone', x.done_date);
     document.getElementById('tkWarranty').checked = !!x.warranty;
+    document.getElementById('tkRemind').checked = !!x.remind;
     document.getElementById('tkReceipt').checked = !!x.receipt_ok;
     document.getElementById('tkEditExtra').style.display = '';
     document.getElementById('tkHint').textContent = '';
@@ -613,7 +653,11 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
   async function updateTicket(id, patch, msg) {
     patch.updated_at = new Date().toISOString();
     const res = await sb.from('repair_tickets').update(patch).eq('id', id);
-    if (res.error) { setStatus('儲存失敗：' + res.error.message, 'err'); return false; }
+    if (res.error) {
+      if (isMissingRemindCol(res.error)) { showColBox(true); setStatus('雲端還沒有「提醒追蹤」欄位，請先執行上方語法', 'err'); }
+      else setStatus('儲存失敗：' + res.error.message, 'err');
+      return false;
+    }
     setStatus(msg || '已更新', 'ok');
     await loadAll();
     refreshRemind();
@@ -627,6 +671,14 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
     const text = norm(inp && inp.value);
     if (!x || !text) { if (inp) inp.focus(); return; }
     await updateTicket(id, { log: withLog(x, text) }, '已記錄進度');
+  }
+
+  async function toggleRemind(id) {
+    const x = tickets.find(t => t.id === id);
+    if (!x) return;
+    if (!hasRemindCol) { showColBox(true); setStatus('雲端還沒有「提醒追蹤」欄位，請先執行上方語法', 'err'); return; }
+    const on = !x.remind;
+    await updateTicket(id, { remind: on }, on ? `已開啟提醒：${x.equipment}（超過 ${REMIND_DAYS} 天沒修好會跳出）` : `已關閉提醒：${x.equipment}（只做記錄）`);
   }
 
   async function advance(id, key) {
@@ -727,7 +779,8 @@ CREATE POLICY lz_admin_all ON repair_tickets FOR ALL TO authenticated USING (is_
   /* ---------- 初始化 ---------- */
   (function init() {
     document.getElementById('setupSql').textContent = SQL_SETUP;
-    document.getElementById('sqlGuideText').textContent = SQL_SETUP;
+    document.getElementById('sqlGuideText').textContent = SQL_SETUP + '\n\n' + SQL_ADD_REMIND;
+    document.getElementById('colSql').textContent = SQL_ADD_REMIND;
     if (typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined' && window.supabase) {
       sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     }
