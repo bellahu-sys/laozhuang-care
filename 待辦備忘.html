@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="lz-file" content="待辦備忘.html">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#a7804f">
+  <meta name="theme-color" content="#3b5f80">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="老庄待辦">
@@ -13,71 +13,131 @@
   <script src="cloud-store.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    :root { --primary: #2c5e4f; --accent: #a7804f; --accent-dark: #7a5a33; --bg: #eef2f6; --border: #cbd5e1; --text: #1e293b; --muted: #64748b; }
-    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
-    .container { max-width: 1180px; margin: 12px auto 60px auto; padding: 0 12px; }
-    .card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.04); }
-    .add-card { border-left: 6px solid var(--accent); box-shadow: 0 4px 14px rgba(15,23,42,.12); }
-    /* 電腦上新增區塊固定在上方；手機螢幕小，不固定以免擋住清單 */
-    @media (min-width: 861px) { .add-card { position: sticky; top: calc(var(--lz-nav-h, 0px) + 6px); z-index: 40; } }
-    .add-card.editing { border-left-color: #2563eb; }
-    .card-title { margin: 0 0 10px 0; font-size: 1.05rem; color: var(--accent-dark); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .card-title small { font-size: .8rem; font-weight: normal; color: var(--muted); }
-    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+    /* 與首頁同一套霧藍色系：底色最深、欄位次之、項目最亮，用深淺做層次，不用大片白色 */
+    :root {
+      --bg: #dfe5eb; --paper: #e9eef2; --card: #f3f6f8; --line: #cfd8e1; --line-soft: #dce3e9;
+      --ink: #23303d; --ink-soft: #4a5866; --muted: #7c8a98;
+      --navy: #3b5f80; --navy-deep: #2f4d69;
+      --k-memo: #a7804f; --k-memo-bg: #f2e9dc;     /* 到期提醒：行政琥珀 */
+      --k-task: #3b5f80; --k-task-bg: #dfe8f0;     /* 工作清單：霧藍 */
+      --k-idea: #7b6f98; --k-idea-bg: #e8e4f0;     /* 靈感：淡紫 */
+      --red: #a14450; --red-bg: #f3e1e3; --green: #3f7a5f;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Microsoft JhengHei", "微軟正黑體", "PingFang TC", sans-serif; }
+    .wrap { max-width: 1240px; margin: 16px auto 60px; padding: 0 16px; }
+    button { font-family: inherit; }
 
-    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 8px; }
-    .seg button { border: none; background: #fff; padding: 8px 14px; font-size: .95rem; font-weight: bold; color: #475569; cursor: pointer; }
-    .seg button.on { background: var(--primary); color: #fff; }
-    textarea { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 16px; resize: vertical; }
-    #mText { min-height: 54px; }
-    #mDetail { min-height: 44px; margin-top: 6px; font-size: 15px; }
-    .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: .9rem; color: #334155; }
-    .chip { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 7px 13px; font-size: .92rem; font-weight: bold; cursor: pointer; color: #334155; }
-    .chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
-    input[type=date], input[type=time] { padding: 7px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 16px; background: #fff; }
-    .chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: bold; }
-    .chk input { width: 18px; height: 18px; }
-    .btn { border: 1px solid transparent; border-radius: 8px; padding: 10px 16px; font-size: 1rem; font-weight: bold; cursor: pointer; }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-outline { background: #fff; color: #334155; border-color: var(--border); }
-    .btn-sm { padding: 5px 10px; font-size: .84rem; border-radius: 6px; }
-    .acts { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
-    .msg { font-size: .86rem; font-weight: bold; color: #0f766e; margin-left: auto; }
-    .msg.err { color: #be123c; }
-    .link { border: none; background: none; color: #2563eb; font-size: .85rem; font-weight: bold; cursor: pointer; padding: 0; }
+    /* ===== 標題 ===== */
+    .page-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 4px 4px 12px; }
+    .page-head h1 { margin: 0; font-size: 1.35rem; letter-spacing: .12em; color: var(--navy-deep); }
+    .stats { display: flex; gap: 6px; flex-wrap: wrap; }
+    .stat { font-size: .8rem; color: var(--ink-soft); background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; }
+    .stat b { color: var(--ink); margin-left: 3px; }
 
-    .item { display: flex; gap: 8px; align-items: flex-start; padding: 9px 6px; border-bottom: 1px solid #f1f5f9; }
-    .item:last-child { border-bottom: none; }
-    .item input[type=checkbox] { width: 22px; height: 22px; margin-top: 1px; accent-color: #0f766e; flex-shrink: 0; cursor: pointer; }
-    .num { min-width: 26px; height: 26px; border-radius: 999px; background: var(--primary); color: #fff; font-weight: bold; font-size: .85rem; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    /* ===== 輸入區 ===== */
+    .composer { --k: var(--k-task); --k-bg: var(--k-task-bg); background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 6px 18px rgba(35,48,61,.06); }
+    .composer[data-kind=memo] { --k: var(--k-memo); --k-bg: var(--k-memo-bg); }
+    .composer[data-kind=idea] { --k: var(--k-idea); --k-bg: var(--k-idea-bg); }
+    .composer.editing { box-shadow: 0 0 0 2px var(--k), 0 6px 18px rgba(35,48,61,.08); }
+    @media (min-width: 861px) { .composer { position: sticky; top: calc(var(--lz-nav-h, 0px) + 8px); z-index: 40; } }
+    .composer-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .seg { display: inline-flex; background: var(--bg); border-radius: 999px; padding: 3px; gap: 2px; }
+    .seg button { border: none; background: transparent; border-radius: 999px; padding: 7px 18px; font-size: .92rem; font-weight: bold; color: var(--ink-soft); cursor: pointer; }
+    .seg button.on { background: var(--card); color: var(--k); box-shadow: 0 1px 3px rgba(35,48,61,.15); }
+    .edit-label { font-size: .85rem; font-weight: bold; color: var(--k); }
+    .composer textarea { width: 100%; min-height: 58px; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--k); border-radius: 10px; font-size: 16px; line-height: 1.55; resize: vertical; background: var(--card); color: var(--ink); font-family: inherit; }
+    .composer textarea:focus { outline: none; border-color: var(--k); }
+    #mDetail { min-height: 44px; margin-top: 6px; font-size: 15px; border-left-width: 1px; }
+    .opts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 10px; font-size: .9rem; color: var(--ink-soft); }
+    .opt-group { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .lbl { font-weight: bold; color: var(--ink); }
+    .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 12px; font-size: .86rem; font-weight: bold; cursor: pointer; color: var(--ink-soft); }
+    .chip.on { background: var(--k); border-color: var(--k); color: #fff; }
+    input[type=date], input[type=time] { padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 16px; background: var(--card); color: var(--ink); font-family: inherit; }
+    .chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: bold; color: var(--ink); }
+    .chk input { width: 17px; height: 17px; accent-color: var(--navy); }
+    .must-toggle { border: 1px dashed #d9a9ae; border-radius: 999px; padding: 4px 12px; color: var(--red); background: transparent; }
+    .must-toggle input { accent-color: var(--red); }
+    .must-toggle:has(input:checked) { background: var(--red); color: #fff; border-style: solid; border-color: var(--red); }
+    .hint { font-size: .78rem; color: var(--muted); line-height: 1.6; }
+    details.more > summary { cursor: pointer; font-size: .84rem; font-weight: bold; color: var(--ink-soft); }
+    .composer-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .msg { font-size: .86rem; font-weight: bold; color: var(--green); margin-right: auto; }
+    .msg.err { color: var(--red); }
+    .btn { border: 1px solid transparent; border-radius: 999px; padding: 9px 24px; font-size: .95rem; font-weight: bold; cursor: pointer; }
+    .btn-primary { background: var(--k, var(--navy)); color: #fff; }
+    .btn-primary:disabled { opacity: .6; }
+    .btn-ghost { background: transparent; color: var(--ink-soft); border-color: var(--line); }
+    .btn-sm { padding: 5px 14px; font-size: .84rem; }
+
+    /* ===== 三欄看板 ===== */
+    .board { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    @media (max-width: 1100px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .col-today { grid-column: 1 / -1; } }
+    @media (max-width: 720px) { .board { grid-template-columns: 1fr; } }
+    .col-stack { display: flex; flex-direction: column; gap: 14px; }
+    .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 10px; }
+    .panel-title { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: bold; color: var(--ink); letter-spacing: .06em; }
+    .panel-title::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, var(--navy)); }
+    .panel-title small { font-size: .78rem; color: var(--muted); font-weight: normal; letter-spacing: 0; }
+    .count { font-size: .78rem; color: var(--ink-soft); background: var(--bg); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+    .col-today { --dot: var(--navy); }
+    .col-today .panel { background: #e2e9ef; border-color: #c4d0db; }
+    .p-task { --dot: var(--k-task); }
+    .p-memo { --dot: var(--k-memo); }
+    .p-idea { --dot: var(--k-idea); }
+
+    .list { display: flex; flex-direction: column; gap: 6px; }
+    .item { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border: 1px solid var(--line-soft); border-radius: 12px; padding: 10px 12px; }
+    .item:hover { border-color: var(--line); }
+    .item input[type=checkbox] { width: 19px; height: 19px; margin-top: 2px; accent-color: var(--navy); flex: none; cursor: pointer; }
+    .num { min-width: 24px; height: 24px; border-radius: 999px; background: var(--navy); color: #fff; font-weight: bold; font-size: .8rem; display: inline-flex; align-items: center; justify-content: center; flex: none; }
     .item-main { flex: 1; min-width: 0; cursor: pointer; }
-    .item-text { font-size: 1rem; font-weight: bold; white-space: pre-wrap; word-break: break-word; }
-    .item-sub { font-size: .8rem; color: var(--muted); margin-top: 2px; white-space: pre-wrap; }
-    .item-sub .over { color: #be123c; font-weight: bold; }
-    .item-sub .soon { color: #b45309; font-weight: bold; }
-    .item.done .item-text { color: #94a3b8; text-decoration: line-through; font-weight: normal; }
-    .item-btns { display: flex; gap: 4px; align-items: center; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
-    .ord { width: 30px; height: 30px; border: 1px solid var(--border); background: #fff; border-radius: 6px; cursor: pointer; font-size: .8rem; color: #334155; }
+    .item-text { font-size: .96rem; font-weight: bold; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+    .item-sub { font-size: .78rem; color: var(--muted); margin-top: 3px; white-space: pre-wrap; line-height: 1.55; }
+    .item-sub .over { color: var(--red); font-weight: bold; }
+    .item-sub .soon { color: #9a6a2a; font-weight: bold; }
+    .item.done { background: transparent; }
+    .item.done .item-text { color: var(--muted); text-decoration: line-through; font-weight: normal; }
+    .item-btns { display: flex; gap: 4px; align-items: center; flex: none; }
+    .mini { border: 1px solid var(--line); background: var(--paper); color: var(--ink-soft); border-radius: 999px; padding: 4px 10px; font-size: .78rem; font-weight: bold; cursor: pointer; white-space: nowrap; }
+    .mini:hover { border-color: var(--navy); color: var(--navy-deep); }
+    .mini.go { border-color: var(--navy); color: var(--navy); background: transparent; }
+    .ord { width: 26px; height: 26px; border: 1px solid var(--line); background: var(--paper); border-radius: 8px; cursor: pointer; font-size: .7rem; color: var(--ink-soft); }
     .ord:disabled { opacity: .3; cursor: default; }
-    .add-today { border: 1px solid var(--primary); background: #fff; color: var(--primary); border-radius: 6px; padding: 5px 9px; font-weight: bold; font-size: .85rem; cursor: pointer; white-space: nowrap; }
-    .add-today:hover { background: #ecfdf5; }
-    .rm-today { border: 1px solid var(--border); background: #fff; color: #64748b; border-radius: 6px; padding: 5px 8px; font-size: .8rem; cursor: pointer; white-space: nowrap; }
-    .del { border: none; background: none; color: #94a3b8; font-size: 1.05rem; cursor: pointer; padding: 2px 6px; }
-    .tag { display: inline-block; font-size: .72rem; font-weight: bold; padding: 1px 7px; border-radius: 999px; background: #fef3c7; color: #92400e; margin-right: 4px; }
-    .tag.rem { background: #ffedd5; color: #9a3412; }
-    .tag.must { background: #b91c1c; color: #fff; }
-    .must-row { margin-top: 8px; padding: 7px 10px; border: 1px dashed #fca5a5; border-radius: 8px; background: #fef2f2; }
-    .must-row .chk { color: #b91c1c; }
-    .empty { color: var(--muted); font-size: .9rem; padding: 6px 2px; }
-    .sub-title { font-size: .86rem; font-weight: bold; color: #475569; margin: 12px 0 4px 0; display: flex; justify-content: space-between; }
-    .carry { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: .88rem; color: #9a3412; }
-    .carry .acts { margin-top: 6px; }
-    details > summary { cursor: pointer; font-size: .9rem; font-weight: bold; color: #475569; }
-    .hint { font-size: .8rem; color: var(--muted); line-height: 1.6; }
-    .today-card { border-top: 4px solid var(--primary); }
-    @media print { .add-card, .del, .ord, .add-today, .rm-today, .no-print { display: none !important; } .layout { grid-template-columns: 1fr; } }
+    .del { border: none; background: none; color: #9aa7b4; font-size: .95rem; cursor: pointer; padding: 2px 4px; opacity: .55; }
+    .item:hover .del { opacity: 1; }
+    .del:hover { color: var(--red); }
+    .tag { display: inline-block; font-size: .7rem; font-weight: bold; padding: 1px 7px; border-radius: 999px; margin-right: 5px; vertical-align: 1px; }
+    .tag.rem { background: var(--k-memo-bg); color: #7a5a33; }
+    .tag.old { background: #f0e5d4; color: #7a5a33; }
+    .tag.must { background: var(--red); color: #fff; }
+    .empty { color: var(--muted); font-size: .86rem; padding: 10px 4px; line-height: 1.6; }
+    .sub-title { display: flex; justify-content: space-between; font-size: .8rem; font-weight: bold; color: var(--ink-soft); margin: 14px 4px 6px; letter-spacing: .06em; }
+    .carry { background: #f3eadc; border: 1px solid #e3cfae; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: .86rem; color: #6b4c26; line-height: 1.6; }
+    .carry .row-btns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+    .idea-item { border-left: 3px solid var(--k-idea); }
+
+    /* ===== 下方摺疊區 ===== */
+    .bottom { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+    details.fold { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+    details.fold > summary { cursor: pointer; padding: 12px 16px; font-weight: bold; font-size: .92rem; color: var(--ink-soft); letter-spacing: .04em; }
+    details.fold[open] > summary { border-bottom: 1px solid var(--line-soft); }
+    .fold-body { padding: 12px 16px 14px; }
+    .guide { font-size: .86rem; color: var(--ink-soft); line-height: 1.85; }
+    .guide b { color: var(--ink); }
+    .qn-state { font-size: .86rem; font-weight: bold; margin: 8px 0; }
+    .qn-on { color: var(--green); } .qn-off { color: var(--muted); }
+
+    /* 手機：從通知列開啟時，輸入區放大 */
+    body.quick-mode .composer textarea { min-height: 120px; font-size: 17px; }
+    @media (max-width: 720px) {
+      .wrap { padding: 0 10px; margin-top: 10px; }
+      .seg button { padding: 7px 12px; }
+      .btn-primary { flex: 1; }
+    }
+    @media print { .composer, .del, .ord, .mini, .bottom, .item-btns { display: none !important; } .board { grid-template-columns: 1fr; } }
   </style>
   <script src="nav.js" defer></script>
 </head>
@@ -95,72 +155,107 @@
   }
 </script>
 
-<div class="container">
-  <!-- 新增／修改 -->
-  <div class="card add-card" id="addCard">
-    <div class="card-title"><span id="formTitle">新增待辦</span><small id="loadState">讀取中…</small></div>
-    <div class="seg" id="kindSeg">
-      <button type="button" data-k="task" class="on">工作清單</button>
-      <button type="button" data-k="memo">到期提醒</button>
-    </div>
-    <textarea id="mText" placeholder="例如：寄志工個資同意書、核銷前期工作"></textarea>
-    <div id="taskFields">
-      <div class="row">
-        <label class="chk"><input type="checkbox" id="mToday"> 今天要做</label>
-        <span style="margin-left:10px;"><b>截止日</b></span><input type="date" id="mDeadline"><span class="hint">選填，快到時會提醒</span>
+<div class="wrap">
+  <div class="page-head">
+    <h1>待辦備忘</h1>
+    <div class="stats" id="stats"><span class="stat">讀取中…</span></div>
+  </div>
+
+  <!-- 輸入區 -->
+  <section class="composer" id="addCard" data-kind="task">
+    <div class="composer-top">
+      <div class="seg" id="kindSeg">
+        <button type="button" data-k="task" class="on">工作清單</button>
+        <button type="button" data-k="memo">到期提醒</button>
+        <button type="button" data-k="idea">靈感</button>
       </div>
-      <details id="detailBox" style="margin-top:8px;"><summary>進度備註（選填）</summary><textarea id="mDetail" placeholder="例如：1. 收據影印 2. 簽名 3. 掃描（做到哪裡記在這）"></textarea></details>
+      <span class="edit-label" id="formTitle"></span>
     </div>
-    <div id="memoFields" style="display:none;">
-      <div class="row"><b>哪天提醒</b>
+    <textarea id="mText" placeholder=""></textarea>
+
+    <div class="opts" id="taskFields">
+      <label class="chk"><input type="checkbox" id="mToday"> 今天要做</label>
+      <span class="opt-group"><span class="lbl">截止日</span><input type="date" id="mDeadline"><span class="hint">選填，快到時會提醒</span></span>
+    </div>
+    <div class="opts" id="memoFields" style="display:none;">
+      <span class="opt-group"><span class="lbl">哪天</span>
         <button type="button" class="chip" data-d="0">今天</button>
         <button type="button" class="chip" data-d="1">明天</button>
         <button type="button" class="chip" data-d="2">後天</button>
         <button type="button" class="chip" data-d="mon">下週一</button>
         <input type="date" id="mDate">
-      </div>
-      <div class="row"><b>幾點</b><input type="time" id="mTime"><span class="hint">選填；不填＝當天第一次開系統就跳出</span></div>
+      </span>
+      <span class="opt-group"><span class="lbl">幾點</span><input type="time" id="mTime"><span class="hint">不填＝當天一開系統就跳出</span></span>
     </div>
-    <div class="must-row"><label class="chk"><input type="checkbox" id="mMust"> 必辦</label>
-      <span class="hint">當天在導覽列紅橘閃爍、每次開頁面都跳出，按「已完成」才消失。工作清單：排進今天或截止日到了就閃；到期提醒：到了那天／時間就閃。</span></div>
-    <div class="acts">
-      <button type="button" class="btn btn-primary" id="saveBtn" onclick="saveForm()">儲存</button>
-      <button type="button" class="btn btn-outline" id="cancelBtn" style="display:none;" onclick="resetForm()">取消修改</button>
+    <div class="opts" id="ideaFields" style="display:none;">
+      <span class="hint">只記下來，不會跳提醒。整理時可以按「轉成工作」放進工作清單。</span>
+    </div>
+    <div class="opts" id="detailRow">
+      <details class="more" id="detailBox"><summary>進度備註（選填）</summary><textarea id="mDetail" placeholder="例如：1. 收據影印 2. 簽名 3. 掃描（做到哪裡記在這）"></textarea></details>
+    </div>
+
+    <div class="composer-foot">
+      <label class="chk must-toggle" id="mustWrap" title="當天在導覽列閃爍、每次開頁面都跳出，按「已完成」才消失"><input type="checkbox" id="mMust"> 必辦</label>
       <span class="msg" id="msg"></span>
+      <button type="button" class="btn btn-ghost" id="cancelBtn" style="display:none;" onclick="resetForm()">取消修改</button>
+      <button type="button" class="btn btn-primary" id="saveBtn" onclick="saveForm()">儲存</button>
+    </div>
+  </section>
+
+  <!-- 看板 -->
+  <div class="board">
+    <div class="col-today">
+      <section class="panel">
+        <div class="panel-head"><span class="panel-title">今天安排 <small id="todayLabel"></small></span><span class="count" id="todayCount"></span></div>
+        <div id="todayBox"><div class="empty">讀取中…</div></div>
+      </section>
+    </div>
+
+    <section class="panel p-task">
+      <div class="panel-head"><span class="panel-title">工作清單 <small>還沒做完的事</small></span><span class="count" id="taskCount"></span></div>
+      <div id="taskBox" class="list"><div class="empty">讀取中…</div></div>
+    </section>
+
+    <div class="col-stack">
+      <section class="panel p-memo">
+        <div class="panel-head"><span class="panel-title">到期提醒 <small>指定日期才跳出</small></span><span class="count" id="memoCount"></span></div>
+        <div id="memoBox" class="list"><div class="empty">讀取中…</div></div>
+      </section>
+      <section class="panel p-idea">
+        <div class="panel-head"><span class="panel-title">靈感 <small>想到就記，有空再整理</small></span><span class="count" id="ideaCount"></span></div>
+        <div id="ideaBox" class="list"><div class="empty">讀取中…</div></div>
+      </section>
     </div>
   </div>
 
-  <div class="layout">
-    <!-- 今天安排 -->
-    <div class="card today-card">
-      <div class="card-title"><span>今天安排 <small id="todayLabel"></small></span><small id="todayCount"></small></div>
-      <div id="todayBox"><div class="empty">讀取中…</div></div>
-    </div>
+  <div class="bottom">
+    <details class="fold">
+      <summary id="doneSummary">最近 30 天已完成</summary>
+      <div class="fold-body"><div id="doneBox" class="list"></div></div>
+    </details>
 
-    <div>
-      <!-- 工作清單 -->
-      <div class="card">
-        <div class="card-title"><span>工作清單 <small>還沒做完的事</small></span><small id="taskCount"></small></div>
-        <div id="taskBox"><div class="empty">讀取中…</div></div>
+    <details class="fold" id="qnFold">
+      <summary>手機通知列快速記錄</summary>
+      <div class="fold-body guide">
+        在<b>手機</b>上開啟後，通知列會常駐一則「老庄據點・快速記錄」，上面有<b>「記靈感」「記待辦」</b>兩個按鈕，按了直接打開輸入框（不用找頁面）。<br>
+        ・每台手機各自設定，電腦不建議開啟。被滑掉的話，下次打開系統會自動補回來；不要了請按「關閉」。<br>
+        ・Android：用 Chrome 開啟即可。iPhone：要先用 Safari「加入主畫面」，再從主畫面圖示打開本頁才能開啟（iPhone 通知沒有按鈕，點通知本身就會打開「記靈感」）。
+        <div class="qn-state" id="qnState"></div>
+        <button type="button" class="btn btn-primary btn-sm" id="qnOn" style="--k: var(--navy);" onclick="qnEnable()">在這台手機開啟</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="qnOff" onclick="qnDisable()">關閉</button>
       </div>
-      <!-- 到期提醒 -->
-      <div class="card">
-        <div class="card-title"><span>到期提醒 <small>指定日期才跳出</small></span><small id="memoCount"></small></div>
-        <div id="memoBox"><div class="empty">讀取中…</div></div>
-      </div>
-      <div class="card">
-        <details><summary id="doneSummary">最近 30 天已完成</summary><div id="doneBox"></div></details>
-      </div>
-    </div>
-  </div>
+    </details>
 
-  <div class="card no-print">
-    <div class="hint">
-      <b>怎麼用：</b>想到要做的事先丟進「工作清單」；每天早上從清單按「＋ 今天」挑出今天要做的幾項，用 ▲▼ 排先後順序，做完打勾。今天沒做完的，明天會提醒你「全部排到今天」或放回清單。<br>
-      <b>到期提醒：</b>只在某一天要記得做的事（例如明天要印交通資訊），到了那天打開系統就會跳出。<br>
-      <b>必辦：</b>一定要當天處理的事勾「必辦」，到時候導覽列會出現閃爍按鈕，做完按「已完成」才會停。每月、每年固定的必辦事項，請到「每日工作檢核表 → 四、工作事項表」勾「必辦」。<br>
-      <b>手機：</b>用手機瀏覽器打開這一頁，選「加入主畫面」，以後點圖示就能直接記。電腦上任何一頁上方的「＋ 備忘」也能隨時記。
-    </div>
+    <details class="fold">
+      <summary>怎麼用</summary>
+      <div class="fold-body guide">
+        <b>工作清單：</b>想到要做的事先丟進來；每天早上按「＋ 今天」挑出今天要做的幾項，用 ▲▼ 排順序，做完打勾。沒做完的，隔天會問你要「全部排到今天」還是放回清單。<br>
+        <b>到期提醒：</b>只在某一天要記得的事（例如明天要印交通資訊），到了那天打開系統就會跳出。<br>
+        <b>靈感：</b>上課、開會時突然想到的點子，先記下來不提醒；有空時整理，要做的按「轉成工作」。<br>
+        <b>必辦：</b>一定要當天處理的事勾「必辦」，導覽列會出現閃爍按鈕，做完按「已完成」才會停。每月、每年固定的必辦事項，請到「每日工作檢核表 → 四、工作事項表」勾「必辦」。<br>
+        <b>隨時記：</b>電腦上任何一頁右上角的「＋ 備忘」都能記，存好會直接列在視窗下方。手機請看上面「手機通知列快速記錄」。
+      </div>
+    </details>
   </div>
 </div>
 
@@ -177,26 +272,34 @@
   function chipDate(v) { return v === 'mon' ? nextMonday() : addDays(parseInt(v, 10)); }
   function md(ds) { const p = ds.split('-').map(Number); return `${p[1]}/${p[2]}（${WD[new Date(p[0], p[1] - 1, p[2]).getDay()]}）`; }
   function diff(ds) { const p = ds.split('-').map(Number); const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(p[0], p[1] - 1, p[2]) - t) / 86400000); }
+  function createdDay(m) { const d = m.created ? new Date(m.created) : null; return d && !isNaN(d) ? iso(d) : ''; }
+  function createdTime(m) { const d = m.created ? new Date(m.created) : null; return d && !isNaN(d) ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : ''; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function msg(t, err) { const el = document.getElementById('msg'); el.textContent = t || ''; el.classList.toggle('err', !!err); }
   function R() { return window.LZ_REMIND; }
   function whenReady(fn) { if (R()) fn(R()); else window.addEventListener('lz-remind-ready', () => fn(R()), { once: true }); }
 
-  /* ---------- 表單 ---------- */
+  /* ---------- 輸入區 ---------- */
+  const PH = { task: '例如：寄志工個資同意書、核銷前期工作', memo: '例如：印聖誕餐會交通資訊給長輩', idea: '突然想到的點子，先記下來…' };
   function setKind(k) {
-    kind = k;
-    document.querySelectorAll('#kindSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
-    document.getElementById('taskFields').style.display = k === 'task' ? '' : 'none';
-    document.getElementById('memoFields').style.display = k === 'memo' ? '' : 'none';
-    document.getElementById('mText').placeholder = k === 'task' ? '例如：寄志工個資同意書、核銷前期工作' : '例如：印聖誕餐會交通資訊給長輩';
+    kind = (k === 'memo' || k === 'idea') ? k : 'task';
+    document.querySelectorAll('#kindSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
+    document.getElementById('addCard').dataset.kind = kind;
+    document.getElementById('taskFields').style.display = kind === 'task' ? '' : 'none';
+    document.getElementById('memoFields').style.display = kind === 'memo' ? '' : 'none';
+    document.getElementById('ideaFields').style.display = kind === 'idea' ? '' : 'none';
+    document.getElementById('detailRow').style.display = kind === 'task' ? '' : 'none';
+    document.getElementById('mustWrap').style.display = kind === 'idea' ? 'none' : '';
+    document.getElementById('mText').placeholder = PH[kind];
   }
-  document.querySelectorAll('#kindSeg button').forEach(b => b.addEventListener('click', () => setKind(b.dataset.k)));
+  document.querySelectorAll('#kindSeg button').forEach(b => b.addEventListener('click', () => { setKind(b.dataset.k); document.getElementById('mText').focus(); }));
   function markChips() {
     const v = document.getElementById('mDate').value;
     document.querySelectorAll('.chip').forEach(b => b.classList.toggle('on', chipDate(b.dataset.d) === v));
   }
   document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => { document.getElementById('mDate').value = chipDate(b.dataset.d); markChips(); }));
   document.getElementById('mDate').addEventListener('change', markChips);
+  document.getElementById('mText').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveForm(); } });
 
   function resetForm() {
     editing = null;
@@ -205,7 +308,7 @@
     document.getElementById('mMust').checked = false;
     document.getElementById('detailBox').open = false;
     document.getElementById('mDate').value = addDays(1);
-    document.getElementById('formTitle').textContent = '新增待辦';
+    document.getElementById('formTitle').textContent = '';
     document.getElementById('saveBtn').textContent = '儲存';
     document.getElementById('cancelBtn').style.display = 'none';
     document.getElementById('addCard').classList.remove('editing');
@@ -214,35 +317,42 @@
 
   async function saveForm() {
     const text = document.getElementById('mText').value.trim();
-    if (!text) { msg('請先輸入要做的事', true); document.getElementById('mText').focus(); return; }
+    if (!text) { msg('請先輸入內容', true); document.getElementById('mText').focus(); return; }
     if (!R()) { msg('系統還在載入，請稍候再按', true); return; }
     const t = today();
-    const must = document.getElementById('mMust').checked;
+    const must = kind !== 'idea' && document.getElementById('mMust').checked;
     let fields;
     if (kind === 'task') {
       const wantToday = document.getElementById('mToday').checked;
       fields = { kind: 'task', date: '', time: '', deadline: document.getElementById('mDeadline').value, detail: document.getElementById('mDetail').value.trim() };
       if (wantToday) { if (!editing || editing.plan !== t) { fields.plan = t; fields.order = nextOrder(); } }
       else fields.plan = (editing && editing.plan && editing.plan !== t) ? editing.plan : '';
+    } else if (kind === 'idea') {
+      fields = { kind: 'idea', date: '', time: '', plan: '', deadline: '' };
     } else {
       fields = { kind: 'memo', date: document.getElementById('mDate').value || t, time: document.getElementById('mTime').value, plan: '', deadline: '' };
     }
     fields.must = must;
+    const wasEditing = !!editing;
     document.getElementById('saveBtn').disabled = true;
     msg('儲存中…');
     const r = editing ? await R().saveMemo(Object.assign(editing, { text }, fields)) : await R().addMemo(Object.assign({ text }, fields));
     document.getElementById('saveBtn').disabled = false;
     if (!r.ok) { msg('儲存失敗：' + r.error, true); return; }
-    msg(kind === 'task' ? (fields.plan === t ? '已加入工作清單並排進今天' : '已加入工作清單') : `已存好，${md(fields.date)}${fields.time ? ' ' + fields.time : ''} 會跳出提醒`);
+    msg(wasEditing ? '已更新' : kind === 'task' ? (fields.plan === t ? '已加入工作清單並排進今天' : '已加入工作清單')
+      : kind === 'idea' ? '靈感已記下' : `已存好，${md(fields.date)}${fields.time ? ' ' + fields.time : ''} 會跳出提醒`);
+    const keepKind = kind;
     resetForm();
+    setKind(keepKind);
     await load();
+    document.getElementById('mText').focus();
   }
 
   function editMemo(id) {
     const m = memos.find(x => x.id === id);
     if (!m) return;
     editing = Object.assign({}, m);
-    setKind(m.kind === 'task' ? 'task' : 'memo');
+    setKind(m.kind);
     document.getElementById('mText').value = m.text;
     document.getElementById('mDetail').value = m.detail || '';
     document.getElementById('detailBox').open = !!m.detail;
@@ -251,7 +361,7 @@
     document.getElementById('mMust').checked = !!m.must;
     document.getElementById('mDate').value = m.date || addDays(1);
     document.getElementById('mTime').value = m.time || '';
-    document.getElementById('formTitle').textContent = '修改';
+    document.getElementById('formTitle').textContent = '修改中';
     document.getElementById('saveBtn').textContent = '儲存修改';
     document.getElementById('cancelBtn').style.display = '';
     document.getElementById('addCard').classList.add('editing');
@@ -283,6 +393,11 @@
     const m = memos.find(x => x.id === id);
     if (!m) return;
     if (await save(m, { plan: '' })) { await load(); R().refresh(); }
+  }
+  async function ideaToTask(id) {
+    const m = memos.find(x => x.id === id);
+    if (!m) return;
+    if (await save(m, { kind: 'task', date: '', time: '', plan: '', deadline: '' })) { msg('已轉成工作，放進工作清單'); await load(); R().refresh(); }
   }
   async function move(id, dir) {
     const list = todayTasks();
@@ -329,6 +444,7 @@
       const cls = m.done ? '' : d < 0 ? 'over' : d <= 2 ? 'soon' : '';
       bits.push(`<span class="${cls}">截止 ${md(m.deadline)}${m.done ? '' : d < 0 ? `（已過 ${-d} 天）` : d === 0 ? '（今天）' : `（${d} 天後）`}</span>`);
     }
+    if (m.kind === 'idea' && !m.done) { const cd = createdDay(m); if (cd) bits.push(md(cd) + ' ' + createdTime(m) + ' 記下'); }
     if (m.done && m.doneAt) bits.push('完成於 ' + md(m.doneAt));
     let html = bits.join('　');
     if (m.detail) html += (html ? '\n' : '') + esc(m.detail);
@@ -338,16 +454,20 @@
     opt = opt || {};
     const id = esc(m.id);
     let btns = '';
-    if (opt.today) {
-      btns = `<button type="button" class="ord" onclick="move('${id}',-1)" ${opt.first ? 'disabled' : ''} title="往前">▲</button>
-              <button type="button" class="ord" onclick="move('${id}',1)" ${opt.last ? 'disabled' : ''} title="往後">▼</button>
-              <button type="button" class="rm-today" onclick="unplan('${id}')" title="今天不做，放回工作清單">移出</button>`;
-    } else if (opt.list) {
-      btns = `<button type="button" class="add-today" onclick="planToday('${id}')">＋ 今天</button>`;
+    if (!m.done) {
+      if (opt.today) {
+        btns = `<button type="button" class="ord" onclick="move('${id}',-1)" ${opt.first ? 'disabled' : ''} title="往前">▲</button>
+                <button type="button" class="ord" onclick="move('${id}',1)" ${opt.last ? 'disabled' : ''} title="往後">▼</button>
+                <button type="button" class="mini" onclick="unplan('${id}')" title="今天不做，放回工作清單">移出</button>`;
+      } else if (opt.list) {
+        btns = `<button type="button" class="mini go" onclick="planToday('${id}')">＋ 今天</button>`;
+      } else if (opt.idea) {
+        btns = `<button type="button" class="mini go" onclick="ideaToTask('${id}')" title="放進工作清單">轉成工作</button>`;
+      }
     }
     btns += `<button type="button" class="del" onclick="delMemo('${id}')" title="刪除">✕</button>`;
-    return `<div class="item ${m.done ? 'done' : ''}">
-      <input type="checkbox" ${m.done ? 'checked' : ''} onchange="toggleDone('${id}', this.checked)" title="完成">
+    return `<div class="item ${m.done ? 'done' : ''} ${opt.idea ? 'idea-item' : ''}">
+      <input type="checkbox" ${m.done ? 'checked' : ''} onchange="toggleDone('${id}', this.checked)" title="${opt.idea ? '整理好了（收起來）' : '完成'}">
       ${opt.num ? `<span class="num">${opt.num}</span>` : ''}
       <div class="item-main" onclick="editMemo('${id}')" title="點一下修改">
         <div class="item-text">${m.must ? '<span class="tag must">必辦</span>' : ''}${opt.tag || ''}${esc(m.text)}</div>${subLine(m)}
@@ -357,7 +477,7 @@
   }
 
   function render() {
-    const t = today(), tmr = addDays(1);
+    const t = today();
     document.getElementById('todayLabel').textContent = md(t);
     const pend = memos.filter(m => !m.done);
     const tasks = pend.filter(m => m.kind === 'task');
@@ -365,47 +485,83 @@
     const carry = tasks.filter(m => m.plan && m.plan < t);
     const backlog = tasks.filter(m => m.plan !== t).sort((a, b) =>
       String(a.deadline || '9999').localeCompare(String(b.deadline || '9999')) || String(a.created).localeCompare(String(b.created)));
-    const memoList = pend.filter(m => m.kind !== 'task');
+    const memoList = pend.filter(m => m.kind === 'memo');
     const memoDue = memoList.filter(m => m.date && m.date <= t);
     const memoLater = memoList.filter(m => !m.date || m.date > t);
-    const doneToday = memos.filter(m => m.done && m.doneAt === t && (m.kind === 'task' ? m.plan === t : true));
+    const ideas = pend.filter(m => m.kind === 'idea').sort((a, b) => String(b.created).localeCompare(String(a.created)));
+    const doneToday = memos.filter(m => m.done && m.doneAt === t && m.kind !== 'idea' && (m.kind === 'task' ? m.plan === t : true));
 
     // 今天安排
     let h = '';
     if (carry.length) {
       h += `<div class="carry">之前排了但還沒做完 ${carry.length} 項：${carry.map(m => esc(m.text)).join('、')}
-        <div class="acts"><button type="button" class="btn btn-primary btn-sm" onclick="carryAll(true)">全部排到今天</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="carryAll(false)">放回工作清單</button></div></div>`;
+        <div class="row-btns"><button type="button" class="mini go" onclick="carryAll(true)">全部排到今天</button>
+        <button type="button" class="mini" onclick="carryAll(false)">放回工作清單</button></div></div>`;
     }
-    h += plannedToday.length
+    h += '<div class="list">' + (plannedToday.length
       ? plannedToday.map((m, i) => row(m, { today: true, num: i + 1, first: i === 0, last: i === plannedToday.length - 1 })).join('')
-      : `<div class="empty">今天還沒安排。${backlog.length ? '從右邊「工作清單」按「＋ 今天」挑出今天要做的事。' : '先在上面新增工作。'}</div>`;
-    if (memoDue.length) h += `<div class="sub-title"><span>今天的到期提醒</span><span>${memoDue.length}</span></div>` + memoDue.map(m => row(m, { tag: '<span class="tag rem">提醒</span>' })).join('');
-    if (doneToday.length) h += `<div class="sub-title"><span>今天已完成</span><span>${doneToday.length}</span></div>` + doneToday.map(m => row(m)).join('');
+      : `<div class="empty">今天還沒安排。${backlog.length ? '從「工作清單」按「＋ 今天」挑出今天要做的事。' : '先在上面新增工作。'}</div>`) + '</div>';
+    if (memoDue.length) h += `<div class="sub-title"><span>今天的到期提醒</span><span>${memoDue.length}</span></div><div class="list">` + memoDue.map(m => row(m, { tag: '<span class="tag rem">提醒</span>' })).join('') + '</div>';
+    if (doneToday.length) h += `<div class="sub-title"><span>今天已完成</span><span>${doneToday.length}</span></div><div class="list">` + doneToday.map(m => row(m)).join('') + '</div>';
     document.getElementById('todayBox').innerHTML = h;
-    document.getElementById('todayCount').textContent = plannedToday.length ? `還有 ${plannedToday.length} 項` : '';
+    document.getElementById('todayCount').textContent = plannedToday.length ? `還有 ${plannedToday.length} 項` : '—';
 
     // 工作清單
     document.getElementById('taskBox').innerHTML = backlog.length
-      ? backlog.map(m => row(m, { list: true, tag: m.plan && m.plan < t ? '<span class="tag">沒做完</span>' : '' })).join('')
+      ? backlog.map(m => row(m, { list: true, tag: m.plan && m.plan < t ? '<span class="tag old">沒做完</span>' : '' })).join('')
       : `<div class="empty">${tasks.length ? '全部都排進今天了' : '工作清單是空的'}</div>`;
-    document.getElementById('taskCount').textContent = `未完成 ${tasks.length} 項`;
+    document.getElementById('taskCount').textContent = `${tasks.length} 項`;
 
-    // 到期提醒
+    // 到期提醒（今天以前的已列在「今天安排」）
     document.getElementById('memoBox').innerHTML = memoLater.length ? memoLater.map(m => row(m)).join('') : '<div class="empty">沒有之後的到期提醒</div>';
-    document.getElementById('memoCount').textContent = memoList.length ? `${memoList.length} 項` : '';
+    document.getElementById('memoCount').textContent = `${memoList.length} 項`;
+
+    // 靈感
+    document.getElementById('ideaBox').innerHTML = ideas.length ? ideas.map(m => row(m, { idea: true })).join('') : '<div class="empty">想到什麼先記下來。手機可以開「通知列快速記錄」，隨時按一下就能寫。</div>';
+    document.getElementById('ideaCount').textContent = `${ideas.length} 則`;
 
     // 已完成
     const cutoff = addDays(-30);
     const done = memos.filter(m => m.done && (!m.doneAt || m.doneAt >= cutoff)).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)));
     document.getElementById('doneSummary').textContent = `最近 30 天已完成（${done.length}）`;
     document.getElementById('doneBox').innerHTML = done.map(m => row(m)).join('') || '<div class="empty">—</div>';
-    document.getElementById('loadState').textContent = `今天 ${plannedToday.length} 項・清單 ${tasks.length} 項・提醒 ${memoList.length} 項`;
+
+    document.getElementById('stats').innerHTML =
+      `<span class="stat">今天<b>${plannedToday.length}</b></span><span class="stat">工作<b>${tasks.length}</b></span>` +
+      `<span class="stat">提醒<b>${memoList.length}</b></span><span class="stat">靈感<b>${ideas.length}</b></span>`;
+  }
+
+  /* ---------- 手機通知列快速記錄 ---------- */
+  function qnRender() {
+    const box = document.getElementById('qnState');
+    if (!R() || !R().quickNotifStatus) { box.textContent = '請先更新 reminders.js'; return; }
+    const s = R().quickNotifStatus();
+    if (!s.supported) { box.className = 'qn-state qn-off'; box.textContent = '這個瀏覽器不支援（iPhone 請先「加入主畫面」，從主畫面圖示打開）'; }
+    else if (s.enabled && s.permission === 'granted') { box.className = 'qn-state qn-on'; box.textContent = '這台裝置已開啟'; }
+    else if (s.permission === 'denied') { box.className = 'qn-state qn-off'; box.textContent = '通知被封鎖了，請到瀏覽器設定把本網站的通知改成允許'; }
+    else { box.className = 'qn-state qn-off'; box.textContent = '這台裝置尚未開啟'; }
+  }
+  async function qnEnable() {
+    const r = await R().enableQuickNotif();
+    if (!r.ok) alert(r.error); else msg('已開啟，請下拉通知列看看');
+    qnRender();
+  }
+  async function qnDisable() { await R().disableQuickNotif(); qnRender(); }
+
+  /* ---------- 從通知列開啟：?quick=idea / ?quick=task ---------- */
+  function applyQuick() {
+    const q = new URLSearchParams(location.search).get('quick');
+    if (!q) return;
+    document.body.classList.add('quick-mode');
+    setKind(q === 'task' ? 'task' : q === 'memo' ? 'memo' : 'idea');
+    setTimeout(() => { window.scrollTo({ top: 0 }); document.getElementById('mText').focus(); }, 150);
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
   }
 
   setKind('task');
   resetForm();
-  whenReady(() => { load(); });
+  applyQuick();
+  whenReady(() => { load(); qnRender(); });
   window.addEventListener('lz-memo-changed', () => { if (R()) load(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && R()) load(); });
 </script>

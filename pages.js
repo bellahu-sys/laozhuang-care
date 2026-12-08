@@ -38,7 +38,7 @@ window.LZ_REGISTRY = {
     delayPretest: { file: '延緩前測管理.html', name: '延緩前測管理', desc: '管理每年 2–3 期延緩失能課程前測名單（ICOPE／SPPB／MNA），支援重複套用既有前測紀錄。', badge: '分期前測 ＋ 重複套用', hot: true },
     contacts: { file: '聯絡電話.html', name: '聯絡電話', desc: '政府各計畫承辦與非政府機關／其它聯絡電話總表、翻閱本與新增。', badge: '人事記錄' },
     dailyCheck: { file: '每日工作檢核表.html', name: '每日工作檢核表', desc: '每日、每週、每月、每年與週期工作的檢核表，工作事項可像 Excel 一樣直接輸入，勾「跳出提醒」到期前自動提醒。', badge: '工作檢核 ＋ 跳出提醒', hot: true },
-    memo: { file: '待辦備忘.html', name: '待辦備忘', desc: '隨手記下只做一次的事（手機也能記），到了指定日期或時間，電腦開系統就會跳出提醒；各頁右下角「＋ 備忘」也能隨時記。', badge: '臨時待辦 ＋ 手機記錄', hot: true },
+    memo: { file: '待辦備忘.html', name: '待辦備忘', desc: '工作清單、到期提醒與靈感筆記：每天排今天要做的事，到了指定日期或時間電腦會跳出提醒；導覽列「＋ 備忘」隨時記，手機可在通知列一按就記靈感。', badge: '待辦 ＋ 提醒 ＋ 靈感', hot: true },
     pettyCash: { file: '零用金管理中心.html', name: '零用金管理中心', desc: '記錄每日餐費收入、支出、現鈔硬幣盤點與月底結算列印。', badge: '每日記錄' },
     menu: { file: '每日菜單管理.html', name: '每日菜單管理', desc: '登錄每日供餐菜色與人數，組裝關懷／長照採購估算指令。', badge: '每日記錄' },
     docNo: { file: '公文編號記錄.html', name: '公文編號記錄', desc: '登錄與查詢各年度公文號、發文日期、使用文件與備註（雲端資料庫儲存）。', badge: '公文號查詢' },

@@ -13,6 +13,8 @@
  *  7. 待辦備忘：導覽列「＋ 備忘」隨手記下的事（手機也能記）
  *     ・到期提醒（kind = memo）：到了指定日期／時間就跳出
  *     ・工作清單（kind = task）：還沒做完的工作，可設截止日；排進「今天安排」並排順序
+ *     ・靈感（kind = idea）：突然想到的點子，只記錄不提醒，之後可轉成工作
+ *     ・手機通知列快速記錄：memo-sw.js 在通知列放「記靈感／記待辦」按鈕（每台手機各自開啟）
  *  8. 延緩課程當天：常駐提醒「確認平台出席率有登錄」（行事曆當天有延緩課程就出現）
  *     ・不能按「今天不再提醒」，要按「已確認出席率」才會消失；確認前每次開頁面都會跳出
  *     ・確認紀錄：scope_type = 'yanhuan_attend', scope_key = 日期
@@ -271,12 +273,13 @@
 
   /* ========== 待辦備忘（非固定事項） ========== */
   function nowHHMM() { var d = new Date(); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function normKind(k) { return k === 'task' || k === 'idea' ? k : 'memo'; }
   function memoFromRow(r) {
     var o = {};
     try { o = JSON.parse(r.note || '{}') || {}; } catch (e) {}
     return { id: r.scope_key, text: r.task_label || '', date: o.date || '', time: o.time || '',
       done: !!r.is_done, doneAt: o.doneAt || '', created: o.created || '',
-      kind: o.kind === 'task' ? 'task' : 'memo', deadline: o.deadline || '', plan: o.plan || '',
+      kind: normKind(o.kind), deadline: o.deadline || '', plan: o.plan || '',
       order: typeof o.order === 'number' ? o.order : 0, detail: o.detail || '', must: !!o.must };
   }
   function sortMemos(a, b) {
@@ -300,7 +303,7 @@
       roc_year: 0, scope_type: MEMO_SCOPE, scope_key: m.id, task_key: 'todo',
       task_label: String(m.text || '').slice(0, 500), is_done: !!m.done,
       note: JSON.stringify({ date: m.date || '', time: m.time || '', created: m.created || '', doneAt: m.doneAt || '',
-        kind: m.kind === 'task' ? 'task' : 'memo', deadline: m.deadline || '', plan: m.plan || '',
+        kind: normKind(m.kind), deadline: m.deadline || '', plan: m.plan || '',
         order: typeof m.order === 'number' ? m.order : 0, detail: m.detail || '', must: !!m.must }),
       updated_at: new Date().toISOString()
     }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
@@ -311,12 +314,12 @@
   async function addMemo(o) {
     var text = String((o && o.text) || '').trim();
     if (!text) return { ok: false, error: '請輸入內容' };
-    var isTask = o && o.kind === 'task';
+    var kind = normKind(o && o.kind), noDate = kind !== 'memo';
     return saveMemo({ id: 'memo_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text: text,
-      kind: isTask ? 'task' : 'memo',
-      date: isTask ? '' : ((o && o.date) || toISO(today0())), time: isTask ? '' : ((o && o.time) || ''),
+      kind: kind,
+      date: noDate ? '' : ((o && o.date) || toISO(today0())), time: noDate ? '' : ((o && o.time) || ''),
       deadline: (o && o.deadline) || '', plan: (o && o.plan) || '', order: (o && typeof o.order === 'number') ? o.order : Date.now() / 1e6,
-      detail: (o && o.detail) || '', must: !!(o && o.must), done: false, doneAt: '', created: new Date().toISOString() });
+      detail: (o && o.detail) || '', must: kind !== 'idea' && !!(o && o.must), done: false, doneAt: '', created: new Date().toISOString() });
   }
   async function setMemoDone(m, done) {
     m.done = !!done; m.doneAt = done ? toISO(today0()) : '';
@@ -333,7 +336,7 @@
   // 到了沒：日期已到，且有填時間的要到了那個時間
   function memoIsDue(m) {
     var td = toISO(today0());
-    if (m.kind === 'task' || !m.date || m.done) return false;
+    if (m.kind !== 'memo' || !m.date || m.done) return false;
     if (m.date < td) return true;
     return m.date === td && (!m.time || m.time <= nowHHMM());
   }
@@ -788,7 +791,7 @@
         });
       }
       memos.forEach(function (m) {
-        if (m.kind === 'task' || !m.date) return;
+        if (m.kind !== 'memo' || !m.date) return;
         var due = memoIsDue(m);
         if (!due && m.date > tmrISO) return;
         var md = parseISO(m.date);
@@ -851,23 +854,52 @@
     '#lz-remind-box .rm-foot a{color:#2c5e4f;font-weight:bold;text-decoration:none}',
     '#lz-memo-fab{position:fixed;right:18px;bottom:18px;z-index:1100;border:none;border-radius:999px;background:#b45309;color:#fff;font-family:"Microsoft JhengHei",sans-serif;font-weight:bold;font-size:.95rem;padding:11px 18px;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer}',
     '#lz-memo-fab:hover{background:#92400e}',
-    '#lz-memo-box .mm-head{background:#a7804f!important}',
-    '#lz-memo-ov{display:none;position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:1250;align-items:flex-start;justify-content:center;padding:60px 12px 20px;overflow-y:auto}',
+    '#lz-memo-ov{display:none;position:fixed;inset:0;background:rgba(35,48,61,.42);z-index:1250;align-items:flex-start;justify-content:center;padding:64px 12px 20px;overflow-y:auto}',
     '#lz-memo-ov.open{display:flex}',
-    '#lz-memo-ov,#lz-memo-ov *{box-sizing:border-box;font-family:"Microsoft JhengHei",sans-serif}',
-    '#lz-memo-box{background:#fff;border-radius:12px;width:100%;max-width:460px;box-shadow:0 12px 32px rgba(0,0,0,.3);overflow:hidden}',
-    '#lz-memo-box .mm-head{background:#b45309;color:#fff;padding:11px 16px;font-weight:bold;display:flex;justify-content:space-between;align-items:center}',
-    '#lz-memo-box .mm-head a{color:#fff;font-size:.84rem;font-weight:normal}',
-    '#lz-memo-box .mm-body{padding:14px 16px;display:flex;flex-direction:column;gap:10px}',
-    '#lz-memo-box textarea{width:100%;min-height:78px;padding:9px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;resize:vertical}',
-    '#lz-memo-box .mm-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.9rem;color:#334155}',
-    '#lz-memo-box .mm-chip{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:6px 12px;font-size:.9rem;font-weight:bold;cursor:pointer;color:#334155}',
-    '#lz-memo-box .mm-chip.on{background:#2c5e4f;border-color:#2c5e4f;color:#fff}',
-    '#lz-memo-box input[type=date],#lz-memo-box input[type=time]{padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:16px}',
-    '#lz-memo-box .mm-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;background:#f8fafc;border-top:1px solid #e2e8f0;align-items:center}',
-    '#lz-memo-box .mm-msg{margin-right:auto;font-size:.84rem;color:#0f766e;font-weight:bold}',
-    '#lz-memo-box .mm-btn{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:6px;padding:7px 14px;font-weight:bold;cursor:pointer;font-size:.92rem}',
-    '#lz-memo-box .mm-btn.primary{background:#2c5e4f;border-color:#2c5e4f;color:#fff}',
+    '#lz-memo-ov,#lz-memo-ov *{box-sizing:border-box;font-family:"Microsoft JhengHei","微軟正黑體","PingFang TC",sans-serif}',
+    '#lz-memo-box{--k:#a7804f;--k-bg:#f6efe4;background:#eef2f5;border-radius:16px;width:100%;max-width:500px;box-shadow:0 18px 40px rgba(35,48,61,.28);overflow:hidden;border:1px solid #cfd8e1}',
+    '#lz-memo-box[data-kind=task]{--k:#3b5f80;--k-bg:#e6edf4}',
+    '#lz-memo-box[data-kind=idea]{--k:#7b6f98;--k-bg:#eeebf5}',
+    '#lz-memo-box .mm-head{display:flex;align-items:center;gap:10px;padding:12px 16px;color:#23303d;border-bottom:1px solid #d9e1e8}',
+    '#lz-memo-box .mm-head b{font-size:1rem;letter-spacing:.06em}',
+    '#lz-memo-box .mm-head a{margin-left:auto;color:#3b5f80;font-size:.84rem;text-decoration:none;font-weight:bold}',
+    '#lz-memo-box .mm-x{border:1px solid #cfd8e1;background:#f6f8fa;color:#4a5866;border-radius:999px;padding:3px 11px;font-size:.8rem;cursor:pointer}',
+    '#lz-memo-box .mm-body{padding:12px 16px 6px;display:flex;flex-direction:column;gap:9px}',
+    '#lz-memo-box .mm-seg{display:flex;background:#dfe5eb;border-radius:999px;padding:3px;gap:2px}',
+    '#lz-memo-box .mm-seg button{flex:1;border:none;background:transparent;border-radius:999px;padding:7px 4px;font-size:.9rem;font-weight:bold;color:#4a5866;cursor:pointer}',
+    '#lz-memo-box .mm-seg button.on{background:#f8fafb;color:var(--k);box-shadow:0 1px 3px rgba(35,48,61,.15)}',
+    '#lz-memo-box textarea{width:100%;min-height:84px;padding:10px 12px;border:1px solid #cfd8e1;border-left:4px solid var(--k);border-radius:10px;font-size:16px;line-height:1.5;resize:vertical;background:#f8fafb;color:#23303d}',
+    '#lz-memo-box textarea:focus{outline:none;border-color:var(--k)}',
+    '#lz-memo-box .mm-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.88rem;color:#4a5866}',
+    '#lz-memo-box .mm-lbl{font-weight:bold;color:#23303d;margin-right:2px}',
+    '#lz-memo-box .mm-hint{font-size:.78rem;color:#7c8a98}',
+    '#lz-memo-box .mm-chk{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:bold;color:#23303d;margin-right:8px}',
+    '#lz-memo-box .mm-must{color:#a14450}',
+    '#lz-memo-box .mm-chip{border:1px solid #cfd8e1;background:#f8fafb;border-radius:999px;padding:5px 12px;font-size:.86rem;font-weight:bold;cursor:pointer;color:#4a5866}',
+    '#lz-memo-box .mm-chip.on{background:var(--k);border-color:var(--k);color:#fff}',
+    '#lz-memo-box input[type=date],#lz-memo-box input[type=time]{padding:5px 8px;border:1px solid #cfd8e1;border-radius:8px;font-size:16px;background:#f8fafb;color:#23303d}',
+    '#lz-memo-box .mm-foot{display:flex;gap:8px;padding:8px 16px 14px;align-items:center}',
+    '#lz-memo-box .mm-msg{margin-right:auto;font-size:.84rem;color:#3f7a5f;font-weight:bold}',
+    '#lz-memo-box .mm-msg.err{color:#a14450}',
+    '#lz-memo-box .mm-btn{border:none;border-radius:999px;padding:8px 22px;font-weight:bold;cursor:pointer;font-size:.92rem}',
+    '#lz-memo-box .mm-btn.primary{background:var(--k);color:#fff}',
+    '#lz-memo-box .mm-btn:disabled{opacity:.6}',
+    '#lz-memo-box .mm-list-wrap{background:#e3e9ee;border-top:1px solid #d3dbe3;padding:10px 12px 12px}',
+    '#lz-memo-box .mm-list-head{display:flex;justify-content:space-between;align-items:center;font-size:.8rem;font-weight:bold;color:#4a5866;padding:0 4px 6px;letter-spacing:.04em}',
+    '#lz-memo-box .mm-list-head a{color:#3b5f80;text-decoration:none;font-weight:normal}',
+    '#lz-memo-box #mm-list{display:flex;flex-direction:column;gap:5px;max-height:38vh;overflow-y:auto}',
+    '#lz-memo-box .mm-item{display:flex;align-items:flex-start;gap:8px;background:#f2f5f7;border-radius:9px;padding:7px 10px;cursor:pointer;transition:opacity .3s,background .3s}',
+    '#lz-memo-box .mm-item input{width:17px;height:17px;margin-top:2px;accent-color:#3b5f80;flex:none;cursor:pointer}',
+    '#lz-memo-box .mm-item.new{background:#fbf6d9;box-shadow:inset 3px 0 0 #c9a227}',
+    '#lz-memo-box .mm-item.gone{opacity:.25}',
+    '#lz-memo-box .mm-tag{flex:none;font-size:.7rem;font-weight:bold;padding:1px 7px;border-radius:999px;margin-top:2px;background:#f0e5d4;color:#7a5a33}',
+    '#lz-memo-box .k-task .mm-tag{background:#dbe5ee;color:#2f4d69}',
+    '#lz-memo-box .k-idea .mm-tag{background:#e6e1f0;color:#574d73}',
+    '#lz-memo-box .mm-txt{flex:1;min-width:0;font-size:.9rem;color:#23303d;word-break:break-word;white-space:pre-wrap}',
+    '#lz-memo-box .mm-txt small{display:block;font-size:.74rem;color:#7c8a98;margin-top:1px}',
+    '#lz-memo-box .mm-musttag{font-size:.7rem;background:#a14450;color:#fff;border-radius:999px;padding:0 6px;margin-right:4px}',
+    '#lz-memo-box .mm-empty{font-size:.84rem;color:#7c8a98;padding:6px 4px}',
+    '@media (max-width:600px){#lz-memo-ov{padding:10px 8px}#lz-memo-box .mm-key{display:none}}',
     /* 導覽列閃爍提醒（延緩課程出席率未確認等常駐提醒） */
     '@keyframes lzPinBlink{0%,100%{background:#b91c1c;box-shadow:0 0 0 0 rgba(185,28,28,.55)}50%{background:#f97316;box-shadow:0 0 0 6px rgba(249,115,22,0)}}',
     '#lz-nav #lz-pin-alert{background:#b91c1c;border-color:#b91c1c;color:#fff;font-weight:700;animation:lzPinBlink 1.1s ease-in-out infinite}',
@@ -1020,29 +1052,51 @@
 
   /* ---------- 「＋ 備忘」快速記錄 ---------- */
   var memoUi = null;
+  var MEMO_KIND_KEY = 'lz_memo_last_kind';
+  var KIND_TEXT = { memo: '提醒', task: '工作', idea: '靈感' };
   function nextMonday() { var t = today0(); var add = ((8 - t.getDay()) % 7) || 7; return addDays(t, add); }
+  // 建立時間（ISO）轉本機日期
+  function createdDay(m) { var d = m.created ? new Date(m.created) : null; return d && !isNaN(d) ? toISO(d) : ''; }
+  function memoSubText(m) {
+    var td = toISO(today0());
+    if (m.kind === 'memo' && m.date) {
+      var dd = diffDays(parseISO(m.date), today0());
+      return shortDate(parseISO(m.date)) + (m.time ? ' ' + m.time : '') + (dd < 0 ? '・已過 ' + (-dd) + ' 天' : dd === 0 ? '・今天' : dd === 1 ? '・明天' : '');
+    }
+    if (m.kind === 'task') {
+      var bits = [];
+      if (m.plan === td) bits.push('排在今天');
+      if (m.deadline) bits.push('截止 ' + shortDate(parseISO(m.deadline)));
+      return bits.join('・') || '工作清單';
+    }
+    var cd = createdDay(m);
+    return cd ? shortDate(parseISO(cd)) + ' 記下' : '';
+  }
   function buildMemoUi() {
     if (memoUi) return memoUi;
     buildUi();
     var ov = document.createElement('div');
     ov.id = 'lz-memo-ov';
     ov.innerHTML = '<div id="lz-memo-box" role="dialog" aria-label="新增待辦備忘">' +
-      '<div class="mm-head"><span>＋ 新增待辦／備忘</span><a href="' + MEMO_PAGE + '">今天安排與工作清單 →</a></div>' +
+      '<div class="mm-head"><b>＋ 備忘</b><a href="' + MEMO_PAGE + '">打開待辦備忘頁</a><button type="button" class="mm-x" id="mm-x" title="關閉">關閉</button></div>' +
       '<div class="mm-body">' +
-      '<textarea id="mm-text" placeholder="例如：印聖誕餐會交通資訊給長輩、寄志工個資同意書"></textarea>' +
-      '<div class="mm-row"><label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="mm-task"> 放進工作清單（不設提醒日，之後再安排）</label></div>' +
-      '<div class="mm-row" id="mm-task-row" style="display:none;"><label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="mm-today"> 今天要做</label><b style="margin-left:8px;">截止日</b><input type="date" id="mm-deadline"><span style="color:#64748b;font-size:.82rem;">選填</span></div>' +
-      '<div class="mm-row mm-rem-row"><b>哪天提醒</b>' +
+      '<div class="mm-seg" id="mm-seg"><button type="button" data-k="memo">到期提醒</button><button type="button" data-k="task">工作清單</button><button type="button" data-k="idea">靈感</button></div>' +
+      '<textarea id="mm-text" placeholder=""></textarea>' +
+      '<div class="mm-row mm-k-task"><label class="mm-chk"><input type="checkbox" id="mm-today"> 今天要做</label><span class="mm-lbl">截止日</span><input type="date" id="mm-deadline"><span class="mm-hint">選填</span></div>' +
+      '<div class="mm-row mm-k-memo"><span class="mm-lbl">哪天</span>' +
       '<button type="button" class="mm-chip" data-d="0">今天</button><button type="button" class="mm-chip" data-d="1">明天</button>' +
       '<button type="button" class="mm-chip" data-d="2">後天</button><button type="button" class="mm-chip" data-d="mon">下週一</button>' +
       '<input type="date" id="mm-date"></div>' +
-      '<div class="mm-row"><label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:#b91c1c;font-weight:bold;"><input type="checkbox" id="mm-must"> 必辦（當天在導覽列閃爍，按「已完成」才消失）</label></div>' +
-      '<div class="mm-row mm-rem-row"><b>幾點</b><input type="time" id="mm-time"><span style="color:#64748b;font-size:.82rem;">選填；不填＝當天第一次開系統就提醒</span></div>' +
+      '<div class="mm-row mm-k-memo"><span class="mm-lbl">幾點</span><input type="time" id="mm-time"><span class="mm-hint">不填＝當天一開系統就提醒</span></div>' +
+      '<div class="mm-row mm-k-idea"><span class="mm-hint">只記下來，不會跳提醒；之後可在待辦備忘頁「轉成工作」。</span></div>' +
+      '<div class="mm-row mm-k-must"><label class="mm-chk mm-must"><input type="checkbox" id="mm-must"> 必辦</label><span class="mm-hint">當天導覽列閃爍，按「已完成」才消失</span></div>' +
       '</div>' +
-      '<div class="mm-foot"><span class="mm-msg" id="mm-msg"></span><button type="button" class="mm-btn" id="mm-cancel">取消</button><button type="button" class="mm-btn primary" id="mm-save">儲存</button></div>' +
+      '<div class="mm-foot"><span class="mm-msg" id="mm-msg"></span><span class="mm-hint mm-key">Ctrl＋Enter 儲存</span><button type="button" class="mm-btn primary" id="mm-save">儲存</button></div>' +
+      '<div class="mm-list-wrap"><div class="mm-list-head"><span>最近記下的</span><a href="' + MEMO_PAGE + '" id="mm-list-count"></a></div><div id="mm-list"><div class="mm-empty">讀取中…</div></div></div>' +
       '</div>';
     document.body.appendChild(ov);
     var dateEl = ov.querySelector('#mm-date');
+    var kind = 'memo', justAdded = '';
     function markChips() {
       ov.querySelectorAll('.mm-chip').forEach(function (b) {
         var v = b.getAttribute('data-d');
@@ -1058,51 +1112,153 @@
       });
     });
     dateEl.addEventListener('change', markChips);
-    var taskEl = ov.querySelector('#mm-task');
-    function syncKind() {
-      var t = taskEl.checked;
-      ov.querySelector('#mm-task-row').style.display = t ? 'flex' : 'none';
-      ov.querySelectorAll('.mm-rem-row').forEach(function (r) { r.style.display = t ? 'none' : 'flex'; });
+    var PH = { memo: '例如：印聖誕餐會交通資訊給長輩', task: '例如：寄志工個資同意書、核銷前期工作', idea: '突然想到的點子，先記下來…' };
+    function setKind(k) {
+      kind = (k === 'task' || k === 'idea') ? k : 'memo';
+      try { localStorage.setItem(MEMO_KIND_KEY, kind); } catch (e) {}
+      ov.querySelectorAll('#mm-seg button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-k') === kind); });
+      ov.querySelectorAll('.mm-k-task').forEach(function (r) { r.style.display = kind === 'task' ? 'flex' : 'none'; });
+      ov.querySelectorAll('.mm-k-memo').forEach(function (r) { r.style.display = kind === 'memo' ? 'flex' : 'none'; });
+      ov.querySelectorAll('.mm-k-idea').forEach(function (r) { r.style.display = kind === 'idea' ? 'flex' : 'none'; });
+      ov.querySelectorAll('.mm-k-must').forEach(function (r) { r.style.display = kind === 'idea' ? 'none' : 'flex'; });
+      ov.querySelector('#mm-text').placeholder = PH[kind];
+      ov.querySelector('#lz-memo-box').setAttribute('data-kind', kind);
     }
-    taskEl.addEventListener('change', syncKind);
+    ov.querySelectorAll('#mm-seg button').forEach(function (b) {
+      b.addEventListener('click', function () { setKind(b.getAttribute('data-k')); ov.querySelector('#mm-text').focus(); });
+    });
+
+    // 下方清單：存好就立刻看得到，也能直接打勾完成
+    async function renderList() {
+      var box = ov.querySelector('#mm-list');
+      var all = await listMemos();
+      var recent = all.slice().sort(function (a, b) { return String(b.created).localeCompare(String(a.created)); }).slice(0, 8);
+      var cnt = { memo: 0, task: 0, idea: 0 };
+      all.forEach(function (m) { cnt[m.kind] = (cnt[m.kind] || 0) + 1; });
+      ov.querySelector('#mm-list-count').textContent = '提醒 ' + cnt.memo + '・工作 ' + cnt.task + '・靈感 ' + cnt.idea + '　全部看 →';
+      if (!recent.length) { box.innerHTML = '<div class="mm-empty">還沒有記錄</div>'; return; }
+      box.innerHTML = '';
+      recent.forEach(function (m) {
+        var row = document.createElement('label');
+        row.className = 'mm-item k-' + m.kind + (m.id === justAdded ? ' new' : '');
+        row.innerHTML = '<input type="checkbox" title="完成">' +
+          '<span class="mm-tag">' + KIND_TEXT[m.kind] + '</span>' +
+          '<span class="mm-txt">' + (m.must ? '<b class="mm-musttag">必辦</b>' : '') + esc(m.text) + '<small>' + esc(memoSubText(m)) + '</small></span>';
+        row.querySelector('input').addEventListener('change', async function (ev) {
+          ev.target.disabled = true;
+          var r = await setMemoDone(m, true);
+          if (!r.ok) { ev.target.disabled = false; ev.target.checked = false; alert('儲存失敗：' + r.error); return; }
+          row.classList.add('gone');
+          setTimeout(function () { renderList(); refresh(false); }, 350);
+        });
+        box.appendChild(row);
+      });
+    }
+
     function close() { ov.classList.remove('open'); }
     ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
-    ov.querySelector('#mm-cancel').addEventListener('click', close);
+    ov.querySelector('#mm-x').addEventListener('click', close);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ov.classList.contains('open')) close(); });
+    ov.querySelector('#mm-text').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ov.querySelector('#mm-save').click(); }
+    });
     ov.querySelector('#mm-save').addEventListener('click', async function () {
       var btn = this, msg = ov.querySelector('#mm-msg');
       var text = ov.querySelector('#mm-text').value.trim();
-      if (!text) { msg.style.color = '#be123c'; msg.textContent = '請先輸入要做的事'; return; }
-      btn.disabled = true; msg.style.color = '#0f766e'; msg.textContent = '儲存中…';
-      var isTask = taskEl.checked, must = ov.querySelector('#mm-must').checked;
-      var r = isTask
+      if (!text) { msg.className = 'mm-msg err'; msg.textContent = '請先輸入內容'; ov.querySelector('#mm-text').focus(); return; }
+      btn.disabled = true; msg.className = 'mm-msg'; msg.textContent = '儲存中…';
+      var must = kind !== 'idea' && ov.querySelector('#mm-must').checked;
+      var r = kind === 'task'
         ? await addMemo({ text: text, kind: 'task', deadline: ov.querySelector('#mm-deadline').value, must: must,
             plan: ov.querySelector('#mm-today').checked ? toISO(today0()) : '', order: Date.now() / 1e6 })
-        : await addMemo({ text: text, date: dateEl.value || toISO(today0()), time: ov.querySelector('#mm-time').value, must: must });
+        : kind === 'idea'
+          ? await addMemo({ text: text, kind: 'idea' })
+          : await addMemo({ text: text, kind: 'memo', date: dateEl.value || toISO(today0()), time: ov.querySelector('#mm-time').value, must: must });
       btn.disabled = false;
-      if (!r.ok) { msg.style.color = '#be123c'; msg.textContent = '儲存失敗：' + r.error; return; }
-      if (isTask) msg.textContent = r.memo.plan ? '已放進工作清單，並排進今天' : '已放進工作清單';
-      else { var d = parseISO(r.memo.date); msg.textContent = '已存到雲端，' + shortDate(d) + (r.memo.time ? ' ' + r.memo.time : '') + ' 會跳出提醒'; }
+      if (!r.ok) { msg.className = 'mm-msg err'; msg.textContent = '儲存失敗：' + r.error; return; }
+      if (kind === 'task') msg.textContent = r.memo.plan ? '已加入工作，排在今天' : '已加入工作清單';
+      else if (kind === 'idea') msg.textContent = '靈感已記下';
+      else msg.textContent = '已存好，' + shortDate(parseISO(r.memo.date)) + (r.memo.time ? ' ' + r.memo.time : '') + ' 會提醒';
+      justAdded = r.memo.id;
       ov.querySelector('#mm-text').value = '';
+      ov.querySelector('#mm-must').checked = false;
+      ov.querySelector('#mm-today').checked = false;
+      ov.querySelector('#mm-text').focus();
+      renderList();
       refresh(false);
-      setTimeout(close, 1400);
     });
-    memoUi = { ov: ov, markChips: markChips, syncKind: syncKind };
+    memoUi = { ov: ov, markChips: markChips, setKind: setKind, renderList: renderList, clearNew: function () { justAdded = ''; } };
     return memoUi;
   }
   function openMemo(preset) {
     var u = buildMemoUi();
+    var last = 'memo';
+    try { last = localStorage.getItem(MEMO_KIND_KEY) || 'memo'; } catch (e) {}
     u.ov.querySelector('#mm-text').value = (preset && preset.text) || '';
     u.ov.querySelector('#mm-date').value = (preset && preset.date) || toISO(addDays(today0(), 1));
     u.ov.querySelector('#mm-time').value = (preset && preset.time) || '';
     u.ov.querySelector('#mm-msg').textContent = '';
-    u.ov.querySelector('#mm-task').checked = !!(preset && preset.kind === 'task');
     u.ov.querySelector('#mm-today').checked = false;
     u.ov.querySelector('#mm-must').checked = !!(preset && preset.must);
     u.ov.querySelector('#mm-deadline').value = '';
-    u.syncKind();
+    u.setKind((preset && preset.kind) || last);
     u.markChips();
+    u.clearNew();
+    u.renderList();
     u.ov.classList.add('open');
     setTimeout(function () { u.ov.querySelector('#mm-text').focus(); }, 50);
+  }
+
+  /* ---------- 手機通知列快速記錄（memo-sw.js） ---------- */
+  // 每台手機各自開啟；開啟後通知列會常駐一則「記靈感／記待辦」，被滑掉的話下次開系統會自動補回
+  var QN_KEY = 'lz_quick_notif_v1', QN_TAG = 'lz-quick-memo', QN_SCOPE = './memo-quick/';
+  function qnSupported() { return ('serviceWorker' in navigator) && ('Notification' in window) && window.isSecureContext; }
+  function qnEnabled() { try { return localStorage.getItem(QN_KEY) === '1'; } catch (e) { return false; } }
+  async function qnRegistration() {
+    var reg = await navigator.serviceWorker.register('memo-sw.js', { scope: QN_SCOPE });
+    if (reg.active) return reg;
+    var w = reg.installing || reg.waiting;
+    await new Promise(function (res) {
+      if (!w) return res();
+      w.addEventListener('statechange', function () { if (w.state === 'activated') res(); });
+      setTimeout(res, 4000);
+    });
+    return reg;
+  }
+  async function showQuickNotif() {
+    var reg = await qnRegistration();
+    await reg.showNotification('老庄據點・快速記錄', {
+      body: '按「記靈感」或「記待辦」直接輸入', tag: QN_TAG, renotify: false, silent: true, requireInteraction: true,
+      icon: 'app-icon-192.png', badge: 'app-icon-192.png',
+      actions: [{ action: 'idea', title: '記靈感' }, { action: 'task', title: '記待辦' }]
+    });
+  }
+  async function enableQuickNotif() {
+    if (!qnSupported()) return { ok: false, error: '這個瀏覽器不支援通知（iPhone 要先「加入主畫面」，從主畫面圖示打開才能用）' };
+    var p = await Notification.requestPermission();
+    if (p !== 'granted') return { ok: false, error: '沒有允許通知。請到手機的瀏覽器設定，把本網站的「通知」改成允許' };
+    try { localStorage.setItem(QN_KEY, '1'); } catch (e) {}
+    try { await showQuickNotif(); } catch (e) { return { ok: false, error: '找不到 memo-sw.js，請確認已上傳到網站：' + e.message }; }
+    return { ok: true };
+  }
+  async function disableQuickNotif() {
+    try { localStorage.removeItem(QN_KEY); } catch (e) {}
+    try {
+      var reg = await navigator.serviceWorker.getRegistration(QN_SCOPE);
+      if (reg) (await reg.getNotifications({ tag: QN_TAG })).forEach(function (n) { n.close(); });
+    } catch (e) {}
+    return { ok: true };
+  }
+  async function ensureQuickNotif() {
+    if (!qnEnabled() || !qnSupported() || Notification.permission !== 'granted') return;
+    try {
+      var reg = await navigator.serviceWorker.getRegistration(QN_SCOPE);
+      if (reg && (await reg.getNotifications({ tag: QN_TAG })).length) return;
+      await showQuickNotif();
+    } catch (e) {}
+  }
+  function quickNotifStatus() {
+    return { supported: qnSupported(), enabled: qnEnabled(), permission: ('Notification' in window) ? Notification.permission : 'unsupported' };
   }
   function addFab() {
     // 導覽列已有「＋ 備忘」按鈕時，不再顯示右下角的浮動按鈕
@@ -1178,7 +1334,11 @@
     setMemoDone: setMemoDone,
     removeMemo: removeMemo,
     memoIsDue: memoIsDue,
-    openMemo: openMemo
+    openMemo: openMemo,
+    enableQuickNotif: enableQuickNotif,
+    disableQuickNotif: disableQuickNotif,
+    quickNotifStatus: quickNotifStatus,
+    ensureQuickNotif: ensureQuickNotif
   };
   window.dispatchEvent(new Event('lz-remind-ready'));
   readyResolve(window.LZ_REMIND);
@@ -1187,6 +1347,7 @@
     if (document.body.getAttribute('data-lz-nav') === 'off') return;
     addFab();
     start();
+    ensureQuickNotif();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
