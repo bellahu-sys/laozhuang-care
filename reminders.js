@@ -907,6 +907,9 @@
     '#lz-memo-box .mm-txt small{display:block;font-size:.74rem;color:#7c8a98;margin-top:1px}',
     '#lz-memo-box .mm-musttag{font-size:.7rem;background:#a14450;color:#fff;border-radius:999px;padding:0 6px;margin-right:4px}',
     '#lz-memo-box .mm-empty{font-size:.84rem;color:#7c8a98;padding:6px 4px}',
+    '#lz-memo-box .mm-seg .mm-n{font-weight:normal;font-size:.76rem;margin-left:4px;opacity:.75}',
+    '#lz-memo-box .mm-saved{display:block;font-size:.74rem;color:#3f7a5f;font-weight:bold;margin-top:1px}',
+    '#lz-memo-box .mm-msg.ok{color:#3f7a5f}',
     '@media (max-width:600px){#lz-memo-ov{padding:10px 8px}#lz-memo-box .mm-key{display:none}}',
     /* 導覽列閃爍提醒（延緩課程出席率未確認等常駐提醒） */
     '@keyframes lzPinBlink{0%,100%{background:#b91c1c;box-shadow:0 0 0 0 rgba(185,28,28,.55)}50%{background:#f97316;box-shadow:0 0 0 6px rgba(249,115,22,0)}}',
@@ -1100,11 +1103,11 @@
       '<div class="mm-row mm-k-must"><label class="mm-chk mm-must"><input type="checkbox" id="mm-must"> 必辦</label><span class="mm-hint">當天導覽列閃爍，按「已完成」才消失</span></div>' +
       '</div>' +
       '<div class="mm-foot"><span class="mm-msg" id="mm-msg"></span><span class="mm-hint mm-key">Ctrl＋Enter 儲存</span><button type="button" class="mm-btn primary" id="mm-save">儲存</button></div>' +
-      '<div class="mm-list-wrap"><div class="mm-list-head"><span>最近記下的</span><a href="' + MEMO_PAGE + '" id="mm-list-count"></a></div><div id="mm-list"><div class="mm-empty">讀取中…</div></div></div>' +
+      '<div class="mm-list-wrap"><div class="mm-list-head"><span id="mm-list-title"></span><a href="' + MEMO_PAGE + '" id="mm-list-count">全部看 →</a></div><div id="mm-list"><div class="mm-empty">讀取中…</div></div></div>' +
       '</div>';
     document.body.appendChild(ov);
     var dateEl = ov.querySelector('#mm-date');
-    var kind = 'memo', justAdded = '';
+    var kind = 'memo';
     function markChips() {
       ov.querySelectorAll('.mm-chip').forEach(function (b) {
         var v = b.getAttribute('data-d');
@@ -1131,27 +1134,46 @@
       ov.querySelectorAll('.mm-k-must').forEach(function (r) { r.style.display = kind === 'idea' ? 'none' : 'flex'; });
       ov.querySelector('#mm-text').placeholder = PH[kind];
       ov.querySelector('#lz-memo-box').setAttribute('data-kind', kind);
+      if (cache) drawList();
     }
     ov.querySelectorAll('#mm-seg button').forEach(function (b) {
       b.addEventListener('click', function () { setKind(b.getAttribute('data-k')); ov.querySelector('#mm-text').focus(); });
     });
 
-    // 下方清單：存好就立刻看得到，也能直接打勾完成
-    async function renderList() {
+    // 下方清單：只列目前分頁（到期提醒／工作清單／靈感）的未完成項目；剛存好的那筆排最上面並標「已存到雲端」
+    var cache = null, savedId = '';
+    var KIND_NAME = { memo: '到期提醒', task: '工作清單', idea: '靈感' };
+    var EMPTY = { memo: '沒有未完成的到期提醒', task: '工作清單是空的', idea: '還沒有靈感' };
+    function sortKind(list) {
+      var td = toISO(today0());
+      if (kind === 'memo') return list.sort(sortMemos);
+      if (kind === 'task') return list.sort(function (a, b) {
+        return ((b.plan === td) - (a.plan === td)) || String(a.deadline || '9999').localeCompare(String(b.deadline || '9999')) ||
+          String(b.created).localeCompare(String(a.created));
+      });
+      return list.sort(function (a, b) { return String(b.created).localeCompare(String(a.created)); });
+    }
+    function drawList() {
       var box = ov.querySelector('#mm-list');
-      var all = await listMemos();
-      var recent = all.slice().sort(function (a, b) { return String(b.created).localeCompare(String(a.created)); }).slice(0, 8);
+      var all = cache || [];
       var cnt = { memo: 0, task: 0, idea: 0 };
       all.forEach(function (m) { cnt[m.kind] = (cnt[m.kind] || 0) + 1; });
-      ov.querySelector('#mm-list-count').textContent = '提醒 ' + cnt.memo + '・工作 ' + cnt.task + '・靈感 ' + cnt.idea + '　全部看 →';
-      if (!recent.length) { box.innerHTML = '<div class="mm-empty">還沒有記錄</div>'; return; }
+      ov.querySelectorAll('#mm-seg button').forEach(function (b) {
+        var k = b.getAttribute('data-k');
+        b.innerHTML = KIND_NAME[k] + '<span class="mm-n">' + cnt[k] + '</span>';
+      });
+      var mine = sortKind(all.filter(function (m) { return m.kind === kind; }));
+      var i = mine.findIndex(function (m) { return m.id === savedId; });
+      if (i > 0) mine.unshift(mine.splice(i, 1)[0]);
+      ov.querySelector('#mm-list-title').textContent = KIND_NAME[kind] + '（' + mine.length + '）';
+      if (!mine.length) { box.innerHTML = '<div class="mm-empty">' + EMPTY[kind] + '</div>'; return; }
       box.innerHTML = '';
-      recent.forEach(function (m) {
+      mine.forEach(function (m) {
         var row = document.createElement('label');
-        row.className = 'mm-item k-' + m.kind + (m.id === justAdded ? ' new' : '');
+        row.className = 'mm-item k-' + m.kind + (m.id === savedId ? ' new' : '');
         row.innerHTML = '<input type="checkbox" title="完成">' +
-          '<span class="mm-tag">' + KIND_TEXT[m.kind] + '</span>' +
-          '<span class="mm-txt">' + (m.must ? '<b class="mm-musttag">必辦</b>' : '') + esc(m.text) + '<small>' + esc(memoSubText(m)) + '</small></span>';
+          '<span class="mm-txt">' + (m.must ? '<b class="mm-musttag">必辦</b>' : '') + esc(m.text) + '<small>' + esc(memoSubText(m)) + '</small>' +
+          (m.id === savedId ? '<span class="mm-saved">✓ 已存到雲端</span>' : '') + '</span>';
         row.querySelector('input').addEventListener('change', async function (ev) {
           ev.target.disabled = true;
           var r = await setMemoDone(m, true);
@@ -1161,6 +1183,15 @@
         });
         box.appendChild(row);
       });
+    }
+    var listSeq = 0;
+    async function renderList() {
+      var my = ++listSeq;
+      var all = await listMemos();   // 每次都重新從雲端讀
+      if (my !== listSeq) return all;
+      cache = all;
+      drawList();
+      return all;
     }
 
     function close() { ov.classList.remove('open'); }
@@ -1182,20 +1213,26 @@
         : kind === 'idea'
           ? await addMemo({ text: text, kind: 'idea' })
           : await addMemo({ text: text, kind: 'memo', date: dateEl.value || toISO(today0()), time: ov.querySelector('#mm-time').value, must: must });
+      if (!r.ok) { btn.disabled = false; msg.className = 'mm-msg err'; msg.textContent = '儲存失敗：' + r.error; return; }
+      // 存完重新從雲端讀一次，讀得到這筆才算儲存成功
+      msg.textContent = '確認中…';
+      savedId = r.memo.id;
+      var back = await renderList();
       btn.disabled = false;
-      if (!r.ok) { msg.className = 'mm-msg err'; msg.textContent = '儲存失敗：' + r.error; return; }
-      if (kind === 'task') msg.textContent = r.memo.plan ? '已加入工作，排在今天' : '已加入工作清單';
-      else if (kind === 'idea') msg.textContent = '靈感已記下';
-      else msg.textContent = '已存好，' + shortDate(parseISO(r.memo.date)) + (r.memo.time ? ' ' + r.memo.time : '') + ' 會提醒';
-      justAdded = r.memo.id;
+      if (!back.some(function (m) { return m.id === savedId; })) {
+        msg.className = 'mm-msg err'; msg.textContent = '雲端讀不到剛存的這筆，請重新整理後確認';
+        return;
+      }
+      msg.className = 'mm-msg ok';
+      msg.textContent = '✓ 已儲存' + (kind === 'task' ? (r.memo.plan ? '，排在今天' : '到工作清單')
+        : kind === 'idea' ? '到靈感' : '，' + shortDate(parseISO(r.memo.date)) + (r.memo.time ? ' ' + r.memo.time : '') + ' 會提醒');
       ov.querySelector('#mm-text').value = '';
       ov.querySelector('#mm-must').checked = false;
       ov.querySelector('#mm-today').checked = false;
       ov.querySelector('#mm-text').focus();
-      renderList();
       refresh(false);
     });
-    memoUi = { ov: ov, markChips: markChips, setKind: setKind, renderList: renderList, clearNew: function () { justAdded = ''; } };
+    memoUi = { ov: ov, markChips: markChips, setKind: setKind, renderList: renderList, clearNew: function () { savedId = ''; } };
     return memoUi;
   }
   function openMemo(preset) {
@@ -1212,6 +1249,7 @@
     u.setKind((preset && preset.kind) || last);
     u.markChips();
     u.clearNew();
+    u.ov.querySelector('#mm-list').innerHTML = '<div class="mm-empty">讀取中…</div>';
     u.renderList();
     u.ov.classList.add('open');
     setTimeout(function () { u.ov.querySelector('#mm-text').focus(); }, 50);
@@ -1323,7 +1361,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
-    version: '20261209a',
+    version: '20261209b',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,

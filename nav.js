@@ -373,7 +373,7 @@
     // 載入共用提醒中心（未指派講師、定期提醒、每月固定工作未完成等）
     if (!window.LZ_REMIND && !document.querySelector('script[data-lz-remind]')) {
       var rs = document.createElement('script');
-      rs.src = 'reminders.js?v=20261209a';   // 版本號：reminders.js 更新時改這裡，避免手機／瀏覽器沿用舊版快取
+      rs.src = 'reminders.js?v=20261209b';   // 版本號：reminders.js 更新時改這裡，避免手機／瀏覽器沿用舊版快取
       rs.setAttribute('data-lz-remind', '1');
       document.head.appendChild(rs);
     }
