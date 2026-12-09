@@ -29,6 +29,9 @@
  *     ・待辦備忘勾「必辦」：到期提醒到了那天／時間、工作清單排進今天或截止日到了
  *     ・工作事項表勾「必辦」的每月／每季／每年／週期工作：到期當天起（含逾期）
  *
+ * 每日工作檢核表、待辦備忘、工作注意事項、核銷注意事項都放在 注意事項.html 的分頁裡；
+ * 在分頁（iframe）裡載入時不跳提醒視窗，儲存後改請外層頁面更新提醒數。
+ *
  * 資料存放：沿用 daily_work_checklists（不必新增資料表）
  *   定期提醒清單與提醒設定 : roc_year = 0, scope_type = 'recurring_tasks'
  *   定期提醒完成紀錄       : scope_type = 'recurring_done', scope_key = 到期日, task_key = 提醒編號
@@ -41,13 +44,18 @@
 
   var TABLE = 'daily_work_checklists';
   var CAL_PAGE = '年度課程安排行事曆.html';
-  var CHK_PAGE = '每日工作檢核表.html';
+  var HUB_PAGE = '注意事項.html';               // 每日工作檢核表、待辦備忘等都放在這一頁的分頁裡
+  var CHK_PAGE = HUB_PAGE + '#check';
   var CFG_CACHE_KEY = 'lz_remind_cfg_v1';
   var SNOOZE_KEY = 'lz_remind_snooze_v1';
   var POPUP_KEY = 'lz_remind_last_popup';
   var MEMO_SCOPE = 'quick_todo';
   var MEMO_SEEN_KEY = 'lz_memo_seen_v1';
-  var MEMO_PAGE = '待辦備忘.html';
+  var MEMO_PAGE = HUB_PAGE + '#memo';
+  // 放在 注意事項.html 分頁（iframe）裡：不自己跳提醒視窗，改請外層頁面更新
+  var IN_FRAME = false;
+  try { IN_FRAME = window.self !== window.top; } catch (e) { IN_FRAME = true; }
+  function parentRemind() { try { return IN_FRAME && window.parent && window.parent.LZ_REMIND ? window.parent.LZ_REMIND : null; } catch (e) { return null; } }
   var YH_SCOPE = 'yanhuan_attend';
   var YH_TEST_SCOPE = 'yanhuan_test';
   var PRETEST_PAGE = '延緩前測管理.html';
@@ -298,7 +306,11 @@
     if (!(opts && opts.includeDone)) arr = arr.filter(function (m) { return !m.done; });
     return arr.sort(sortMemos);
   }
-  function memoChanged() { try { window.dispatchEvent(new Event('lz-memo-changed')); } catch (e) {} }
+  function memoChanged() {
+    try { window.dispatchEvent(new Event('lz-memo-changed')); } catch (e) {}
+    var P = parentRemind();   // 在分頁裡改了備忘：外層導覽列的提醒數一起更新
+    if (P) { try { P.refresh(); } catch (e) {} }
+  }
   async function saveMemo(m) {
     var c = await getClient();
     if (!c) return { ok: false, error: '尚未連線 Supabase' };
@@ -378,9 +390,9 @@
     }
   }
   function goChecklist(hash) {
-    var cur = decodeURIComponent(location.pathname.split('/').pop() || '');
-    location.href = CHK_PAGE + (hash ? '#' + hash : '');
-    if (cur === CHK_PAGE) location.reload();
+    var target = CHK_PAGE + (hash ? ':' + hash : '');   // 注意事項.html#check:month → 開每日工作檢核表的「每月」
+    try { if (IN_FRAME) { window.top.location.href = target; return; } } catch (e) {}
+    location.href = target;
   }
 
   /* ========== 蒐集提醒 ========== */
@@ -928,7 +940,7 @@
     ov.innerHTML = '<div id="lz-remind-box" role="dialog" aria-label="提醒事項">' +
       '<div class="rm-head"><h3 id="rm-title">提醒事項</h3><button type="button" class="rm-close">關閉</button></div>' +
       '<div class="rm-body" id="rm-body"></div>' +
-      '<div class="rm-foot"><span id="rm-note"></span><a href="' + CHK_PAGE + '#items">工作事項表與提醒設定</a></div>' +
+      '<div class="rm-foot"><span id="rm-note"></span><a href="' + CHK_PAGE + ':items">工作事項表與提醒設定</a></div>' +
       '</div>';
     document.body.appendChild(ov);
     ui.overlay = ov;
@@ -1355,7 +1367,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
-    version: '20261209c',
+    version: '20261209d',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,
@@ -1366,7 +1378,11 @@
     occurrences: occurrences,
     collect: collect,
     cycleText: cycleText,
-    refresh: function () { return refresh(true); },
+    refresh: function () {
+      var P = parentRemind();
+      if (P) { try { return P.refresh(); } catch (e) {} }
+      return refresh(true);
+    },
     open: openPanel,
     close: closePanel,
     listMemos: listMemos,
@@ -1385,6 +1401,7 @@
   readyResolve(window.LZ_REMIND);
 
   function boot() {
+    if (IN_FRAME) return;   // 分頁裡只提供功能，不重複跳提醒
     if (document.body.getAttribute('data-lz-nav') === 'off') return;
     addFab();
     start();

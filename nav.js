@@ -7,11 +7,33 @@
  * 右側「系統設定」按鈕通往 系統設定.html（安裝 App、打包下載與資料庫備份都在那一頁）；
  * pwa.js 原本放在導覽列的「安裝 App」按鈕會自動隱藏，改到 系統設定.html 安裝。
  * 另會自動載入 reminders.js（提醒）、text-mode.js（文字模式，方便複製）與 pwa.js（手機 App 安裝）。
+ * 右側「注意事項」按鈕：選單裡有提醒事項、＋ 記一筆，以及 注意事項.html 的四個分頁（清單來自 pages.js 的 hub）。
+ * 頁面放在 注意事項.html 的分頁（iframe）裡時，不顯示導覽列。
  */
 (function () {
   'use strict';
   if (window.__lzNavLoaded) return;
   window.__lzNavLoaded = true;
+  var REMIND_SRC = 'reminders.js?v=20261209d';   // 版本號：reminders.js 更新時改這裡，避免手機／瀏覽器沿用舊版快取
+
+  // 放在「注意事項.html」分頁裡（iframe）時：不顯示導覽列，只套用全站字體並載入提醒程式（排進提醒、勾完成要用）
+  var IN_FRAME = false;
+  try { IN_FRAME = window.self !== window.top; } catch (e) { IN_FRAME = true; }
+  if (IN_FRAME) {
+    var frameInit = function () {
+      var st = document.createElement('style');
+      st.textContent = '@media screen{html{font-size:17px}}body{font-family:"Microsoft JhengHei","微軟正黑體","PingFang TC",sans-serif;-webkit-font-smoothing:antialiased}' +
+        '[data-lz-pwa-hidden],#lz-memo-fab{display:none!important}';
+      document.head.appendChild(st);
+      if (!window.LZ_REMIND && !document.querySelector('script[data-lz-remind]')) {
+        var rs0 = document.createElement('script');
+        rs0.src = REMIND_SRC; rs0.setAttribute('data-lz-remind', '1');
+        document.head.appendChild(rs0);
+      }
+    };
+    if (document.head) frameInit(); else document.addEventListener('DOMContentLoaded', frameInit);
+    return;
+  }
 
   // 手機 App 安裝（PWA）：每一頁自動載入 pwa.js（安裝按鈕、manifest、sw.js）
   if (!window.LZ_PWA && !document.querySelector('script[data-lz-pwa]')) {
@@ -150,15 +172,18 @@
     '#lz-nav .lz-btn:hover,#lz-nav .lz-item.open>.lz-btn{background:#d9e1e8;color:#23303d}',
     '#lz-nav .lz-btn.active{background:#3b5f80;color:#f5ecd9}',
     '#lz-nav .lz-caret{font-size:.7em;margin-left:5px;opacity:.6}',
-    '#lz-nav #lz-remind-btn{border-color:#c6d1dc}',
+    '#lz-nav #lz-remind-btn{background:#a7804f;border-color:#a7804f;color:#fff}',
+    '#lz-nav #lz-remind-btn:hover,#lz-nav #lz-note-item.open>#lz-remind-btn{background:#7a5a33;border-color:#7a5a33;color:#fff}',
+    '#lz-nav #lz-remind-btn.cur-page{box-shadow:0 0 0 2px #f5ecd9 inset}',
+    '#lz-nav #lz-memo-btn{display:none!important}',
+    '#lz-nav .lz-dd a.lz-act{font-weight:700}',
+    '#lz-nav .lz-dd a .lz-n{margin-left:auto;font-size:.76rem;font-weight:700;padding:0 7px;border-radius:999px;background:#e4f06e;color:#23303d}',
+    '#lz-nav .lz-dd a .lz-n.urgent{background:#b0646e;color:#fff}',
     '#lz-nav #lz-sys-btn{border-color:#c6d1dc}',
     '#lz-nav #lz-sys-btn.active{border-color:#3b5f80}',
     '[data-lz-pwa-hidden]{display:none!important}',
-    '#lz-nav #lz-remind-btn .lz-badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#e4f06e;color:#23303d;font-size:.78rem;font-weight:700;line-height:1.5;text-align:center}',
+    '#lz-nav #lz-remind-btn .lz-badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#fff;color:#7a5a33;font-size:.78rem;font-weight:700;line-height:1.5;text-align:center}',
     '#lz-nav #lz-remind-btn.has-urgent .lz-badge{background:#b0646e;color:#fff}',
-    '#lz-nav #lz-memo-btn{background:#a7804f;border-color:#a7804f;color:#fff}',
-    '#lz-nav #lz-memo-btn:hover{background:#7a5a33;border-color:#7a5a33;color:#fff}',
-    '#lz-nav #lz-memo-btn .lz-badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#fff;color:#7a5a33;font-size:.78rem;font-weight:700;line-height:1.5;text-align:center}',
     '#lz-nav .lz-dd{display:none;position:absolute;top:calc(100% + 6px);left:0;background:#f2f5f8;border-radius:14px;box-shadow:0 14px 34px rgba(35,48,61,.16);border:1px solid #cfd8e1;padding:8px;z-index:810;align-items:flex-start}',
     '#lz-nav .lz-dd::before{content:"";position:absolute;left:0;right:0;top:-8px;height:8px}',
     '#lz-nav .lz-item.open>.lz-dd{display:flex}',
@@ -246,39 +271,82 @@
       });
       menu.appendChild(item);
     });
-    // 「＋ 備忘」：隨手記下只做一次的事（由 reminders.js 跳出輸入框；載入失敗時改開待辦備忘頁）
-    // 和「提醒」放在一起（文字模式之後），見下方 keepMemoNextToRemind
+    // 「注意事項」：把「提醒」「＋ 備忘」與四個注意事項頁整合成一個按鈕
+    //   桌機：滑過展開選單，直接按按鈕＝打開提醒事項；手機：按一下展開選單
+    //   #lz-memo-btn 保留但隱藏（reminders.js 用它判斷不要顯示右下角浮動按鈕、放閃爍的必辦按鈕）
     var mBtn = el('button', 'lz-btn');
     mBtn.type = 'button';
     mBtn.id = 'lz-memo-btn';
-    mBtn.title = '隨手記下要做的事，到時候會跳出提醒（手機也能用）';
-    mBtn.appendChild(document.createTextNode('＋ 備忘'));
-    var mBadge = el('span', 'lz-badge');
-    mBadge.style.display = 'none';
-    mBadge.title = '今天要做（含已過期）的待辦備忘';
-    mBtn.appendChild(mBadge);
-    mBtn.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      closeAll();
+    mBtn.appendChild(el('span', 'lz-badge'));
+    var openMemo = function () {
       if (window.LZ_REMIND && window.LZ_REMIND.openMemo) window.LZ_REMIND.openMemo();
-      else location.href = '待辦備忘.html';
-    });
-
-    // 提醒按鈕：永遠顯示；提醒內容由 reminders.js 提供，載入失敗時點擊會說明原因
-    var rItem = el('div', 'lz-item');
-    var rBtn = el('button', 'lz-btn');
-    rBtn.type = 'button';
-    rBtn.id = 'lz-remind-btn';
-    rBtn.setAttribute('data-lz-owned', '1');
-    rBtn.appendChild(document.createTextNode('提醒'));
-    var rBadge = el('span', 'lz-badge');
-    rBadge.style.display = 'none';
-    rBtn.appendChild(rBadge);
-    rBtn.addEventListener('click', function (ev) {
-      ev.stopPropagation();
+      else location.href = '注意事項.html#memo';
+    };
+    var openRemind = function () {
       if (window.LZ_REMIND) window.LZ_REMIND.open();
       else alert('提醒功能尚未載入。\n請確認 reminders.js 與本頁放在同一個資料夾，並按 Ctrl+F5 重新整理。');
+    };
+    var HUB_FILE = (window.LZ_REGISTRY && window.LZ_REGISTRY.hub && window.LZ_REGISTRY.hub.file) || '注意事項.html';
+    var hubTabs = (window.LZ_REGISTRY && window.LZ_REGISTRY.hubTabs) ? window.LZ_REGISTRY.hubTabs() : [];
+    var onHubPage = CUR === HUB_FILE || hubTabs.some(function (t) { return t.file === CUR; });
+
+    var rItem = el('div', 'lz-item right');
+    rItem.id = 'lz-note-item';
+    var rBtn = el('button', 'lz-btn' + (onHubPage ? ' cur-page' : ''));
+    rBtn.type = 'button';
+    rBtn.id = 'lz-remind-btn';
+    rBtn.title = '提醒事項、隨手記一筆、注意事項';
+    rBtn.setAttribute('data-lz-owned', '1');
+    rBtn.appendChild(document.createTextNode('注意事項'));
+    var rBadge = el('span', 'lz-badge');
+    rBadge.style.display = 'none';
+    rBadge.title = '目前的提醒數';
+    rBtn.appendChild(rBadge);
+    rItem.appendChild(rBtn);
+
+    var nDd = el('div', 'lz-dd');
+    var c1 = el('div', 'lz-col');
+    c1.appendChild(el('div', 'lz-title', '提醒與隨手記'));
+    var aRem = el('a', 'lz-act', '提醒事項');
+    aRem.href = '#'; aRem.id = 'lz-dd-remind';
+    var aRemN = el('span', 'lz-n'); aRemN.style.display = 'none'; aRem.appendChild(aRemN);
+    aRem.style.setProperty('--dot', '#b0646e');
+    aRem.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); closeAll(); openRemind(); });
+    var aMemo = el('a', 'lz-act', '＋ 記一筆');
+    aMemo.href = '#';
+    aMemo.title = '到期提醒、工作清單或靈感，手機也能記';
+    aMemo.style.setProperty('--dot', '#a7804f');
+    aMemo.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); closeAll(); openMemo(); });
+    c1.appendChild(aRem); c1.appendChild(aMemo);
+    nDd.appendChild(c1);
+    var c2 = el('div', 'lz-col');
+    c2.appendChild(el('div', 'lz-title', '注意事項'));
+    hubTabs.forEach(function (t) {
+      var a = el('a', t.file === CUR ? 'cur' : '', t.name);
+      a.href = t.url;
+      a.style.setProperty('--dot', colorOf('admin').main);
+      a.addEventListener('click', function () { closeAll(); });
+      c2.appendChild(a);
     });
+    if (!hubTabs.length) { var a0 = el('a', '', '注意事項'); a0.href = HUB_FILE; c2.appendChild(a0); }
+    nDd.appendChild(c2);
+    rItem.appendChild(nDd);
+
+    var canHover = window.matchMedia && window.matchMedia('(hover:hover)').matches;
+    rBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (canHover) { closeAll(); openRemind(); return; }   // 桌機：選單已經用滑過的方式顯示，按下＝看提醒
+      var was = rItem.classList.contains('open');
+      closeAll();
+      if (!was) rItem.classList.add('open');
+    });
+    // 提醒數同步顯示在選單的「提醒事項」旁
+    if (window.MutationObserver) new MutationObserver(function () {
+      aRemN.textContent = rBadge.textContent;
+      aRemN.style.display = rBadge.style.display === 'none' ? 'none' : '';
+      aRemN.className = 'lz-n' + (rBtn.classList.contains('has-urgent') ? ' urgent' : '');
+    }).observe(rBtn, { attributes: true, childList: true, subtree: true, characterData: true });
+
     // 「系統設定」：放在原本「安裝 App」的位置（安裝 App、打包下載、資料庫備份都在系統設定.html）
     var sItem = el('div', 'lz-item');
     var sBtn = el('a', 'lz-btn' + (SYS_FILES.indexOf(CUR) >= 0 ? ' active' : ''), '系統設定');
@@ -289,16 +357,18 @@
     sItem.appendChild(sBtn);
     menu.appendChild(sItem);
 
-    rItem.style.display = 'inline-flex';
-    rItem.style.gap = '4px';
-    rItem.appendChild(mBtn);
-    rItem.appendChild(rBtn);
+    // 隱藏的 #lz-memo-btn 放在「注意事項」前面：必辦的閃爍按鈕會出現在它的位置（注意事項左邊）
+    var mWrap = el('div', 'lz-item');
+    mWrap.style.display = 'inline-flex';
+    mWrap.appendChild(mBtn);
+    menu.appendChild(mWrap);
     menu.appendChild(rItem);
-    // 文字模式等按鈕之後才加入時，維持「＋ 備忘」緊貼在「提醒」左邊
-    var keepMemoNextToRemind = function () {
-      if (rBtn.parentNode && rBtn.previousSibling !== mBtn) rBtn.parentNode.insertBefore(mBtn, rBtn);
+    // 文字模式等按鈕之後才加入時，維持「注意事項」在最右邊
+    var keepNoteLast = function () {
+      if (menu.lastChild !== rItem) menu.appendChild(rItem);
+      if (rItem.previousSibling !== mWrap) menu.insertBefore(mWrap, rItem);
     };
-    if (window.MutationObserver) new MutationObserver(keepMemoNextToRemind).observe(menu, { childList: true, subtree: true });
+    if (window.MutationObserver) new MutationObserver(keepNoteLast).observe(menu, { childList: true });
     top.appendChild(menu);
     root.appendChild(top);
 
@@ -373,7 +443,7 @@
     // 載入共用提醒中心（未指派講師、定期提醒、每月固定工作未完成等）
     if (!window.LZ_REMIND && !document.querySelector('script[data-lz-remind]')) {
       var rs = document.createElement('script');
-      rs.src = 'reminders.js?v=20261209c';   // 版本號：reminders.js 更新時改這裡，避免手機／瀏覽器沿用舊版快取
+      rs.src = REMIND_SRC;
       rs.setAttribute('data-lz-remind', '1');
       document.head.appendChild(rs);
     }

@@ -14,6 +14,7 @@
  *                項目可寫頁面代號，或 { page: '代號', desc/badge: '此處專用文字' } 覆寫說明（名稱不可覆寫）
  *                navHide: true 的分頁不會出現在導覽列（只是首頁的篩選檢視）
  * 四、quick   ：第二列快速切換列的分組（from 指定來源區塊或分頁，名稱自動帶入）
+ *     hub     ：注意事項.html 裡的分頁（pages 裡標 inHub: true 的頁面不放首頁，改放在這一頁）
  * 五、scripts ：共用程式檔（.js）清單：用途、哪些頁面用到、要改什麼功能時要一起給 Claude
  *                頁面若用到特定 .js，在 pages 裡加 js: ['檔名.js']，首頁「檔名對照表」會一起列出
  * 新增頁面或新增 .js 時，記得同時更新這裡，檔名對照表才會完整
@@ -40,9 +41,10 @@ window.LZ_REGISTRY = {
     phoneCare: { file: '電話問安管理.html', name: '電話問安管理', desc: '篩選常來長輩一筆一筆登錄每月電訪（目標每月 20 位以上），一鍵匯出政府平台上傳 Excel 範本。', badge: '每月電訪 ＋ 政府範本匯出', hot: true },
     delayPretest: { file: '延緩前測管理.html', name: '延緩前測管理', desc: '管理每年 2–3 期延緩失能課程前測名單（ICOPE／SPPB／MNA），支援重複套用既有前測紀錄。', badge: '分期前測 ＋ 重複套用', hot: true },
     contacts: { file: '聯絡電話.html', name: '聯絡電話', desc: '政府各計畫承辦與非政府機關／其它聯絡電話總表、翻閱本與新增。', badge: '人事記錄' },
-    dailyCheck: { file: '每日工作檢核表.html', name: '每日工作檢核表', desc: '每日、每週、每月、每年與週期工作的檢核表，工作事項可像 Excel 一樣直接輸入，勾「跳出提醒」到期前自動提醒。', badge: '工作檢核 ＋ 跳出提醒', hot: true, js: ['reminders.js'] },
-    memo: { file: '待辦備忘.html', name: '待辦備忘', desc: '工作清單、到期提醒與靈感筆記：每天排今天要做的事，到了指定日期或時間電腦會跳出提醒；導覽列「＋ 備忘」隨時記，手機可在通知列一按就記靈感。', badge: '待辦 ＋ 提醒 ＋ 靈感', hot: true, js: ['reminders.js'] },
-    workNotes: { file: '工作注意事項.html', name: '工作注意事項', desc: '代班與請假、開關門與鑰匙、外出上課等據點日常要注意的事，依分類記錄並即時存雲端；可一鍵排進某天的必辦提醒，或複製給代班同事。', badge: '注意事項 ＋ 排進提醒', hot: true, js: ['reminders.js'] },
+    dailyCheck: { inHub: true, file: '每日工作檢核表.html', name: '每日工作檢核表', desc: '每日、每週、每月、每年與週期工作的檢核表，工作事項可像 Excel 一樣直接輸入，勾「跳出提醒」到期前自動提醒。', badge: '工作檢核 ＋ 跳出提醒', hot: true, js: ['reminders.js'] },
+    memo: { inHub: true, file: '待辦備忘.html', name: '待辦備忘', desc: '工作清單、到期提醒與靈感筆記：每天排今天要做的事，到了指定日期或時間電腦會跳出提醒；導覽列「＋ 備忘」隨時記，手機可在通知列一按就記靈感。', badge: '待辦 ＋ 提醒 ＋ 靈感', hot: true, js: ['reminders.js'] },
+    workNotes: { inHub: true, file: '工作注意事項.html', name: '工作注意事項', desc: '代班與請假、開關門與鑰匙、外出上課等據點日常要注意的事，依分類記錄並即時存雲端；可一鍵排進某天的必辦提醒，或複製給代班同事。', badge: '注意事項 ＋ 排進提醒', hot: true, js: ['reminders.js'] },
+    notesHub: { file: '注意事項.html', name: '注意事項', desc: '每日工作檢核表、待辦備忘、工作注意事項、核銷注意事項集中在同一頁，用上方分頁切換；導覽列「注意事項」按鈕也能直接記一筆或看提醒。', badge: '隨手記 ＋ 提醒 ＋ 注意事項', hot: true, js: ['reminders.js'] },
     pettyCash: { file: '零用金管理中心.html', name: '零用金管理中心', desc: '記錄每日餐費收入、支出、現鈔硬幣盤點與月底結算列印。', badge: '每日記錄' },
     menu: { file: '每日菜單管理.html', name: '每日菜單管理', desc: '登錄每日供餐菜色與人數，組裝關懷／長照採購估算指令。', badge: '每日記錄' },
     docNo: { file: '公文編號記錄.html', name: '公文編號記錄', desc: '登錄與查詢各年度公文號、發文日期、使用文件與備註（雲端資料庫儲存）。', badge: '公文號查詢' },
@@ -82,7 +84,7 @@ window.LZ_REGISTRY = {
     outcomeReport: { file: '計畫成果報告.html', name: '計畫成果報告', desc: '關懷據點、多元創新方案、伯公計畫的年度成果報告：關懷月報表數據自動加總帶入受益人數，成果照片上傳，一鍵列印或匯出 Word；可複製前一年度或預設範本，並產生 AI 撰寫資料包。', badge: '年度成果報告 ＋ 照片', hot: true },
     periodStats: { file: '每月每季固定統計.html', name: '每月每季固定統計', desc: '每月／每季服務期程表（關懷訪視、電話問安、健康促進、共餐、延緩失能的日期與人數人次）與餐飲服務糧食救助需求表；可匯入平台出席 Excel 自動計算，一鍵複製貼上或匯出 Excel。', badge: '期程表 ＋ 米糧需求表', hot: true },
     planGuide: { file: '計畫核銷說明.html', name: '計畫核銷說明', desc: '整理關懷、長照、延緩、多元、伯公等各計畫的申請方式、核定金額、核銷送件份數、注意事項與承辦聯絡方式，可直接修改並存雲端，方便交接。', badge: '各計畫核銷說明＋交接', hot: true },
-    reimburseNotes: { file: '核銷注意事項.html', name: '核銷注意事項', desc: '核銷時想到要注意的事先隨手記下，不分類；像 Excel 表格直接打字，停下來就自動存雲端，可複製貼到 Excel／Word，整理好後再分類。', badge: '核銷筆記 ＋ 自動儲存', hot: true },
+    reimburseNotes: { inHub: true, file: '核銷注意事項.html', name: '核銷注意事項', desc: '核銷時想到要注意的事先隨手記下，不分類；像 Excel 表格直接打字，停下來就自動存雲端，可複製貼到 Excel／Word，整理好後再分類。', badge: '核銷筆記 ＋ 自動儲存', hot: true },
     sysSettings: { file: '系統設定.html', name: '系統設定', desc: '安裝 App（電腦／手機）、打包下載與資料庫備份等系統相關設定，集中在這一頁。', badge: '安裝 App ＋ 備份', hot: true },
     handover: { file: '交接打包.html', name: '交接打包', desc: '填寫交接單，一鍵把系統程式檔、全部雲端資料（JSON＋Excel 總表）與本機設定打包成 .zip 下載到本地端；可設定雲端每天自動快照與定時下載備份到這台電腦。', badge: '交接打包 ＋ 定時備份', hot: true },
   },
@@ -110,9 +112,7 @@ window.LZ_REGISTRY = {
       key: 'admin', title: '二、行政類與每日記錄', short: '行政類與每日記錄', tag: 'Administration',
       tabs: [
         { key: 'main', title: '', items: [
-          'dailyCheck',
-          'memo',
-          'workNotes',
+          'notesHub',
           'pettyCash',
           'menu',
           'docNo',
@@ -179,7 +179,6 @@ window.LZ_REGISTRY = {
       tabs: [
         { key: 'guide', title: '計畫說明與成果報告', items: [
           'planGuide',
-          'reimburseNotes',
           'outcomeReport',
           'periodStats',
         ] },
@@ -237,15 +236,27 @@ window.LZ_REGISTRY = {
     { key: 'system', title: '系統設定', from: ['system'] }
   ],
 
+  /* ===== 四之一、注意事項.html 的分頁（也是導覽列「注意事項」選單內容） =====
+   * key：網址 # 後面的代號（例如 注意事項.html#memo）　page：二、pages 裡的頁面代號 */
+  hub: {
+    file: '注意事項.html',
+    tabs: [
+      { key: 'check', page: 'dailyCheck' },
+      { key: 'memo', page: 'memo' },
+      { key: 'work', page: 'workNotes' },
+      { key: 'reimburse', page: 'reimburseNotes' }
+    ]
+  },
+
   /* ===== 五、共用程式檔（.js 與設定檔） =====
    * file：檔名　role：一句話用途　usedBy：哪些頁面用到　sendWhen：要改哪些功能時，請把這個檔一起給 Claude
    * 注意：config.js 內含資料庫金鑰，上傳 GitHub 時不要用別人的版本覆蓋 */
   scripts: [
     { file: 'pages.js', role: '全站頁面清單（本檔）', desc: '每一頁的名稱、說明、標籤、所在區塊與分頁、區塊顏色、快速切換分組，以及這份共用程式清單。', usedBy: 'index.html、nav.js', sendWhen: '新增／刪除頁面、改首頁卡片名稱說明或順序、改導覽列下拉選單或快速切換列的內容' },
-    { file: 'nav.js', role: '共用導覽列', desc: '每頁上方的導覽列、快速切換列、「＋ 備忘」「提醒」「系統設定」按鈕與全站字級；會自動載入 reminders.js、text-mode.js、pwa.js、backup.js。', usedBy: '幾乎所有頁面', sendWhen: '改導覽列外觀或按鈕、全站字體大小、導覽列自動載入的功能' },
+    { file: 'nav.js', role: '共用導覽列', desc: '每頁上方的導覽列、快速切換列、「注意事項」（提醒＋記一筆＋四個注意事項分頁）與「系統設定」按鈕、全站字級；放在注意事項.html 分頁裡時不顯示導覽列；會自動載入 reminders.js、text-mode.js、pwa.js、backup.js。', usedBy: '幾乎所有頁面', sendWhen: '改導覽列外觀或按鈕、全站字體大小、導覽列自動載入的功能' },
     { file: 'config.js', role: '資料庫連線與登入', desc: 'Supabase 網址與金鑰、通行密碼與登入檢查（沒登入轉到登入頁）。', usedBy: '所有頁面', sendWhen: '登入、連線出問題；內含金鑰，修改後只在自己電腦覆蓋' },
     { file: 'cloud-store.js', role: '雲端即時儲存', desc: '把各頁原本只存在瀏覽器的設定同步到雲端（daily_work_checklists，scope_type = local_sync），換電腦也看得到。', usedBy: '所有頁面（config.js 後載入）', sendWhen: '某頁的設定換電腦就不見、要把新的瀏覽器設定加入雲端同步' },
-    { file: 'reminders.js', role: '提醒中心＋待辦備忘', desc: '導覽列「提醒」與「＋ 備忘」：未指派講師、行事曆提醒、定期提醒、每月工作、物品採購、設備報修、延緩出席率與前後測、必辦事項。', usedBy: 'nav.js 自動載入（每日工作檢核表、待辦備忘、工作注意事項、物品採購清單、設備報修記錄、行事曆會用到）', sendWhen: '提醒的內容、規則、跳出時機，或「＋ 備忘」視窗；改完要同步更新 nav.js 裡的版本號' },
+    { file: 'reminders.js', role: '提醒中心＋待辦備忘', desc: '導覽列「注意事項」選單裡的提醒事項與「＋ 記一筆」：未指派講師、行事曆提醒、定期提醒、每月工作、物品採購、設備報修、延緩出席率與前後測、必辦事項。', usedBy: 'nav.js 自動載入（每日工作檢核表、待辦備忘、工作注意事項、物品採購清單、設備報修記錄、行事曆會用到）', sendWhen: '提醒的內容、規則、跳出時機，或「＋ 備忘」視窗；改完要同步更新 nav.js 裡的版本號' },
     { file: 'text-mode.js', role: '文字模式', desc: '導覽列「文字模式」：輸入框暫時變成純文字，方便複製貼到 Word／Excel。', usedBy: 'nav.js 自動載入', sendWhen: '文字模式切換或複製出問題' },
     { file: 'print.js', role: '表格套印', desc: '表格加 data-print 屬性就出現「套印」按鈕，用上傳的 Word／Excel 範本套印；範本存 print_templates。', usedBy: '報表套印設定、關懷每季核銷統計、長照講師核銷記錄、延緩核銷統計', sendWhen: '套印按鈕、範本對應、套印結果有問題' },
     { file: 'office-calendar.js', role: '政府辦公日曆', desc: '匯入行政院辦公日曆 CSV，判斷國定假日、補行上班與據點照常服務日。', usedBy: '年度課程安排行事曆', sendWhen: '假日判斷、匯入辦公日曆、填滿本月／全年跳過假日的規則' },
@@ -303,9 +314,21 @@ window.LZ_REGISTRY = {
     });
     Object.keys(R.pages).forEach(function (k) {
       var r = R.resolve(k);
-      if (r && !seen[r.file]) { seen[r.file] = 1; out.push({ file: r.file, name: r.name, section: '', sectionName: '未放在首頁', tab: '', where: '（未放在首頁）', desc: r.desc || '', js: r.js }); }
+      if (!r || seen[r.file]) return;
+      seen[r.file] = 1;
+      if (R.pages[k].inHub) out.push({ file: r.file, name: r.name, section: 'admin', sectionName: '行政類與每日記錄', tab: '注意事項.html 的分頁', where: '行政類與每日記錄／注意事項.html 的分頁', desc: r.desc || '', js: r.js });
+      else out.push({ file: r.file, name: r.name, section: '', sectionName: '未放在首頁', tab: '', where: '（未放在首頁）', desc: r.desc || '', js: r.js });
     });
     return out;
+  };
+
+  // 注意事項.html 的分頁清單：[{ key, file, name, url }]
+  R.hubTabs = function () {
+    var h = R.hub || { file: '注意事項.html', tabs: [] };
+    return h.tabs.map(function (t) {
+      var r = R.resolve(t.page);
+      return r ? { key: t.key, file: r.file, name: r.name, desc: r.desc, url: h.file + '#' + t.key } : null;
+    }).filter(Boolean);
   };
 
   R.section = function (key) {
