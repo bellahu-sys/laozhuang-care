@@ -19,6 +19,19 @@
   // 放在「注意事項.html」分頁裡（iframe）時：不顯示導覽列，只套用全站字體並載入提醒程式（排進提醒、勾完成要用）
   var IN_FRAME = false;
   try { IN_FRAME = window.self !== window.top; } catch (e) { IN_FRAME = true; }
+  /* ===== 全站畫面縮放（預設 80%，像瀏覽器按 Ctrl＋－ 兩次） =====
+   * 只改 LZ_ZOOM 這個數字：0.8＝80%、0.9＝90%、1＝100%。列印不受影響。
+   * 放在注意事項.html 分頁裡的頁面跟著外層一起縮放，不再重複縮小 */
+  var LZ_ZOOM = 0.8;
+  try { var zz = parseFloat(localStorage.getItem('lz_zoom')); if (zz >= 0.5 && zz <= 1.5) LZ_ZOOM = zz; } catch (e) {}
+  if (!IN_FRAME && LZ_ZOOM !== 1) {
+    var zs = document.createElement('style');
+    zs.id = 'lz-zoom-style';
+    zs.textContent = '@media screen{html{zoom:' + LZ_ZOOM + '}}';
+    (document.head || document.documentElement).appendChild(zs);
+  }
+  window.LZ_ZOOM = IN_FRAME ? 1 : LZ_ZOOM;
+
   if (IN_FRAME) {
     var frameInit = function () {
       var st = document.createElement('style');
