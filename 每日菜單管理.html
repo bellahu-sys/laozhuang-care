@@ -178,7 +178,7 @@
       <div class="blk-set">
         <div class="settings">
           <label>長照年度核定 <input type="number" id="ltcAnnualInput" value="480000" step="10000" oninput="resetTargetsAndRecalc()"></label>
-          <span class="hint" id="ltcMonthlyText"></span>
+          <label>÷ 12 ＝ 單月 <input type="number" id="ltcMonthlyInput" value="40000" step="1000" oninput="onLtcMonthlyInput(this)"> 元</label>
           <label>每月最多可超出 <input type="number" id="overAllowLtcInput" value="1000" step="100" min="0" style="width:5rem" oninput="resetTargetsAndRecalc()"> 元</label>
         </div>
         <div class="hint">依各月缺口（核定 − 已登錄講師鐘點費）比例分配整季目標；改整季金額會自動重新分配，改單月金額整季合計會跟著變。</div>
@@ -425,7 +425,8 @@
   }
 
   function recalcBudget() {
-    setText('ltcMonthlyText', `÷ 12 ＝ 單月 ${fmt(getNum('ltcAnnualInput', 0) / 12)} 元`);
+    const lm = document.getElementById('ltcMonthlyInput');
+    if (lm && document.activeElement !== lm) lm.value = Math.round(getNum('ltcAnnualInput', 0) / 12);
     BUD = {};
     colKeys().forEach(k => BUD[k] = computeFor(k));
     buildTables();
@@ -438,6 +439,13 @@
     updateBudgetWarnings();
   }
   function setText(id, v) { const el = document.getElementById(id); if (el) el.textContent = v; }
+  // 長照單月核定可直接輸入：改單月 → 年度自動 × 12；改年度 → 單月自動 ÷ 12
+  function onLtcMonthlyInput(el) {
+    const v = parseFloat(el.value);
+    if (isNaN(v)) return;
+    document.getElementById('ltcAnnualInput').value = Math.round(v * 12);
+    resetTargetsAndRecalc();
+  }
   function resetTargetsAndRecalc() { targetDirty = {}; recalcBudget(); }
   function onQInput(kind, el) {
     targetDirty.alloc = true;
