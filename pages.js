@@ -82,6 +82,7 @@ window.LZ_REGISTRY = {
     outcomeReport: { file: '計畫成果報告.html', name: '計畫成果報告', desc: '關懷據點、多元創新方案、伯公計畫的年度成果報告：關懷月報表數據自動加總帶入受益人數，成果照片上傳，一鍵列印或匯出 Word；可複製前一年度或預設範本，並產生 AI 撰寫資料包。', badge: '年度成果報告 ＋ 照片', hot: true },
     periodStats: { file: '每月每季固定統計.html', name: '每月每季固定統計', desc: '每月／每季服務期程表（關懷訪視、電話問安、健康促進、共餐、延緩失能的日期與人數人次）與餐飲服務糧食救助需求表；可匯入平台出席 Excel 自動計算，一鍵複製貼上或匯出 Excel。', badge: '期程表 ＋ 米糧需求表', hot: true },
     planGuide: { file: '計畫核銷說明.html', name: '計畫核銷說明', desc: '整理關懷、長照、延緩、多元、伯公等各計畫的申請方式、核定金額、核銷送件份數、注意事項與承辦聯絡方式，可直接修改並存雲端，方便交接。', badge: '各計畫核銷說明＋交接', hot: true },
+    reimburseNotes: { file: '核銷注意事項.html', name: '核銷注意事項', desc: '核銷時想到要注意的事先隨手記下，不分類；像 Excel 表格直接打字，停下來就自動存雲端，可複製貼到 Excel／Word，整理好後再分類。', badge: '核銷筆記 ＋ 自動儲存', hot: true },
     sysSettings: { file: '系統設定.html', name: '系統設定', desc: '安裝 App（電腦／手機）、打包下載與資料庫備份等系統相關設定，集中在這一頁。', badge: '安裝 App ＋ 備份', hot: true },
     handover: { file: '交接打包.html', name: '交接打包', desc: '填寫交接單，一鍵把系統程式檔、全部雲端資料（JSON＋Excel 總表）與本機設定打包成 .zip 下載到本地端；可設定雲端每天自動快照與定時下載備份到這台電腦。', badge: '交接打包 ＋ 定時備份', hot: true },
   },
@@ -178,6 +179,7 @@ window.LZ_REGISTRY = {
       tabs: [
         { key: 'guide', title: '計畫說明與成果報告', items: [
           'planGuide',
+          'reimburseNotes',
           'outcomeReport',
           'periodStats',
         ] },
