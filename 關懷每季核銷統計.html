@@ -225,6 +225,7 @@
     </div>
 
     <div class="period-state" id="periodState"></div>
+    <div class="period-state" id="bonusHint"></div>
 
     <div id="chineseAmountStrip" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:#fffbeb; border:1px solid #fde68a; border-radius:7px; padding:8px 12px; margin-bottom:10px; font-size:0.9rem;"></div>
 
@@ -834,23 +835,13 @@
     const bizTotal = getSelectedBusinessTotal();
     const ftTotal = getSelectedFulltimeTotal();
 
-    // 將業務費總額依序分配至「1.業務費、2.餐飲加值費、3.第2/3級據點加值費」的實際支出合計
-    if (bizTotal > 0) {
-      let remaining = bizTotal;
-      const app1 = Number(assessmentItems[0].approved || 0);
-      const app2 = Number(assessmentItems[1].approved || 0);
-      const app3 = Number(assessmentItems[2].approved || 0);
-
-      const act2 = Math.min(remaining, app2);
-      remaining -= act2;
-      const act3 = Math.min(remaining, app3);
-      remaining -= act3;
-      const act1 = remaining; // 剩餘（包含超出補助的自籌款）全部歸入 1.業務費實際支出合計
-
-      assessmentItems[0].actualTotal = act1;
-      assessmentItems[1].actualTotal = act2;
-      assessmentItems[2].actualTotal = act3;
-    }
+    // 核銷規則：業務費＋食材費（全部記錄）都算在「1.業務費」；
+    // 1.業務費實支超過核定（單月 15,000／單季 45,000）就能全額領「2.餐飲加值費」「3.第2/3級據點加值費」
+    const app1 = Number(assessmentItems[0].approved || 0);
+    const reached = bizTotal > 0 && bizTotal > app1;
+    assessmentItems[0].actualTotal = bizTotal;
+    assessmentItems[1].actualTotal = reached ? Number(assessmentItems[1].approved || 0) : 0;
+    assessmentItems[2].actualTotal = reached ? Number(assessmentItems[2].approved || 0) : 0;
 
     if (ftTotal > 0) {
       assessmentItems[3].actualTotal = ftTotal;
@@ -990,6 +981,26 @@
     `;
 
     tbody.innerHTML = html;
+    renderBonusHint();
+  }
+
+  // 提醒：1.業務費（含食材）實支超過核定，才能全額領 2.餐飲加值費、3.第2/3級據點加值費
+  function renderBonusHint() {
+    const el = document.getElementById('bonusHint');
+    if (!el) return;
+    const [b, m, t] = assessmentItems;
+    const app1 = Number(b.approved || 0), act1 = Number(b.actualTotal || 0);
+    const bonus = `2.餐飲加值費 ${fmtNum(m.approved)} 元 ＋ 3.據點加值費 ${fmtNum(t.approved)} 元`;
+    const label = periodLabelOf(selectedMonths);
+    if (!app1) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    if (act1 > app1) {
+      el.className = 'period-state fin';
+      el.innerHTML = `<span class="mode-pill-cal">已達標</span><span>${label}「1.業務費」實支 ${fmtNum(act1)} 元，已超過核定 ${fmtNum(app1)} 元 → 可全額領 ${bonus}。</span>`;
+    } else {
+      el.className = 'period-state draft';
+      el.innerHTML = `<span class="mode-pill-man">未達標</span><span>${label}「1.業務費」（業務費＋食材費）實支 ${fmtNum(act1)} 元，還差 <b style="color:#b91c1c;">${fmtNum(app1 - act1 + 1)}</b> 元才超過核定 ${fmtNum(app1)} 元；超過後就能全額領 ${bonus}（食材收據金額可到「每日菜單管理」估算）。</span>`;
+    }
   }
 
   function copyApprovedChineseAmount() {

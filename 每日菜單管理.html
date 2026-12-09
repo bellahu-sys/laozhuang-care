@@ -87,6 +87,10 @@
     .blk.care .key td:first-child{color:var(--care-dark)} .blk.ltc .key td:first-child{color:var(--ltc-dark)}
     .notes{font-size:.85rem;color:#7a4e1f;line-height:1.6;margin-top:.4rem}
     .warnbox{display:none;background:#f6e3e3;border:1px solid #e0b4b4;color:var(--bad);border-radius:8px;padding:.5rem .8rem;font-size:.9rem;font-weight:bold;margin-top:.5rem}
+    .blk-set{padding:.6rem .9rem .5rem;border-bottom:1px solid rgba(0,0,0,.08);background:rgba(255,255,255,.4)}
+    .blk-set .settings{margin-bottom:.35rem}
+    .blk-set .hint{font-size:.8rem;margin-top:.15rem}
+    .bonus-ok{color:var(--ok);font-weight:bold} .bonus-no{color:var(--bad);font-weight:bold}
     .ai{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:.8rem;padding-top:.8rem;border-top:1px dashed var(--line)}
   </style>
   <script src="nav.js" defer></script>
@@ -145,27 +149,32 @@
   <!-- ===== 二、食材收據估算 ===== -->
   <div class="card">
     <h2>二、食材收據要開多少（<span id="qTitle"></span>）</h2>
-    <div class="hint" style="margin-bottom:.6rem">
-      <b>以整季為準</b>：先算出整季食材收據要開的範圍，再分配到 3 個月，<b>⑤ 三個月相加 ＝ 整季合計</b>。
-      已登錄食材費的月份金額固定，其餘月份依缺口比例分配；改整季金額會自動重新分配，改單月金額整季合計會跟著變。
-      選擇的月份會反白，每一列都寫出資料來源與算法。
-    </div>
-    <div class="settings">
-      <label>關懷單月核定業務費 <input type="number" id="careMonthlyApprovedInput" value="15000" step="1000" oninput="resetTargetsAndRecalc()"></label>
-      <button class="sm" onclick="reloadCareApproved()">重新帶入</button>
-      <label>長照年度核定 <input type="number" id="ltcAnnualInput" value="480000" step="10000" oninput="resetTargetsAndRecalc()"></label>
-      <span class="hint" id="ltcMonthlyText"></span>
-      <label>每月最多可超出 <input type="number" id="overAllowInput" value="1000" step="100" min="0" style="width:5rem" oninput="resetTargetsAndRecalc()"> 元</label>
-    </div>
-    <div class="hint" id="careApprovedSrc"></div>
 
     <div class="blk care">
-      <div class="hd">關懷核銷<span class="rule">食材收據 ＋ 業務費，須超過核定「1.業務費」</span></div>
+      <div class="hd">關懷核銷<span class="rule">食材收據 ＋ 業務費，須超過核定「1.業務費」；超過就能全額加領「2.餐飲加值費」「3.據點加值費」</span></div>
+      <div class="blk-set">
+        <div class="settings">
+          <label>關懷單月核定業務費 <input type="number" id="careMonthlyApprovedInput" value="15000" step="1000" oninput="resetTargetsAndRecalc()"></label>
+          <button class="sm" onclick="reloadCareApproved()">重新帶入</button>
+          <label>每月最多可超出 <input type="number" id="overAllowCareInput" value="1000" step="100" min="0" style="width:5rem" oninput="resetTargetsAndRecalc()"> 元</label>
+        </div>
+        <div class="hint" id="careApprovedSrc"></div>
+        <div class="hint" id="careBonusSrc"></div>
+        <div class="hint"><b>以整季為準</b>：先算出整季食材收據要開的範圍，再分配到 3 個月，<b>⑤ 三個月相加 ＝ 整季合計</b>。已登錄食材費的月份金額固定，其餘月份依缺口比例分配；改整季金額會自動重新分配，改單月金額整季合計會跟著變。</div>
+      </div>
       <table class="bud" id="careTable"></table>
     </div>
 
     <div class="blk ltc">
       <div class="hd">長照核銷<span class="rule">食材收據 ＋ 長照講師鐘點費，須超過核定金額（年度 ÷ 12）</span></div>
+      <div class="blk-set">
+        <div class="settings">
+          <label>長照年度核定 <input type="number" id="ltcAnnualInput" value="480000" step="10000" oninput="resetTargetsAndRecalc()"></label>
+          <span class="hint" id="ltcMonthlyText"></span>
+          <label>每月最多可超出 <input type="number" id="overAllowLtcInput" value="1000" step="100" min="0" style="width:5rem" oninput="resetTargetsAndRecalc()"> 元</label>
+        </div>
+        <div class="hint">依各月缺口（核定 − 已登錄講師鐘點費）比例分配整季目標；改整季金額會自動重新分配，改單月金額整季合計會跟著變。</div>
+      </div>
       <table class="bud" id="ltcTable"></table>
     </div>
 
@@ -216,6 +225,7 @@
   let BUD = {};          // key: 月份數字或 'Q' → calcBudget 結果
   let targetDirty = {};
   let budgetSeq = 0;
+  let CARE_BONUS = { meal: 12000, tier: 25000 };
 
   function fmt(n) { return Math.round(Number(n || 0)).toLocaleString('en-US'); }
   function getNum(id, def) {
@@ -232,9 +242,15 @@
       if (raw) { cfg = { ...cfg, ...JSON.parse(raw) }; found = true; }
     } catch (e) {}
     const monthly = (Number(cfg.biz_county) + Number(cfg.biz_ncfa)) / 12;
+    // 達標後可加領的「2.餐飲加值費」「3.第2/3級據點加值費」（單月）
+    CARE_BONUS = {
+      meal: Math.round(Number(cfg.meal_annual) / 12 + Number(cfg.meal_town)),
+      tier: Math.round(Number(cfg.tier_annual) / 12)
+    };
     return { monthly: Math.round(monthly), found };
   }
   function showCareSrc(found) {
+    setText('careBonusSrc', `達標加領（單月）：2.餐飲加值費 ${fmt(CARE_BONUS.meal)} 元、3.據點加值費 ${fmt(CARE_BONUS.tier)} 元（同樣帶入自「關懷每季核銷統計」核定設定）。`);
     document.getElementById('careApprovedSrc').textContent = found
       ? '關懷單月核定業務費：已自動帶入「關懷每季核銷統計」的核定金額設定（縣府1級＋社家署1級 ÷ 12）。'
       : '關懷單月核定業務費：尚未讀到「關懷每季核銷統計」的設定，暫用預設值（縣府1級＋社家署1級 ÷ 12）；調整後按「重新帶入」。';
@@ -280,7 +296,7 @@
       .reduce((sum, r) => sum + Number(r.amount || 0), 0);
   }
 
-  function calcBudget(months, careMonthly, ltcAnnual, allowPerMonth) {
+  function calcBudget(months, careMonthly, ltcAnnual, allowCare, allowLtc) {
     const n = months.length;
     let nonFood = 0, foodRec = 0, lecturer = 0, utilities = 0, tempFee = 0;
     const lecByMonth = [];
@@ -292,16 +308,17 @@
     });
     const careApproved = Math.round(careMonthly * n);
     const ltcApproved = Math.round(ltcAnnual / 12 * n);
-    const span = Math.round(allowPerMonth * n);
-    const build = need => {
+    const build = (need, allow) => {
+      const span = Math.round(allow * n);
       if (need < 0) return { need, min: 0, max: 0, target: 0 };
       const min = need + 1;
       const max = need + Math.max(span, 1);
       const target = Math.min(max, Math.max(min, Math.round((min + max) / 2 / 10) * 10));
       return { need, min, max, target };
     };
-    return { months, n, careApproved, nonFood, utilities, tempFee, foodRec, care: build(careApproved - nonFood),
-             ltcApproved, lecturer, lecByMonth, ltc: build(ltcApproved - lecturer) };
+    return { months, n, careApproved, nonFood, utilities, tempFee, foodRec, care: build(careApproved - nonFood, allowCare),
+             ltcApproved, lecturer, lecByMonth, ltc: build(ltcApproved - lecturer, allowLtc),
+             mealBonus: CARE_BONUS.meal * n, tierBonus: CARE_BONUS.tier * n };
   }
 
   function selMonth() { return parseInt(document.getElementById('monthSelect').value, 10); }
@@ -309,7 +326,7 @@
   function colKeys() { return [...quarterMonths(), 'Q']; }
   function monthsOf(key) { return key === 'Q' ? quarterMonths() : [key]; }
   function computeFor(key) {
-    return calcBudget(monthsOf(key), getNum('careMonthlyApprovedInput', 0), getNum('ltcAnnualInput', 0), getNum('overAllowInput', 0));
+    return calcBudget(monthsOf(key), getNum('careMonthlyApprovedInput', 0), getNum('ltcAnnualInput', 0), getNum('overAllowCareInput', 0), getNum('overAllowLtcInput', 0));
   }
   function colLabel(key) { const q = quarterMonths(); return key === 'Q' ? `整季合計（${q[0]}–${q[2]}月）` : `${key} 月`; }
   function tid(kind, key) { return `${kind}T_${key}`; }
@@ -373,7 +390,8 @@
       + row('③ 食材收據可開範圍', '整季：① − ② ＋ 1 起，最多再超出「每月可超出 × 3」', range('care'), 'key')
       + row('④ 已登錄食材費', '每月業務費記錄「食材費」欄（已開好的收據）', (k, b) => fmt(b.foodRec))
       + row('⑤ 每月食材收據金額', '已登錄的月份固定；其餘月份分配「整季目標 − 已登錄」', amt('care'), 'key')
-      + row('⑥ 還要開', '⑤ − ④；整季欄檢查是否落在 ③ 範圍', status('care'), 'key');
+      + row('⑥ 還要開', '⑤ − ④；整季欄檢查是否落在 ③ 範圍', status('care'), 'key')
+      + row('⑦ 達標加領', '② ＋ ⑤ 超過 ① 就能全額領「2.餐飲加值費」「3.據點加值費」（關懷以整季核銷，看整季欄）', (k) => `<span id="careB_${k}"></span>`, 'key');
 
     document.getElementById('ltcTable').innerHTML = head
       + row('① 核定金額' + refTag, '提醒用：食材＋講師鐘點費要超過這個數字才能核銷（長照年度核定 ÷ 12 × 月數），本身不列入任何加總', (k, b) => fmt(b.ltcApproved), 'ref')
@@ -457,6 +475,26 @@
       qel.className = c; qel.innerHTML = txt;
       if (qin) qin.classList.toggle('bad', c !== 'gap-ok');
     });
+
+    // ⑦ 達標加領：業務費（不含食材）＋ 食材收據 超過核定業務費
+    colKeys().forEach(k => {
+      const el = document.getElementById(`careB_${k}`); if (!el) return;
+      const b = BUD[k];
+      const food = k === 'Q' ? qSum('care') : Number(AMT.care[k] || 0);
+      const total = b.nonFood + food;
+      const bonus = b.mealBonus + b.tierBonus;
+      if (total > b.careApproved) {
+        el.className = 'bonus-ok';
+        el.innerHTML = `✓ 可加領 ${fmt(bonus)}<span class="rng">餐飲 ${fmt(b.mealBonus)}＋據點 ${fmt(b.tierBonus)}｜合計 ${fmt(total)}</span>`;
+      } else {
+        el.className = 'bonus-no';
+        el.innerHTML = `還差 ${fmt(b.careApproved - total + 1)}<span class="rng">達標可加領 ${fmt(bonus)}｜目前 ${fmt(total)}</span>`;
+      }
+    });
+    {
+      const b = BUD.Q, total = b.nonFood + qSum('care');
+      if (total <= b.careApproved) msgs.push(`關懷整季業務費＋食材 ${fmt(total)} 元，未超過核定 ${fmt(b.careApproved)} 元，還領不到 2.餐飲加值費＋3.據點加值費共 ${fmt(b.mealBonus + b.tierBonus)} 元。`);
+    }
 
     const noExp = ms.filter(m => getCareMonthExpense(m).nonFood === 0).map(m => m + '月');
     const noLec = ms.filter(m => getLecturerMonthFee(m) === 0).map(m => m + '月');
