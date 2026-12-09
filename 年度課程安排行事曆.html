@@ -732,6 +732,22 @@
 
     .cloud-save-status { font-size: 0.78rem; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 999px; padding: 1px 9px; }
     .cloud-save-status:empty { display: none; }
+    /* 精簡標頭：年度＋月份＋輸出同一列，讓月曆多一點空間 */
+    .cal-top { padding: 6px 0 !important; margin-bottom: 6px !important; }
+    .cal-row1 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .cal-row1 .cal-title-group { flex: none; gap: 8px; }
+    .cal-row1 .panel h3.cal-title, .cal-row1 h3.cal-title { font-size: 1.02rem; white-space: nowrap; }
+    .cal-row1 .month-tabs { flex: 1 1 560px; min-width: 0; }
+    .cal-row1 .month-tab { padding: 5px 2px; font-size: 0.86rem; }
+    .cal-row1 details.tool-more { margin-left: 0; }
+    .out-box { width: auto; display: flex; flex-direction: column; gap: 6px; min-width: 150px; }
+    .out-box .btn { text-align: left; }
+    .action-row { margin: 0 0 6px 0 !important; }
+    .action-left #noInstBanner { margin: 0 !important; }
+    .action-left .sync-status { font-size: 0.74rem; }
+    #officeCalBar > * { margin: 0 !important; }
+    @media (max-width: 1100px) { .cal-row1 h3.cal-title { display: none; } }
+    @media print { .cal-row1 .month-tabs, .cal-row1 details { display: none !important; } }
     .cloud-save-status.is-err { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
     /* ===== 常用課程、計畫名稱、常用提醒清單 ===== */
     .fav-box { margin-bottom: 10px; padding: 7px 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 7px; }
@@ -761,13 +777,14 @@
 
     @media print {
       @page { size: A4 landscape; margin: 8mm; }
-      .left-dock-panel, .summary-top-box, .summary-fold, .summary-panel, .sticky-cal-nav, .batch-bar, .action-row, .cal-actions, .no-print, .add-day-btn, .btn-link-report { display: none !important; }
+      .left-dock-panel, .summary-top-box, .summary-fold, .summary-panel, .batch-bar, .action-row, .cal-actions, .no-print, .add-day-btn, .btn-link-report { display: none !important; }
       body { background: #fff !important; }
       .page-wrap, .page-wrap.left-collapsed {
         display: block !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important;
       }
       .panel { border: none !important; box-shadow: none !important; padding: 0 !important; }
       .calendar-grid thead th { position: static !important; }
+      .sticky-cal-nav { position: static !important; background: none !important; border: none !important; }
       .calendar-grid td { height: auto !important; min-height: 82px !important; break-inside: avoid; }
     }
 
@@ -907,41 +924,40 @@
 
   <!-- 右側：直接置頂顯示「各計畫日期總覽複製盒（可依計畫展開收合）」＋「1-12月行事曆」 -->
   <div class="panel">
-    <div class="cal-header-bar">
-      <div class="cal-title-group">
-        <h3 class="cal-title">年度課程安排行事曆</h3>
-        <select id="rocYearSelect" class="year-select" onchange="onYearChange()">
-          <option value="115">115 年 (2026)</option>
-          <option value="116">116 年 (2027)</option>
-          <option value="117">117 年 (2028)</option>
-        </select>
-        <span id="syncStatus" class="sync-status"></span>
-        <span id="cloudSaveStatus" class="cloud-save-status" title="計畫來源、常用課程、常用提醒、待排積木、關懷課表等設定都存在雲端"></span>
+    <!-- 精簡標頭：第一列（捲動時固定）＝年度＋1-12 月＋輸出；第二列＝待指派講師、本月提醒與排課動作 -->
+    <div class="sticky-cal-nav cal-top" id="stickyCalNav">
+      <div class="cal-row1">
+        <div class="cal-title-group">
+          <h3 class="cal-title">年度課程安排行事曆</h3>
+          <select id="rocYearSelect" class="year-select" onchange="onYearChange()">
+            <option value="115">115 年 (2026)</option>
+            <option value="116">116 年 (2027)</option>
+            <option value="117">117 年 (2028)</option>
+          </select>
+        </div>
+        <div class="month-tabs" id="monthTabs"></div>
+        <details class="tool-more no-print" id="outMore">
+          <summary class="btn btn-outline btn-sm">列印／匯出 ▾</summary>
+          <div class="tool-more-box out-box">
+            <button type="button" class="btn btn-outline btn-sm" onclick="printCalendarNow()">列印</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="downloadCalendarWordDoc()">下載 Word</button>
+            <a href="月報表套印中心.html" class="btn btn-outline btn-sm" style="text-decoration:none;">套表列印</a>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openShareManager()" title="產生唯讀連結給沒有帳號的人看這一年的行事曆，對方不能修改">分享唯讀連結</button>
+          </div>
+        </details>
       </div>
-      <div class="no-print cal-actions">
-        <button type="button" class="btn btn-outline btn-sm" onclick="printCalendarNow()">列印</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="downloadCalendarWordDoc()">下載 Word</button>
-        <a href="月報表套印中心.html" class="btn btn-outline btn-sm" style="text-decoration:none;">套表列印</a>
-        <button type="button" class="btn btn-outline btn-sm" onclick="openShareManager()" title="產生唯讀連結給沒有帳號的人看這一年的行事曆，對方不能修改">分享唯讀連結</button>
-      </div>
-    </div>
-
-    <!-- 政府辦公日曆：已匯入年份＋匯入按鈕（資料來源：行政院人事行政總處） -->
-    <div id="officeCalBar" class="no-print"></div>
-
-    <!-- 1-12 月分頁（捲動時固定置頂） -->
-    <div class="sticky-cal-nav" id="stickyCalNav">
       <div class="sticky-month-banner">
         <div>目前排課月份：<strong id="currentViewingMonthLabel">115 年 1 月</strong></div>
       </div>
-      <div class="month-tabs" id="monthTabs"></div>
     </div>
 
-    <!-- 一列工具：左邊待指派講師狀態，右邊排課動作 -->
     <div class="action-row no-print">
       <div class="action-left">
         <div id="noInstBanner"></div>
         <div id="recurringStrip"></div>
+        <button type="button" id="officeCalWarn" class="ni-chip ni-warn" style="display:none;cursor:pointer;" onclick="document.getElementById('toolMore').open = true; event.stopPropagation();" title="辦公日曆收在「更多工具」裡">辦公日曆尚未匯入</button>
+        <span id="syncStatus" class="sync-status"></span>
+        <span id="cloudSaveStatus" class="cloud-save-status" title="計畫來源、常用課程、常用提醒、待排積木、關懷課表等設定都存在雲端"></span>
       </div>
       <div class="action-btns">
         <button type="button" class="btn btn-outline btn-sm" onclick="openCareWeekdayModal()">設定關懷課表</button>
@@ -950,6 +966,10 @@
         <details class="tool-more" id="toolMore">
           <summary class="btn btn-outline btn-sm">更多工具 ▾</summary>
           <div class="tool-more-box">
+            <div class="tool-row">
+              <div class="tool-label">政府辦公日曆（判斷國定假日、補行上班）</div>
+              <div id="officeCalBar" style="width:100%;"></div>
+            </div>
             <div class="tool-row">
               <div class="tool-label">待指派講師標示</div>
               <label class="f-check" style="margin:0;"><input type="checkbox" id="flagCareFixedChk" onchange="onToggleFlagFixedCare(this.checked)"> 連「關懷常態活動」固定課也標示</label>
@@ -3009,7 +3029,9 @@
     });
     items.sort((a, b) => a.date.localeCompare(b.date));
     recurringItems = items;
-    memoItems = memos.filter(m => m.date && m.date >= fromIso && m.date <= toIso);
+    // 已完成、已刪除或日期已過的備忘不顯示（過期未完成的仍在導覽列「注意事項 → 提醒事項」裡）
+    const memoFrom = fromIso > todayIso ? fromIso : todayIso;
+    memoItems = memos.filter(m => m.date && !m.done && m.kind === 'memo' && m.date >= memoFrom && m.date <= toIso);
     renderRecurringStrip();
     renderCalendar();
   }
@@ -3044,21 +3066,21 @@
     const fmt = d => { const p = d.split('-'); return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`; };
     const rc = recurringItems.map(it => {
       const tag = it.status === 'done' ? '✓' : it.status === 'over' ? '（逾期）' : it.status === 'soon' ? '（快到了）' : '';
-      return `<a href="每日工作檢核表.html#items" class="rc-t-${it.status}" title="${escapeHtml(recurringTitle(it))}">${fmt(it.date)} ${escapeHtml(it.label)}${tag}</a>`;
+      return `<a href="注意事項.html#check:items" class="rc-t-${it.status}" title="${escapeHtml(recurringTitle(it))}">${fmt(it.date)} ${escapeHtml(it.label)}${tag}</a>`;
     }).join('、');
-    const mm = memoItems.map(m => `<a href="待辦備忘.html" class="${m.done ? 'rc-t-done' : 'rc-t-memo'}" title="待辦備忘${m.time ? '・' + escapeHtml(m.time) : ''}">${fmt(m.date)} ${escapeHtml(m.text)}${m.done ? '✓' : ''}</a>`).join('、');
+    const mm = memoItems.map(m => `<a href="注意事項.html#memo" class="${m.done ? 'rc-t-done' : 'rc-t-memo'}" title="待辦備忘${m.time ? '・' + escapeHtml(m.time) : ''}">${fmt(m.date)} ${escapeHtml(m.text)}${m.done ? '✓' : ''}</a>`).join('、');
     listEl.innerHTML = (rc ? `<b>定期：</b>${rc}` : '') + (mm ? `${rc ? '<br>' : ''}<b>備忘：</b>${mm}` : '');
     listEl.classList.toggle('open', recurringListOpen);
   }
   function recurringDayTags(isoDate) {
     return recurringItems.filter(it => it.date === isoDate).map(it =>
-      `<span class="rc-day-tag rc-${it.status}" title="${escapeHtml(recurringTitle(it))}" onclick="event.stopPropagation(); location.href='每日工作檢核表.html#items';">定期｜${escapeHtml(it.label)}</span>`
+      `<span class="rc-day-tag rc-${it.status}" title="${escapeHtml(recurringTitle(it))}" onclick="event.stopPropagation(); location.href='注意事項.html#check:items';">定期｜${escapeHtml(it.label)}</span>`
     ).join('') + memoDayTags(isoDate);
   }
   // 月曆格子只顯示待辦備忘（定期提醒在上方文字清單，避免格子太擠）
   function memoDayTags(isoDate) {
     return memoItems.filter(m => m.date === isoDate).map(m =>
-      `<span class="rc-day-tag rc-memo${m.done ? ' rc-done' : ''}" title="待辦備忘${m.time ? '・' + escapeHtml(m.time) : ''}：${escapeHtml(m.text)}｜點一下查看" onclick="event.stopPropagation(); location.href='待辦備忘.html';">備忘｜${escapeHtml(m.text)}</span>`
+      `<span class="rc-day-tag rc-memo${m.done ? ' rc-done' : ''}" title="待辦備忘${m.time ? '・' + escapeHtml(m.time) : ''}：${escapeHtml(m.text)}｜點一下查看" onclick="event.stopPropagation(); location.href='注意事項.html#memo';">備忘｜${escapeHtml(m.text)}</span>`
     ).join('');
   }
 
@@ -3072,9 +3094,16 @@
     });
   }
   window.addEventListener('lz-nav-ready', () => updateStickyOffsets());
+  // 辦公日曆收進「更多工具」後：還沒匯入時在第二列顯示紅色提示，點了直接打開
+  (function watchOfficeCal() {
+    const bar = document.getElementById('officeCalBar'), warn = document.getElementById('officeCalWarn');
+    if (!bar || !warn || !window.MutationObserver) return;
+    const upd = () => { warn.style.display = /尚未匯入/.test(bar.textContent || '') ? '' : 'none'; };
+    new MutationObserver(upd).observe(bar, { childList: true, subtree: true, characterData: true });
+    upd();
+  })();
   document.addEventListener('click', (e) => {
-    const d = document.getElementById('toolMore');
-    if (d && d.open && !d.contains(e.target)) d.open = false;
+    document.querySelectorAll('details.tool-more').forEach(d => { if (d.open && !d.contains(e.target)) d.open = false; });
   });
 
   function renderMonthTabs() {
