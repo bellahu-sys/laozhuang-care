@@ -21,7 +21,7 @@
   try { IN_FRAME = window.self !== window.top; } catch (e) { IN_FRAME = true; }
   /* ===== 全站畫面縮放（預設 80%，像瀏覽器按 Ctrl＋－ 兩次） =====
    * 只改 LZ_ZOOM 這個數字：0.8＝80%、0.9＝90%、1＝100%。列印不受影響。
-   * 放在注意事項.html 分頁裡的頁面跟著外層一起縮放，不再重複縮小 */
+   * 放在注意事項.html 分頁裡的頁面：外層縮放有帶進來就不再縮；沒帶進來（部分瀏覽器）由下方 fixFrameZoom 自動補上 */
   var LZ_ZOOM = 0.8;
   try { var zz = parseFloat(localStorage.getItem('lz_zoom')); if (zz >= 0.5 && zz <= 1.5) LZ_ZOOM = zz; } catch (e) {}
   if (!IN_FRAME && LZ_ZOOM !== 1) {
@@ -31,6 +31,29 @@
     (document.head || document.documentElement).appendChild(zs);
   }
   window.LZ_ZOOM = IN_FRAME ? 1 : LZ_ZOOM;
+
+  /* 放在注意事項.html 分頁（iframe）裡：檢查外層的縮放有沒有真的套到這一頁。
+   * 新版 Chrome 會把外層 80% 帶進分頁；部分瀏覽器（較舊版 Chrome／Edge 等）不會，分頁就停在 100%。
+   * 做法：比較「這一頁」和「外層」的 devicePixelRatio，算出實際縮放，不足的部分由這一頁自己補上，不會重複縮小。 */
+  if (IN_FRAME && LZ_ZOOM !== 1) {
+    var fixFrameZoom = function () {
+      try {
+        var pr = window.parent.devicePixelRatio, sr = window.devicePixelRatio;
+        if (!pr || !sr) return;
+        var old = document.getElementById('lz-zoom-style');
+        var cur = old ? (parseFloat(old.getAttribute('data-z')) || 1) : 1;   // 這一頁自己已補上的縮放
+        var got = sr / pr;                                                  // 從外層帶進來的縮放（本頁自己的 zoom 不影響這個值）
+        var need = LZ_ZOOM / got;
+        if (Math.abs(need - 1) < 0.03) need = 1;
+        if (Math.abs(need - cur) < 0.03) return;
+        if (!old) { old = document.createElement('style'); old.id = 'lz-zoom-style'; (document.head || document.documentElement).appendChild(old); }
+        old.setAttribute('data-z', String(need));
+        old.textContent = need === 1 ? '' : '@media screen{html{zoom:' + need + '}}';
+      } catch (e) {}   // 不同網域時無法讀外層，維持原狀
+    };
+    fixFrameZoom();
+    window.addEventListener('load', fixFrameZoom);
+  }
 
   if (IN_FRAME) {
     var frameInit = function () {
