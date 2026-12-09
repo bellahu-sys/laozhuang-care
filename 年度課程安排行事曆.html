@@ -563,6 +563,14 @@
     .summary-panel { margin-top: 14px; border: 1px solid #99f6e4; border-radius: 8px; background: #f0fdfa; padding: 8px 10px; }
     .summary-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
     .summary-head-title { font-weight: bold; color: #115e59; font-size: 0.95rem; }
+    /* 預設收合，節省版面 */
+    details.summary-panel > summary.summary-toggle { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 2px 2px; user-select: none; }
+    details.summary-panel > summary.summary-toggle::-webkit-details-marker { display: none; }
+    details.summary-panel > summary.summary-toggle::before { content: '▸'; color: #115e59; font-size: 0.85rem; width: 12px; }
+    details.summary-panel[open] > summary.summary-toggle::before { content: '▾'; }
+    details.summary-panel[open] > summary.summary-toggle { margin-bottom: 6px; }
+    .summary-toggle-hint { font-size: 0.8rem; color: #64748b; }
+    details.summary-panel:not([open]) { padding: 6px 10px; }
     #scheduleSummaryContainer { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 6px; align-items: start; }
     .plan-row {
       display: grid; grid-template-columns: 118px 1fr; gap: 8px; align-items: start;
@@ -1008,9 +1016,12 @@
     </table>
 
     <!-- 各計畫課程排定日期總覽（直接展開，依計畫一列一列排，可直接複製日期） -->
-    <section class="summary-panel" id="summaryPanel">
-      <div class="summary-head">
+    <details class="summary-panel" id="summaryPanel">
+      <summary class="summary-toggle">
         <span class="summary-head-title">各計畫課程排定日期</span>
+        <span class="summary-toggle-hint" id="summaryToggleHint">點一下展開（核銷複製日期用）</span>
+      </summary>
+      <div class="summary-head">
         <div class="summary-top-controls">
           <select id="summaryPlanFilter" style="width:auto; padding:4px 8px; font-size:0.84rem;" onchange="renderScheduleSummary()">
             <option value="ALL">全部計畫</option>
@@ -1038,7 +1049,7 @@
         </div>
       </div>
       <div id="scheduleSummaryContainer"></div>
-    </section>
+    </details>
   </div>
 </div>
 
@@ -3438,6 +3449,12 @@
     const last = fmtMD(allDates[allDates.length - 1]);
     return first === last ? first : `${first}-${last}`;
   }
+
+  // 「各計畫課程排定日期」預設收合；展開時提示改成「點一下收合」
+  document.addEventListener('DOMContentLoaded', () => {
+    const d = document.getElementById('summaryPanel'), h = document.getElementById('summaryToggleHint');
+    if (d && h) d.addEventListener('toggle', () => { h.textContent = d.open ? '點一下收合' : '點一下展開（核銷複製日期用）'; });
+  });
 
   function renderScheduleSummary() {
     const planFilter = document.getElementById('summaryPlanFilter').value;
