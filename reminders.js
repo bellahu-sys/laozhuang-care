@@ -790,14 +790,8 @@
             (leftover.length ? '。另有 ' + leftover.length + ' 項之前排的還沒做完' : ''),
           goLabel: '打開今天安排', go: function () { location.href = MEMO_PAGE; }
         });
-      } else if (tasks.length) {
-        items.push({
-          key: 'plan:none:' + tISO, kind: 'plan', level: 'soon', sort: 0,
-          title: '今天還沒安排工作順序（工作清單有 ' + tasks.length + ' 項沒做完）',
-          detail: (leftover.length ? '其中 ' + leftover.length + ' 項是之前排了還沒做完的。' : '') + '到「待辦備忘」挑出今天要先做的幾項。',
-          goLabel: '去安排今天', go: function () { location.href = MEMO_PAGE; }
-        });
       }
+      // 今天還沒安排工作順序：不提醒（避免提醒視窗太亂）
       memos.forEach(function (m) {
         if (m.kind !== 'memo' || !m.date) return;
         var due = memoIsDue(m);
@@ -1361,7 +1355,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
-    version: '20261209b',
+    version: '20261209c',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,
