@@ -109,6 +109,15 @@
 
     .due-sec { font-size: 0.82rem; font-weight: bold; color: #475569; margin: 10px 0 6px 0; }
     .due-sec:first-child { margin-top: 0; }
+    #dueCard { display: none; }
+    .moved-note { font-size: .86rem; color: #64748b; line-height: 1.7; }
+    .moved-note a { font-weight: bold; }
+    /* ?view=due：只顯示定期工作到期／逾期（嵌在待辦備忘裡） */
+    body.only-due { background: transparent !important; }
+    body.only-due > *:not(#dueOnly) { display: none !important; }
+    body.only-due #dueCard { display: block; margin: 0; box-shadow: none; border: none; background: transparent; padding: 0; }
+    body.only-due #dueCard > .card-title { display: none; }
+    body.only-due .container { margin: 0; }
     .due-row { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border: 1px solid #e2e8f0; border-radius: 7px; margin-bottom: 6px; background: #fff; }
     .due-row.over { background: #fff1f2; border-color: #fecdd3; }
     .due-row.today { background: #fffbeb; border-color: #fde68a; }
@@ -372,17 +381,13 @@
         <div id="todayList"></div>
       </div>
       <div>
-        <div class="card" style="border-left:5px solid #b45309;">
-          <h2 class="card-title"><span>今天安排與備忘 <small>只做一次的事</small></span>
-            <span class="title-acts no-print">
-              <button type="button" class="btn btn-accent btn-sm" onclick="remWhenReady(R => R.openMemo({ date: currentDateStr }))">＋ 備忘</button>
-              <a href="注意事項.html#memo" target="_top" style="font-size:0.82rem;color:#475569;">安排今天／工作清單</a>
-            </span>
-          </h2>
-          <div id="memoTodo"><div class="muted" style="font-size:0.84rem;">讀取中…</div></div>
+        <div class="card moved-note no-print">
+          今天安排、到期提醒，以及每月、每年、週期工作的到期／逾期，都移到
+          <a href="注意事項.html#memo" target="_top">待辦備忘</a>：工作在「工作清單」分頁，到期的在「到期提醒」分頁。
         </div>
-        <div class="card">
-          <h2 class="card-title"><span>近期到期／逾期</span><small>每月、每年、週期工作</small></h2>
+        <!-- 定期工作的到期／逾期：只在「待辦備忘 → 到期提醒」裡顯示（以 ?view=due 嵌入） -->
+        <div class="card" id="dueCard">
+          <h2 class="card-title"><span>定期工作到期／逾期</span><small>每月、每季、每年、週期工作；勾選＝完成</small></h2>
           <div id="dueList"></div>
         </div>
         <div class="card">
@@ -2366,6 +2371,18 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   });
 
   // ===== 初始化 =====
+  // 嵌在「待辦備忘 → 到期提醒」時，只留定期工作到期／逾期這一塊
+  (function onlyDueMode() {
+    if (new URLSearchParams(location.search).get('view') !== 'due') return;
+    const card = document.getElementById('dueCard');
+    if (!card) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'dueOnly';
+    wrap.appendChild(card);
+    document.body.insertBefore(wrap, document.body.firstChild);
+    document.body.classList.add('only-due');
+  })();
+
   (async function init() {
     initSupabase();
     updateTabsHeight();

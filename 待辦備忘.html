@@ -88,6 +88,7 @@
     /* 依上方分頁只顯示該類：工作清單／到期提醒／靈感 */
     .view { display: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
     .view.on { display: grid; }
+    .due-panel { grid-column: 1 / -1; }
     #viewIdea .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     @media (max-width: 860px) { .view { grid-template-columns: 1fr; } #viewIdea .list { grid-template-columns: 1fr; } }
     .col-stack { display: flex; flex-direction: column; gap: 14px; }
@@ -233,6 +234,11 @@
       <div class="panel-head"><span class="panel-title">之後的到期提醒 <small>指定日期才跳出</small></span><span class="count" id="memoCount"></span></div>
       <div id="memoBox" class="list"><div class="empty">讀取中…</div></div>
     </section>
+    <section class="panel p-memo due-panel">
+      <div class="panel-head"><span class="panel-title">定期工作到期／逾期 <small>每月、每季、每年、週期工作（在每日工作檢核表「四、工作事項表」設定）</small></span>
+        <a class="count" href="注意事項.html#check:items" target="_top" style="text-decoration:none;">設定工作事項</a></div>
+      <iframe id="dueFrame" title="定期工作到期／逾期" style="width:100%;border:0;height:120px;display:block;background:transparent;"></iframe>
+    </section>
   </div>
 
   <!-- 靈感 -->
@@ -304,11 +310,24 @@
     w.style.display = show ? '' : 'none';
     if (show) { autosize(document.getElementById('mDetail')); if (force === undefined) document.getElementById('mDetail').focus(); }
   }
+  // 定期工作到期／逾期：直接用每日工作檢核表的計算與勾選（嵌入 ?view=due），高度跟著內容
+  function loadDueFrame() {
+    const f = document.getElementById('dueFrame');
+    if (!f || f.dataset.loaded) return;
+    f.dataset.loaded = '1';
+    f.addEventListener('load', () => {
+      const fit = () => { try { f.style.height = Math.max(80, f.contentDocument.documentElement.scrollHeight) + 'px'; } catch (e) {} };
+      fit();
+      try { new ResizeObserver(fit).observe(f.contentDocument.body); } catch (e) { setInterval(fit, 1000); }
+    });
+    f.src = '每日工作檢核表.html?view=due';
+  }
   function setKind(k) {
     kind = (k === 'memo' || k === 'idea') ? k : 'task';
     try { sessionStorage.setItem('lz_memo_view', kind); } catch (e) {}
     Object.keys(VIEW).forEach(x => document.getElementById(VIEW[x]).classList.toggle('on', x === kind));
     if (kind !== 'task') toggleDetail(false);
+    if (kind === 'memo') loadDueFrame();
     if (memos.length || document.getElementById('doneBox').dataset.ready) renderDone();
     document.querySelectorAll('#kindSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
     document.getElementById('addCard').dataset.kind = kind;
