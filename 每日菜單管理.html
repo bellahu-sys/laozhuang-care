@@ -71,6 +71,14 @@
     table.bud th.q,table.bud td.q{border-left:2px solid rgba(0,0,0,.15)}
     table.bud tr.key td{font-weight:bold}
     table.bud tr.calc td{font-size:.8rem;color:var(--sub);font-weight:normal}
+    /* 明細列預設收合（只是②的組成，不另外加總） */
+    table.bud tr.calc{display:none}
+    table.bud.show-detail tr.calc{display:table-row}
+    .detail-btn{margin-left:.4rem;font-size:.76rem;padding:.05rem .45rem;font-weight:normal}
+    /* ① 核定金額：僅供提醒的參考列 */
+    table.bud tr.ref td{color:var(--sub);background:repeating-linear-gradient(135deg,rgba(255,255,255,.35) 0 8px,rgba(255,255,255,0) 8px 16px)}
+    table.bud tr.ref td.n{font-weight:normal}
+    .ref-tag{display:inline-block;margin-left:.4rem;padding:.05rem .5rem;border-radius:999px;font-size:.74rem;font-weight:bold;background:#f3e3c3;color:#7a4e1f;border:1px solid #dcc08f;white-space:nowrap}
     table.bud input{width:6.5rem;text-align:right;font-weight:bold;background:#fffdf6}
     table.bud input.bad{border-color:var(--bad);color:var(--bad)}
     .rng{display:block;font-size:.74rem;color:var(--sub);font-weight:normal}
@@ -329,6 +337,15 @@
   }
   function qSum(kind) { return quarterMonths().reduce((s, m) => s + Number(AMT[kind][m] || 0), 0); }
 
+  // ② 的明細（水電瓦斯網路電話、臨時人員酬勞）預設收合，避免和 ② 重複加總
+  let showCareDetail = false;
+  function toggleCareDetail() {
+    showCareDetail = !showCareDetail;
+    const t = document.getElementById('careTable');
+    t.classList.toggle('show-detail', showCareDetail);
+    t.querySelectorAll('.detail-btn').forEach(b => { b.textContent = showCareDetail ? '收合明細' : '展開明細'; });
+  }
+
   function buildTables() {
     const keys = colKeys(), cur = selMonth();
     const cls = k => (k === cur ? 'cur' : '') + (k === 'Q' ? ' q' : '');
@@ -346,9 +363,11 @@
     };
     const status = kind => (k) => `<span id="${kind}S_${k}"></span>`;
 
+    const refTag = '<span class="ref-tag">僅供提醒・不是核銷金額</span>';
+    const detailBtn = `<button type="button" class="detail-btn" onclick="toggleCareDetail()">${showCareDetail ? '收合明細' : '展開明細'}</button>`;
     document.getElementById('careTable').innerHTML = head
-      + row('① 核定業務費', '關懷每季核銷統計 核定設定 ÷ 12 × 月數', (k, b) => fmt(b.careApproved))
-      + row('② 已登錄業務費（不含食材）', '每月業務費記錄（瓦斯、網路、電話、電、水）＋ 臨時人員時數記錄', (k, b) => fmt(b.nonFood))
+      + row('① 核定業務費' + refTag, '提醒用：食材＋業務費要超過這個數字才能核銷（關懷每季核銷統計 核定設定 ÷ 12 × 月數），本身不列入任何加總', (k, b) => fmt(b.careApproved), 'ref')
+      + row('② 已登錄業務費（不含食材）' + detailBtn, '每月業務費記錄（瓦斯、網路、電話、電、水）＋ 臨時人員時數記錄；明細只是②的組成，不另外加總', (k, b) => fmt(b.nonFood))
       + row('　其中 水電瓦斯網路電話', '每月業務費記錄', (k, b) => fmt(b.utilities), 'calc')
       + row('　其中 臨時人員酬勞', '臨時人員時數記錄（天數×時數×時薪）', (k, b) => fmt(b.tempFee), 'calc')
       + row('③ 食材收據可開範圍', '整季：① − ② ＋ 1 起，最多再超出「每月可超出 × 3」', range('care'), 'key')
@@ -357,12 +376,13 @@
       + row('⑥ 還要開', '⑤ − ④；整季欄檢查是否落在 ③ 範圍', status('care'), 'key');
 
     document.getElementById('ltcTable').innerHTML = head
-      + row('① 核定金額', '設定的長照年度核定 ÷ 12 × 月數', (k, b) => fmt(b.ltcApproved))
+      + row('① 核定金額' + refTag, '提醒用：食材＋講師鐘點費要超過這個數字才能核銷（長照年度核定 ÷ 12 × 月數），本身不列入任何加總', (k, b) => fmt(b.ltcApproved), 'ref')
       + row('② 已登錄長照講師鐘點費', '講師鐘點費核銷（長照核銷，需按「儲存至資料庫」）', (k, b) => fmt(b.lecturer))
       + row('③ 食材收據可開範圍', '① − ② ＋ 1 起，最多再超出「每月可超出 × 月數」', range('ltc'), 'key')
       + row('⑤ 每月食材收據金額', '依各月缺口比例分配整季目標', amt('ltc'), 'key')
       + row('⑥ 檢查', '整季欄檢查是否落在 ③ 範圍；各月對照單月範圍', status('ltc'), 'key');
 
+    document.getElementById('careTable').classList.toggle('show-detail', showCareDetail);
     document.getElementById('aiBtns').innerHTML = keys.map(k =>
       `<button class="${k === cur ? 'btn-pri' : ''}" onclick="copyAIPrompt(${k === 'Q' ? "'Q'" : k})">${k === 'Q' ? '整季 3 個月' : k + ' 月'}</button>`).join('');
     const q = quarterMonths();
