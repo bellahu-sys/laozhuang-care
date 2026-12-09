@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="伯公計畫申請.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>伯公計畫申請 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #dfe5eb; --paper: #eaeff3; --card: #f4f7f9;
+      --line: #cfd8e1; --line-soft: #dde4eb; --grid: #c9d3dc;
+      --ink: #23303d; --ink-soft: #4a5866; --muted: #7c8a98;
+      --navy: #3b5f80; --navy-deep: #2f4d69; --cream: #f5ecd9;
+      --accent: #b0646e; --accent-dark: #86434d; --accent-bg: #f9eff0; --accent-border: #ecd4d7;
+      --ai: #6b5ca5; --ai-dark: #4f4382; --ai-bg: #f1eef9;
+      --ok: #3f7a5f; --bad: #a14450; --warn: #a0652a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); }
+    .container { max-width: 1360px; margin: 14px auto 60px auto; padding: 0 16px; }
+
+    .page-card { background: var(--paper); border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 14px; padding: 12px 20px; margin-bottom: 12px; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .page-title { margin: 0; font-size: 1.3rem; color: var(--accent-dark); letter-spacing: .06em; }
+    .page-sub { margin: 6px 0 0 0; font-size: .86rem; color: var(--ink-soft); line-height: 1.7; }
+    .status-msg { font-size: .84rem; font-weight: bold; }
+    .status-ok { color: var(--ok); } .status-warn { color: var(--warn); } .status-err { color: var(--bad); }
+
+    .btn { padding: 6px 13px; border-radius: 999px; border: 1px solid transparent; font-size: .86rem; font-weight: bold; cursor: pointer; font-family: inherit; white-space: nowrap; }
+    .btn-primary { background: var(--navy); color: #fff; } .btn-primary:hover { background: var(--navy-deep); }
+    .btn-accent { background: var(--accent); color: #fff; } .btn-accent:hover { background: var(--accent-dark); }
+    .btn-ai { background: var(--ai); color: #fff; } .btn-ai:hover { background: var(--ai-dark); }
+    .btn-outline { background: var(--card); color: var(--ink-soft); border-color: var(--line); } .btn-outline:hover { border-color: var(--navy); color: var(--navy-deep); }
+    .btn-sm { padding: 3px 10px; font-size: .8rem; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .hint { font-size: .8rem; color: var(--muted); line-height: 1.6; }
+    select { padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; font-size: .92rem; background: #f8fafb; color: var(--ink); font-family: inherit; }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+    .toolbar .lbl { font-size: .88rem; font-weight: bold; color: var(--ink-soft); }
+    .toolbar .right { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+
+    .banner { display: none; background: #fbf5e8; border: 1px solid #e6d2ac; border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; color: #6e4e22; font-size: .9rem; line-height: 1.7; }
+    .banner.show { display: block; }
+    .banner .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+    .sec { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-bottom: 14px; }
+    .sec-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-bottom: 2px solid var(--accent); padding-bottom: 8px; margin-bottom: 10px; }
+    .sec-head h2 { margin: 0; font-size: 1.08rem; color: var(--accent-dark); letter-spacing: .06em; }
+    .sec-head .right { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+
+    /* 封面資料：兩欄表格 */
+    table.kv { width: 100%; border-collapse: collapse; font-size: .92rem; }
+    table.kv th, table.kv td { border: 1px solid var(--grid); padding: 0; vertical-align: middle; }
+    table.kv th { background: #d3dce5; font-weight: bold; text-align: left; padding: 6px 10px; width: 9rem; font-size: .86rem; color: var(--ink-soft); }
+    table.kv td { background: var(--card); }
+
+    /* 課程表（像 Excel 直接輸入） */
+    .sheet-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+    table.sheet { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .92rem; min-width: 1050px; }
+    .sheet th, .sheet td { border: 1px solid var(--grid); vertical-align: top; }
+    .sheet thead th { background: #d3dce5; color: var(--ink); font-size: .84rem; padding: 7px 6px; text-align: center; }
+    .sheet td { background: var(--card); padding: 0; }
+    .sheet td.no { text-align: center; color: var(--accent-dark); font-weight: bold; font-size: .88rem; padding-top: 8px; background: #e6ecf1; }
+    .sheet td.act { padding: 5px 6px; text-align: center; }
+    .sheet td.act .btn { margin: 2px 0; display: block; width: 100%; }
+    .sheet tr.ai-pending td { background: var(--ai-bg); }
+
+    .cell { display: block; width: 100%; border: 2px solid transparent; background: transparent; color: var(--ink); font-family: inherit; font-size: .92rem; line-height: 1.55; padding: 5px 7px; resize: none; overflow: hidden; min-height: 34px; border-radius: 0; }
+    .cell:hover { background: #fbfcfd; }
+    .cell:focus { outline: none; border-color: var(--navy); background: #fff; }
+    .cell.center { text-align: center; }
+    .cell.content { color: var(--ink-soft); }
+    .cell.content:placeholder-shown { background: #fbf3f4; }
+    .budget-cell { display: flex; align-items: center; gap: 4px; padding-right: 8px; }
+    .budget-cell .cell { width: 9rem; text-align: right; font-weight: bold; }
+    .note-red .cell { color: #b03030; }
+
+    .add-row { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+    /* AI 規則 */
+    details.ai-rules { background: var(--ai-bg); border: 1px solid #d7cfee; border-radius: 12px; padding: 8px 14px; margin-bottom: 14px; }
+    details.ai-rules > summary { cursor: pointer; font-weight: bold; color: var(--ai-dark); font-size: .92rem; }
+    details.ai-rules textarea { width: 100%; min-height: 150px; margin-top: 8px; border: 1px solid #d7cfee; border-radius: 8px; padding: 8px 10px; font-family: inherit; font-size: .88rem; line-height: 1.6; background: #fff; }
+
+    /* AI 視窗 */
+    .modal-ov { display: none; position: fixed; inset: 0; background: rgba(35,48,61,.45); z-index: 1300; align-items: flex-start; justify-content: center; padding: 50px 14px 20px; overflow-y: auto; }
+    .modal-ov.open { display: flex; }
+    .modal { background: var(--paper); border-radius: 16px; width: 100%; max-width: 780px; box-shadow: 0 18px 40px rgba(35,48,61,.28); overflow: hidden; border: 1px solid var(--line); }
+    .modal-head { background: var(--ai); color: #fff; padding: 12px 18px; font-weight: bold; letter-spacing: .04em; }
+    .modal-body { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+    .step { font-weight: bold; color: var(--ai-dark); font-size: .92rem; }
+    .modal-body textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-family: inherit; font-size: .86rem; line-height: 1.6; background: #fff; }
+    #aiPrompt { min-height: 190px; background: #f8fafb; color: var(--ink-soft); }
+    #aiAnswer { min-height: 110px; }
+    .modal-body input[type=text] { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-family: inherit; font-size: .9rem; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 18px 14px; flex-wrap: wrap; }
+    .row-flex { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    @media print { .no-print { display: none !important; } }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="page-card">
+    <div class="page-header">
+      <h1 class="page-title">伯公計畫申請</h1>
+      <span id="cloudStatus" class="status-msg status-warn">正在連線雲端資料庫...</span>
+    </div>
+    <p class="page-sub">客委會「伯公照護站」細部執行計畫：每個年度一份，直接在表格裡打字，停下來就自動存雲端。
+      課程名稱決定好後，按該列的「AI 寫概述」，把指令貼給 Gemini 或 Claude，再把回覆貼回來就會填進「課程內容(概述)」。</p>
+    <div class="toolbar">
+      <span class="lbl">年度</span>
+      <select id="yearSel" onchange="loadYear()"></select>
+      <span class="hint" id="yearHint"></span>
+      <div class="right">
+        <button type="button" class="btn btn-ai btn-sm" onclick="openAi('batch', 'all')">AI 一次寫完所有空白概述</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="downloadWord()">下載 Word</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="printPlan()">列印</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="saveAsTemplate()" title="之後新增年度時，可用這一年當範本">設為預設範本</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="banner" id="newYearBanner"></div>
+
+  <details class="ai-rules no-print" id="aiRulesBox">
+    <summary>AI 撰寫規則（給 AI 的寫作要求，可修改，所有年度共用）</summary>
+    <textarea id="aiRules" oninput="onRulesInput()"></textarea>
+    <div class="row-flex" style="margin-top:6px;">
+      <button type="button" class="btn btn-outline btn-sm" onclick="resetRules()">還原預設規則</button>
+      <span class="hint">AI 會參考：這裡的規則、課程名稱與講師、同一類已寫好的概述（含 115 年範本）當範例。</span>
+    </div>
+  </details>
+
+  <!-- 封面 -->
+  <div class="sec">
+    <div class="sec-head"><h2>封面資料</h2></div>
+    <table class="kv"><tbody id="coverBody"></tbody></table>
+  </div>
+
+  <!-- 客家文化活動費 -->
+  <div class="sec" id="secA"></div>
+
+  <!-- 老幼同樂活動費 -->
+  <div class="sec" id="secB"></div>
+</div>
+
+<!-- AI 寫概述 -->
+<div class="modal-ov" id="aiModal">
+  <div class="modal">
+    <div class="modal-head" id="aiTitle">AI 寫課程內容(概述)</div>
+    <div class="modal-body">
+      <div id="aiEmphasisRow">
+        <div class="step">這堂想強調的重點（選填，例如：讓長輩自己動手搓、介紹典故）</div>
+        <input type="text" id="aiEmphasis" oninput="buildAiPrompt()" placeholder="沒有就留白">
+      </div>
+      <div id="aiScopeRow" class="row-flex" style="display:none;">
+        <label><input type="checkbox" id="aiRewrite" onchange="buildAiPrompt()"> 已有概述的也重寫</label>
+        <span class="hint" id="aiScopeHint"></span>
+      </div>
+      <div class="step">① 複製指令，貼到 AI 對話框</div>
+      <textarea id="aiPrompt" readonly></textarea>
+      <div class="row-flex">
+        <button type="button" class="btn btn-ai btn-sm" onclick="copyAiPrompt()">複製指令</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="window.open('https://gemini.google.com/app', '_blank')">開啟 Gemini</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="window.open('https://claude.ai/new', '_blank')">開啟 Claude</button>
+      </div>
+      <div class="step">② 把 AI 的回覆整段貼在這裡</div>
+      <textarea id="aiAnswer" placeholder="貼上 AI 的回覆…"></textarea>
+      <div class="hint" id="aiAnswerHint"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-outline btn-sm" onclick="closeAi()">取消</button>
+      <button type="button" class="btn btn-ai btn-sm" onclick="applyAi()">③ 填進表格</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* ===== 儲存位置：daily_work_checklists（不用另外建資料表）
+   * 各年度：roc_year = 年度, scope_type = 'bogong_plan', scope_key = 'plan'
+   * 預設範本：roc_year = 0, scope_key = 'template'；AI 規則：roc_year = 0, scope_key = 'ai_rules' */
+  const TABLE = 'daily_work_checklists';
+  const SCOPE = 'bogong_plan';
+
+  /* ===== 115 年度細部執行計畫（上傳的 Word 檔，作為內建預設範本） ===== */
+  const TEMPLATE_115 = {
+    cover: {
+      unit: '苗栗縣卓蘭鎮老庄社區發展協會', chairman: '詹秉憲', director: '劉明光', accountant: '詹淑貞',
+      handler: '彭筱薇', contact: '彭筱薇', phone: '04-25895602', month: '03', day: '17'
+    },
+    A: {
+      title: '客家文化活動費', budget: '90000', note: '注意：若有請領講師費者，必須填寫講師姓名並檢附相關專業證明',
+      place: '苗栗縣卓蘭鎮老庄社區發展協會', addr: '苗栗縣卓蘭鎮老庄里信義路15號',
+      rows: [
+        ['客家美食-發糕', '吳貴英', '07月14日', '介紹客家米食文化，食材認識、料理示範、學員實作、品嚐分享，結合客家文化與飲食。'],
+        ['客家美食-客家湯圓', '吳貴英', '07月21日', '介紹客家湯圓典故，食材準備、適合讓長輩自己搓，增加互相合作的樂趣。'],
+        ['客家美食-豬籠粄', '吳貴英', '07月28日', '介紹豬籠粄作為客家傳統米食，因外形像裝豬仔的籠子而得名，讓長輩學習塑形（似豬籠狀）實作。'],
+        ['客家美食-客家筍包', '吳貴英', '08月04日', '簡述客家筍包，融合Q彈外皮製作與加入客家風味內餡，在一同分工製作與享用。'],
+        ['客家美食-南瓜粄', '吳貴英', '08月11日', '課程通常包含從南瓜處理到成品蒸製的完整DIY體驗，融合客家傳統美食文化與友善農作教學。'],
+        ['客家美食-客家三角圓', '詹細珍', '08月18日', '客家三角圓課程包含手作體驗、製作立體三角造型，及學習如何烹煮出Q軟適中、不易破的三角圓。'],
+        ['客家美食-客家菜頭粄', '詹細珍', '08月25日', '課程核心包含傳統客家米食製作，用在來米融合白蘿蔔，結合客家米食文化與飲食。'],
+        ['客家美食-高麗菜水餃', '詹細珍', '09月01日', '介紹水餃食材準備及配料，認識水餃皮特性及烹煮技術，目標是製作出口感紮實、多汁且不易破皮水餃。'],
+        ['客家美食-草仔粿', '詹細珍', '09月08日', '融合傳統米食文化及食農教育，認識艾草，加入創意變化，做出傳統鹹甜口味，老少咸宜。'],
+        ['客家美食-客家芋粿', '詹細珍', '09月15日', '芋粿是經典的客家米食，特色是芋香濃郁、口感綿密，通常蒸好後可直接吃，或切片煎至兩面金黃食用，風味極佳。']
+      ].map(r => ({ name: r[0], teacher: r[1], date: r[2], time: '09:00-11:00', hours: '2', content: r[3] }))
+    },
+    B: {
+      title: '「老幼同樂」活動費', budget: '30000', note: '注意：老幼同樂講師必須為站點長者擔任',
+      place: '苗栗縣卓蘭鎮老庄社區發展協會', addr: '苗栗縣卓蘭鎮老庄里信義路15號',
+      rows: [
+        ['客家文化互動\n客語日常用語', '詹益誠', '07月01日', '課程旨在透過社區長輩體驗傳承客家精神，課程包含「食、著、歇、行、問候」等實用詞彙，內容生動有趣且融入客家傳統文化。'],
+        ['客家文化互動\n客語繪本', '詹益誠', '07月08日', '透過社區長輩生動故事分享激發小朋友對客家文化的興趣，提升客語詞彙與生活用語應用能力。'],
+        ['客家文化互動\n客語童話故事', '詹益誠', '07月15日', '社區長輩融入客家生活用語與文化意涵，透過故事互動，提升兒童客語表達力與文化認同。'],
+        ['客家文化互動\n學習客語歌謠', '詹益誠', '07月22日', '社區長輩與小朋友一起在客語童謠唱跳中，享受音樂的律動，更貼近老幼同樂初衷。'],
+        ['客家文化互動\n客語節慶教學', '詹益誠', '07月29日', '社區長輩與小朋友一起在客語節慶教學，更了解客家文化傳承與生活式息息相關。'],
+        ['手作DIY', '鄧美續', '08月05日', '透過社區長輩與小朋友一起手作，在互相幫忙合作增進情感交流。'],
+        ['手作DIY', '鄧美續', '08月06日', '社區長輩與小朋友一起手作，訓練手部精細動作與創造力。'],
+        ['手作DIY', '鄧美續', '08月12日', '藉由簡單手作課程讓長輩與小朋友一起完成作品，增加交流與樂趣。'],
+        ['手作DIY', '鄧美續', '08月19日', '透過手作增加提升社區長輩與小朋友成就感與參與感。'],
+        ['手作DIY', '鄧美續', '08月26日', '透過手作營造社區長輩與小朋友有祖孫互動的感覺，當中分享創作與想法。']
+      ].map(r => ({ name: r[0], school: 'E學園', elder: r[1], date: r[2], time: '09:00-11:00', hours: '2', content: r[3] }))
+    }
+  };
+
+  const DEFAULT_RULES = `1. 每堂 35～60 字，寫成一段完整的句子，不分點、不加標題、不加引號。
+2. 寫出這堂課「做什麼、怎麼進行、帶給長輩什麼」：例如介紹典故或食材、示範與實作、分工合作、品嚐分享、文化傳承。
+3. 伯公照護站是客家委員會的計畫，內容要自然融入客家文化（客家米食、客語、節慶、傳統技藝等）。
+4. 「老幼同樂」的課程要寫出「社區長輩與小朋友一起」進行，強調祖孫互動、交流與傳承；老幼同樂講師是站點長者。
+5. 以長輩能做到的活動為主，語氣正面，不寫缺點、不誇大、不提價格。
+6. 同一系列的各堂（例如同一位講師的連續課程）寫法要有變化，不要每堂都用一樣的開頭與句型。
+7. 使用台灣慣用的繁體中文。`;
+
+  let sb = null, curYear = 0, plan = null, saved = false, template = null, rules = DEFAULT_RULES;
+  let saveTimer = null, rulesTimer = null;
+
+  /* ---------- 工具 ---------- */
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function setStatus(text, type) {
+    const el = document.getElementById('cloudStatus');
+    el.textContent = text;
+    el.className = 'status-msg ' + (type === 'err' ? 'status-err' : type === 'warn' ? 'status-warn' : 'status-ok');
+  }
+  function hhmm() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function copyText(text, okMsg) {
+    const done = () => setStatus(okMsg || '已複製', 'ok');
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+  function fallbackCopy(text, done) {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { alert('無法自動複製，請手動選取'); }
+    ta.remove();
+  }
+  function autosize(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 4) + 'px'; }
+  function hoursOf(time) {
+    const m = String(time || '').match(/(\d{1,2}):(\d{2})\s*[-~～－]\s*(\d{1,2}):(\d{2})/);
+    if (!m) return '';
+    const h = ((+m[3]) * 60 + (+m[4]) - (+m[1]) * 60 - (+m[2])) / 60;
+    return h > 0 ? String(Math.round(h * 10) / 10) : '';
+  }
+
+  /* ---------- 年度資料 ---------- */
+  function planFromTemplate(src, year, keepDates) {
+    const p = clone(src);
+    p.year = year;
+    ['A', 'B'].forEach(k => { if (!keepDates) p[k].rows.forEach(r => { r.date = ''; }); });
+    return p;
+  }
+  function blankPlan(year) {
+    const t = template || TEMPLATE_115;
+    return {
+      year, cover: clone(t.cover),
+      A: Object.assign(clone(t.A), { rows: [] }),
+      B: Object.assign(clone(t.B), { rows: [] })
+    };
+  }
+  async function cloudGet(roc, key) {
+    const { data, error } = await sb.from(TABLE).select('note').eq('roc_year', roc).eq('scope_type', SCOPE).eq('scope_key', key).eq('task_key', 'data').maybeSingle();
+    if (error) throw error;
+    if (!data || !data.note) return null;
+    try { return JSON.parse(data.note); } catch (e) { return null; }
+  }
+  async function cloudPut(roc, key, label, obj) {
+    const { error } = await sb.from(TABLE).upsert([{
+      roc_year: roc, scope_type: SCOPE, scope_key: key, task_key: 'data', task_label: label,
+      is_done: true, note: JSON.stringify(obj), updated_at: new Date().toISOString()
+    }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    if (error) throw error;
+  }
+
+  async function loadYear() {
+    curYear = parseInt(document.getElementById('yearSel').value, 10);
+    clearTimeout(saveTimer);
+    setStatus('正在讀取 ' + curYear + ' 年度計畫...', 'warn');
+    let p = null;
+    try { p = await cloudGet(curYear, 'plan'); }
+    catch (e) { setStatus('讀取失敗：' + e.message, 'err'); }
+    const banner = document.getElementById('newYearBanner');
+    if (p) {
+      plan = p; saved = true;
+      banner.classList.remove('show');
+      setStatus(`已載入 ${curYear} 年度計畫（雲端）`, 'ok');
+    } else if (curYear === 115) {
+      plan = planFromTemplate(TEMPLATE_115, 115, true); saved = false;
+      banner.classList.remove('show');
+      setStatus('顯示 115 年度原始計畫（Word 檔內容）；一修改就會存到雲端', 'warn');
+    } else {
+      plan = blankPlan(curYear); saved = false;
+      showNewYearBanner();
+      setStatus(`${curYear} 年度尚未建立`, 'warn');
+    }
+    render();
+  }
+
+  async function showNewYearBanner() {
+    const b = document.getElementById('newYearBanner');
+    let prev = null;
+    try { prev = await cloudGet(curYear - 1, 'plan'); } catch (e) {}
+    const tplName = template ? '預設範本' : '115 年度範本';
+    b.innerHTML = `<b>${curYear} 年度還沒有細部執行計畫。</b>可以從範本開始，再改成今年的課程（上課日期會清空，請重新填寫）：
+      <div class="acts">
+        <button type="button" class="btn btn-accent btn-sm" onclick="startFrom('template')">用${tplName}建立</button>
+        ${prev ? `<button type="button" class="btn btn-primary btn-sm" onclick="startFrom('prev')">複製 ${curYear - 1} 年度</button>` : ''}
+        <button type="button" class="btn btn-outline btn-sm" onclick="startFrom('blank')">空白開始（保留封面與經費欄位）</button>
+      </div>`;
+    b.classList.add('show');
+    b._prev = prev;
+  }
+  function startFrom(kind) {
+    const b = document.getElementById('newYearBanner');
+    if (kind === 'template') plan = planFromTemplate(template || TEMPLATE_115, curYear, false);
+    else if (kind === 'prev') plan = planFromTemplate(b._prev, curYear, false);
+    else plan = blankPlan(curYear);
+    plan.cover.month = ''; plan.cover.day = '';
+    b.classList.remove('show');
+    render();
+    scheduleSave(true);
+  }
+
+  async function saveAsTemplate() {
+    if (!plan) return;
+    if (!confirm(`把 ${curYear} 年度這份計畫設為「預設範本」嗎？\n之後新增年度時，可以一鍵用它建立（日期會清空）。`)) return;
+    try {
+      const t = clone(plan); delete t.year;
+      await cloudPut(0, 'template', '伯公計畫預設範本', t);
+      template = t;
+      setStatus(`已把 ${curYear} 年度設為預設範本`, 'ok');
+    } catch (e) { setStatus('設為範本失敗：' + e.message, 'err'); }
+  }
+
+  function scheduleSave(now) {
+    clearTimeout(saveTimer);
+    setStatus('儲存中…', 'warn');
+    saveTimer = setTimeout(async () => {
+      try {
+        await cloudPut(curYear, 'plan', `${curYear}年度伯公照護站細部執行計畫`, plan);
+        saved = true;
+        setStatus(`已存到雲端 ${hhmm()}`, 'ok');
+        document.getElementById('yearHint').textContent = '';
+      } catch (e) { setStatus('雲端儲存失敗：' + e.message, 'err'); }
+    }, now ? 50 : 700);
+  }
+
+  /* ---------- 畫面 ---------- */
+  const COVER_FIELDS = [
+    ['unit', '執行單位'], ['chairman', '理事長'], ['director', '總幹事'], ['accountant', '會計'],
+    ['handler', '經手人'], ['contact', '聯絡人'], ['phone', '聯絡人電話']
+  ];
+  function inp(path, val, cls, ph) {
+    return `<textarea class="cell ${cls || ''}" rows="1" data-p="${path}" placeholder="${esc(ph || '')}">${esc(val)}</textarea>`;
+  }
+  function render() {
+    const c = plan.cover;
+    document.getElementById('coverBody').innerHTML =
+      `<tr><th>計畫名稱</th><td style="padding:6px 10px; font-weight:bold;">${curYear} 年度推展「伯公照護站」實施計畫　細部執行計畫</td></tr>` +
+      COVER_FIELDS.map(([k, l]) => `<tr><th>${l}${['chairman', 'director', 'accountant', 'handler'].includes(k) ? '<span class="hint">（需核章）</span>' : ''}</th><td>${inp('cover.' + k, c[k] || '')}</td></tr>`).join('') +
+      `<tr><th>填表日期</th><td><div style="display:flex; align-items:center; gap:4px; padding-left:8px;">中華民國 ${curYear} 年
+        <textarea class="cell center" rows="1" style="width:4rem" data-p="cover.month">${esc(c.month || '')}</textarea>月
+        <textarea class="cell center" rows="1" style="width:4rem" data-p="cover.day">${esc(c.day || '')}</textarea>日</div></td></tr>`;
+    renderSection('A');
+    renderSection('B');
+    document.querySelectorAll('textarea.cell').forEach(autosize);
+  }
+
+  function renderSection(k) {
+    const s = plan[k], isB = k === 'B';
+    const cols = isB
+      ? '<col style="width:56px"><col style="width:15%"><col style="width:10%"><col style="width:8%"><col style="width:9%"><col style="width:10%"><col style="width:52px"><col><col style="width:96px">'
+      : '<col style="width:56px"><col style="width:17%"><col style="width:9%"><col style="width:9%"><col style="width:10%"><col style="width:52px"><col><col style="width:96px">';
+    const head = isB
+      ? '<th>場次<br>編號</th><th>課程名稱</th><th>合作學校<br>或幼兒園</th><th>上課長輩</th><th>上課日期</th><th>上課時間</th><th>活動<br>時數</th><th>課程內容(概述)</th><th class="no-print">動作</th>'
+      : '<th>場次<br>編號</th><th>課程名稱</th><th>講師姓名</th><th>上課日期</th><th>上課時間</th><th>活動<br>時數</th><th>課程內容(概述)</th><th class="no-print">動作</th>';
+    const rowsHtml = s.rows.map((r, i) => {
+      const p = `${k}.rows.${i}.`;
+      return `<tr data-sec="${k}" data-i="${i}">
+        <td class="no">${k}${String(i + 1).padStart(2, '0')}</td>
+        <td>${inp(p + 'name', r.name, 'center', '課程名稱')}</td>
+        ${isB ? `<td>${inp(p + 'school', r.school, 'center')}</td><td>${inp(p + 'elder', r.elder, 'center')}</td>` : `<td>${inp(p + 'teacher', r.teacher, 'center')}</td>`}
+        <td>${inp(p + 'date', r.date, 'center', '07月14日')}</td>
+        <td>${inp(p + 'time', r.time, 'center', '09:00-11:00')}</td>
+        <td>${inp(p + 'hours', r.hours, 'center')}</td>
+        <td>${inp(p + 'content', r.content, 'content', '按右邊「AI 寫概述」')}</td>
+        <td class="act no-print">
+          <button type="button" class="btn btn-ai btn-sm" onclick="openAi('row', '${k}', ${i})">AI 寫概述</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="moveRow('${k}', ${i}, -1)" ${i === 0 ? 'disabled' : ''}>上移</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="delRow('${k}', ${i})">刪除</button>
+        </td>
+      </tr>`;
+    }).join('') || `<tr><td colspan="${isB ? 9 : 8}" style="padding:14px; text-align:center; color:var(--muted);">還沒有課程，按下方「＋ 新增一堂」。</td></tr>`;
+
+    const empty = s.rows.filter(r => !String(r.content || '').trim()).length;
+    document.getElementById('sec' + k).innerHTML = `
+      <div class="sec-head">
+        <h2>${k === 'A' ? '一' : '二'}、${esc(s.title)}</h2>
+        <span class="hint">共 ${s.rows.length} 堂${empty ? `，<b style="color:var(--bad)">${empty} 堂還沒寫概述</b>` : ''}</span>
+        <div class="right no-print">
+          <button type="button" class="btn btn-ai btn-sm" onclick="openAi('batch', '${k}')">AI 一次寫這一區</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="copySection('${k}')" title="複製課程表格，貼到 Word 的表格裡">複製表格（貼 Word）</button>
+        </div>
+      </div>
+      <table class="kv" style="margin-bottom:8px;"><tbody>
+        <tr><th>活動費名稱</th><td>${inp(k + '.title', s.title)}</td></tr>
+        <tr><th>核定分攤經費</th><td><div class="budget-cell">${inp(k + '.budget', s.budget)}<span>元</span></div></td></tr>
+        <tr><th>注意事項</th><td class="note-red">${inp(k + '.note', s.note)}</td></tr>
+        <tr><th>上課地點</th><td>${inp(k + '.place', s.place)}</td></tr>
+        <tr><th>地址</th><td>${inp(k + '.addr', s.addr)}</td></tr>
+      </tbody></table>
+      <div class="sheet-wrap"><table class="sheet"><colgroup>${cols}</colgroup><thead><tr>${head}</tr></thead><tbody>${rowsHtml}</tbody></table></div>
+      <div class="add-row no-print">
+        <button type="button" class="btn btn-accent btn-sm" onclick="addRow('${k}')">＋ 新增一堂</button>
+        <span class="hint">新增的一堂會沿用上一堂的講師${isB ? '、學校、長輩' : ''}與時間；日期自動加 7 天。</span>
+      </div>`;
+    document.querySelectorAll(`#sec${k} textarea.cell`).forEach(autosize);
+  }
+
+  function setPath(path, val) {
+    const parts = path.split('.');
+    let o = plan;
+    for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]];
+    o[parts[parts.length - 1]] = val;
+  }
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (!t.matches || !t.matches('textarea.cell[data-p]') || !plan) return;
+    autosize(t);
+    setPath(t.dataset.p, t.value);
+    // 填好上課時間，活動時數空白時自動算
+    const m = t.dataset.p.match(/^([AB])\.rows\.(\d+)\.time$/);
+    if (m) {
+      const r = plan[m[1]].rows[+m[2]];
+      const h = hoursOf(t.value);
+      if (h && (!r.hours || r._autoH)) {
+        r.hours = h; r._autoH = true;
+        const he = document.querySelector(`textarea[data-p="${m[1]}.rows.${m[2]}.hours"]`);
+        if (he) he.value = h;
+      }
+    }
+    if (/\.hours$/.test(t.dataset.p)) { const mm = t.dataset.p.match(/^([AB])\.rows\.(\d+)/); if (mm) delete plan[mm[1]].rows[+mm[2]]._autoH; }
+    scheduleSave();
+  });
+  document.addEventListener('focusout', e => {
+    if (e.target.matches && e.target.matches('textarea.cell[data-p$=".content"]')) {
+      const k = e.target.dataset.p[0];
+      const empty = plan[k].rows.filter(r => !String(r.content || '').trim()).length;
+      const hintEl = document.querySelector(`#sec${k} .sec-head .hint`);
+      if (hintEl) hintEl.innerHTML = `共 ${plan[k].rows.length} 堂${empty ? `，<b style="color:var(--bad)">${empty} 堂還沒寫概述</b>` : ''}`;
+    }
+  });
+
+  function nextDate(d) {
+    const m = String(d || '').match(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
+    if (!m) return '';
+    const dt = new Date(curYear + 1911, +m[1] - 1, +m[2] + 7);
+    return String(dt.getMonth() + 1).padStart(2, '0') + '月' + String(dt.getDate()).padStart(2, '0') + '日';
+  }
+  function addRow(k) {
+    const rows = plan[k].rows, last = rows[rows.length - 1] || {};
+    const r = k === 'B'
+      ? { name: '', school: last.school || '', elder: last.elder || '', date: nextDate(last.date), time: last.time || '09:00-11:00', hours: last.hours || '2', content: '' }
+      : { name: '', teacher: last.teacher || '', date: nextDate(last.date), time: last.time || '09:00-11:00', hours: last.hours || '2', content: '' };
+    rows.push(r);
+    renderSection(k);
+    scheduleSave();
+    const el = document.querySelector(`textarea[data-p="${k}.rows.${rows.length - 1}.name"]`);
+    if (el) el.focus();
+  }
+  function delRow(k, i) {
+    const r = plan[k].rows[i];
+    if (!confirm(`確定刪除 ${k}${String(i + 1).padStart(2, '0')}「${(r.name || '').replace(/\n/g, ' ') || '（未命名）'}」？`)) return;
+    plan[k].rows.splice(i, 1);
+    renderSection(k);
+    scheduleSave();
+  }
+  function moveRow(k, i, d) {
+    const rows = plan[k].rows, j = i + d;
+    if (j < 0 || j >= rows.length) return;
+    [rows[i], rows[j]] = [rows[j], rows[i]];
+    renderSection(k);
+    scheduleSave();
+  }
+
+  /* ---------- AI 寫概述 ---------- */
+  let aiCtx = null;   // { mode: 'row'|'batch', sec: 'A'|'B'|'all', i }
+  function secKind(k) { return k === 'B' ? '老幼同樂（社區長輩與合作學校／幼兒園的小朋友一起上課，講師是站點長者）' : '客家文化活動（長輩課程，由講師授課）'; }
+  function rowCode(k, i) { return k + String(i + 1).padStart(2, '0'); }
+  function rowDesc(k, r) {
+    const name = String(r.name || '').replace(/\s*\n\s*/g, '－');
+    return k === 'B'
+      ? `課程名稱：${name}；合作學校／幼兒園：${r.school || '未填'}；上課長輩：${r.elder || '未填'}；時數：${r.hours || 2} 小時`
+      : `課程名稱：${name}；講師：${r.teacher || '未填'}；時數：${r.hours || 2} 小時`;
+  }
+  function examples(k, excludeIdx) {
+    const out = [], seen = new Set();
+    const add = (r) => {
+      const c = String(r.content || '').trim(), n = String(r.name || '').replace(/\s*\n\s*/g, '－');
+      if (!c || seen.has(c) || out.length >= 6) return;
+      seen.add(c); out.push(`・${n}：${c}`);
+    };
+    plan[k].rows.forEach((r, i) => { if (i !== excludeIdx) add(r); });
+    (TEMPLATE_115[k].rows).forEach(add);
+    return out;
+  }
+  function openAi(mode, sec, i) {
+    if (!plan) return;
+    aiCtx = { mode, sec, i };
+    document.getElementById('aiAnswer').value = '';
+    document.getElementById('aiEmphasis').value = '';
+    document.getElementById('aiRewrite').checked = false;
+    document.getElementById('aiEmphasisRow').style.display = mode === 'row' ? '' : 'none';
+    document.getElementById('aiScopeRow').style.display = mode === 'batch' ? 'flex' : 'none';
+    if (mode === 'row') {
+      const r = plan[sec].rows[i];
+      if (!String(r.name || '').trim()) { alert('請先填好這一堂的「課程名稱」，AI 才能寫概述。'); return; }
+      document.getElementById('aiTitle').textContent = `AI 寫課程內容(概述)：${rowCode(sec, i)} ${String(r.name).replace(/\n/g, ' ')}`;
+    } else {
+      document.getElementById('aiTitle').textContent = sec === 'all' ? 'AI 一次寫完所有課程的概述' : `AI 一次寫「${plan[sec].title}」的概述`;
+    }
+    buildAiPrompt();
+    document.getElementById('aiModal').classList.add('open');
+  }
+  function batchTargets() {
+    const rewrite = document.getElementById('aiRewrite').checked;
+    const secs = aiCtx.sec === 'all' ? ['A', 'B'] : [aiCtx.sec];
+    const list = [];
+    secs.forEach(k => plan[k].rows.forEach((r, i) => {
+      if (!String(r.name || '').trim()) return;
+      if (!rewrite && String(r.content || '').trim()) return;
+      list.push({ k, i, r });
+    }));
+    return list;
+  }
+  function buildAiPrompt() {
+    if (!aiCtx) return;
+    const head = `你是社區照顧關懷據點的計畫書撰寫助手。請幫我寫客家委員會「伯公照護站」${curYear} 年度細部執行計畫裡的「課程內容(概述)」欄位。
+據點：${plan.cover.unit || '苗栗縣卓蘭鎮老庄社區發展協會'}（苗栗縣卓蘭鎮，客家庄），學員是社區長輩。
+
+【撰寫規則】
+${rules}`;
+    let body = '', fmt = '';
+    if (aiCtx.mode === 'row') {
+      const k = aiCtx.sec, r = plan[k].rows[aiCtx.i];
+      const emp = document.getElementById('aiEmphasis').value.trim();
+      const ex = examples(k, aiCtx.i);
+      body = `【這一堂課】
+活動類別：${secKind(k)}
+${rowDesc(k, r)}${emp ? `\n想強調的重點：${emp}` : ''}${r.content ? `\n目前寫的版本（請改寫得更好）：${r.content}` : ''}
+
+【同一類已核定的寫法（參考語氣與長度，不要照抄）】
+${ex.join('\n') || '（無）'}`;
+      fmt = `\n\n【回覆格式】只回覆概述文字一段，不要加任何標題、編號、引號或說明。`;
+    } else {
+      const list = batchTargets();
+      document.getElementById('aiScopeHint').textContent = list.length ? `這次會寫 ${list.length} 堂` : '沒有需要寫的課程（都已有概述；要重寫請勾左邊）';
+      const secs = [...new Set(list.map(x => x.k))];
+      body = secs.map(k => `【${plan[k].title}】活動類別：${secKind(k)}
+${list.filter(x => x.k === k).map(x => `${rowCode(x.k, x.i)}　${rowDesc(x.k, x.r)}`).join('\n')}
+
+參考寫法（同一類已核定，參考語氣與長度，不要照抄）：
+${examples(k, -1).join('\n') || '（無）'}`).join('\n\n');
+      fmt = `\n\n【回覆格式】每堂一行，開頭是場次編號，接全形直線「｜」，再接概述，例如：
+A01｜介紹客家米食文化……
+不要加其他說明、標題或空行。`;
+    }
+    document.getElementById('aiPrompt').value = head + '\n\n' + body + fmt;
+    document.getElementById('aiAnswerHint').textContent = aiCtx.mode === 'row'
+      ? '貼上後按「填進表格」。之後在表格裡也可以直接修改。'
+      : '貼上整段回覆即可，系統會依開頭的場次編號（A01、B03…）填到對應的那一堂。';
+  }
+  function copyAiPrompt() { copyText(document.getElementById('aiPrompt').value, '已複製指令，請到 Gemini 或 Claude 貼上（Ctrl＋V）'); }
+  function cleanAnswer(t) {
+    return String(t || '').trim()
+      .replace(/^[「『"“]+|[」』"”]+$/g, '')
+      .replace(/^(課程內容\s*[（(]?\s*概述\s*[)）]?|概述)\s*[:：]\s*/, '')
+      .replace(/\*\*/g, '')
+      .replace(/\s*\n\s*/g, '')
+      .trim();
+  }
+  function applyAi() {
+    const ans = document.getElementById('aiAnswer').value;
+    if (!ans.trim()) { alert('請先把 AI 的回覆貼在第 ② 格。'); return; }
+    if (aiCtx.mode === 'row') {
+      const txt = cleanAnswer(ans.replace(/^\s*[AB]\d{2}\s*[｜|:：]\s*/, ''));
+      plan[aiCtx.sec].rows[aiCtx.i].content = txt;
+      renderSection(aiCtx.sec);
+      scheduleSave();
+      closeAi();
+      setStatus(`已填入 ${rowCode(aiCtx.sec, aiCtx.i)} 的概述`, 'ok');
+      return;
+    }
+    let n = 0; const miss = [];
+    ans.split(/\r?\n/).forEach(line => {
+      const m = line.replace(/^[\s*\-・•]+/, '').match(/^([AaBb])\s*(\d{1,2})\s*[｜|:：\t、.．\s]\s*(.+)$/);
+      if (!m) return;
+      const k = m[1].toUpperCase(), i = parseInt(m[2], 10) - 1;
+      const r = plan[k] && plan[k].rows[i];
+      if (!r) { miss.push(m[1] + m[2]); return; }
+      r.content = cleanAnswer(m[3]); n++;
+    });
+    if (!n) { alert('沒有找到「A01｜…」這種格式的內容，請確認貼上的是 AI 的回覆。'); return; }
+    renderSection('A'); renderSection('B');
+    scheduleSave();
+    closeAi();
+    setStatus(`已填入 ${n} 堂的概述${miss.length ? `（找不到：${miss.join('、')}）` : ''}`, 'ok');
+  }
+  function closeAi() { document.getElementById('aiModal').classList.remove('open'); }
+
+  function onRulesInput() {
+    rules = document.getElementById('aiRules').value;
+    clearTimeout(rulesTimer);
+    rulesTimer = setTimeout(async () => {
+      try { await cloudPut(0, 'ai_rules', '伯公計畫 AI 撰寫規則', rules); setStatus('AI 撰寫規則已存到雲端', 'ok'); }
+      catch (e) { setStatus('AI 規則儲存失敗：' + e.message, 'err'); }
+    }, 800);
+  }
+  function resetRules() {
+    if (!confirm('還原成預設的 AI 撰寫規則嗎？')) return;
+    document.getElementById('aiRules').value = DEFAULT_RULES;
+    onRulesInput();
+  }
+
+  /* ---------- 複製表格／Word／列印 ---------- */
+  function tsvCell(v) { v = String(v == null ? '' : v); return /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function copySection(k) {
+    const rows = plan[k].rows;
+    if (!rows.length) { setStatus('這一區還沒有課程', 'err'); return; }
+    const lines = rows.map((r, i) => (k === 'B'
+      ? [rowCode(k, i), r.name, r.school, r.elder, r.date, r.time, r.hours, r.content]
+      : [rowCode(k, i), r.name, r.teacher, r.date, r.time, r.hours, r.content]).map(tsvCell).join('\t'));
+    copyText(lines.join('\r\n'), `已複製「${plan[k].title}」${rows.length} 列：在 Word 表格的第一個「場次編號」格按 Ctrl＋V`);
+  }
+
+  function docHtml() {
+    const c = plan.cover, br = s => esc(s || '').replace(/\n/g, '<br>');
+    const secTable = (k) => {
+      const s = plan[k], isB = k === 'B';
+      const n = isB ? 8 : 7;
+      const head = isB
+        ? '<th>場次<br>編號</th><th>課程名稱</th><th>合作學校或幼兒園</th><th>上課長輩</th><th>上課日期</th><th>上課時間</th><th>活動<br>時數</th><th style="width:30%">課程內容(概述)</th>'
+        : '<th>場次<br>編號</th><th>課程名稱</th><th>講師姓名</th><th>上課日期</th><th>上課時間</th><th>活動<br>時數</th><th style="width:32%">課程內容(概述)</th>';
+      const rows = s.rows.map((r, i) => `<tr><td class="c">${rowCode(k, i)}</td><td class="c">${br(r.name)}</td>${isB ? `<td class="c">${br(r.school)}</td><td class="c">${br(r.elder)}</td>` : `<td class="c">${br(r.teacher)}</td>`}<td class="c">${br(r.date)}</td><td class="c">${br(r.time)}</td><td class="c">${br(r.hours)}</td><td>${br(r.content)}</td></tr>`).join('');
+      return `<table><tr><td colspan="${n}" class="c t">${esc(s.title)}</td></tr>
+        <tr><td class="c">核定分<br>攤經費</td><td colspan="${n - 1}">${esc(s.budget)}元<br><span class="red">${esc(s.note)}</span></td></tr>
+        <tr><td class="c">上課<br>地點</td><td colspan="${n - 1}">地點：${esc(s.place)}<br>地址：${esc(s.addr)}</td></tr>
+        <tr>${head}</tr>${rows}</table><p class="small">＊表格不敷使用請自行增加</p>`;
+    };
+    return `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+<head><meta charset="utf-8"><title>${curYear}年度伯公照護站細部執行計畫</title>
+<style>
+  @page { size: A4; margin: 2cm 1.8cm; }
+  body { font-family: "標楷體","DFKai-SB","Microsoft JhengHei",serif; font-size: 12pt; }
+  h1 { text-align: center; font-size: 18pt; margin: 60pt 0 6pt 0; }
+  h2 { text-align: center; font-size: 16pt; margin: 0 0 60pt 0; }
+  .cover p { font-size: 13pt; margin: 14pt 0; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10pt; }
+  td, th { border: 1px solid #000; padding: 4pt 5pt; font-size: 11pt; vertical-align: middle; font-weight: normal; }
+  .c { text-align: center; } .t { font-size: 13pt; } .red { color: #c00000; } .small { font-size: 10pt; }
+  .pb { page-break-before: always; }
+</style></head><body>
+<div class="cover">
+  <h1>${curYear}年度推展「伯公照護站」實施計畫</h1>
+  <h2>細部執行計畫</h2>
+  <p>執行單位：${esc(c.unit)}</p><br>
+  <p>理事長：(需核章)${esc(c.chairman)}</p>
+  <p>總幹事：(需核章)${esc(c.director)}</p>
+  <p>會　計：(需核章)${esc(c.accountant)}</p>
+  <p>經手人：(需核章)${esc(c.handler)}</p>
+  <p>聯絡人：${esc(c.contact)}</p>
+  <p>聯絡人電話：${esc(c.phone)}</p>
+  <p style="text-align:center; margin-top:60pt;">(需蓋協會大章)</p>
+  <p style="text-align:center;">中華民國${curYear}年 ${esc(c.month || '　')}月 ${esc(c.day || '　')}日</p>
+</div>
+<div class="pb"></div>
+${secTable('A')}
+<div class="pb"></div>
+${secTable('B')}
+</body></html>`;
+  }
+  function downloadWord() {
+    const blob = new Blob(['﻿', docHtml()], { type: 'application/msword;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${curYear}年度伯公照護站-細部執行計畫.doc`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    setStatus('已下載 Word 檔（用 Word 開啟後可再調整格式、另存成 .docx）', 'ok');
+  }
+  function printPlan() {
+    const w = window.open('', '_blank');
+    if (!w) { alert('瀏覽器擋住了新視窗，請允許彈出視窗後再試一次。'); return; }
+    w.document.write(docHtml());
+    w.document.close();
+    setTimeout(() => w.print(), 400);
+  }
+
+  /* ---------- 初始化 ---------- */
+  (async function init() {
+    const sel = document.getElementById('yearSel');
+    const now = new Date().getFullYear() - 1911;
+    const ys = [];
+    for (let y = 115; y <= Math.max(now + 1, 117); y++) ys.push(y);
+    sel.innerHTML = ys.map(y => `<option value="${y}">${y} 年度</option>`).join('');
+    sel.value = String(ys.includes(now) ? now : 115);
+    document.getElementById('aiRules').value = DEFAULT_RULES;
+    document.getElementById('aiModal').addEventListener('click', e => { if (e.target.id === 'aiModal') closeAi(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAi(); });
+    window.addEventListener('beforeunload', e => { if (document.getElementById('cloudStatus').textContent === '儲存中…') { e.preventDefault(); e.returnValue = ''; } });
+    if (typeof SUPABASE_URL === 'undefined' || !window.supabase) { setStatus('未設定 Supabase 連線（config.js）', 'err'); return; }
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    try {
+      const [t, r] = await Promise.all([cloudGet(0, 'template'), cloudGet(0, 'ai_rules')]);
+      if (t) template = t;
+      if (typeof r === 'string' && r.trim()) { rules = r; document.getElementById('aiRules').value = r; }
+    } catch (e) {}
+    await loadYear();
+  })();
+</script>
+
+</body>
+</html>

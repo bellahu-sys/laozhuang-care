@@ -81,6 +81,7 @@ window.LZ_REGISTRY = {
     delayCheck: { file: '延緩核銷檢核表.html', name: '延緩核銷檢核表', desc: '依期別保存事前影印預留、政府送件排列順序勾選、課前／課後即時檢核，並提供可編輯的核銷最低金額與重要注意事項說明區。', badge: '延緩・送件順序檢核＋雲端儲存', variant: 'delay' },
     multiBudget: { file: '多元經費預算表.html', name: '多元經費預算表', desc: '手動安排多元計畫各系列課程與講師費、材料費預算，整合「五、經費預算表」與「課程（活動）經費總表」，支援雲端儲存、一鍵複製貼上 Word 及直接列印計畫書。', badge: '計畫書編列＋套表／直接列印', hot: true },
     multiCheck: { file: '多元核銷檢核表.html', name: '多元核銷檢核表', desc: '依期別保存事前影印預留、政府送件排列順序與成果照片檢核，並提供可編輯的講師費上限與注意事項說明區。', badge: '多元・送件順序檢核＋雲端儲存', hot: true },
+    bogongApply: { file: '伯公計畫申請.html', name: '伯公計畫申請', desc: '客委會伯公照護站細部執行計畫：封面、客家文化活動費與老幼同樂課程表，直接像表格輸入並存雲端；課程名稱決定後可用 AI 寫「課程內容(概述)」，一鍵下載 Word 或列印。內建 115 年度計畫為範本，每年可複製新增。', badge: '細部執行計畫 ＋ AI 寫概述', hot: true },
     bogongCheck: { file: '伯公核銷檢核表.html', name: '伯公核銷檢核表', desc: '依期別保存事前影印預留、政府送件排列順序與成果照片檢核，並提供可編輯的核銷上限與注意事項說明區。', badge: '伯公・送件順序檢核＋雲端儲存', hot: true },
     outcomeReport: { file: '計畫成果報告.html', name: '計畫成果報告', desc: '關懷據點、多元創新方案、伯公計畫的年度成果報告：關懷月報表數據自動加總帶入受益人數，成果照片上傳，一鍵列印或匯出 Word；可複製前一年度或預設範本，並產生 AI 撰寫資料包。', badge: '年度成果報告 ＋ 照片', hot: true },
     periodStats: { file: '每月每季固定統計.html', name: '每月每季固定統計', desc: '每月／每季服務期程表（關懷訪視、電話問安、健康促進、共餐、延緩失能的日期與人數人次）與餐飲服務糧食救助需求表；可匯入平台出席 Excel 自動計算，一鍵複製貼上或匯出 Excel。', badge: '期程表 ＋ 米糧需求表', hot: true },
@@ -210,6 +211,7 @@ window.LZ_REGISTRY = {
           'multiCheck',
         ] },
         { key: 'bogong', title: '伯公核銷', items: [
+          'bogongApply',
           'bogongCheck',
         ] },
       ]
