@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="年度執行概況考核表.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>年度執行概況考核表 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #2c5e4f;
+      --primary-dark: #1e4237;
+      --bg: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #1e293b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    .container { max-width: 1320px; margin: 20px auto 50px auto; padding: 0 16px; }
+    .card {
+      background: #fff; border-radius: 10px; padding: 18px 20px;
+      border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      margin-bottom: 18px;
+    }
+    .top-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 14px;
+    }
+    .page-h1 { margin: 0; font-size: 1.25rem; color: var(--primary); }
+    .controls-row {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 8px;
+    }
+    select, input[type="text"] {
+      padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.92rem;
+    }
+    .btn {
+      padding: 8px 13px; border: none; border-radius: 6px; font-weight: bold;
+      cursor: pointer; font-size: 0.88rem; transition: background 0.15s; text-decoration: none; display: inline-block;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-teal { background: #0f766e; color: #fff; }
+    .btn-teal:hover { background: #115e59; }
+    .btn-outline { background: #fff; color: #1e293b; border: 1px solid #cbd5e1; }
+    .btn-outline:hover { background: #e2e8f0; }
+    .btn-sm { padding: 4px 9px; font-size: 0.8rem; }
+
+    .section-header-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px; margin-bottom: 10px;
+      border-bottom: 2px solid var(--primary); padding-bottom: 7px;
+    }
+    .section-header-bar h2 { margin: 0; font-size: 1.08rem; color: var(--primary); }
+
+    .doc-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; background: #fff; }
+    .doc-table th {
+      background: #e2e8f0; color: #0f172a; font-weight: bold;
+      border: 1px solid #64748b; padding: 7px 8px; text-align: center;
+    }
+    .doc-table td { border: 1px solid #94a3b8; padding: 6px 8px; vertical-align: middle; }
+    .doc-table td.num-col { text-align: right; font-variant-numeric: tabular-nums; }
+    .doc-table td.center-col { text-align: center; }
+    .doc-table tr.total-row td { background: #f1f5f9; font-weight: bold; font-size: 0.98rem; color: #0f172a; }
+    .doc-table input.cell-input {
+      width: 100%; padding: 4px 6px; font-size: 0.88rem;
+      border: 1px solid #cbd5e1; border-radius: 4px; background: #fffbeb;
+    }
+    .doc-table input.num-input { text-align: right; font-weight: bold; }
+
+    .hint {
+      font-size: 0.84rem; color: #334155; background: #f8fafc; border-left: 4px solid var(--primary);
+      padding: 8px 12px; border-radius: 4px; margin-bottom: 12px; line-height: 1.7;
+    }
+    .warn { border-left-color: #d97706; background: #fffbeb; color: #92400e; }
+    .amount-strip {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #fffbeb;
+      border: 1px solid #fde68a; border-radius: 7px; padding: 8px 12px; margin-bottom: 10px; font-size: 0.9rem;
+    }
+    .pill-fin { background:#dcfce7; color:#166534; padding:2px 9px; border-radius:12px; font-size:0.8rem; font-weight:bold; white-space:nowrap; }
+    .pill-draft { background:#fef3c7; color:#92400e; padding:2px 9px; border-radius:12px; font-size:0.8rem; font-weight:bold; white-space:nowrap; }
+    .mini { display: block; font-size: 0.78rem; color: #64748b; font-weight: normal; line-height: 1.5; white-space: nowrap; }
+    .mode-group { display: inline-flex; gap: 12px; align-items: center; font-size: 0.88rem; }
+    .mode-group label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+
+    /* ===== 考核表（仿 Word 公版） ===== */
+    .form-sheet { color: #000; }
+    .form-sheet .f-top { font-size: 0.82rem; }
+    .form-sheet .f-tag { font-weight: bold; margin: 2px 0 6px 0; }
+    .form-sheet .f-title { text-align: center; font-weight: bold; font-size: 1.12rem; margin: 6px 0 8px 0; }
+    .form-sheet .f-plan { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 0.95rem; margin-bottom: 4px; }
+    .form-sheet .f-plan .opt { cursor: pointer; margin-right: 14px; }
+    .form-sheet .f-unit { text-align: right; font-size: 0.88rem; margin-bottom: 4px; }
+    .form-table th, .form-table td { border: 1px solid #000; color: #000; }
+    .form-table th { background: #fff; font-weight: normal; }
+    .form-table td.num-col { font-weight: normal; }
+    .form-table tr.total-row td { background: #fff; }
+    .form-sheet .f-note { font-size: 0.84rem; line-height: 1.8; margin-top: 8px; }
+    .form-sheet .f-sign { display: flex; flex-wrap: wrap; gap: 10px 70px; margin-top: 18px; font-size: 0.95rem; }
+    .form-sheet .f-sign span { min-width: 140px; }
+    .inline-input { border: none; border-bottom: 1px dashed #94a3b8; background: transparent; font-size: inherit; padding: 1px 4px; width: 150px; }
+
+    @media print {
+      @page { size: A4 portrait; margin: 12mm 10mm; }
+      body { background: #fff; }
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea { position: absolute; left: 0; top: 0; width: 100%; padding: 0; border: none; box-shadow: none; margin: 0; }
+      #printArea .no-print { display: none !important; }
+      .inline-input { border: none; }
+      .form-table { font-size: 10.5pt; }
+    }
+  </style>
+  <script src="nav.js" defer></script>
+  <script src="print.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="card">
+    <div class="top-bar">
+      <h1 class="page-h1">年度執行概況考核表</h1>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span id="statusText" style="font-size:0.88rem; font-weight:bold; color:#166534;"></span>
+        <button type="button" class="btn btn-teal" onclick="loadAll()">重新同步雲端記錄</button>
+        <a class="btn btn-outline" href="關懷每季核銷統計.html">← 回關懷每季核銷統計</a>
+      </div>
+    </div>
+    <div class="controls-row">
+      <label style="font-weight:bold;">民國年度：</label>
+      <select id="rocYearSelect" onchange="loadAll()">
+        <option value="115">115 年 (2026)</option>
+        <option value="116">116 年 (2027)</option>
+        <option value="117">117 年 (2028)</option>
+      </select>
+      <span style="color:#cbd5e1;">|</span>
+      <span style="font-weight:bold;">累計實支數算法：</span>
+      <span class="mode-group">
+        <label><input type="radio" name="calcMode" value="sum" onchange="onMetaChange('calcMode', this.value)">各期送件數字直接加總</label>
+        <label><input type="radio" name="calcMode" value="recalc" onchange="onMetaChange('calcMode', this.value)">全年重算（全年實支與核定取較小值）</label>
+      </span>
+    </div>
+  </div>
+
+  <!-- 一、各期累計來源 -->
+  <div class="card">
+    <div class="section-header-bar">
+      <h2 id="periodTitle">一、各期累計來源</h2>
+      <span style="font-size:0.84rem; color:#64748b;">資料來自「關懷每季核銷統計」各期按「儲存」或「定稿」的考核表</span>
+    </div>
+    <div id="periodHint"></div>
+    <div style="overflow-x:auto;">
+      <table class="doc-table">
+        <thead id="periodHead"></thead>
+        <tbody id="periodBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 二、年度核定與備註 -->
+  <div class="card">
+    <div class="section-header-bar">
+      <h2>二、年度核定補助經費與備註</h2>
+      <span style="font-size:0.84rem; color:#64748b;">「年度核定」留白＝使用各期累計；有輸入就以輸入為準（例如依核定公文全年金額）</span>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th style="width:30%;">獎助項目</th>
+            <th style="width:16%;">各期核定累計</th>
+            <th style="width:18%;">年度核定（可輸入）</th>
+            <th style="width:36%;">備註（會帶入考核表）</th>
+          </tr>
+        </thead>
+        <tbody id="settingBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 三、年度考核表（格式同 115年修正據點執行概況考核表據點用.doc） -->
+  <div class="card" id="printArea">
+    <div class="section-header-bar no-print">
+      <h2>三、年度執行概況考核表</h2>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="copyFormNumbers()">複製數字（從核定補助經費欄起貼上 Word）</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="copyFormWithLabels()">複製含獎助項目</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">直接列印</button>
+      </div>
+    </div>
+
+    <div class="amount-strip no-print" id="amountStrip"></div>
+
+    <div class="form-sheet">
+      <div class="f-top">社區照顧關懷據點設置須知暨個案彙罨</div>
+      <div class="f-tag">【據點用】</div>
+      <div class="f-title" id="formTitle"></div>
+      <div class="f-plan">
+        <div>
+          計畫名稱：
+          <span class="opt" onclick="onMetaChange('planType','care')" id="planOptCare"></span>
+          <span class="opt" onclick="onMetaChange('planType','both')" id="planOptBoth"></span>
+        </div>
+        <div id="formPeriod"></div>
+      </div>
+      <div class="f-unit">單位：新臺幣元</div>
+
+      <table class="doc-table form-table" data-print="care-annual-assessment" data-print-title="關懷年度執行概況考核表">
+        <thead>
+          <tr>
+            <th rowspan="2" style="width:8%;">計畫編號</th>
+            <th rowspan="2" style="width:9%;">受補助<br>單位</th>
+            <th rowspan="2" style="width:20%;">獎助項目</th>
+            <th rowspan="2" style="width:10%;">核定補助<br>經費</th>
+            <th colspan="3">累計實支數</th>
+            <th colspan="2">繳回經費</th>
+            <th rowspan="2" style="width:9%;">備註</th>
+          </tr>
+          <tr>
+            <th style="width:9%;">補助經費<br>支出</th>
+            <th style="width:9%;">自籌經費<br>支出</th>
+            <th style="width:9%;">合計</th>
+            <th style="width:8%;">經常門</th>
+            <th style="width:8%;">資本門</th>
+          </tr>
+        </thead>
+        <tbody id="formBody"></tbody>
+      </table>
+
+      <div class="f-note">
+        填表說明：1.「自籌經費」欄所列係指申請單位申請時所列之自籌款，「核定補助經費」欄所列係指本府核定之補助金額。<br>
+        　　　　　2.如有賸餘款、其他收入請隨函繳回，本府據以備查建檔結案。
+      </div>
+      <div class="f-sign">
+        <span>填表人：<input class="inline-input" id="signFiller" onchange="onSignChange()"></span>
+        <span>會計：<input class="inline-input" id="signAccount" onchange="onSignChange()"></span>
+        <span>出納：<input class="inline-input" id="signCashier" onchange="onSignChange()"></span>
+        <span>理事長：<input class="inline-input" id="signChair" onchange="onSignChange()"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const PERIOD_TABLE = 'care_assessment_periods';
+
+  // 考核表 6 大獎助項目（文字同 Word 公版）
+  const ITEMS = [
+    { key: 'biz', label: '1.業務費' },
+    { key: 'meal_bonus', label: '2.餐飲加值費' },
+    { key: 'tier_bonus', label: '3.第2級/第3級據點加值費' },
+    { key: 'fulltime', label: '4.專職人員服務費（含勞、健保等雇主應負擔費用）' },
+    { key: 'equip_curr', label: '5-1.設備費-經常門（物品）' },
+    { key: 'equip_cap', label: '5-2.設備費-資本門（財產）' }
+  ];
+
+  let currentRocYear = 115;
+  let periods = [];   // 本年度各期記錄
+  let meta = {};      // 年度設定（存在 months = 'ANNUAL' 那一筆）
+  let lastCalc = null;
+
+  function defaultMeta(y) {
+    return {
+      planType: 'both',
+      planNo: y === 115 ? '115P001321' : '',
+      unit: '苗栗縣卓蘭鎮老庄社區發展協會',
+      calcMode: 'sum',
+      approvedOverride: {},
+      remarks: {},
+      include: {},
+      sign: { filler: '', account: '', cashier: '', chair: '' }
+    };
+  }
+
+  function fmtNum(n) { return Math.round(Number(n || 0)).toLocaleString('en-US'); }
+  function setStatus(msg, isErr = false) {
+    const el = document.getElementById('statusText');
+    el.style.color = isErr ? '#dc2626' : '#166534';
+    el.textContent = msg;
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function monthsOf(rec) { return String(rec.months).split('_').map(Number).filter(Boolean).sort((a, b) => a - b); }
+  function labelOf(rec) {
+    if (rec.period_label) return rec.period_label;
+    const ms = monthsOf(rec);
+    if (ms.length === 1) return ms[0] + '月';
+    const consecutive = ms.every((m, i) => i === 0 || m === ms[i - 1] + 1);
+    return consecutive ? `${ms[0]}-${ms[ms.length - 1]}月` : ms.join('、') + '月';
+  }
+  function itemOf(rec, key) { return (rec.items || []).find(i => i.key === key) || {}; }
+
+  (async function init() {
+    const yearSel = document.getElementById('rocYearSelect');
+    const nowRoc = new Date().getFullYear() - 1911;
+    if ([...yearSel.options].some(o => Number(o.value) === nowRoc)) yearSel.value = String(nowRoc);
+    await loadAll();
+  })();
+
+  async function loadAll() {
+    currentRocYear = parseInt(document.getElementById('rocYearSelect').value, 10) || 115;
+    setStatus('正在讀取各期考核表…');
+    const { data, error } = await supabaseClient.from(PERIOD_TABLE).select('*').eq('roc_year', currentRocYear);
+    if (error) {
+      periods = []; meta = defaultMeta(currentRocYear);
+      setStatus('讀取失敗：請先在 Supabase 建立 care_assessment_periods 資料表', true);
+      renderAll();
+      return;
+    }
+    const rows = data || [];
+    periods = rows.filter(r => r.months !== 'ANNUAL').sort((a, b) => monthsOf(a)[0] - monthsOf(b)[0]);
+    const annual = rows.find(r => r.months === 'ANNUAL');
+    const d = defaultMeta(currentRocYear);
+    const m = (annual && annual.meta) || {};
+    meta = { ...d, ...m, sign: { ...d.sign, ...(m.sign || {}) }, approvedOverride: { ...(m.approvedOverride || {}) }, remarks: { ...(m.remarks || {}) }, include: { ...(m.include || {}) } };
+    setStatus(`已讀取 ${currentRocYear} 年度 ${periods.length} 期考核表`);
+    renderAll();
+  }
+
+  let saveTimer = null;
+  function saveMeta() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      const { error } = await supabaseClient.from(PERIOD_TABLE).upsert({
+        roc_year: currentRocYear, months: 'ANNUAL', period_label: '年度設定',
+        items: [], meta, finalized: false, updated_at: new Date().toISOString()
+      }, { onConflict: 'roc_year,months' });
+      if (error) setStatus('年度設定儲存失敗：' + error.message, true);
+      else setStatus('已自動儲存年度設定');
+    }, 400);
+  }
+  function onMetaChange(key, val) { meta[key] = val; saveMeta(); renderAll(); }
+  function onSignChange() {
+    meta.sign = {
+      filler: document.getElementById('signFiller').value,
+      account: document.getElementById('signAccount').value,
+      cashier: document.getElementById('signCashier').value,
+      chair: document.getElementById('signChair').value
+    };
+    saveMeta();
+  }
+  function onOverrideChange(key, val) {
+    const cleaned = String(val).replace(/,/g, '').trim();
+    if (cleaned === '' || isNaN(Number(cleaned))) delete meta.approvedOverride[key];
+    else meta.approvedOverride[key] = Math.max(0, Number(cleaned));
+    saveMeta(); renderAll();
+  }
+  function onRemarkChange(key, val) { meta.remarks[key] = val; saveMeta(); renderAll(); }
+  function onIncludeChange(months, checked) { meta.include[months] = !!checked; saveMeta(); renderAll(); }
+  function onFormTextChange(key, val) { meta[key] = val; saveMeta(); }
+
+  // 哪些期要納入：使用者勾過的以勾選為準；否則已定稿優先、月份不重複者自動納入
+  function includedSet() {
+    const set = {};
+    const covered = {};
+    const order = periods.slice().sort((a, b) => (b.finalized ? 1 : 0) - (a.finalized ? 1 : 0) || String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+    order.forEach(r => {
+      if (r.months in meta.include) return;
+      const ms = monthsOf(r);
+      if (ms.some(m => covered[m])) { set[r.months] = false; return; }
+      set[r.months] = true; ms.forEach(m => { covered[m] = true; });
+    });
+    periods.forEach(r => { if (r.months in meta.include) set[r.months] = !!meta.include[r.months]; });
+    return set;
+  }
+
+  function calculate() {
+    const inc = includedSet();
+    const used = periods.filter(r => inc[r.months]);
+    const monthHits = {};
+    used.forEach(r => monthsOf(r).forEach(m => { (monthHits[m] = monthHits[m] || []).push(labelOf(r)); }));
+    const missing = []; const dup = [];
+    for (let m = 1; m <= 12; m++) {
+      if (!monthHits[m]) missing.push(m);
+      else if (monthHits[m].length > 1) dup.push(`${m} 月（${monthHits[m].join('、')}）`);
+    }
+    const rows = ITEMS.map(d => {
+      let sumApproved = 0, sumSub = 0, sumSelf = 0, sumTotal = 0;
+      used.forEach(r => {
+        const it = itemOf(r, d.key);
+        const app = Number(it.approved || 0), tot = Number(it.actualTotal || 0);
+        const sub = it.subsidy != null ? Number(it.subsidy) : Math.min(app, tot);
+        const self = it.self != null ? Number(it.self) : Math.max(0, tot - app);
+        sumApproved += app; sumSub += sub; sumSelf += self; sumTotal += tot;
+      });
+      const hasOverride = meta.approvedOverride[d.key] != null;
+      const approved = hasOverride ? Number(meta.approvedOverride[d.key]) : sumApproved;
+      let subsidy = sumSub, self = sumSelf, total = sumTotal;
+      if (meta.calcMode === 'recalc') { subsidy = Math.min(approved, total); self = Math.max(0, total - approved); }
+      const refund = Math.max(0, approved - subsidy);
+      return {
+        key: d.key, label: d.label, sumApproved, approved, hasOverride, subsidy, self, total,
+        refundCurr: d.key === 'equip_cap' ? 0 : refund,
+        refundCap: d.key === 'equip_cap' ? refund : 0,
+        remark: meta.remarks[d.key] || ''
+      };
+    });
+    const sum = f => rows.reduce((s, r) => s + r[f], 0);
+    const totals = { approved: sum('approved'), subsidy: sum('subsidy'), self: sum('self'), total: sum('total'), refundCurr: sum('refundCurr'), refundCap: sum('refundCap') };
+    const usedMonths = Object.keys(monthHits).map(Number).sort((a, b) => a - b);
+    return { inc, used, rows, totals, missing, dup, usedMonths };
+  }
+
+  function renderAll() {
+    lastCalc = calculate();
+    renderModeRadios();
+    renderPeriodTable();
+    renderSettings();
+    renderForm();
+  }
+
+  function renderModeRadios() {
+    document.querySelectorAll('input[name="calcMode"]').forEach(r => { r.checked = (r.value === (meta.calcMode || 'sum')); });
+  }
+
+  function renderPeriodTable() {
+    const c = lastCalc;
+    document.getElementById('periodTitle').textContent = `一、${currentRocYear} 年度各期累計來源`;
+    const hint = document.getElementById('periodHint');
+    let msgs = [];
+    if (!periods.length) {
+      msgs.push(`<div class="hint warn">${currentRocYear} 年度還沒有任何一期考核表。請到「關懷每季核銷統計」勾選月份後按「儲存實際支出設定」或「定稿」。</div>`);
+    } else {
+      if (c.missing.length) msgs.push(`<div class="hint warn">尚未納入的月份：${c.missing.join('、')} 月。請到「關懷每季核銷統計」存好或定稿該期。（考核表期間會依已納入月份顯示）</div>`);
+      if (c.dup.length) msgs.push(`<div class="hint warn">月份重複計算：${c.dup.join('；')}，請取消勾選其中一期。</div>`);
+      const drafts = c.used.filter(r => !r.finalized).map(labelOf);
+      if (drafts.length) msgs.push(`<div class="hint">未定稿的期別（${drafts.join('、')}）數字可能還會變動，送件後記得到「關懷每季核銷統計」按「定稿」。</div>`);
+    }
+    hint.innerHTML = msgs.join('');
+
+    const head = document.getElementById('periodHead');
+    const body = document.getElementById('periodBody');
+    let h = '<tr><th style="min-width:200px;">獎助項目</th>';
+    periods.forEach(r => {
+      const chk = c.inc[r.months] ? 'checked' : '';
+      h += `<th style="min-width:118px;">
+        <label style="display:inline-flex; gap:4px; align-items:center; cursor:pointer;"><input type="checkbox" ${chk} onchange="onIncludeChange('${r.months}', this.checked)">${esc(labelOf(r))}</label><br>
+        <span class="${r.finalized ? 'pill-fin' : 'pill-draft'}">${r.finalized ? '已定稿' : '未定稿'}</span></th>`;
+    });
+    h += '<th style="min-width:130px;">年度累計（已勾選）</th></tr>';
+    head.innerHTML = h;
+
+    const cell = (app, sub, self, tot, dim) => `<td class="num-col" style="${dim ? 'opacity:0.4;' : ''}"><b>${fmtNum(tot)}</b>
+      <span class="mini">核 ${fmtNum(app)}</span><span class="mini">補 ${fmtNum(sub)}／自 ${fmtNum(self)}</span></td>`;
+
+    let b = '';
+    c.rows.forEach(row => {
+      b += `<tr><td style="font-weight:bold;">${esc(row.label)}</td>`;
+      periods.forEach(r => {
+        const it = itemOf(r, row.key);
+        const app = Number(it.approved || 0), tot = Number(it.actualTotal || 0);
+        const sub = it.subsidy != null ? Number(it.subsidy) : Math.min(app, tot);
+        const self = it.self != null ? Number(it.self) : Math.max(0, tot - app);
+        b += cell(app, sub, self, tot, !c.inc[r.months]);
+      });
+      b += cell(row.sumApproved, row.subsidy, row.self, row.total, false) + '</tr>';
+    });
+    // 合計列
+    b += '<tr class="total-row"><td class="center-col">合計</td>';
+    periods.forEach(r => {
+      let app = 0, sub = 0, self = 0, tot = 0;
+      ITEMS.forEach(d => {
+        const it = itemOf(r, d.key);
+        const a = Number(it.approved || 0), t = Number(it.actualTotal || 0);
+        app += a; tot += t;
+        sub += it.subsidy != null ? Number(it.subsidy) : Math.min(a, t);
+        self += it.self != null ? Number(it.self) : Math.max(0, t - a);
+      });
+      b += cell(app, sub, self, tot, !c.inc[r.months]);
+    });
+    const sa = c.rows.reduce((s, r) => s + r.sumApproved, 0);
+    b += cell(sa, c.totals.subsidy, c.totals.self, c.totals.total, false) + '</tr>';
+    if (!periods.length) b = `<tr><td colspan="2" class="center-col" style="padding:14px; color:#64748b;">尚無資料</td></tr>`;
+    body.innerHTML = b;
+  }
+
+  function renderSettings() {
+    const body = document.getElementById('settingBody');
+    body.innerHTML = lastCalc.rows.map(r => `
+      <tr>
+        <td style="font-weight:bold;">${esc(r.label)}</td>
+        <td class="num-col">${fmtNum(r.sumApproved)}</td>
+        <td><input type="text" class="cell-input num-input" placeholder="留白＝${fmtNum(r.sumApproved)}" value="${r.hasOverride ? fmtNum(r.approved) : ''}" onchange="onOverrideChange('${r.key}', this.value)"></td>
+        <td><input type="text" class="cell-input" value="${esc(r.remark)}" onchange="onRemarkChange('${r.key}', this.value)"></td>
+      </tr>`).join('');
+  }
+
+  function numberToChineseUppercase(num) {
+    const n = Math.round(Number(num || 0));
+    if (n === 0) return '零元整';
+    if (n < 0) return '負' + numberToChineseUppercase(Math.abs(n));
+    const digits = ['零', '壹', '貳', '參', '肆', '伍', '陸', '柒', '捌', '玖'];
+    const units = ['', '拾', '佰', '仟'];
+    const bigUnits = ['', '萬', '億', '兆'];
+    let str = String(n), parts = [], bigIdx = 0;
+    while (str.length > 0) {
+      const seg = str.slice(-4); str = str.slice(0, -4);
+      let segStr = '', zeroFlag = false;
+      for (let i = 0; i < seg.length; i++) {
+        const d = parseInt(seg[i], 10), uIdx = seg.length - 1 - i;
+        if (d === 0) zeroFlag = true;
+        else { if (zeroFlag) { segStr += '零'; zeroFlag = false; } segStr += digits[d] + units[uIdx]; }
+      }
+      if (segStr !== '') parts.unshift(segStr + bigUnits[bigIdx]);
+      bigIdx++;
+    }
+    return parts.join('') + '元整';
+  }
+
+  function periodText() {
+    const y = currentRocYear;
+    const ms = lastCalc.usedMonths;
+    const first = ms.length ? ms[0] : 1;
+    const last = ms.length ? ms[ms.length - 1] : 12;
+    const lastDay = new Date(y + 1911, last, 0).getDate();
+    const p = n => String(n).padStart(2, '0');
+    const start = first === 1 ? `${y}年1月1日` : `${y}年${p(first)}月01日`;
+    return `${start}起至${y}年${p(last)}月${p(lastDay)}日止`;
+  }
+
+  function renderForm() {
+    const c = lastCalc, t = c.totals;
+    document.getElementById('formTitle').textContent = `接受苗栗縣政府${currentRocYear}年度長照服務發展基金獎助經費補助計畫執行概況考核表`;
+    document.getElementById('formPeriod').textContent = periodText();
+    const isBoth = (meta.planType || 'both') === 'both';
+    document.getElementById('planOptCare').textContent = (isBoth ? '□' : '■') + '布建社區照顧關懷據點';
+    document.getElementById('planOptBoth').textContent = (isBoth ? '■' : '□') + '布建社區照顧關懷據點及巷弄長照站';
+
+    document.getElementById('amountStrip').innerHTML = `
+      <div><strong>核定補助（大寫）：</strong><span style="color:#0f766e; font-weight:bold;">${numberToChineseUppercase(t.approved)}</span>（${fmtNum(t.approved)} 元）</div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="copyText(numberToChineseUppercase(lastCalc.totals.approved), '已複製核定補助大寫')">複製</button>
+      <span style="color:#cbd5e1;">|</span>
+      <div><strong>實支合計（大寫）：</strong><span style="color:#1d4ed8; font-weight:bold;">${numberToChineseUppercase(t.total)}</span>（${fmtNum(t.total)} 元）</div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="copyText(numberToChineseUppercase(lastCalc.totals.total), '已複製實支合計大寫')">複製</button>
+      <span style="color:#cbd5e1;">|</span>
+      <div><strong>繳回（大寫）：</strong><span style="color:#b91c1c; font-weight:bold;">${numberToChineseUppercase(t.refundCurr + t.refundCap)}</span>（${fmtNum(t.refundCurr + t.refundCap)} 元）</div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="copyText(numberToChineseUppercase(lastCalc.totals.refundCurr + lastCalc.totals.refundCap), '已複製繳回大寫')">複製</button>`;
+
+    const body = document.getElementById('formBody');
+    let html = '';
+    c.rows.forEach((r, i) => {
+      html += '<tr>';
+      if (i === 0) {
+        html += `<td rowspan="${c.rows.length}" class="center-col"><textarea class="inline-input" style="width:100%; height:60px; text-align:center; resize:none; word-break:break-all;" onchange="onFormTextChange('planNo', this.value)">${esc(meta.planNo)}</textarea></td>`;
+        html += `<td rowspan="${c.rows.length}" class="center-col"><textarea class="inline-input" style="width:100%; height:120px; text-align:center; resize:none;" onchange="onFormTextChange('unit', this.value)">${esc(meta.unit)}</textarea></td>`;
+      }
+      html += `<td>${esc(r.label)}</td>
+        <td class="num-col">${fmtNum(r.approved)}</td>
+        <td class="num-col">${fmtNum(r.subsidy)}</td>
+        <td class="num-col">${fmtNum(r.self)}</td>
+        <td class="num-col">${fmtNum(r.total)}</td>
+        <td class="num-col">${r.key === 'equip_cap' ? '' : fmtNum(r.refundCurr)}</td>
+        <td class="num-col">${r.key === 'equip_cap' ? fmtNum(r.refundCap) : ''}</td>
+        <td>${esc(r.remark)}</td>
+      </tr>`;
+    });
+    html += `<tr class="total-row">
+      <td colspan="3" class="center-col">合計</td>
+      <td class="num-col">${fmtNum(t.approved)}</td>
+      <td class="num-col">${fmtNum(t.subsidy)}</td>
+      <td class="num-col">${fmtNum(t.self)}</td>
+      <td class="num-col">${fmtNum(t.total)}</td>
+      <td class="num-col">${fmtNum(t.refundCurr)}</td>
+      <td class="num-col">${fmtNum(t.refundCap)}</td>
+      <td></td>
+    </tr>`;
+    body.innerHTML = html;
+
+    const s = meta.sign || {};
+    document.getElementById('signFiller').value = s.filler || '';
+    document.getElementById('signAccount').value = s.account || '';
+    document.getElementById('signCashier').value = s.cashier || '';
+    document.getElementById('signChair').value = s.chair || '';
+  }
+
+  // ===== 複製 =====
+  function copyText(text, msg) {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => setStatus(msg)).catch(() => fallbackCopy(text, msg));
+    } else fallbackCopy(text, msg);
+  }
+  function fallbackCopy(text, msg) {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta); setStatus(msg);
+  }
+  function rowCells(r) {
+    return [fmtNum(r.approved), fmtNum(r.subsidy), fmtNum(r.self), fmtNum(r.total),
+      r.key === 'equip_cap' ? '' : fmtNum(r.refundCurr), r.key === 'equip_cap' ? fmtNum(r.refundCap) : '', r.remark];
+  }
+  function totalCells() {
+    const t = lastCalc.totals;
+    return [fmtNum(t.approved), fmtNum(t.subsidy), fmtNum(t.self), fmtNum(t.total), fmtNum(t.refundCurr), fmtNum(t.refundCap), ''];
+  }
+  function copyFormNumbers() {
+    const lines = lastCalc.rows.map(r => rowCells(r).join('\t'));
+    lines.push(totalCells().join('\t'));
+    copyText(lines.join('\n'), '已複製年度考核表數字（7 列 × 7 欄），請在 Word「1.業務費」那列的核定補助經費格貼上');
+  }
+  function copyFormWithLabels() {
+    const lines = lastCalc.rows.map(r => [r.label].concat(rowCells(r)).join('\t'));
+    lines.push(['合計'].concat(totalCells()).join('\t'));
+    copyText(lines.join('\n'), '已複製年度考核表（含獎助項目），可貼上 Word／Excel');
+  }
+</script>
+
+</body>
+</html>

@@ -118,6 +118,28 @@
     .btn-danger { background: #dc2626; color: #fff; }
     .btn-danger:hover { background: #b91c1c; }
 
+    /* 本年度已存各期＋本期定稿狀態 */
+    .period-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 12px; border-radius: 8px;
+    }
+    .period-bar .lbl { font-size: 0.86rem; font-weight: bold; color: #475569; }
+    .period-chip {
+      padding: 4px 11px; border-radius: 999px; font-size: 0.85rem; cursor: pointer;
+      border: 1px solid #cbd5e1; background: #fff; color: #334155; font-weight: bold;
+    }
+    .period-chip.fin { background: #dcfce7; border-color: #86efac; color: #166534; }
+    .period-chip.draft { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+    .period-chip.current { outline: 2px solid var(--primary); outline-offset: 1px; }
+    .period-state {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      padding: 8px 12px; border-radius: 7px; margin-bottom: 10px; font-size: 0.9rem;
+      border: 1px solid #e2e8f0; background: #f8fafc;
+    }
+    .period-state.fin { background: #f0fdf4; border-color: #86efac; }
+    .period-state.draft { background: #fffbeb; border-color: #fde68a; }
+    .doc-table input.num-input[readonly] { background: #f1f5f9; color: #334155; }
+
   </style>
   <script src="nav.js" defer></script>
   <script src="print.js" defer></script>
@@ -166,6 +188,8 @@
 
       <div class="month-check-group" id="monthCheckboxes"></div>
     </div>
+
+    <div class="period-bar" id="periodBar"></div>
   </div>
 
   <!-- 核定金額輸入區：設定各項目年度核定金額，自動算出單月金額並依勾選月份代入下方考核表 -->
@@ -199,6 +223,8 @@
         <button type="button" class="btn btn-primary btn-sm" onclick="copyAssessmentTable()">複製考核表數據 (貼上 Word/Excel)</button>
       </div>
     </div>
+
+    <div class="period-state" id="periodState"></div>
 
     <div id="chineseAmountStrip" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:#fffbeb; border:1px solid #fde68a; border-radius:7px; padding:8px 12px; margin-bottom:10px; font-size:0.9rem;"></div>
 
@@ -335,14 +361,175 @@
   ];
 
   // 考核表 6 大獎助項目（對應 04 據點執行概況考核表.doc）
-  let assessmentItems = [
-    { key: 'biz', label: '1.業務費', approved: 30000, actualTotal: 35404, remark: '' },
-    { key: 'meal_bonus', label: '2.餐飲加值費', approved: 14000, actualTotal: 14000, remark: '' },
-    { key: 'tier_bonus', label: '3.第 2 級/第 3 級據點加值費', approved: 50000, actualTotal: 50000, remark: '' },
-    { key: 'fulltime', label: '4.專職人員服務費（含勞、健保等雇主應負擔費用）', approved: 82000, actualTotal: 84342, remark: '' },
-    { key: 'equip_curr', label: '5-1.設備費-經常門（物品）', approved: 0, actualTotal: 0, remark: '' },
-    { key: 'equip_cap', label: '5-2.設備費-資本門（財產）', approved: 0, actualTotal: 0, remark: '' }
+  const ITEM_LABELS = [
+    { key: 'biz', label: '1.業務費' },
+    { key: 'meal_bonus', label: '2.餐飲加值費' },
+    { key: 'tier_bonus', label: '3.第 2 級/第 3 級據點加值費' },
+    { key: 'fulltime', label: '4.專職人員服務費（含勞、健保等雇主應負擔費用）' },
+    { key: 'equip_curr', label: '5-1.設備費-經常門（物品）' },
+    { key: 'equip_cap', label: '5-2.設備費-資本門（財產）' }
   ];
+  function defaultItems() {
+    return ITEM_LABELS.map(d => ({ key: d.key, label: d.label, approved: 0, actualTotal: 0, remark: '' }));
+  }
+  let assessmentItems = defaultItems();
+
+  // ===== 各期考核表存雲端（年度執行概況考核表.html 會累計這些資料） =====
+  const PERIOD_TABLE = 'care_assessment_periods';
+  let periodRecords = [];      // 本年度已存的各期（不含 ANNUAL）
+  let periodFinalized = false; // 本期是否已定稿（定稿後核定與實支固定為送件數字）
+  let periodTableReady = true;
+
+  function monthsKey(arr) { return (arr || selectedMonths).join('_'); }
+  function periodLabelOf(months) {
+    if (!months || !months.length) return '未勾選月份';
+    const consecutive = months.every((m, i) => i === 0 || m === months[i - 1] + 1);
+    if (months.length === 1) return `${months[0]}月`;
+    return consecutive ? `${months[0]}-${months[months.length - 1]}月` : `${months.join('、')}月`;
+  }
+  function findPeriodRecord() { return periodRecords.find(r => r.months === monthsKey()); }
+
+  // 套用本期已存資料；回傳是否有存過（雲端或舊版瀏覽器記錄）
+  function applyPeriodRecord() {
+    assessmentItems = defaultItems();
+    periodFinalized = false;
+    const rec = findPeriodRecord();
+    if (rec) {
+      const map = {};
+      (rec.items || []).forEach(i => { map[i.key] = i; });
+      assessmentItems.forEach(it => {
+        const s = map[it.key];
+        if (!s) return;
+        it.actualTotal = Number(s.actualTotal || 0);
+        it.remark = s.remark || '';
+        if (rec.finalized) it.approved = Number(s.approved || 0);
+      });
+      periodFinalized = !!rec.finalized;
+      return true;
+    }
+    // 舊版：只存在這台電腦瀏覽器的記錄（下次按儲存就會存上雲端）
+    try {
+      const raw = localStorage.getItem(getStateStorageKey());
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((p, i) => {
+            const it = assessmentItems.find(x => x.key === p.key) || assessmentItems[i];
+            if (it) { it.actualTotal = Number(p.actualTotal || 0); it.remark = p.remark || ''; }
+          });
+          return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  async function loadPeriodRecords() {
+    const { data, error } = await supabaseClient.from(PERIOD_TABLE).select('*').eq('roc_year', currentRocYear);
+    if (error) { periodTableReady = false; periodRecords = []; return; }
+    periodTableReady = true;
+    periodRecords = (data || []).filter(r => r.months !== 'ANNUAL');
+  }
+
+  function buildPeriodItemsPayload() {
+    return assessmentItems.map(it => {
+      const sp = calcSplit(it.approved, it.actualTotal);
+      return { key: it.key, label: it.label, approved: sp.approved, subsidy: sp.subsidySpent, self: sp.selfSpent, actualTotal: sp.actualTotal, remark: it.remark || '' };
+    });
+  }
+
+  async function upsertPeriod(finalized) {
+    const payload = {
+      roc_year: currentRocYear,
+      months: monthsKey(),
+      period_label: periodLabelOf(selectedMonths),
+      finalized: !!finalized,
+      items: buildPeriodItemsPayload(),
+      updated_at: new Date().toISOString()
+    };
+    const { data, error } = await supabaseClient.from(PERIOD_TABLE).upsert(payload, { onConflict: 'roc_year,months' }).select();
+    if (error) throw error;
+    const saved = (data && data[0]) || payload;
+    periodRecords = periodRecords.filter(r => r.months !== saved.months).concat([saved]);
+  }
+
+  async function finalizePeriod() {
+    if (!selectedMonths.length) { alert('請先勾選統計月份'); return; }
+    const label = `${currentRocYear} 年 ${periodLabelOf(selectedMonths)}`;
+    if (!confirm(`確定把 ${label} 的考核表定稿嗎？\n\n定稿後「核定補助經費」與「實際支出合計」會固定為目前畫面上的數字（就是送件數字），\n年度執行概況考核表會累計這一期。之後仍可按「解除定稿」修改。`)) return;
+    applyApprovedToItems();
+    try {
+      await upsertPeriod(true);
+      periodFinalized = true;
+      setStatus(`已定稿 ${label}，年度執行概況考核表會累計這一期`);
+    } catch (e) {
+      setStatus('定稿失敗：' + (e.message || e) + '（請確認已建立 care_assessment_periods 資料表）', true);
+    }
+    renderAllTables();
+  }
+
+  async function unfinalizePeriod() {
+    if (!confirm('解除定稿後，核定補助經費會改回依「核定金額輸入區」自動計算，確定嗎？')) return;
+    periodFinalized = false;
+    applyApprovedToItems();
+    try {
+      await upsertPeriod(false);
+      setStatus('已解除定稿，核定補助經費改回自動計算');
+    } catch (e) {
+      setStatus('解除定稿失敗：' + (e.message || e), true);
+    }
+    renderAllTables();
+  }
+
+  function jumpToPeriod(key) {
+    const rec = periodRecords.find(r => r.months === key);
+    if (!rec) return;
+    selectedMonths = String(rec.months).split('_').map(Number).filter(Boolean).sort((a, b) => a - b);
+    const presetMap = { '1_2_3': 'Q1', '4_5_6': 'Q2', '7_8_9': 'Q3', '10_11_12': 'Q4', '1_2_3_4_5_6_7_8_9_10_11_12': 'ALL' };
+    if (presetMap[rec.months]) document.getElementById('periodPresetSelect').value = presetMap[rec.months];
+    renderMonthCheckboxes();
+    const smSel = document.getElementById('singleMonthSelect');
+    if (smSel && selectedMonths.length) smSel.value = String(selectedMonths[0]);
+    if (!applyPeriodRecord()) syncActualFromRecords(false);
+    else renderAllTables();
+  }
+
+  function renderPeriodBar() {
+    const bar = document.getElementById('periodBar');
+    if (!bar) return;
+    const sorted = periodRecords.slice().sort((a, b) => Number(String(a.months).split('_')[0]) - Number(String(b.months).split('_')[0]));
+    let html = `<span class="lbl">${currentRocYear} 年已存各期：</span>`;
+    if (!periodTableReady) {
+      html += '<span style="font-size:0.85rem; color:#b91c1c;">尚未建立雲端資料表 care_assessment_periods，請先到 Supabase 執行建表 SQL</span>';
+    } else if (!sorted.length) {
+      html += '<span style="font-size:0.85rem; color:#64748b;">尚無（按「儲存實際支出設定」或「定稿」後會出現在這裡）</span>';
+    } else {
+      html += sorted.map(r => {
+        const label = r.period_label || periodLabelOf(String(r.months).split('_').map(Number));
+        const cls = 'period-chip ' + (r.finalized ? 'fin' : 'draft') + (r.months === monthsKey() ? ' current' : '');
+        return `<button type="button" class="${cls}" onclick="jumpToPeriod('${r.months}')">${label}・${r.finalized ? '已定稿' : '未定稿'}</button>`;
+      }).join('');
+    }
+    html += `<a href="年度執行概況考核表.html" class="btn btn-outline btn-sm" style="margin-left:auto; text-decoration:none;">前往年度執行概況考核表 →</a>`;
+    bar.innerHTML = html;
+  }
+
+  function renderPeriodState() {
+    const el = document.getElementById('periodState');
+    if (!el) return;
+    const label = `${currentRocYear} 年 ${periodLabelOf(selectedMonths)}`;
+    const rec = findPeriodRecord();
+    if (periodFinalized) {
+      el.className = 'period-state fin';
+      el.innerHTML = `<span class="mode-pill-cal">本期已定稿</span><span>${label} 使用送件數字，核定補助經費與實際支出已固定；年度執行概況考核表會累計這一期。</span>
+        <button type="button" class="btn btn-outline btn-sm" style="margin-left:auto;" onclick="unfinalizePeriod()">解除定稿</button>`;
+    } else {
+      el.className = 'period-state draft';
+      const savedTxt = rec ? '已存雲端（未定稿）' : '尚未存雲端';
+      el.innerHTML = `<span class="mode-pill-man">${savedTxt}</span><span>${label} 的核定補助經費依「核定金額輸入區」自動計算。送件後請按「定稿」，年度考核表才會以送件數字累計。</span>
+        <button type="button" class="btn btn-primary btn-sm" style="margin-left:auto;" onclick="finalizePeriod()">定稿（存為本期送件數字）</button>`;
+    }
+  }
 
   function fmtNum(n) {
     const num = Math.round(Number(n || 0));
@@ -360,8 +547,10 @@
     if (presetSel) presetSel.value = initQ.preset;
     const smSel = document.getElementById('singleMonthSelect');
     if (smSel && initQ.months.length > 0) smSel.value = String(initQ.months[0]);
+    const yearSel = document.getElementById('rocYearSelect');
+    const nowRoc = new Date().getFullYear() - 1911;
+    if (yearSel && [...yearSel.options].some(o => Number(o.value) === nowRoc)) yearSel.value = String(nowRoc);
     renderMonthCheckboxes();
-    loadAssessmentStateFromLocal();
     await loadAllData();
   })();
 
@@ -389,37 +578,31 @@
     if (smSel && selectedMonths.length > 0 && !selectedMonths.includes(parseInt(smSel.value, 10))) {
       smSel.value = String(selectedMonths[0]);
     }
-    loadAssessmentStateFromLocal();
     loadAllData();
   }
 
   function onMonthCheckToggle() {
     const boxes = document.querySelectorAll('#monthCheckboxes input[type="checkbox"]:checked');
     selectedMonths = [...boxes].map(b => parseInt(b.value, 10)).sort((a, b) => a - b);
-    loadAssessmentStateFromLocal();
-    renderAllTables();
+    if (!applyPeriodRecord()) syncActualFromRecords(false);
+    else renderAllTables();
   }
 
   function getStateStorageKey() {
     return `lz_care_quarter_stats_${currentRocYear}_${selectedMonths.join('_')}`;
   }
 
-  function saveAssessmentState() {
-    localStorage.setItem(getStateStorageKey(), JSON.stringify(assessmentItems));
-    setStatus('已儲存實際支出設定（核定金額設定已自動保存）');
-  }
-
-  function loadAssessmentStateFromLocal() {
-    const raw = localStorage.getItem(getStateStorageKey());
-    if (!raw) return false;
+  async function saveAssessmentState() {
+    if (!selectedMonths.length) { alert('請先勾選統計月份'); return; }
+    applyApprovedToItems();
+    try { localStorage.setItem(getStateStorageKey(), JSON.stringify(assessmentItems)); } catch (e) {}
     try {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length === assessmentItems.length) {
-        assessmentItems = parsed;
-        return true;
-      }
-    } catch (e) {}
-    return false;
+      await upsertPeriod(periodFinalized);
+      setStatus(`已儲存 ${currentRocYear} 年 ${periodLabelOf(selectedMonths)} 實際支出設定到雲端${periodFinalized ? '（已定稿）' : '（未定稿）'}`);
+    } catch (e) {
+      setStatus('雲端儲存失敗，只存在這台電腦：' + (e.message || e), true);
+    }
+    renderAllTables();
   }
 
   async function loadAllData() {
@@ -430,7 +613,8 @@
       const [expRes, payRes, tmpRes] = await Promise.all([
         supabaseClient.from('monthly_business_expenses').select('*').eq('roc_year', currentRocYear),
         supabaseClient.from('fulltime_payroll_records').select('*').eq('roc_year', currentRocYear),
-        supabaseClient.from('temp_staff_hours').select('*').eq('roc_year', currentRocYear)
+        supabaseClient.from('temp_staff_hours').select('*').eq('roc_year', currentRocYear),
+        loadPeriodRecords()
       ]);
       expenseRows = expRes.data || [];
       payrollRows = payRes.data || [];
@@ -440,8 +624,8 @@
       setStatus('讀取雲端失敗，顯示目前設定數據', true);
     }
 
-    // 若該區間尚未手動儲存過，自動由雲端業務費＆薪資計算實際支出
-    if (!localStorage.getItem(getStateStorageKey())) {
+    // 該期已存過（雲端或舊版瀏覽器記錄）就用已存的；否則自動由雲端業務費＆薪資計算實際支出
+    if (!applyPeriodRecord()) {
       syncActualFromRecords(false);
     } else {
       renderAllTables();
@@ -567,6 +751,7 @@
 
   // 將核定金額輸入區算出的結果代入考核表（不再手動輸入）
   function applyApprovedToItems() {
+    if (periodFinalized) return; // 已定稿：核定補助經費固定為送件數字
     assessmentItems.forEach(it => { it.approved = calcApproved(it.key).total; });
   }
 
@@ -588,7 +773,8 @@
     const hint = document.getElementById('approvedHint');
     if (hint) {
       const mTxt = n > 0 ? `${selectedMonths.join('、')} 月（共 ${n} 個月）` : '尚未勾選月份';
-      hint.textContent = `目前統計月份：${mTxt}。核定補助經費 ＝ 單月金額 × 月數，已自動代入下方考核表；專職人員年終獎金僅在統計月份含 12 月時加入。`;
+      hint.textContent = `目前統計月份：${mTxt}。核定補助經費 ＝ 單月金額 × 月數，已自動代入下方考核表；專職人員年終獎金僅在統計月份含 12 月時加入。` +
+        (periodFinalized ? '　※ 本期已定稿：下方考核表使用定稿時的送件數字，這裡的設定不會改到它。' : '');
     }
 
     const calc = {};
@@ -639,6 +825,11 @@
   }
 
   function syncActualFromRecords(showMsg = true) {
+    if (periodFinalized) {
+      if (showMsg) alert('本期已定稿，實際支出固定為送件數字。要重新帶入請先按「解除定稿」。');
+      renderAllTables();
+      return;
+    }
     applyApprovedToItems();
     const bizTotal = getSelectedBusinessTotal();
     const ftTotal = getSelectedFulltimeTotal();
@@ -688,6 +879,8 @@
   }
 
   function renderAllTables() {
+    renderPeriodBar();
+    renderPeriodState();
     renderApprovedConfig();
     renderAssessmentTable();
     renderByItemTable();
@@ -759,7 +952,7 @@
           <td class="num-col" style="font-weight:bold;">${fmtNum(sp.approved)}</td>
           <td class="num-col" style="font-weight:bold; color:#0f766e;">${fmtNum(sp.subsidySpent)}</td>
           <td class="num-col" style="font-weight:bold; color:${sp.selfSpent > 0 ? '#b91c1c' : '#475569'};">${fmtNum(sp.selfSpent)}</td>
-          <td><input type="text" class="num-input" value="${fmtNum(sp.actualTotal)}" onchange="onAssessmentInput(${idx}, 'actualTotal', this.value)"></td>
+          <td><input type="text" class="num-input" value="${fmtNum(sp.actualTotal)}" ${periodFinalized ? 'readonly title="本期已定稿，要修改請先解除定稿"' : ''} onchange="onAssessmentInput(${idx}, 'actualTotal', this.value)"></td>
           <td class="center-col">
             <button type="button" class="btn btn-outline btn-sm" onclick="copySingleRow(${idx})">複製此列</button>
           </td>
@@ -814,7 +1007,7 @@
     const mRangeStr = selectedMonths.length > 1
       ? `${selectedMonths[0]}-${selectedMonths[selectedMonths.length - 1]} 月份`
       : (selectedMonths.length === 1 ? `${selectedMonths[0]} 月份` : '');
-    document.getElementById('byMonthTitle').textContent = `二、${currentRocYear} 年 ${mRangeStr}支出明細表（依月份）`;
+    document.getElementById('byMonthTitle').textContent = `三、${currentRocYear} 年 ${mRangeStr}支出明細表（依月份）`;
 
     const tbody = document.getElementById('byMonthBody');
     let grandTotal = 0;
@@ -1038,4 +1231,4 @@
 </script>
 
 </body>
-</html>
+</html>

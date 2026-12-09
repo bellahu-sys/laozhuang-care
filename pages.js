@@ -63,6 +63,7 @@ window.LZ_REGISTRY = {
     printSignin: { file: '月報表套印中心.html', name: '月報表套印中心', desc: '設定上班日並一鍵套印 01 個案簽到表、02 專職出勤、03 志工值班、04 臨時人員、05 授課時數記錄表（Word / PDF / 直接列印）。', badge: '月報表與課程套印' },
     oftenList: { file: '常來名冊報表.html', name: '常來名冊報表', desc: '管理常來據點名單，一鍵產生常來健促點名表、常來生日名單（依月份統計）與常來關懷名冊並直接列印。', badge: '常來名單 ＋ 多格式列印', hot: true },
     careQuarter: { file: '關懷每季核銷統計.html', name: '關懷每季核銷統計', desc: '自動產生關懷計畫《執行概況考核表》與《支出憑證明細表》，一鍵複製貼上 Word 核銷文件。', badge: '關懷核銷表格輸出', hot: true, js: ['print.js'] },
+    careAnnual: { file: '年度執行概況考核表.html', name: '年度執行概況考核表', desc: '把關懷每季核銷統計各期（每季或單月）存好或定稿的考核表數字累計成全年度《執行概況考核表》，自動算繳回經費、國字大寫，一鍵複製貼上 Word 或直接列印。', badge: '年度累計考核表', hot: true, js: ['print.js'] },
     ltcStats: { file: '長照講師核銷記錄.html', name: '長照講師核銷記錄', desc: '彙整長照食材費與講師鐘點費，產出《接受衛生福利部補助經費支出憑證明細表》一鍵複製貼上 Word。', badge: '長照憑證明細表', js: ['print.js'] },
     delayStats: { file: '延緩核銷統計.html', name: '延緩核銷統計', desc: '連動延緩講師費與材料費，產出《接受衛生福利部補助經費支出憑證明細表》一鍵複製貼上 Word。', badge: '延緩憑證明細表', js: ['print.js'] },
     ltcDelayFund: { file: '長照與延緩核銷統計.html', name: '長照與延緩核銷統計', desc: '跨期累計長照與延緩經費收支與餘額，一鍵複製貼上《補助經費收支明細表》。', badge: '收支明細表複製', variant: 'ltc' },
@@ -167,6 +168,7 @@ window.LZ_REGISTRY = {
         ] },
         { key: 'reimburse', title: '核銷', navHide: true, items: [
           'careQuarter',
+          'careAnnual',
           'ltcStats',
           'delayStats',
           'ltcDelayFund',
@@ -188,7 +190,8 @@ window.LZ_REGISTRY = {
           'bizExpense',
           'staffSalary',
           'tempHours',
-          { page: 'careQuarter', desc: '自動彙整當季/區間業務費、專職薪資與雇主負擔；輸入核定補助與實際支出，自動計算自籌款及一鍵複製貼上核銷文件（執行概況考核表、支出明細表）。', badge: '每季統計' },
+          { page: 'careQuarter', desc: '自動彙整當季/區間業務費、專職薪資與雇主負擔；輸入核定補助與實際支出，自動計算自籌款及一鍵複製貼上核銷文件（執行概況考核表、支出明細表）；送件後按「定稿」，年度執行概況考核表就會累計。', badge: '每季統計 ＋ 定稿' },
+          'careAnnual',
           { page: 'careCheck', desc: '依季別保存每月收據影本預留、政府送件排列順序勾選，並提供可編輯的業務費最低門檻與重要注意事項說明區。', badge: '送件順序檢核＋雲端儲存', hot: true },
         ] },
         { key: 'ltc_delay', title: '長照與延緩核銷', items: [
@@ -258,7 +261,7 @@ window.LZ_REGISTRY = {
     { file: 'cloud-store.js', role: '雲端即時儲存', desc: '把各頁原本只存在瀏覽器的設定同步到雲端（daily_work_checklists，scope_type = local_sync），換電腦也看得到。', usedBy: '所有頁面（config.js 後載入）', sendWhen: '某頁的設定換電腦就不見、要把新的瀏覽器設定加入雲端同步' },
     { file: 'reminders.js', role: '提醒中心＋待辦備忘', desc: '導覽列「注意事項」選單裡的提醒事項與「＋ 記一筆」：未指派講師、行事曆提醒、定期提醒、每月工作、物品採購、設備報修、延緩出席率與前後測、必辦事項。', usedBy: 'nav.js 自動載入（每日工作檢核表、待辦備忘、工作注意事項、物品採購清單、設備報修記錄、行事曆會用到）', sendWhen: '提醒的內容、規則、跳出時機，或「＋ 備忘」視窗；改完要同步更新 nav.js 裡的版本號' },
     { file: 'text-mode.js', role: '文字模式', desc: '導覽列「文字模式」：輸入框暫時變成純文字，方便複製貼到 Word／Excel。', usedBy: 'nav.js 自動載入', sendWhen: '文字模式切換或複製出問題' },
-    { file: 'print.js', role: '表格套印', desc: '表格加 data-print 屬性就出現「套印」按鈕，用上傳的 Word／Excel 範本套印；範本存 print_templates。', usedBy: '報表套印設定、關懷每季核銷統計、長照講師核銷記錄、延緩核銷統計', sendWhen: '套印按鈕、範本對應、套印結果有問題' },
+    { file: 'print.js', role: '表格套印', desc: '表格加 data-print 屬性就出現「套印」按鈕，用上傳的 Word／Excel 範本套印；範本存 print_templates。', usedBy: '報表套印設定、關懷每季核銷統計、年度執行概況考核表、長照講師核銷記錄、延緩核銷統計', sendWhen: '套印按鈕、範本對應、套印結果有問題' },
     { file: 'office-calendar.js', role: '政府辦公日曆', desc: '匯入行政院辦公日曆 CSV，判斷國定假日、補行上班與據點照常服務日。', usedBy: '年度課程安排行事曆', sendWhen: '假日判斷、匯入辦公日曆、填滿本月／全年跳過假日的規則' },
     { file: 'backup.js', role: '備份工具', desc: '交接打包頁的打包下載、Excel 備份、雲端快照；在交接打包頁勾「這台電腦負責定時備份」後，nav.js 也會自動載入它，定時把雲端資料下載到這台電腦。', usedBy: 'nav.js（只在負責備份的電腦）、交接打包', sendWhen: '打包或 Excel 備份少了資料表、資料表中文名稱不對、定時備份沒有執行、雲端快照有問題' },
 
