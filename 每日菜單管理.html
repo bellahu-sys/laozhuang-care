@@ -64,7 +64,7 @@
     table.bud th,table.bud td{padding:.4rem .55rem;border-bottom:1px solid rgba(0,0,0,.08)}
     table.bud th{font-weight:normal;color:var(--sub);text-align:right;background:rgba(255,255,255,.35)}
     table.bud th:first-child,table.bud td:first-child{text-align:left}
-    table.bud td.src{font-size:.78rem;color:var(--sub);width:16rem}
+    table.bud td.src{font-size:.78rem;color:var(--sub);line-height:1.45}
     table.bud td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     table.bud .cur{background:rgba(255,255,255,.55)}
     table.bud th.cur{color:var(--ink);font-weight:bold}
@@ -76,9 +76,17 @@
     table.bud.show-detail tr.calc{display:table-row}
     .detail-btn{margin-left:.4rem;font-size:.76rem;padding:.05rem .45rem;font-weight:normal}
     /* ① 核定金額：僅供提醒的參考列 */
-    table.bud tr.ref td{color:var(--sub);background:repeating-linear-gradient(135deg,rgba(255,255,255,.35) 0 8px,rgba(255,255,255,0) 8px 16px)}
-    table.bud tr.ref td.n{font-weight:normal}
-    .ref-tag{display:inline-block;margin-left:.4rem;padding:.05rem .5rem;border-radius:999px;font-size:.74rem;font-weight:bold;background:#f3e3c3;color:#7a4e1f;border:1px solid #dcc08f;white-space:nowrap}
+    /* 參考門檻：獨立一段、米黃底，和下方計算列分開 */
+    table.bud tr.ref-cap td{background:#f6ecd6;color:#7a4e1f;font-size:.8rem;font-weight:bold;padding:.3rem .55rem;border-bottom:none;letter-spacing:.04em}
+    table.bud tr.ref td{background:#fbf5e8;color:#7a4e1f;border-bottom:3px double #d9c29a}
+    table.bud tr.ref td.n{font-weight:bold}
+    table.bud tr.ref td.src{color:#8a6a3f}
+    /* 欄寬固定：項目、資料來源不再被擠窄 */
+    table.bud{table-layout:fixed}
+    table.bud th:nth-child(1){width:12rem}
+    table.bud th:nth-child(2){width:14.5rem}
+    table.bud td.n{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+    table.bud td.n .rng{white-space:normal}
     table.bud input{width:6.5rem;text-align:right;font-weight:bold;background:#fffdf6}
     table.bud input.bad{border-color:var(--bad);color:var(--bad)}
     .rng{display:block;font-size:.74rem;color:var(--sub);font-weight:normal}
@@ -380,21 +388,23 @@
     };
     const status = kind => (k) => `<span id="${kind}S_${k}"></span>`;
 
-    const refTag = '<span class="ref-tag">僅供提醒・不是核銷金額</span>';
+    const refCap = `<tr class="ref-cap"><td colspan="${keys.length + 2}">參考門檻（只用來比對是否達標，不列入任何計算與加總）</td></tr>`;
     const detailBtn = `<button type="button" class="detail-btn" onclick="toggleCareDetail()">${showCareDetail ? '收合明細' : '展開明細'}</button>`;
     document.getElementById('careTable').innerHTML = head
-      + row('① 核定業務費' + refTag, '提醒用：食材＋業務費要超過這個數字才能核銷（關懷每季核銷統計 核定設定 ÷ 12 × 月數），本身不列入任何加總', (k, b) => fmt(b.careApproved), 'ref')
-      + row('② 已登錄業務費（不含食材）' + detailBtn, '每月業務費記錄（瓦斯、網路、電話、電、水）＋ 臨時人員時數記錄；明細只是②的組成，不另外加總', (k, b) => fmt(b.nonFood))
+      + refCap
+      + row('① 核定業務費', '業務費＋食材要超過這個數字（關懷每季核銷統計 核定設定 ÷ 12 × 月數）', (k, b) => fmt(b.careApproved), 'ref')
+      + row('② 已登錄業務費（不含食材）' + detailBtn, '每月業務費記錄（水電瓦斯網路電話）＋ 臨時人員時數記錄；明細只是②的組成', (k, b) => fmt(b.nonFood))
       + row('　其中 水電瓦斯網路電話', '每月業務費記錄', (k, b) => fmt(b.utilities), 'calc')
       + row('　其中 臨時人員酬勞', '臨時人員時數記錄（天數×時數×時薪）', (k, b) => fmt(b.tempFee), 'calc')
       + row('③ 食材收據可開範圍', '整季：① − ② ＋ 1 起，最多再超出「每月可超出 × 3」', range('care'), 'key')
       + row('④ 已登錄食材費', '每月業務費記錄「食材費」欄（已開好的收據）', (k, b) => fmt(b.foodRec))
       + row('⑤ 每月食材收據金額', '已登錄的月份固定；其餘月份分配「整季目標 − 已登錄」', amt('care'), 'key')
       + row('⑥ 還要開', '⑤ − ④；整季欄檢查是否落在 ③ 範圍', status('care'), 'key')
-      + row('⑦ 達標加領', '② ＋ ⑤ 超過 ① 就能全額領「2.餐飲加值費」「3.據點加值費」（關懷以整季核銷，看整季欄）', (k) => `<span id="careB_${k}"></span>`, 'key');
+      + row('⑦ 達標加領', '② ＋ ⑤ 超過 ① 就能全額領 2.餐飲加值費、3.據點加值費（看整季欄）', (k) => `<span id="careB_${k}"></span>`, 'key');
 
     document.getElementById('ltcTable').innerHTML = head
-      + row('① 核定金額' + refTag, '提醒用：食材＋講師鐘點費要超過這個數字才能核銷（長照年度核定 ÷ 12 × 月數），本身不列入任何加總', (k, b) => fmt(b.ltcApproved), 'ref')
+      + refCap
+      + row('① 核定金額', '食材＋講師鐘點費要超過這個數字（長照年度核定 ÷ 12 × 月數）', (k, b) => fmt(b.ltcApproved), 'ref')
       + row('② 已登錄長照講師鐘點費', '講師鐘點費核銷（長照核銷，需按「儲存至資料庫」）', (k, b) => fmt(b.lecturer))
       + row('③ 食材收據可開範圍', '① − ② ＋ 1 起，最多再超出「每月可超出 × 月數」', range('ltc'), 'key')
       + row('⑤ 每月食材收據金額', '依各月缺口比例分配整季目標', amt('ltc'), 'key')
