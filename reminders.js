@@ -25,6 +25,12 @@
  *     ・前測：第一堂前 N 天起（預設 3 天）閃爍，到按「前測已完成」為止
  *     ・後測：最後一堂當天起閃爍，須在最後一堂後 N 天內完成（預設 1 天），按「後測已完成」為止
  *     ・天數在每日工作檢核表「提醒規則設定」修改；完成紀錄：scope_type = 'yanhuan_test'
+ * 11. LINE 通知講師（跟著行事曆走，不必另外設定）：上課前 N 天（預設 3 天，在每日工作檢核表「提醒規則設定」修改）
+ *     ・第一堂：這位講師在同一個計畫裡，前 30 天都沒有上過課（新的一期、新的計畫、新老師）
+ *     ・換講師／代課：同上，且前一次同星期是別的講師
+ *     ・調課：行事曆用「調課」互換過的課（course_change），日期或講師有變
+ *     ・停課：有講師的課改成停課，提醒通知講師不用來
+ *     ・可按「複製 LINE 訊息」貼給講師；按「已通知」才消失（scope_type = 'line_notify'，同一堂換了講師會再提醒）
  *  9. 必辦事項（導覽列閃爍，按「已完成」才消失，不能按「今天不再提醒」）
  *     ・待辦備忘勾「必辦」：到期提醒到了那天／時間、工作清單排進今天或截止日到了
  *     ・工作事項表勾「必辦」的每月／每季／每年／週期工作：到期當天起（含逾期）
@@ -58,6 +64,7 @@
   function parentRemind() { try { return IN_FRAME && window.parent && window.parent.LZ_REMIND ? window.parent.LZ_REMIND : null; } catch (e) { return null; } }
   var YH_SCOPE = 'yanhuan_attend';
   var YH_TEST_SCOPE = 'yanhuan_test';
+  var LINE_SCOPE = 'line_notify';   // LINE 通知講師的「已通知」紀錄
   var PRETEST_PAGE = '延緩前測管理.html';
   // 同一期延緩課程的代號：取「｜」前的分類，去掉最後的「-堂次」
   function yhSeriesBase(name) {
@@ -98,6 +105,7 @@
     prevMonthDays: 0,      // 月初幾天內，提醒上個月仍未完成的每月固定工作（0 = 不提醒）
     yhPreDays: 3,          // 延緩前測：第一堂前幾天開始閃爍提醒
     yhPostDays: 1,         // 延緩後測：最後一堂後幾天內要完成
+    lineLeadDays: 3,       // LINE 通知講師：上課前幾天開始提醒（0 = 不提醒）
     popup: 'daily'         // daily 每天第一次開啟時彈出；every 每次開啟頁面都彈出；off 不自動彈出
   };
 
@@ -367,6 +375,22 @@
     return state.visible.filter(function (x) { return x.memoId && x.memoDue && s[x.memoId] !== td; });
   }
 
+  /* ========== 複製文字（LINE 訊息） ========== */
+  async function copyText(t) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(t); return { ok: true, msg: '已複製，可貼到 LINE' }; }
+    } catch (e) {}
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = document.execCommand('copy'); ta.remove();
+      if (ok) return { ok: true, msg: '已複製，可貼到 LINE' };
+    } catch (e) {}
+    window.prompt('請按 Ctrl+C 複製這段訊息：', t);
+    return { ok: true, msg: '複製 LINE 訊息' };
+  }
+
   /* ========== 略過（今天不再提醒） ========== */
   function readSnooze() { try { return JSON.parse(localStorage.getItem(SNOOZE_KEY) || '{}'); } catch (e) { return {}; } }
   function snoozeToday(key) {
@@ -498,6 +522,87 @@
             });
           }
         });
+      }
+    } catch (e) {}
+
+    /* --- 0c. LINE 通知講師：第一堂、換講師（代課）、調課、停課（跟著行事曆自動判斷） --- */
+    try {
+      var lineLead = parseInt(S.lineLeadDays, 10); if (isNaN(lineLead)) lineLead = 3;
+      if (lineLead > 0) {
+        var lEnd = addDays(t0, lineLead);
+        var rl = await c.from('course_schedules').select('id,course_date,course_name,plan_type,instructor_name,time_slot')
+          .gte('course_date', toISO(addDays(t0, -35))).lte('course_date', toISO(lEnd))
+          .order('course_date', { ascending: true }).order('id', { ascending: true });
+        var crs = rl.error ? [] : (rl.data || []);
+        var instOf = function (x) { return String((x && x.instructor_name) || '').trim(); };
+        var upcoming = crs.filter(function (r) { return r.course_date >= tISO && r.plan_type !== '提醒' && instOf(r); });
+        if (upcoming.length) {
+          var upIds = upcoming.map(function (r) { return String(r.id); });
+          var rys = [t0.getFullYear() - 1911];
+          if (lEnd.getFullYear() !== t0.getFullYear()) rys.push(lEnd.getFullYear() - 1911);
+          var chg = {};
+          var rc = await c.from(TABLE).select('scope_key,note').in('roc_year', rys).eq('scope_type', 'course_change').in('scope_key', upIds);
+          (rc.error ? [] : (rc.data || [])).forEach(function (r) { try { chg[r.scope_key] = JSON.parse(r.note || '{}'); } catch (e) {} });
+          var rdn = await c.from(TABLE).select('scope_key,task_key,is_done').eq('roc_year', 0).eq('scope_type', LINE_SCOPE).in('scope_key', upIds);
+          var lineDone = {};
+          (rdn.error ? [] : (rdn.data || [])).forEach(function (r) { if (r.is_done) lineDone[r.scope_key + '|' + r.task_key] = true; });
+
+          upcoming.forEach(function (r) {
+            var inst = instOf(r), plan = r.plan_type || '關懷', cancel = plan === '停課';
+            var ch = chg[String(r.id)] || null;
+            var d0 = parseISO(r.course_date);
+            var reason = '';
+            if (cancel) {
+              reason = '這堂停課' + (ch && ch.reason ? '（' + ch.reason + '）' : '') + '，請通知講師當天不用來';
+            } else if (ch && ch.kind === 'swap') {
+              reason = ch.mode === 'date'
+                ? '調課：原本在 ' + (parseISO(ch.origDate) ? shortDate(parseISO(ch.origDate)) : ch.origDate) + '，改到這天上課'
+                : '調課：原講師 ' + (ch.origInstructor || '未指派') + '，改由 ' + inst + ' 上課';
+            } else {
+              // 同一個計畫裡，這位講師前 30 天內都沒上過課 → 第一堂，或臨時換人（代課）
+              var seen = crs.some(function (x) {
+                return x !== r && (x.plan_type || '關懷') === plan && instOf(x) === inst &&
+                  x.course_date < r.course_date && diffDays(d0, parseISO(x.course_date)) <= 30;
+              });
+              if (seen) return;
+              // 前一次同星期、同計畫是別的講師 → 視為換講師／代課
+              var prevOther = crs.filter(function (x) {
+                return (x.plan_type || '關懷') === plan && x.course_date < r.course_date && instOf(x) && instOf(x) !== inst &&
+                  parseISO(x.course_date).getDay() === d0.getDay() && diffDays(d0, parseISO(x.course_date)) <= 30;
+              }).pop();
+              reason = prevOther
+                ? '換講師／代課：前一次同時段是 ' + instOf(prevOther) + '，這次是 ' + inst
+                : '這位講師在「' + plan + '」的第一堂（前 30 天沒有上過' + plan + '的課）';
+            }
+            var tk = (inst + '|' + (cancel ? 'cancel' : 'class')).slice(0, 100);
+            if (lineDone[String(r.id) + '|' + tk]) return;
+            var days4 = diffDays(d0, t0);
+            var who = inst.replace(/老師$/, '');
+            var cname = String(r.course_name || '').replace('｜', ' - ');
+            var when4 = shortDate(d0) + (r.time_slot ? ' ' + r.time_slot : '');
+            var msg = who + '老師您好，' + (cancel
+              ? '通知您 ' + when4 + ' 老庄社區照顧關懷據點的「' + cname + '」這堂課停課，當天不用前來，造成不便請見諒，謝謝！'
+              : '提醒您 ' + when4 + ' 在老庄社區照顧關懷據點有「' + cname + '」課程，再麻煩您撥空前來，謝謝！');
+            items.push({
+              key: 'line:' + r.id + ':' + tk, kind: 'line',
+              level: days4 <= 1 ? 'urgent' : 'soon', sort: days4,
+              title: 'LINE 通知 ' + who + ' 老師：' + shortDate(d0) + (cancel ? ' 停課' : ' 上課') +
+                (days4 === 0 ? '（今天）' : days4 === 1 ? '（明天）' : '（' + days4 + ' 天後）'),
+              detail: reason + '。' + when4 + ' ' + cname,
+              goLabel: '開啟行事曆', go: function () { goCalendar(r.course_date); },
+              doneLabel: '已通知',
+              done: async function () {
+                var res4 = await c.from(TABLE).upsert([{
+                  roc_year: 0, scope_type: LINE_SCOPE, scope_key: String(r.id), task_key: tk,
+                  task_label: ('LINE 通知 ' + who + ' 老師 ' + r.course_date + ' ' + cname).slice(0, 200), is_done: true,
+                  note: new Date().toISOString(), updated_at: new Date().toISOString()
+                }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+                return res4.error ? { ok: false, error: res4.error.message } : { ok: true };
+              },
+              extra: [{ label: '複製 LINE 訊息', noRefresh: true, fn: function () { return copyText(msg); } }]
+            });
+          });
+        }
       }
     } catch (e) {}
 
@@ -834,7 +939,7 @@
       });
     } catch (e) {}
 
-    var RANK = { yanhuan: -3, must: -2, memo: -1, plan: -0.5, instructor: 0, calendar: 1, repair: 2, supply: 3, recurring: 4, monthly: 5 };
+    var RANK = { yanhuan: -3, must: -2, line: -1.5, memo: -1, plan: -0.5, instructor: 0, calendar: 1, repair: 2, supply: 3, recurring: 4, monthly: 5 };
     items.sort(function (a, b) {
       var la = a.level === 'urgent' ? 0 : 1, lb = b.level === 'urgent' ? 0 : 1;
       return la - lb || (RANK[a.kind] - RANK[b.kind]) || a.sort - b.sort;
@@ -1038,6 +1143,7 @@
             e2.disabled = true;
             var r = await ex.fn();
             if (r && r.ok === false) { e2.disabled = false; alert('儲存失敗：' + (r.error || '')); return; }
+            if (ex.noRefresh) { e2.disabled = false; e2.textContent = (r && r.msg) || ex.label; setTimeout(function () { e2.textContent = ex.label; }, 2500); return; }
             await refresh(true);
           });
           acts.appendChild(e2);
@@ -1367,7 +1473,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
-    version: '20261209d',
+    version: '20261210a',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,
