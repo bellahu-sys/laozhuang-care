@@ -280,6 +280,26 @@ function principleNames(text) {
 }
 const pHint = k => c => { const s = principleNames(c[k]); return s ? '對應：' + s : ''; };
 
+/* ================= 思考方法庫 ================= */
+// [名稱, 要問自己的問題, 什麼時候用, 例子]
+const THINK_METHODS = [
+  ['目的階梯', '為什麼要做這件事？再問一次為什麼？現在的做法做到第幾層？', '一開始接到題目時；覺得方案「好像有用但說不上來」時', '量血壓 → 找出異常 → 追蹤就醫 → 避免失能；現況只做到「量到數字」'],
+  ['拿掉手段', '不寫裝置或做法的名字，只用「動詞＋受詞」寫出真正需要的功能，會是什麼？', '想跳出原本方案、找其他做法時', '「量血壓」改寫成「掌握長輩的心血管風險」'],
+  ['原理拆解', '這個裝置或方法是怎麼運作的？輸入、輸出是什麼？誤差從哪裡來？資料從哪裡出來？', '要改良一個現有裝置或流程時', '血壓計用示波法推算數值 → 換廠牌數字不同、心律不整誤差大、數據只從螢幕出來'],
+  ['列替代方案', '只有這個方式嗎？如果完全不做原本那件事，還能怎麼達成目的？', '決定方案之前', '分級量測、報到問症狀與服藥、居家量測、轉介合作醫院'],
+  ['閉環檢查', '這一步的結果，下一步有人用嗎？做完之後誰接手？', '流程或系統設計時', '數字被抄下來卻沒人看 → 要接上「標示異常 → 電話問安 → 轉介」'],
+  ['實際走一遍', '用一個真實案例從頭到尾操作一次，哪裡卡住、哪裡重做、哪裡要離開工具？', '評估工具、表單、流程好不好用時', '用血壓案例把 30 個模組全部填一次，記下 12 個卡點'],
+  ['找重複輸入', '同一份資訊是不是要打第二次？能不能從前面自動帶過來？', '表單、系統、報表之間', '因果鏈的關鍵缺點要在關鍵問題表、CEM 再打一次 → 做成帶入按鈕'],
+  ['找斷掉的連結', '哪些東西是靠「名稱」連在一起的？改名、刪除時會不會斷？', '資料之間有關聯時', '功能模型用元件名稱連結，改名就斷 → 改名時自動更新'],
+  ['找外部依賴', '哪些步驟必須離開這個工具去查、去算、去抄？能不能記住或內建？', '流程中有「去別的地方查」的步驟時', '矛盾矩陣要上網查 → 查過一次就記住'],
+  ['檢查適用範圍', '這個模板（方法）原本是為什麼樣的題目設計的？換成我的題目，哪些地方不合？', '套用別人的模板、範例時', '論文模板為實體鞋子設計，套到服務流程時缺流程圖、資料、隱私'],
+  ['檢查判斷規則', '系統自動算出來的結論合理嗎？有沒有例外？', '看到自動評分、分區、標籤時', '價值分區用平均切，便宜元件永遠被說「提高功能」，其實該刪除'],
+  ['安全與共用', '誰看得到？誰能改？兩個人同時改會怎樣？資料錯了怎麼更正？', '資料上雲端、多人使用時', '金鑰寫在檔案裡、同步整份覆蓋'],
+  ['不編造', '這個數字或資料是真的查到的嗎？查不到就留白，寫下去哪裡查、怎麼查', '填市場、專利、統計數字時', '專利件數留白並附檢索式'],
+  ['重新定義題目', '問完以上問題後，原本的題目還對嗎？要怎麼改寫才是真正的問題？', '分析告一段落時', '「量完自動上傳」改為「及早發現並追蹤有風險的長輩，且不增加志工負擔」']
+];
+function thinkMethods() { return THINK_METHODS.map(x => x[0]).concat((db.thinkMethods || []).map(x => x.name).filter(Boolean)); }
+
 /* ================= 前後模組帶入 ================= */
 const pm = (p, k) => (p.m || {})[k] || {};
 const ccaBy = (p, levels) => (pm(p, 'cca').nodes || []).filter(n => n.text && levels.includes(n.level)).map(n => n.text);
@@ -706,6 +726,21 @@ const MODULES = [
        {k: 'keep', label: '原方案保留的部分', type: 'textarea'},
        {k: 'add', label: '要加進來的其他方案', type: 'textarea'},
        {k: 'next', label: '接下來要套用哪些模組、各自要回答什麼', type: 'textarea', rows: 4, wide: true}]}]},
+
+  {key: 'insight', group: '前置思考', title: '思路紀錄',
+   desc: '把思考過程留下來：在什麼情況下、用了哪個思考方法、問了什麼問題、發現什麼、因此改變了什麼決定，以及還可以延伸到哪裡。每個專案都有；所有專案的紀錄可以在「工具庫 → 思考方法庫」依方法彙整查看。',
+   sections: [{type: 'cards', k: 'items', label: '思路', titleKey: 'title', fields: [
+     {k: 'title', label: '一句話洞見', wide: true},
+     {k: 'date', label: '日期'},
+     {k: 'status', label: '狀態', type: 'select', options: ['待驗證', '已採用', '已放棄', '待延伸']},
+     {k: 'method', label: '用了哪個思考方法', type: 'select', options: () => thinkMethods(),
+      hint: c => { const m = THINK_METHODS.find(x => x[0] === c.method) || (db.thinkMethods || []).map(x => [x.name, x.q]).find(x => x[0] === c.method); return m ? '這個方法要問：' + m[1] : ''; }},
+     {k: 'trigger', label: '觸發情境（當時在做什麼）', type: 'textarea'},
+     {k: 'before', label: '原本以為', type: 'textarea'},
+     {k: 'question', label: '問了自己什麼問題', type: 'textarea'},
+     {k: 'finding', label: '發現', type: 'textarea', rows: 3, wide: true},
+     {k: 'decision', label: '因此改變了什麼（決定、做法）', type: 'textarea', rows: 3, wide: true},
+     {k: 'extend', label: '還可以延伸到哪裡（一行一個）', type: 'textarea', rows: 3, wide: true}]}]},
 
   /* ---------- 問題定義 ---------- */
   {key: 'opp', group: '問題定義', title: '機會辨識與研究目的',
@@ -1213,7 +1248,8 @@ const MOD = Object.fromEntries(MODULES.map(m => [m.key, m]));
 const ALL_KEYS = MODULES.map(m => m.key);
 const TEMPLATES = {
   full: {name: '完整 TRIZ 流程（論文架構）', keys: ALL_KEYS},
-  why: {name: '前置思考：問題本質釐清', keys: ['why', 'media']},
+  why: {name: '前置思考：問題本質釐清', keys: ['why', 'insight', 'media']},
+  insight: {name: '思路紀錄', keys: ['insight']},
   quick: {name: '快速點子', keys: ['opp', 'empathy', 'grid', 'media', 'solutions']},
   isqT: {name: 'ISQ 創新情境問卷', keys: ['isq2', 'nine', 'media']},
   concept9: {name: '九宮格概念發想', keys: ['opp', 'empathy', 'nine', 'screen25', 'cdp', 'media']},
@@ -1738,7 +1774,7 @@ async function sbFetch(path, opts = {}) {
   return txt ? JSON.parse(txt) : null;
 }
 function rowFor(id) {
-  if (id === '__inbox__') return {id, name: '收件匣', data: {inbox: db.inbox, matrix: db.matrix || {}, updatedAt: db.inboxUpdatedAt || 0}, updated_at: new Date(db.inboxUpdatedAt || now()).toISOString(), deleted: false};
+  if (id === '__inbox__') return {id, name: '收件匣', data: {inbox: db.inbox, matrix: db.matrix || {}, thinkMethods: db.thinkMethods || [], updatedAt: db.inboxUpdatedAt || 0}, updated_at: new Date(db.inboxUpdatedAt || now()).toISOString(), deleted: false};
   const p = getProj(id); if (!p) return null;
   return {id: p.id, name: p.name, data: p, updated_at: new Date(p.updatedAt).toISOString(), deleted: !!p.deleted};
 }
@@ -1764,6 +1800,7 @@ async function pullRemote(silent) {
       if (r.id === '__inbox__') {
         if ((r.data.updatedAt || 0) > (db.inboxUpdatedAt || 0)) { db.inbox = r.data.inbox || []; db.inboxUpdatedAt = r.data.updatedAt; changed++; }
         db.matrix = Object.assign({}, db.matrix || {}, r.data.matrix || {});
+        if ((r.data.updatedAt || 0) >= (db.inboxUpdatedAt || 0) && Array.isArray(r.data.thinkMethods)) db.thinkMethods = r.data.thinkMethods;
         return;
       }
       const local = getProj(r.id), remote = r.data;
@@ -1841,6 +1878,10 @@ function migrate() {
       p._v10 = true;
       p.modules = ALL_KEYS.filter(k => k === 'isq2' || p.modules.includes(k));
       touch(p.id);
+    }
+    if (!p._v13 && !p.locked) {
+      p._v13 = true;
+      if (!p.modules.includes('insight')) { p.modules = ALL_KEYS.filter(k => k === 'insight' || p.modules.includes(k)); touch(p.id); }
     }
     if (['full', 'service'].includes(p.template) && !p._v12 && !p.locked) {
       p._v12 = true;
@@ -1996,12 +2037,18 @@ function newProjectDlg() {
 function quickCaptureDlg() {
   const text = h('input', {placeholder: '想到什麼？'}), url = h('input', {placeholder: 'YouTube、IG、網頁連結（選填）'}), note = h('textarea', {rows: 3, placeholder: '補充筆記（選填）'});
   const target = h('select', null, h('option', {value: ''}, '先放收件匣'), liveProjects().filter(p => !p.locked).map(p => h('option', {value: p.id}, '直接存到：' + p.name)));
+  const kind = h('select', null, h('option', {value: 'media'}, '存成靈感素材'), h('option', {value: 'insight'}, '存成思路紀錄（之後再補完整）'));
   if (state.pid && cur() && !cur().deleted && !cur().locked) target.value = state.pid;
-  openDlg('記錄靈感', h('div', {style: 'display:grid;gap:8px'}, text, url, note, target), () => {
+  openDlg('記錄靈感', h('div', {style: 'display:grid;gap:8px'}, text, url, note, target, kind), () => {
     if (!text.value.trim() && !url.value.trim()) { text.focus(); return false; }
     const it = {text: text.value.trim(), url: url.value.trim(), note: note.value.trim(), at: now()};
     const p = getProj(target.value);
-    if (p) {
+    if (p && kind.value === 'insight') {
+      if (!p.modules.includes('insight')) p.modules = ALL_KEYS.filter(k => k === 'insight' || p.modules.includes(k));
+      p.m.insight = p.m.insight || {}; p.m.insight.items = p.m.insight.items || [];
+      p.m.insight.items.push(R({title: it.text || it.url, date: new Date().toLocaleDateString('zh-TW'), status: '待驗證', finding: [it.note, it.url].filter(Boolean).join('\n')}));
+      touch(p.id);
+    } else if (p) {
       if (!p.modules.includes('media')) p.modules.push('media');
       p.m.media = p.m.media || {}; p.m.media.rows = p.m.media.rows || [];
       p.m.media.rows.push(R({title: it.text, url: it.url, note: it.note, date: new Date().toLocaleDateString('zh-TW')}));
@@ -2178,7 +2225,7 @@ function refTable(head, rows) {
 function renderLib() {
   main.append(h('h1', null, 'TRIZ 工具庫'), h('p', {class: 'desc'}, '解題時隨手查的參考表，整理自論文第二章、九宮格與 ISQ 課程講義。'));
   main.append(h('div', {class: 'sec'}, h('h3', null, 'TRIZ 創新設計流程（論文架構）'),
-    h('ol', null, ['問題本質釐清：為什麼要做、要解決什麼、現有方法的原理、還有哪些方式', '九宮格系統分析：從超系統、系統、子系統的過去、現在、未來找問題', 'ISQ 創新問題情境分析：把困擾整理成問題', '功能分析：元件、互動、功能模型，找出不利因素與價值策略', '因果鏈分析：一路追問為什麼，找到根源與關鍵問題', '矛盾分析：技術矛盾查矩陣、物理矛盾用分離原則', '四十發明原則：產生觸發解', '概念設計與理想性評估'].map(x => h('li', null, x)))));
+    h('ol', null, ['問題本質釐清：為什麼要做、要解決什麼、現有方法的原理、還有哪些方式（過程中的想法隨時記在「思路紀錄」）', '九宮格系統分析：從超系統、系統、子系統的過去、現在、未來找問題', 'ISQ 創新問題情境分析：把困擾整理成問題', '功能分析：元件、互動、功能模型，找出不利因素與價值策略', '因果鏈分析：一路追問為什麼，找到根源與關鍵問題', '矛盾分析：技術矛盾查矩陣、物理矛盾用分離原則', '四十發明原則：產生觸發解', '概念設計與理想性評估'].map(x => h('li', null, x)))));
   main.append(h('div', {class: 'sec'}, h('h3', null, '問題模型與對應工具'),
     refTable(['問題模型', '對應工具', '解方案模型'], [['技術矛盾', '矛盾矩陣', '40 發明原則'], ['物理矛盾', '分離原理', '40 發明原則'], ['物場模型', '76 標準解', '76 標準解'], ['功能', '功能模型', '科學效應資料庫／功能導向搜尋'], ['演化趨勢', '演化趨勢階段變化', '下一個演化階段']])));
   main.append(h('div', {class: 'sec'}, h('h3', null, '物理矛盾對應之發明原則'),
@@ -2238,6 +2285,49 @@ function renderLib() {
   const drawP = () => { list.innerHTML = ''; const s = q.value.trim(); list.append(refTable(['編號', '原則', '說明'], PRINCIPLES.slice(1).map((p, i) => [i + 1, p[0], p[1]]).filter(r => !s || String(r[1]).includes(s) || String(r[2]).includes(s) || String(r[0]) === s))); };
   q.addEventListener('input', drawP); drawP();
   main.append(h('div', {class: 'sec'}, h('h3', null, '四十發明原則'), q, h('div', {style: 'margin-top:8px'}, list)));
+  // 思考方法庫
+  const tmBox = h('div');
+  const drawTm = () => {
+    tmBox.innerHTML = '';
+    const all = liveProjects().filter(x => !x.locked).flatMap(x => ((x.m.insight || {}).items || []).map(it => ({p: x, it})));
+    const rows = THINK_METHODS.map(x => ({name: x[0], q: x[1], when: x[2], ex: x[3], own: false}))
+      .concat((db.thinkMethods || []).map((x, i) => ({name: x.name, q: x.q, when: x.when, ex: x.ex, own: true, i})));
+    tmBox.append(refTable(['方法', '要問自己的問題', '什麼時候用', '例子', '已用次數', ''], rows.map(r => {
+      const n = all.filter(a => a.it.method === r.name).length;
+      return [r.name, r.q || '', r.when || '', r.ex || '', n ? h('button', {class: 'link', onclick: () => { sel.value = r.name; drawUse(); useBox.scrollIntoView({behavior: 'smooth'}); }}, n + ' 則') : '0',
+        r.own ? h('button', {class: 'small danger', onclick: () => { if (confirm('刪除這個自訂方法？')) { db.thinkMethods.splice(r.i, 1); touchInbox(); drawTm(); } }}, '刪除') : ''];
+    })));
+  };
+  const tn = h('input', {placeholder: '方法名稱'}), tq = h('textarea', {rows: 2, placeholder: '要問自己的問題'}), tw = h('input', {placeholder: '什麼時候用'}), te = h('input', {placeholder: '例子'});
+  const sel = h('select', {style: 'width:auto'});
+  const useBox = h('div');
+  const drawUse = () => {
+    const keep = sel.value;
+    sel.innerHTML = ''; sel.append(h('option', {value: ''}, '全部方法'), ...thinkMethods().map(x => h('option', {value: x}, x))); sel.value = keep;
+    useBox.innerHTML = '';
+    const list = liveProjects().filter(x => !x.locked).flatMap(x => ((x.m.insight || {}).items || []).map(it => ({p: x, it})))
+      .filter(a => !sel.value || a.it.method === sel.value);
+    if (!list.length) { useBox.append(h('p', {class: 'muted'}, '還沒有思路紀錄。到任一專案的「思路紀錄」新增。')); return; }
+    useBox.append(refTable(['洞見', '方法', '專案', '發現', '還可以延伸到', '狀態'], list.map(({p: x, it}) => [
+      h('a', {href: '#', onclick: e => { e.preventDefault(); go('project', x.id, 'insight'); }}, it.title || '（未命名）'), it.method || '', x.name, it.finding || '', it.extend || '', it.status || ''])));
+  };
+  sel.addEventListener('change', drawUse);
+  drawTm(); drawUse();
+  const tmSec = h('div', {class: 'sec'}, h('h3', null, '思考方法庫'),
+    h('p', {class: 'hint'}, '改善問題時常用的思考動作。在專案的「思路紀錄」選擇用了哪個方法，這裡就會統計並彙整。也可以新增自己的方法，會隨雲端同步。'),
+    tmBox,
+    h('h3', {style: 'margin-top:14px'}, '新增自己的方法'),
+    h('div', {class: 'fields'}, h('label', {class: 'f'}, h('span', null, '名稱'), tn), h('label', {class: 'f'}, h('span', null, '什麼時候用'), tw),
+      h('label', {class: 'f wide'}, h('span', null, '要問自己的問題'), tq), h('label', {class: 'f wide'}, h('span', null, '例子'), te)),
+    h('div', {class: 'row', style: 'margin:8px 0'}, h('button', {class: 'small primary', onclick: () => {
+      const name = tn.value.trim(); if (!name) { tn.focus(); return; }
+      if (thinkMethods().includes(name)) { alert('已有同名的方法'); return; }
+      db.thinkMethods = db.thinkMethods || []; db.thinkMethods.push({name, q: tq.value.trim(), when: tw.value.trim(), ex: te.value.trim()});
+      touchInbox(); tn.value = tq.value = tw.value = te.value = ''; drawTm(); drawUse(); }}, '加入方法庫')),
+    h('h3', {style: 'margin-top:14px'}, '所有專案的思路紀錄'),
+    h('div', {class: 'row', style: 'margin-bottom:8px'}, h('span', {class: 'muted'}, '依方法篩選：'), sel),
+    useBox);
+  main.insertBefore(tmSec, main.children[2] || null);
   const mxBox = h('div');
   const drawMx = () => {
     mxBox.innerHTML = '';
