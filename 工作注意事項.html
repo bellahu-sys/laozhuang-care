@@ -50,7 +50,8 @@
     .sheet th, .sheet td { border: 1px solid var(--grid); vertical-align: top; }
     .sheet thead th { background: #d3dce5; color: var(--ink); font-size: .84rem; padding: 7px 8px; text-align: left; letter-spacing: .04em; }
     .sheet col.c-no { width: 42px; } .sheet col.c-cat { width: 140px; } .sheet col.c-title { width: 30%; }
-    .sheet col.c-pin { width: 50px; } .sheet col.c-act { width: 150px; }
+    .sheet col.c-pin { width: 50px; } .sheet col.c-act { width: 150px; } .sheet col.c-date { width: 96px; }
+    .sheet td.date { font-size: .8rem; color: var(--muted); padding: 8px 6px; white-space: nowrap; }
     .sheet td { background: var(--card); padding: 0; }
     .sheet td.no { text-align: center; color: var(--muted); font-size: .8rem; padding-top: 8px; background: #e6ecf1; }
     .sheet tr.pinned td.no { background: var(--accent); color: #fff; font-weight: bold; }
@@ -101,6 +102,7 @@
 
     /* 手機：每一列改成一張小卡 */
     @media (max-width: 760px) {
+      .sheet td.date { padding: 4px 8px; }
       .sheet colgroup, .sheet thead { display: none; }
       .sheet, .sheet tbody, .sheet tfoot, .sheet tr, .sheet td { display: block; width: 100%; }
       .sheet tr { border-bottom: 6px solid var(--bg); }
@@ -144,7 +146,7 @@
         <span id="cloudStatus" class="status-msg status-warn">正在連線雲端資料庫...</span>
       </div>
     </div>
-    <p class="page-sub no-print">像 Excel 一樣：直接點格子修改，離開格子就自動存到雲端（格子閃綠色＝已存好）。新的一條打在表格最下面的黃色列。
+    <p class="page-sub no-print">全部注意事項不分分類、依建立日期先後排列（置頂的排最前面）。像 Excel 一樣：直接點格子修改，離開格子就自動存到雲端（格子閃綠色＝已存好）。新的一條打在表格最下面的黃色列。
       某一天要被提醒時按「排進提醒」，會變成待辦備忘的必辦事項。</p>
   </div>
 
@@ -158,6 +160,7 @@
     <span class="lbl">分類</span>
     <select id="catFilter" onchange="setCat(this.value)"></select>
     <input type="search" class="search" id="searchBox" placeholder="搜尋注意事項…" oninput="render()">
+    <span id="catActs"></span>
     <div class="right">
       <button type="button" class="btn btn-outline btn-sm" onclick="copyForExcel()" title="複製目前看到的整張表，可直接貼到 Excel 或 Word">複製表格（貼到 Excel／Word）</button>
       <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
@@ -166,12 +169,13 @@
 
   <div class="sheet-wrap">
     <table class="sheet" id="sheet">
-      <colgroup><col class="c-no"><col class="c-cat"><col class="c-title"><col><col class="c-pin"><col class="c-act"></colgroup>
-      <thead><tr><th>#</th><th>分類</th><th>要注意什麼</th><th>補充說明</th><th>置頂</th><th class="act">動作</th></tr></thead>
-      <tbody id="sheetBody"><tr class="empty-row"><td colspan="6">讀取中…</td></tr></tbody>
+      <colgroup><col class="c-no"><col class="c-date"><col class="c-cat"><col class="c-title"><col><col class="c-pin"><col class="c-act"></colgroup>
+      <thead><tr><th>#</th><th>建立日期</th><th>分類</th><th>要注意什麼</th><th>補充說明</th><th>置頂</th><th class="act">動作</th></tr></thead>
+      <tbody id="sheetBody"><tr class="empty-row"><td colspan="7">讀取中…</td></tr></tbody>
       <tfoot>
         <tr>
           <td class="no">＋</td>
+          <td class="date">今天</td>
           <td><select class="cell" id="nCat" onchange="onNewCat(this)"></select></td>
           <td><textarea class="cell title" id="nTitle" rows="1" placeholder="新的一條：要注意什麼"></textarea></td>
           <td><textarea class="cell content" id="nContent" rows="1" placeholder="補充說明（選填）"></textarea></td>
@@ -277,7 +281,7 @@ CREATE POLICY lz_admin_all ON work_notes FOR ALL TO authenticated USING (is_app_
     return name;
   }
   function sortedNotes(list) {
-    return list.slice().sort((a, b) => (b.pinned - a.pinned) || ((a.sort_order || 0) - (b.sort_order || 0)) || (a.id - b.id));
+    return list.slice().sort((a, b) => (b.pinned - a.pinned) || String(a.created_at || '').localeCompare(String(b.created_at || '')) || (a.id - b.id));
   }
 
   /* ---------- 讀取 ---------- */
@@ -317,44 +321,38 @@ CREATE POLICY lz_admin_all ON work_notes FOR ALL TO authenticated USING (is_app_
   }
   function visibleRows() {
     const q = norm(document.getElementById('searchBox').value).toLowerCase();
-    const groups = [];
-    allCats().filter(c => !catFilter || c === catFilter).forEach(c => {
-      let list = notes.filter(n => (n.category || '其他') === c);
-      if (q) list = list.filter(n => (n.category + '\n' + n.title + '\n' + (n.content || '')).toLowerCase().includes(q));
-      if (list.length || c === catFilter) groups.push({ cat: c, list: sortedNotes(list) });
-    });
-    return { q, groups };
+    let list = notes.filter(n => !catFilter || (n.category || '其他') === catFilter);
+    if (q) list = list.filter(n => (n.category + '\n' + n.title + '\n' + (n.content || '')).toLowerCase().includes(q));
+    return { q, list: sortedNotes(list) };
+  }
+  function shortDay(ts) { const d = localDay(ts); return d ? d.slice(0, 4) - 1911 + '/' + (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) : '—'; }
+  function renderCatActs() {
+    const el = document.getElementById('catActs');
+    const n = catFilter ? notes.filter(x => (x.category || '其他') === catFilter).length : 0;
+    el.innerHTML = n ? `<button type="button" class="btn btn-must btn-sm" onclick="openSchedule('cat', catFilter)" title="把這個分類的全部注意事項，排進某一天的提醒">整類排進提醒</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="copyCategory(catFilter)" title="複製成文字，可貼到 LINE 給代班的人">複製給同事</button>` : '';
   }
   function render() {
     renderFilter();
     renderNewRow();
-    const { q, groups } = visibleRows();
-    let html = '';
-    groups.forEach(g => {
-      html += `<tr class="grp"><td colspan="6"><div class="grp-row">
-          <span class="grp-name">${esc(g.cat)}<small>${g.list.length} 條</small></span>
-          <span class="grp-acts no-print">${g.list.length ? `
-            <button type="button" class="btn btn-must btn-sm" onclick="openSchedule('cat', '${esc(g.cat)}')" title="把這個分類的全部注意事項，排進某一天的提醒">整類排進提醒</button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="copyCategory('${esc(g.cat)}')" title="複製成文字，可貼到 LINE 給代班的人">複製給同事</button>` : ''}</span>
-        </div></td></tr>`;
-      if (!g.list.length) html += '<tr class="empty-row"><td colspan="6">這個分類還沒有注意事項，在表格最下面的黃色列輸入。</td></tr>';
-      g.list.forEach((n, i) => {
-        html += `<tr data-id="${n.id}" class="${n.pinned ? 'pinned' : ''}">
+    renderCatActs();
+    const { q, list } = visibleRows();
+    let html = list.map((n, i) => `<tr data-id="${n.id}" class="${n.pinned ? 'pinned' : ''}">
           <td class="no">${i + 1}</td>
+          <td class="date" title="${esc(localDay(n.created_at))}">${shortDay(n.created_at)}</td>
           <td><select class="cell" data-f="category" aria-label="分類">${catOptions(n.category || '其他')}</select></td>
           <td><textarea class="cell title" data-f="title" rows="1" aria-label="要注意什麼">${esc(n.title)}</textarea></td>
           <td><textarea class="cell content" data-f="content" rows="1" aria-label="補充說明" placeholder="—">${esc(n.content || '')}</textarea></td>
-          <td class="pin"><input type="checkbox" data-f="pinned" ${n.pinned ? 'checked' : ''} title="置頂：排在這一類最前面"></td>
+          <td class="pin"><input type="checkbox" data-f="pinned" ${n.pinned ? 'checked' : ''} title="置頂：排在最前面"></td>
           <td class="act">
             <button type="button" class="btn btn-must btn-sm" onclick="openSchedule('note', ${n.id})">排進提醒</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="deleteNote(${n.id})" title="刪除這一條">刪除</button>
           </td>
-        </tr>`;
-      });
-    });
-    if (!groups.length) {
-      html = q ? `<tr class="empty-row"><td colspan="6">找不到含「${esc(q)}」的注意事項。</td></tr>`
-        : `<tr class="empty-row"><td colspan="6">還沒有任何注意事項，在下面的黃色列輸入第一條。<br><br>
+        </tr>`).join('');
+    if (!list.length) {
+      html = q ? `<tr class="empty-row"><td colspan="7">找不到含「${esc(q)}」的注意事項。</td></tr>`
+        : catFilter ? '<tr class="empty-row"><td colspan="7">這個分類還沒有注意事項，在表格最下面的黃色列輸入。</td></tr>'
+        : `<tr class="empty-row"><td colspan="7">還沒有任何注意事項，在下面的黃色列輸入第一條。<br><br>
             <button type="button" class="btn btn-accent btn-sm" onclick="addExample()">或先加入一條範例：代班日出門前確認鑰匙</button></td></tr>`;
     }
     document.getElementById('sheetBody').innerHTML = html;
@@ -453,11 +451,11 @@ CREATE POLICY lz_admin_all ON work_notes FOR ALL TO authenticated USING (is_app_
 
   /* ---------- 複製整張表到 Excel／Word ---------- */
   function copyForExcel() {
-    const { groups } = visibleRows();
+    const { list } = visibleRows();
     const cellTxt = v => { v = String(v == null ? '' : v); return /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    const lines = [['分類', '要注意什麼', '補充說明', '置頂'].join('\t')];
+    const lines = [['建立日期', '分類', '要注意什麼', '補充說明', '置頂'].join('\t')];
     let n = 0;
-    groups.forEach(g => g.list.forEach(x => { n++; lines.push([g.cat, x.title, x.content || '', x.pinned ? '是' : ''].map(cellTxt).join('\t')); }));
+    list.forEach(x => { n++; lines.push([localDay(x.created_at), x.category || '其他', x.title, x.content || '', x.pinned ? '是' : ''].map(cellTxt).join('\t')); });
     if (!n) { setStatus('目前沒有可複製的資料', 'err'); return; }
     copyText(lines.join('\r\n'), `已複製 ${n} 條，到 Excel 或 Word 按 Ctrl＋V 貼上就是表格`);
   }
