@@ -1721,7 +1721,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     tbl.innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
   }
 
-  // ===== 三、年度行事 =====
+  // ===== 年度行事曆（每年、每季、週期合併顯示於同一欄，右欄顯示備註內容） =====
   function renderYearCal() {
     document.getElementById('yearLabel').textContent = `民國 ${currentRocYear} 年`;
     const tbl = document.getElementById('tblYear');
@@ -1733,38 +1733,49 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const yearly = workItems.filter(it => isOn(it) && it.freq === 'yearly' && hit(it));
     const quarterly = workItems.filter(it => isOn(it) && it.freq === 'quarterly' && hit(it));
     const cycles = workItems.filter(it => isOn(it) && it.freq === 'cycle' && hit(it));
-    const monthly = workItems.filter(it => isOn(it) && it.freq === 'monthly');
     let rows = '';
     for (let m = 1; m <= 12; m++) {
-      const yi = [];
-      yearly.forEach(it => (it.dates || []).filter(x => x[0] === m).forEach(([mm, d]) => yi.push({ it, d, q: false })));
+      const merged = [];
+      yearly.forEach(it => (it.dates || []).filter(x => x[0] === m).forEach(([mm, d]) => {
+        merged.push({ type: 'yearly', it, d: Math.min(d, dim(y, m)) });
+      }));
       quarterly.forEach(it => {
-        if (isFloatQ(it)) { if (m % 3 === 0) yi.push({ it, d: 99, q: true, fl: true }); }
-        else if (isQuarterMonth(it, m)) yi.push({ it, d: Math.min(it.day || 1, dim(y, m)), q: true });
+        if (isFloatQ(it)) { if (m % 3 === 0) merged.push({ type: 'quarterly', it, d: 99, fl: true }); }
+        else if (isQuarterMonth(it, m)) merged.push({ type: 'quarterly', it, d: Math.min(it.day || 1, dim(y, m)) });
       });
-      yi.sort((a, b) => a.d - b.d);
-      const yHtml = yi.map(({ it, d, q, fl }) => {
-        const en = (q ? monthlyEntry : yearlyEntry)(currentRocYear, m, it.id), done = en.done;
+      cycles.forEach(it => {
+        cycleOccurrences(it, ymd(y, m, 1), ymd(y, m, dim(y, m))).forEach(occ => {
+          merged.push({ type: 'cycle', it, d: +occ.slice(8), occ });
+        });
+      });
+      merged.sort((a, b) => a.d - b.d);
+
+      const workHtml = merged.map(entryObj => {
+        const { type, it, d, fl, occ } = entryObj;
+        if (type === 'cycle') {
+          const done = cycleOccDone(it, occ);
+          const cid = `ycc_${it.id}_${occ}`;
+          return `<div class="yr-item ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="cycle" data-id="${escapeHtml(it.id)}" data-occ="${occ}" ${done ? 'checked' : ''}>
+            <label for="${cid}" title="${escapeHtml(it.note || '')}"><b>${+occ.slice(5, 7)}/${+occ.slice(8)}</b> ${nl2br(it.label)}<span class="tag f-cycle">週期</span></label></div>`;
+        }
+        const isQ = (type === 'quarterly');
+        const en = (isQ ? monthlyEntry : yearlyEntry)(currentRocYear, m, it.id), done = en.done;
         const cid = `yc_${it.id}_${m}`;
-        return `<div class="yr-item ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="${q ? 'quarterly' : 'yearly'}" data-id="${escapeHtml(it.id)}" data-m="${m}" ${done ? 'checked' : ''}>
-          <label for="${cid}" title="${escapeHtml(it.note || '')}"><b>${fl ? `${m - 2}–${m} 月` : `${m}/${d}`}</b> ${nl2br(it.label)}${q ? `<span class="tag f-quarterly">${fl ? '每季不定日' : '每季'}</span>` : ''}${fl && done && en.note ? `<small class="muted">（${escapeHtml(en.note)}）</small>` : ''}</label></div>`;
+        return `<div class="yr-item ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="${isQ ? 'quarterly' : 'yearly'}" data-id="${escapeHtml(it.id)}" data-m="${m}" ${done ? 'checked' : ''}>
+          <label for="${cid}" title="${escapeHtml(it.note || '')}"><b>${fl ? `${m - 2}–${m} 月` : `${m}/${d}`}</b> ${nl2br(it.label)}${isQ ? `<span class="tag f-quarterly">${fl ? '每季不定日' : '每季'}</span>` : ''}${fl && done && en.note ? `<small class="muted">（${escapeHtml(en.note)}）</small>` : ''}</label></div>`;
       }).join('') || '<span class="muted">—</span>';
-      const cy = [];
-      cycles.forEach(it => cycleOccurrences(it, ymd(y, m, 1), ymd(y, m, dim(y, m))).forEach(occ => cy.push({ it, occ })));
-      cy.sort((a, b) => a.occ.localeCompare(b.occ));
-      const cHtml = cy.map(({ it, occ }) => {
-        const done = cycleOccDone(it, occ);
-        const cid = `ycc_${it.id}_${occ}`;
-        return `<div class="yr-item ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="cycle" data-id="${escapeHtml(it.id)}" data-occ="${occ}" ${done ? 'checked' : ''}><label for="${cid}">${+occ.slice(5, 7)}/${+occ.slice(8)} ${nl2br(it.label)}</label></div>`;
+
+      const notesList = merged.filter(x => (x.it.note || '').trim()).map(x => {
+        const dateLabel = x.type === 'cycle' ? `${+x.occ.slice(5, 7)}/${+x.occ.slice(8)}` : (x.fl ? `${m - 2}–${m} 月` : `${m}/${x.d}`);
+        return `<div style="padding:2px 0;line-height:1.45;"><b>${dateLabel} ${escapeHtml(x.it.label)}：</b><span style="color:#475569;">${nl2br(x.it.note.trim())}</span></div>`;
       }).join('') || '<span class="muted">—</span>';
-      const mDone = monthly.filter(it => monthlyEntry(currentRocYear, m, it.id).done).length;
-      const pct = monthly.length ? Math.round(mDone / monthly.length * 100) : 0;
+
       const c = m === currentMonth ? ' class="cur-m"' : '';
-      rows += `<tr><td${c} style="font-weight:bold;width:70px;"><a style="cursor:pointer;color:inherit;" onclick="jumpMonth(${m})" title="切換到 ${m} 月">${m} 月</a></td>
-        <td${c} class="left">${yHtml}</td><td${c} class="left" style="font-size:0.82rem;">${cHtml}</td>
-        <td${c} style="width:160px;"><div style="font-size:0.8rem;margin-bottom:3px;">${mDone} / ${monthly.length}</div><div class="ybar"><i style="width:${pct}%"></i></div></td></tr>`;
+      rows += `<tr><td${c} style="font-weight:bold;width:72px;"><a style="cursor:pointer;color:inherit;" onclick="jumpMonth(${m})" title="切換到 ${m} 月">${m} 月</a></td>
+        <td${c} class="left" style="width:46%;">${workHtml}</td>
+        <td${c} class="left" style="font-size:0.83rem;">${notesList}</td></tr>`;
     }
-    tbl.innerHTML = `<thead><tr><th>月份</th><th>每年／每季工作（勾選完成）</th><th>週期工作</th><th>每月工作進度</th></tr></thead><tbody>${rows}</tbody>`;
+    tbl.innerHTML = `<thead><tr><th>月份</th><th>每年／每季／週期工作（勾選完成）</th><th>備註</th></tr></thead><tbody>${rows}</tbody>`;
   }
 
   function jumpMonth(m) {
