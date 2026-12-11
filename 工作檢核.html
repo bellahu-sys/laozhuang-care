@@ -328,6 +328,8 @@
     table.ed th, table.ed td { border: 1px solid #cbd5e1; padding: 0; vertical-align: middle; }
     table.ed thead th { background: #f1f5f9; padding: 6px 4px; font-weight: bold; font-size: 0.82rem; color: #334155; text-align: center; }
     table.ed td.c { text-align: center; }
+    table.ed input[type="time"]::-webkit-calendar-picker-indicator { display: none; -webkit-appearance: none; }
+    table.ed input[type="time"] { padding-right: 4px; }
     table.ed textarea, table.ed input[type="text"], table.ed input[type="time"], table.ed input[type="date"], table.ed select {
       width: 100%; border: none; background: transparent; padding: 6px 6px; font-family: inherit; font-size: 0.88rem; color: #1e293b;
     }
@@ -411,12 +413,54 @@
     </div>
   </div>
 
+  <details class="rule-box no-print" id="ruleBox">
+      <summary>提醒規則設定<small>講師預警、月底提醒、彈出方式（所有電腦共用）</small></summary>
+      <div class="rem-form">
+        <label>講師未指派預警
+          <select id="remSetIns">
+            <option value="0">不提醒</option>
+            <option value="1">只看本月</option>
+            <option value="2">本月＋下個月</option>
+            <option value="3">本月＋後兩個月</option>
+          </select>
+        </label>
+        <label>行事曆提醒事項提前 <input type="number" id="remSetCalLead" min="0" style="width:60px;"> 天</label>
+      </div>
+      <div class="rem-form" style="border:1px dashed #fca5a5;background:#fef2f2;border-radius:8px;padding:8px 10px;">
+        <b style="color:#b91c1c;font-size:0.9rem;">延緩課程（必辦，導覽列閃爍）</b>
+        <label>前測：第一堂前 <input type="number" id="remSetYhPre" min="0" style="width:60px;"> 天開始提醒</label>
+        <label>後測：最後一堂後 <input type="number" id="remSetYhPost" min="0" style="width:60px;"> 天內完成</label>
+        <span class="hint" style="margin:0;">日期自動跟著行事曆上的延緩課程（第一堂、最後一堂）；延緩課當天另有「確認平台出席率」提醒。</span>
+      </div>
+      <div class="rem-form" style="border:1px dashed #86efac;background:#f0fdf4;border-radius:8px;padding:8px 10px;">
+        <b style="color:#15803d;font-size:0.9rem;">LINE 通知講師</b>
+        <label>上課前 <input type="number" id="remSetLine" min="0" style="width:60px;"> 天開始提醒（0＝不提醒）</label>
+        <span class="hint" style="margin:0;">跟著行事曆自動判斷：講師在該計畫的第一堂、換講師／代課、調課、停課；提醒裡可一鍵複製 LINE 訊息。</span>
+      </div>
+      <div class="rem-form">
+        <label>月底前 <input type="number" id="remSetMonthEnd" min="0" style="width:60px;"> 天彙整提醒本月未勾選的每月工作</label>
+        <label>月初 <input type="number" id="remSetPrevMonth" min="0" style="width:60px;"> 天內提醒上個月未完成</label>
+      </div>
+      <div class="rem-form">
+        <label>彈出方式
+          <select id="remSetPopup">
+            <option value="daily">每天第一次開啟系統時彈出</option>
+            <option value="every">每次開啟頁面都彈出</option>
+            <option value="off">不自動彈出（僅顯示上方「提醒」按鈕）</option>
+          </select>
+        </label>
+        <button type="button" class="btn btn-primary btn-sm" onclick="remSaveSettings()">儲存規則</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="remOpenPanel()">立即檢視目前提醒</button>
+      </div>
+      <div class="hint">天數填 0 為不提醒。提醒來源：行事曆未指派講師的課程、行事曆上的「提醒」事項、每月／每季／每年／週期工作選「提醒」或「必辦」的項目（各自到期前跳出）、選「不提醒」的每月工作（月底彙整成一則）。每項提醒可按「今天不再提醒」暫時略過。</div>
+  </details>
+
   <div class="mode-tabs no-print">
     <button type="button" class="mode-tab active" id="tabTodayBtn" onclick="switchMode('today')">每日工作</button>
     <button type="button" class="mode-tab" id="tabMonthBtn" onclick="switchMode('month')">每月工作</button>
     <button type="button" class="mode-tab" id="tabQuarterBtn" onclick="switchMode('quarter')">每季/週期工作</button>
     <button type="button" class="mode-tab" id="tabYearBtn" onclick="switchMode('year')">年度行事</button>
-    <button type="button" class="mode-tab" id="tabAllBtn" onclick="switchMode('all')">全部工作總覽</button>
+    <button type="button" class="mode-tab" id="tabAllBtn" onclick="switchMode('all')">工作檢核表</button>
   </div>
 
   <!-- 每日工作：每日、每週的固定流程，在這裡直接輸入 -->
@@ -450,19 +494,14 @@
             <button type="button" class="btn btn-outline btn-sm" onclick="shiftMonth(-1)">上個月</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="shiftMonth(1)">下個月</button>
           </span>
-          <label style="font-size:0.84rem;font-weight:normal;color:#475569;"><input type="checkbox" id="hideDoneMonth" onchange="renderMonth(true)"> 只顯示未完成</label>
           <button type="button" class="btn btn-outline btn-sm" onclick="openCatMgr('monthly')">管理分類</button>
           <button type="button" class="btn btn-accent btn-sm" data-add="monthly">＋ 新增每月工作</button>
         </span>
       </h2>
-      <p class="tab-hint no-print">所有工作不分分類，<b>依日期先後排列</b>。第一欄打勾＝這個月做完了。工作事項、說明直接打字；「日期」是每月幾號要完成；「提醒」選「提醒」會在到期前跳出通知，選「必辦」到期當天起導覽列會閃爍直到完成。</p>
+      <p class="tab-hint no-print">所有工作不分分類，<b>依日期先後排列</b>。工作事項、說明直接打字；「日期」是每月幾號要完成；「提醒」選「提醒」會在到期前跳出通知，選「必辦」到期當天起導覽列會閃爍直到完成（每月完成打勾請至「工作檢核表」的 1–12 月檢核總表）。</p>
       <div id="monthOverview" class="mg-overview"></div>
       <div class="table-wrap" id="monthTable"></div>
     </div>
-    <details class="card">
-      <summary class="card-title" style="cursor:pointer;border-bottom:none;margin:0;"><span>1–12 月檢核總表 <small>每月工作一整年的打勾狀況；黃底欄＝本月</small></span></summary>
-      <div class="table-wrap" style="margin-top:10px;"><table class="grid" id="tblMatrix" style="min-width:860px;"></table></div>
-    </details>
   </div>
 
   <!-- 每季/週期工作：每季、週期工作，在這裡輸入也在這裡打勾 -->
@@ -508,6 +547,10 @@
   <!-- 四、全部工作總覽：所有工作整合在一頁，只看不改（修改請到各分頁） -->
   <div id="panelAll" class="panel">
     <div class="card">
+      <h2 class="card-title"><span>1–12 月檢核總表 <small>每月工作一整年的打勾狀況；黃底欄＝本月</small></span></h2>
+      <div class="table-wrap"><table class="grid" id="tblMatrix" style="min-width:860px;"></table></div>
+    </div>
+    <div class="card">
       <h2 class="card-title"><span>全部工作總覽 <small>每週、每月、每季、每年、週期工作整合在一頁；要修改請按各區右邊的連結</small></span></h2>
       <div class="all-bar no-print">
         <input type="search" id="allQ" placeholder="搜尋工作事項、說明、分類…" oninput="renderAllView()">
@@ -521,55 +564,8 @@
       <div id="itemMsg" class="hint" style="margin-top:8px;"></div>
     </div>
 
-    <details class="rule-box no-print" id="ruleBox">
-      <summary>提醒規則設定<small>講師預警、月底提醒、彈出方式（所有電腦共用）</small></summary>
-      <div class="rem-form">
-        <label>講師未指派預警
-          <select id="remSetIns">
-            <option value="0">不提醒</option>
-            <option value="1">只看本月</option>
-            <option value="2">本月＋下個月</option>
-            <option value="3">本月＋後兩個月</option>
-          </select>
-        </label>
-        <label>行事曆提醒事項提前 <input type="number" id="remSetCalLead" min="0" style="width:60px;"> 天</label>
-      </div>
-      <div class="rem-form" style="border:1px dashed #fca5a5;background:#fef2f2;border-radius:8px;padding:8px 10px;">
-        <b style="color:#b91c1c;font-size:0.9rem;">延緩課程（必辦，導覽列閃爍）</b>
-        <label>前測：第一堂前 <input type="number" id="remSetYhPre" min="0" style="width:60px;"> 天開始提醒</label>
-        <label>後測：最後一堂後 <input type="number" id="remSetYhPost" min="0" style="width:60px;"> 天內完成</label>
-        <span class="hint" style="margin:0;">日期自動跟著行事曆上的延緩課程（第一堂、最後一堂）；延緩課當天另有「確認平台出席率」提醒。</span>
-      </div>
-      <div class="rem-form" style="border:1px dashed #86efac;background:#f0fdf4;border-radius:8px;padding:8px 10px;">
-        <b style="color:#15803d;font-size:0.9rem;">LINE 通知講師</b>
-        <label>上課前 <input type="number" id="remSetLine" min="0" style="width:60px;"> 天開始提醒（0＝不提醒）</label>
-        <span class="hint" style="margin:0;">跟著行事曆自動判斷：講師在該計畫的第一堂、換講師／代課、調課、停課；提醒裡可一鍵複製 LINE 訊息。</span>
-      </div>
-      <div class="rem-form">
-        <label>月底前 <input type="number" id="remSetMonthEnd" min="0" style="width:60px;"> 天彙整提醒本月未勾選的每月工作</label>
-        <label>月初 <input type="number" id="remSetPrevMonth" min="0" style="width:60px;"> 天內提醒上個月未完成</label>
-      </div>
-      <div class="rem-form">
-        <label>彈出方式
-          <select id="remSetPopup">
-            <option value="daily">每天第一次開啟系統時彈出</option>
-            <option value="every">每次開啟頁面都彈出</option>
-            <option value="off">不自動彈出（僅顯示上方「提醒」按鈕）</option>
-          </select>
-        </label>
-        <button type="button" class="btn btn-primary btn-sm" onclick="remSaveSettings()">儲存規則</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="remOpenPanel()">立即檢視目前提醒</button>
-      </div>
-      <div class="hint">天數填 0 為不提醒。提醒來源：行事曆未指派講師的課程、行事曆上的「提醒」事項、每月／每季／每年／週期工作選「提醒」或「必辦」的項目（各自到期前跳出）、選「不提醒」的每月工作（月底彙整成一則）。每項提醒可按「今天不再提醒」暫時略過。</div>
-    </details>
   </div>
 
-  <div class="page-foot no-print">
-    第一次使用、出現「尚未建立資料表」時：<a onclick="toggleSqlGuide()">顯示 Supabase 建表語法</a>
-    <div id="sqlGuideBox" style="display:none;margin-top:8px;">
-      <div class="sql-box" id="sqlScriptText"></div>
-    </div>
-  </div>
 </div>
 
 
@@ -1461,19 +1457,15 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const cnt = k => all.filter(r => monthStatus(r, ref) === k).length;
     ov.innerHTML = all.length ? ST_SECS.map(([k, t]) => `<span class="mg-ov ${k}">${t} <b>${cnt(k)}</b></span>`).join('') +
       '<span class="mg-ov">本月全部（含每年、週期）<b>' + all.length + '</b></span>' : '';
-    const hide = document.getElementById('hideDoneMonth').checked;
-
     // 每月工作
     if (force || !busy(box)) {
-      const N = 8;
+      const N = 7;
       const items = workItems.filter(it => it.freq === 'monthly');
       let body = byDate('monthly', items, keyMonthly).map(it => {
           const e = monthlyEntry(currentRocYear, m, it.id), due = monthlyDue(it, y, m);
-          if (hide && e.done) return '';
           const cls = !isOn(it) ? '' : (e.done ? 'row-done' : (dayDiff(due, ref) < 0 ? 'row-over' : ''));
           const st = !isOn(it) ? '<span class="muted">暫停</span>' : (e.done ? '<span class="st-done">✓ 已完成</span>' : dueText(due, ref));
           return trOpen(it, cls) +
-            `<td class="c"><input type="checkbox" class="m-check" data-act="monthly" data-id="${escapeHtml(it.id)}" data-m="${m}" ${e.done ? 'checked' : ''} ${isOn(it) ? '' : 'disabled'} title="${m} 月做完了打勾"></td>` +
             `<td><select data-f="day">${dayOpts(it.day)}</select></td>` +
             `<td>${txtCell(it, 'label', '輸入工作事項（可一次貼上多行）')}</td>` +
             `<td>${txtCell(it, 'note', '說明（選填）')}</td>` +
@@ -1481,7 +1473,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
             `<td class="c st">${st}</td>` + opsCell(it) + '</tr>';
       }).join('');
       if (!items.length) body = emptyRow(N, '還沒有每月工作，按右上「＋ 新增每月工作」。');
-      box.innerHTML = `<table class="ed">${colgroup([52, 92, 0, 0, 128, 150, 96, 96])}<thead><tr><th>${m} 月完成</th><th>每月幾號</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>狀態</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
+      box.innerHTML = `<table class="ed">${colgroup([92, 0, 0, 128, 150, 96, 96])}<thead><tr><th>每月幾號</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>狀態</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
       autoSizeIn(box);
     }
 
@@ -1494,7 +1486,6 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
           const km = fl ? qEnd(m) : m;
           const e = monthlyEntry(currentRocYear, km, it.id);
           const due = fl ? ymd(y, qEnd(m), dim(y, qEnd(m))) : monthlyDue(it, y, m);
-          if (hide && inM && e.done) return '';
           const cb = isOn(it) && inM
             ? `<input type="checkbox" class="m-check" data-act="quarterly" data-id="${escapeHtml(it.id)}" data-m="${m}" ${e.done ? 'checked' : ''} title="${fl ? '本季做完了打勾' : m + ' 月做完了打勾'}">`
             : `<span class="muted" style="font-size:0.78rem;" title="本月不是這項工作的月份">非本月</span>`;
@@ -2107,7 +2098,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       document.getElementById('tab' + name + 'Btn').classList.toggle('active', on);
       document.getElementById('panel' + name).classList.toggle('active', on);
     });
-    if (mode === 'all') { renderAllView(); remWhenReady(() => remFillSettings()); }
+    if (mode === 'all') { renderAllView(); }
     // 分頁剛顯示時重新計算文字格高度（隱藏時量不到，長文字會被切掉）
     autoSizeIn(document.getElementById('panel' + mode.charAt(0).toUpperCase() + mode.slice(1)));
     try { history.replaceState(null, '', mode === 'today' ? location.pathname + location.search : '#' + mode); } catch (e) {}
