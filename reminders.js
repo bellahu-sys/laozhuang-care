@@ -666,7 +666,11 @@
                 title: String(r.course_name || '行事曆提醒'),
                 detail: shortDate(dd) + (days2 === 0 ? '（今天）' : '（' + days2 + ' 天後）') + (r.time_slot ? '。' + r.time_slot : ''),
                 goLabel: '開啟行事曆',
-                go: function () { goCalendar(r.course_date); }
+                go: function () { goCalendar(r.course_date); },
+                del: async function () {
+                  var dr = await c.from('course_schedules').delete().eq('id', r.id);
+                  return dr.error ? { ok: false, error: dr.error.message } : { ok: true };
+                }
               });
             });
           }
@@ -880,6 +884,7 @@
             title: '【必辦】' + m.text,
             detail: '工作清單' + (m.deadline ? '・截止 ' + shortDate(parseISO(m.deadline)) : '・今天要做') + (m.detail ? '。' + m.detail : ''),
             doneLabel: '已完成', done: function () { return setMemoDone(m, true); },
+            del: function () { return removeMemo(m.id); },
             goLabel: '打開工作清單', go: function () { location.href = MEMO_PAGE; }
           });
           return;
@@ -894,6 +899,7 @@
           title: m.text,
           detail: '工作清單・截止 ' + shortDate(dl) + (dd2 < 0 ? '（已過 ' + (-dd2) + ' 天）' : dd2 === 0 ? '（今天截止）' : '（明天截止）') + (m.detail ? '。' + m.detail : ''),
           doneLabel: '已完成', done: function () { return setMemoDone(m, true); },
+          del: function () { return removeMemo(m.id); },
           goLabel: '打開工作清單', go: function () { location.href = MEMO_PAGE; }
         });
       });
@@ -922,7 +928,8 @@
             level: 'urgent', sort: -50 + dd, navLabel: mustLabel(m.text),
             title: '【必辦】' + m.text,
             detail: '備忘錄・' + shortDate(md) + (m.time ? ' ' + m.time : '') + (dd < 0 ? '（已過 ' + (-dd) + ' 天）' : '（今天）'),
-            doneLabel: '已完成', done: function () { return setMemoDone(m, true); }
+            doneLabel: '已完成', done: function () { return setMemoDone(m, true); },
+            del: function () { return removeMemo(m.id); }
           });
           return;
         }
@@ -934,6 +941,7 @@
           detail: '備忘錄・' + shortDate(md) + (m.time ? ' ' + m.time : '') + whenTxt,
           doneLabel: '已完成',
           done: function () { return setMemoDone(m, true); },
+          del: function () { return removeMemo(m.id); },
           extra: due ? [{ label: '明天再提醒', fn: function () { m.date = tmrISO; m.time = ''; return saveMemo(m); } }] : []
         });
       });
@@ -968,6 +976,8 @@
     '#lz-remind-box .rm-btn:hover{background:#f1f5f9}',
     '#lz-remind-box .rm-btn.primary{background:#2c5e4f;border-color:#2c5e4f;color:#fff}',
     '#lz-remind-box .rm-btn.primary:hover{background:#1e4237}',
+    '#lz-remind-box .rm-btn.danger{border-color:#fecaca;color:#b91c1c;background:#fff}',
+    '#lz-remind-box .rm-btn.danger:hover{background:#fee2e2}',
     '#lz-remind-box .rm-empty{text-align:center;color:#64748b;padding:26px 8px}',
     '#lz-remind-box .rm-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #e2e8f0;padding:10px 18px;background:#f8fafc;font-size:.84rem;color:#64748b}',
     '#lz-remind-box .rm-foot a{color:#2c5e4f;font-weight:bold;text-decoration:none}',
@@ -1135,6 +1145,19 @@
             await refresh(true);
           });
           acts.appendChild(d);
+        }
+        if (it.del) {
+          var delBtn = document.createElement('button');
+          delBtn.type = 'button'; delBtn.className = 'rm-btn danger'; delBtn.textContent = '刪除';
+          delBtn.title = '直接刪除此提醒（不列入已完成紀錄）';
+          delBtn.addEventListener('click', async function () {
+            if (!confirm('確定要刪除「' + it.title + '」嗎？')) return;
+            delBtn.disabled = true; delBtn.textContent = '刪除中…';
+            var r = await it.del();
+            if (!r || !r.ok) { delBtn.disabled = false; delBtn.textContent = '刪除'; alert('刪除失敗：' + (r && r.error ? r.error : '未知錯誤')); return; }
+            await refresh(true);
+          });
+          acts.appendChild(delBtn);
         }
         (it.extra || []).forEach(function (ex) {
           var e2 = document.createElement('button');
@@ -1473,7 +1496,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
-    version: '20261211c',
+    version: '20261211d',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,
