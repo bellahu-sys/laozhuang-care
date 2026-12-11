@@ -13,7 +13,7 @@
   <script src="cloud-store.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- 本頁直接載入新版提醒程式（帶版本號，避免手機沿用舊版快取把靈感存成提醒） -->
-  <script src="reminders.js?v=20261211a" data-lz-remind="1"></script>
+  <script src="reminders.js?v=20261211b" data-lz-remind="1"></script>
   <style>
     /* 與首頁同一套霧藍色系：底色最深、欄位次之、項目最亮，用深淺做層次，不用大片白色 */
     :root {
@@ -179,7 +179,7 @@
   <section class="composer" id="addCard" data-kind="task">
     <div class="composer-top">
       <div class="seg" id="kindSeg">
-        <button type="button" data-k="memo" class="on">備忘</button>
+        <button type="button" data-k="memo" class="on">提醒</button>
         <button type="button" data-k="task">工作清單</button>
         <button type="button" data-k="idea">靈感</button>
       </div>
@@ -227,11 +227,11 @@
   <!-- 備忘 -->
   <div class="view" id="viewMemo">
     <section class="panel p-memo">
-      <div class="panel-head"><span class="panel-title">今天與已過 <small>到了還沒完成的備忘</small></span><span class="count" id="memoDueCount"></span></div>
+      <div class="panel-head"><span class="panel-title">今天與已過 <small>到了還沒完成的提醒</small></span><span class="count" id="memoDueCount"></span></div>
       <div id="memoDueBox" class="list"><div class="empty">讀取中…</div></div>
     </section>
     <section class="panel p-memo">
-      <div class="panel-head"><span class="panel-title">之後的備忘 <small>指定日期才列入提醒</small></span><span class="count" id="memoCount"></span></div>
+      <div class="panel-head"><span class="panel-title">之後的提醒 <small>指定日期才跳出</small></span><span class="count" id="memoCount"></span></div>
       <div id="memoBox" class="list"><div class="empty">讀取中…</div></div>
     </section>
   </div>
@@ -266,7 +266,7 @@
       <summary>怎麼用</summary>
       <div class="fold-body guide">
         <b>工作清單：</b>想到要做的事先丟進來；每天早上按「＋ 今天」挑出今天要做的幾項，用 ▲▼ 排順序，做完打勾。沒做完的，隔天會問你要「全部排到今天」還是放回清單。<br>
-        <b>備忘：</b>只在某一天要記得的事（例如明天要印交通資訊），到了那天打開系統就會跳出。<br>
+        <b>提醒：</b>只在某一天要記得的事（例如明天要印交通資訊），到了那天打開系統就會跳出。<br>
         <b>靈感：</b>上課、開會時突然想到的點子，先記下來不提醒；有空時整理，要做的按「轉成工作」。<br>
         <b>必辦：</b>一定要當天處理的事勾「必辦」，導覽列會常駐閃爍按鈕，做完按「已完成」才會停。每月、每年固定的必辦事項，請到「每日工作檢核表」勾「必辦」。<br>
         <b>隨時記：</b>電腦上任何一頁導覽列「注意事項 → ＋ 記一筆」都能記，存好會直接列在視窗下方。手機請看上面「手機通知列快速記錄」。
@@ -296,7 +296,7 @@
   function whenReady(fn) { if (R()) fn(R()); else window.addEventListener('lz-remind-ready', () => fn(R()), { once: true }); }
 
   /* ---------- 輸入區 ---------- */
-  const PH = { memo: '新增備忘：例如 印聖誕餐會交通資訊給長輩', task: '新增工作：例如 寄志工個資同意書', idea: '突然想到的點子，先記下來…' };
+  const PH = { memo: '新增提醒：例如 印聖誕餐會交通資訊給長輩', task: '新增工作：例如 寄志工個資同意書', idea: '突然想到的點子，先記下來…' };
   const VIEW = { task: 'viewTask', memo: 'viewMemo', idea: 'viewIdea' };
   function autosize(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
   function toggleDetail(force) {
@@ -568,9 +568,9 @@
     // 到期提醒：今天與已過／之後
     memoDue.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time).localeCompare(String(b.time)));
     memoLater.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time).localeCompare(String(b.time)));
-    document.getElementById('memoDueBox').innerHTML = memoDue.length ? memoDue.map(m => row(m)).join('') : '<div class="empty">沒有今天或已過的備忘</div>';
+    document.getElementById('memoDueBox').innerHTML = memoDue.length ? memoDue.map(m => row(m)).join('') : '<div class="empty">沒有今天或已過的提醒</div>';
     document.getElementById('memoDueCount').textContent = `${memoDue.length} 項`;
-    document.getElementById('memoBox').innerHTML = memoLater.length ? memoLater.map(m => row(m)).join('') : '<div class="empty">沒有之後的備忘</div>';
+    document.getElementById('memoBox').innerHTML = memoLater.length ? memoLater.map(m => row(m)).join('') : '<div class="empty">沒有之後的提醒</div>';
     document.getElementById('memoCount').textContent = `${memoLater.length} 項`;
 
     // 靈感
@@ -582,7 +582,7 @@
     // 分頁上的數字
     const cnt = { task: tasks.length, memo: memoList.length, idea: ideas.length };
     document.querySelectorAll('#kindSeg button').forEach(b => {
-      const name = { memo: '備忘', task: '工作清單', idea: '靈感' }[b.dataset.k];
+      const name = { memo: '提醒', task: '工作清單', idea: '靈感' }[b.dataset.k];
       b.innerHTML = esc(name) + `<span class="n">${cnt[b.dataset.k]}</span>`;
     });
     document.getElementById('stats').innerHTML = `<span class="stat">今天要做<b>${plannedToday.length}</b></span>` +
@@ -591,7 +591,7 @@
   // 最近 30 天已完成：只列目前分頁這一類
   function renderDone() {
     const cutoff = addDays(-30);
-    const name = { memo: '備忘', task: '工作', idea: '靈感' }[kind];
+    const name = { memo: '提醒', task: '工作', idea: '靈感' }[kind];
     const done = memos.filter(m => m.done && m.kind === kind && (!m.doneAt || m.doneAt >= cutoff)).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)));
     document.getElementById('doneSummary').textContent = `最近 30 天已完成的${name}（${done.length}）`;
     const box = document.getElementById('doneBox');

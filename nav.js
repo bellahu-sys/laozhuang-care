@@ -14,7 +14,7 @@
   'use strict';
   if (window.__lzNavLoaded) return;
   window.__lzNavLoaded = true;
-  var REMIND_SRC = 'reminders.js?v=20261211a';   // 版本號：reminders.js 更新時改這裡，避免手機／瀏覽器沿用舊版快取
+  var REMIND_SRC = 'reminders.js?v=20261211b';   // 版本號：reminders.js 更新時改這裡，避免手機／瀏覽器沿用舊版快取
 
   // 放在「注意事項.html」分頁裡（iframe）時：不顯示導覽列，只套用全站字體並載入提醒程式（排進提醒、勾完成要用）
   var IN_FRAME = false;
@@ -348,7 +348,7 @@
     var aRemN = el('span', 'lz-n'); aRemN.style.display = 'none'; aRem.appendChild(aRemN);
     aRem.style.setProperty('--dot', '#3b5f80');
     aRem.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); closeAll(); openRemind(); });
-    var aMemo = el('a', 'lz-act', '＋ 記一筆（備忘／工作／靈感）');
+    var aMemo = el('a', 'lz-act', '＋ 記一筆（提醒／工作／靈感）');
     aMemo.href = '#';
     aMemo.title = '備忘、工作清單或靈感，手機也能記';
     aMemo.style.setProperty('--dot', '#a7804f');

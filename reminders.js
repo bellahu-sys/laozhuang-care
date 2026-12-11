@@ -1203,7 +1203,7 @@
     ov.innerHTML = '<div id="lz-memo-box" role="dialog" aria-label="新增備忘錄">' +
       '<div class="mm-head"><b>＋ 備忘錄</b><a href="' + MEMO_PAGE + '">打開備忘錄頁</a><button type="button" class="mm-x" id="mm-x" title="關閉">關閉</button></div>' +
       '<div class="mm-body">' +
-      '<div class="mm-seg" id="mm-seg"><button type="button" data-k="memo">備忘</button><button type="button" data-k="task">工作清單</button><button type="button" data-k="idea">靈感</button></div>' +
+      '<div class="mm-seg" id="mm-seg"><button type="button" data-k="memo">提醒</button><button type="button" data-k="task">工作清單</button><button type="button" data-k="idea">靈感</button></div>' +
       '<textarea id="mm-text" placeholder=""></textarea>' +
       '<div class="mm-row mm-k-task"><label class="mm-chk"><input type="checkbox" id="mm-today"> 今天要做</label><span class="mm-lbl">截止日</span><input type="date" id="mm-deadline"><span class="mm-hint">選填</span></div>' +
       '<div class="mm-row mm-k-memo"><span class="mm-lbl">哪天</span>' +
@@ -1254,8 +1254,8 @@
 
     // 下方清單：只列目前分頁（到期提醒／工作清單／靈感）的未完成項目；剛存好的那筆排最上面並標「已存到雲端」
     var cache = null, savedId = '';
-    var KIND_NAME = { memo: '備忘', task: '工作清單', idea: '靈感' };
-    var EMPTY = { memo: '沒有未完成的備忘', task: '工作清單是空的', idea: '還沒有靈感' };
+    var KIND_NAME = { memo: '提醒', task: '工作清單', idea: '靈感' };
+    var EMPTY = { memo: '沒有未完成的提醒', task: '工作清單是空的', idea: '還沒有靈感' };
     function sortKind(list) {
       var td = toISO(today0());
       if (kind === 'memo') return list.sort(sortMemos);
@@ -1473,7 +1473,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
-    version: '20261211a',
+    version: '20261211b',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,
