@@ -412,13 +412,14 @@
   </div>
 
   <div class="mode-tabs no-print">
-    <button type="button" class="mode-tab active" id="tabTodayBtn" onclick="switchMode('today')">一、今日工作</button>
-    <button type="button" class="mode-tab" id="tabMonthBtn" onclick="switchMode('month')">二、每月工作</button>
-    <button type="button" class="mode-tab" id="tabYearBtn" onclick="switchMode('year')">三、年度行事</button>
-    <button type="button" class="mode-tab" id="tabAllBtn" onclick="switchMode('all')">四、全部工作總覽</button>
+    <button type="button" class="mode-tab active" id="tabTodayBtn" onclick="switchMode('today')">每日工作</button>
+    <button type="button" class="mode-tab" id="tabMonthBtn" onclick="switchMode('month')">每月工作</button>
+    <button type="button" class="mode-tab" id="tabQuarterBtn" onclick="switchMode('quarter')">每季/週期工作</button>
+    <button type="button" class="mode-tab" id="tabYearBtn" onclick="switchMode('year')">年度行事</button>
+    <button type="button" class="mode-tab" id="tabAllBtn" onclick="switchMode('all')">全部工作總覽</button>
   </div>
 
-  <!-- 一、今日工作：每日、每週的固定流程，在這裡直接輸入 -->
+  <!-- 每日工作：每日、每週的固定流程，在這裡直接輸入 -->
   <div id="panelToday" class="panel active">
     <div class="card">
       <h2 class="card-title"><span>今日流程 <small id="todayLabel"></small></span>
@@ -458,6 +459,14 @@
       <div id="monthOverview" class="mg-overview"></div>
       <div class="table-wrap" id="monthTable"></div>
     </div>
+    <details class="card">
+      <summary class="card-title" style="cursor:pointer;border-bottom:none;margin:0;"><span>1–12 月檢核總表 <small>每月工作一整年的打勾狀況；黃底欄＝本月</small></span></summary>
+      <div class="table-wrap" style="margin-top:10px;"><table class="grid" id="tblMatrix" style="min-width:860px;"></table></div>
+    </details>
+  </div>
+
+  <!-- 每季/週期工作：每季、週期工作，在這裡輸入也在這裡打勾 -->
+  <div id="panelQuarter" class="panel">
     <div class="card">
       <h2 class="card-title"><span>每季工作 <small>每 3 個月一次；本月不是該季月份時不能打勾</small></span>
         <span class="title-acts no-print">
@@ -467,10 +476,15 @@
       </h2>
       <div class="table-wrap" id="quarterTable"></div>
     </div>
-    <details class="card">
-      <summary class="card-title" style="cursor:pointer;border-bottom:none;margin:0;"><span>1–12 月檢核總表 <small>每月工作一整年的打勾狀況；黃底欄＝本月</small></span></summary>
-      <div class="table-wrap" style="margin-top:10px;"><table class="grid" id="tblMatrix" style="min-width:860px;"></table></div>
-    </details>
+    <div class="card">
+      <h2 class="card-title"><span>週期工作 <small>每 N 天／週／個月一次，例如每 2 個月向菜攤拿收據</small></span>
+        <span class="title-acts no-print">
+          <button type="button" class="btn btn-outline btn-sm" onclick="openCatMgr('cycle')">管理分類</button>
+          <button type="button" class="btn btn-outline btn-sm" data-add="cycle">＋ 新增週期工作</button>
+        </span>
+      </h2>
+      <div class="table-wrap" id="cycleTable"></div>
+    </div>
   </div>
 
   <!-- 三、年度行事：每年固定日期、週期工作，在這裡輸入；下方是 1–12 月年度行事曆 -->
@@ -486,15 +500,6 @@
       <div class="table-wrap" id="yearTable"></div>
     </div>
     <div class="card">
-      <h2 class="card-title"><span>週期工作 <small>每 N 天／週／個月一次，例如每 2 個月向菜攤拿收據</small></span>
-        <span class="title-acts no-print">
-          <button type="button" class="btn btn-outline btn-sm" onclick="openCatMgr('cycle')">管理分類</button>
-          <button type="button" class="btn btn-outline btn-sm" data-add="cycle">＋ 新增週期工作</button>
-        </span>
-      </h2>
-      <div class="table-wrap" id="cycleTable"></div>
-    </div>
-    <div class="card">
       <h2 class="card-title"><span>年度行事曆 <small>每年、每季、週期工作依月份排列；點月份可切到該月的每月工作</small></span></h2>
       <div class="table-wrap"><table class="grid" id="tblYear" style="min-width:860px;"></table></div>
     </div>
@@ -503,7 +508,7 @@
   <!-- 四、全部工作總覽：所有工作整合在一頁，只看不改（修改請到各分頁） -->
   <div id="panelAll" class="panel">
     <div class="card">
-      <h2 class="card-title"><span>全部工作總覽 <small>每日、每週、每月、每季、每年、週期工作整合在一頁；要修改請按各區右邊的連結</small></span></h2>
+      <h2 class="card-title"><span>全部工作總覽 <small>每週、每月、每季、每年、週期工作整合在一頁；要修改請按各區右邊的連結</small></span></h2>
       <div class="all-bar no-print">
         <input type="search" id="allQ" placeholder="搜尋工作事項、說明、分類…" oninput="renderAllView()">
         <span class="sp" style="flex:1;"></span>
@@ -588,7 +593,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   // ===== 常數 =====
   const FREQ = { daily: '每日', weekly: '每週', monthly: '每月', quarterly: '每季', yearly: '每年', cycle: '週期', memo: '注意事項' };
   const FREQ_ORDER = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly', 'cycle', 'memo'];
-  // 每日、每週是流程，不放在工作事項表（在「一、今日工作」按「編輯流程」修改）
+  // 每日、每週是流程，不放在工作事項表（在「每日工作」按「編輯流程」修改）
   const isFlow = f => f === 'daily' || f === 'weekly';
   const ITEM_FREQS = FREQ_ORDER.filter(f => !isFlow(f));
   const REMINDABLE = { monthly: true, quarterly: true, yearly: true, cycle: true };
@@ -1290,7 +1295,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     return 0;
   }
 
-  // ===== 一、今日工作（每日、每週流程） =====
+  // ===== 每日工作（每日、每週流程） =====
   function timeBlock(t) {
     if (!t) return '不限時間';
     if (t < '09:00') return '開站（09:00 前）';
@@ -1831,16 +1836,16 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     }
   }
 
-  // ===== 四、全部工作總覽（只看不改） =====
-  const FREQ_TAB = { daily: 'today', weekly: 'today', monthly: 'month', quarterly: 'month', yearly: 'year', cycle: 'year' };
-  const TAB_NAME = { today: '一、今日工作', month: '二、每月工作', year: '三、年度行事' };
+  // ===== 全部工作總覽（只看不改） =====
+  const FREQ_TAB = { weekly: 'today', monthly: 'month', quarterly: 'quarter', yearly: 'year', cycle: 'quarter' };
+  const TAB_NAME = { today: '每日工作', month: '每月工作', quarter: '每季/週期工作', year: '年度行事' };
   function renderAllView() {
     const box = document.getElementById('allList');
     if (!box) return;
     if (!workItems) { box.innerHTML = '<div class="muted">讀取中…</div>'; return; }
     const q = (document.getElementById('allQ').value || '').trim().toLowerCase();
     const hit = it => !q || ((it.label || '') + ' ' + (it.note || '') + ' ' + (it.cat || '')).toLowerCase().includes(q);
-    const html = FREQ_ORDER.map(f => {
+    const html = FREQ_ORDER.filter(f => f !== 'daily').map(f => {
       let sub = workItems.filter(it => it.freq === f && hit(it));
       if (!sub.length) return '';
       if (isFlow(f)) sub = sub.slice().sort(byTime);
@@ -2097,7 +2102,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
 
   // ===== 分頁與日期 =====
   function switchMode(mode) {
-    ['Today', 'Month', 'Year', 'All'].forEach(name => {
+    ['Today', 'Month', 'Quarter', 'Year', 'All'].forEach(name => {
       const on = (mode === name.toLowerCase());
       document.getElementById('tab' + name + 'Btn').classList.toggle('active', on);
       document.getElementById('panel' + name).classList.toggle('active', on);
@@ -2197,7 +2202,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const hash = (location.hash || '').replace('#', '');
     const legacy = { monthly: 'month', recurring: 'year', items: 'all' };
     const mode = legacy[hash] || hash;
-    if (['month', 'year', 'all'].includes(mode)) switchMode(mode);
+    if (['month', 'quarter', 'year', 'all'].includes(mode)) switchMode(mode);
     renderAll(true);
     if (await loadYearData(currentRocYear)) await loadWorkItems();
     renderAll(true);
