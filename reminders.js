@@ -5,7 +5,7 @@
  * 提醒來源：
  *  1. 年度課程安排行事曆：尚未指派講師的課程（course_schedules）
  *  2. 年度課程安排行事曆：拖進日曆的「提醒」事項（course_schedules，plan_type = '提醒'）
- *  3. 定期提醒：每日工作檢核表「四、工作事項表」勾「跳出提醒」的每月／每年／週期工作
+ *  3. 定期提醒：工作檢核「四、工作事項表」勾「跳出提醒」的每月／每年／週期工作
  *  4. 每月工作檢核：月底前或月初仍未勾選完成的每月工作（讀工作事項表；未勾「跳出提醒」的項目才彙整在這裡）
  *  5. 物品採購清單：只提醒有勾「提醒」（supply_requests.remind = true）的待購物品，急用或 3 天內要用的排前面；
  *     沒勾的只記錄在清單、不跳提醒。常購物品有填補貨週期的，到期仍會提醒該補貨
@@ -24,8 +24,8 @@
  *     ・同一期：課程名稱去掉最後的「-堂次」後相同（例如 音樂趣味肌力訓練2--1 … 2--12），相隔超過 30 天視為不同期
  *     ・前測：第一堂前 N 天起（預設 3 天）閃爍，到按「前測已完成」為止
  *     ・後測：最後一堂當天起閃爍，須在最後一堂後 N 天內完成（預設 1 天），按「後測已完成」為止
- *     ・天數在每日工作檢核表「提醒規則設定」修改；完成紀錄：scope_type = 'yanhuan_test'
- * 11. LINE 通知講師（跟著行事曆走，不必另外設定）：上課前 N 天（預設 3 天，在每日工作檢核表「提醒規則設定」修改）
+ *     ・天數在工作檢核「提醒規則設定」修改；完成紀錄：scope_type = 'yanhuan_test'
+ * 11. LINE 通知講師（跟著行事曆走，不必另外設定）：上課前 N 天（預設 3 天，在工作檢核「提醒規則設定」修改）
  *     ・第一堂：這位講師在同一個計畫裡，前 30 天都沒有上過課（新的一期、新的計畫、新老師）
  *     ・換講師／代課：同上，且前一次同星期是別的講師
  *     ・調課：行事曆用「調課」互換過的課（course_change），日期或講師有變
@@ -35,7 +35,7 @@
  *     ・待辦備忘勾「必辦」：到期提醒到了那天／時間、工作清單排進今天或截止日到了
  *     ・工作事項表勾「必辦」的每月／每季／每年／週期工作：到期當天起（含逾期）
  *
- * 每日工作檢核表、待辦備忘、工作注意事項、核銷注意事項都放在 注意事項.html 的分頁裡；
+ * 工作檢核、待辦備忘、工作注意事項、核銷注意事項都放在 注意事項.html 的分頁裡；
  * 在分頁（iframe）裡載入時不跳提醒視窗，儲存後改請外層頁面更新提醒數。
  *
  * 資料存放：沿用 daily_work_checklists（不必新增資料表）
@@ -50,7 +50,7 @@
 
   var TABLE = 'daily_work_checklists';
   var CAL_PAGE = '年度課程安排行事曆.html';
-  var HUB_PAGE = '注意事項.html';               // 每日工作檢核表、待辦備忘等都放在這一頁的分頁裡
+  var HUB_PAGE = '注意事項.html';               // 工作檢核、待辦備忘等都放在這一頁的分頁裡
   var CHK_PAGE = HUB_PAGE + '#check';
   var CFG_CACHE_KEY = 'lz_remind_cfg_v1';
   var SNOOZE_KEY = 'lz_remind_snooze_v1';
@@ -414,7 +414,7 @@
     }
   }
   function goChecklist(hash) {
-    var target = CHK_PAGE + (hash ? ':' + hash : '');   // 注意事項.html#check:month → 開每日工作檢核表的「每月」
+    var target = CHK_PAGE + (hash ? ':' + hash : '');   // 注意事項.html#check:month → 開工作檢核的「每月」
     try { if (IN_FRAME) { window.top.location.href = target; return; } } catch (e) {}
     location.href = target;
   }
@@ -1473,7 +1473,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
-    version: '20261211b',
+    version: '20261211c',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,

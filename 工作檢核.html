@@ -1,0 +1,2215 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="工作檢核.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>工作檢核 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #2c5e4f;
+      --primary-dark: #1e4237;
+      --accent: #b45309;
+      --accent-dark: #92400e;
+      --accent-bg: #fffbeb;
+      --accent-border: #fde68a;
+      --bg: #eef2f6;
+      --border: #cbd5e1;
+      --text: #1e293b;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    .container { max-width: 1320px; margin: 14px auto 50px auto; padding: 0 16px; }
+    .page-card {
+      background: #fff; border-radius: 10px; padding: 12px 18px;
+      border: 1px solid var(--border); border-left: 6px solid var(--accent);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 12px;
+    }
+    .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
+    .title-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .page-title { margin: 0; font-size: 1.22rem; color: var(--accent-dark); }
+    .tb-field { font-size: 0.86rem; font-weight: bold; color: #334155; display: inline-flex; align-items: center; gap: 5px; }
+    .tb-field input { padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; background: #fff; }
+    .hdr-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .status-msg { font-size: 0.82rem; font-weight: bold; }
+    .status-ok { color: #0f766e; }
+    .status-warn { color: #b45309; }
+    .status-err { color: #be123c; }
+
+    .stat-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .stat-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 0.82rem; color: #475569; }
+    .stat-chip b { font-size: 1rem; color: var(--primary-dark); }
+    .stat-chip small { color: #94a3b8; font-size: 0.75rem; }
+    .stat-chip.warn b { color: #be123c; }
+
+    .btn {
+      padding: 7px 14px; border-radius: 6px; border: 1px solid transparent;
+      font-size: 0.9rem; font-weight: bold; cursor: pointer; transition: all 0.14s;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-accent:hover { background: var(--accent-dark); }
+    .btn-outline { background: #fff; color: #334155; border-color: #cbd5e1; }
+    .btn-outline:hover { background: #f1f5f9; }
+    .btn-sm { padding: 4px 10px; font-size: 0.82rem; }
+    .btn:disabled { opacity: 0.45; cursor: default; }
+
+    .mode-tabs { display: flex; gap: 8px; flex-wrap: wrap; position: sticky; top: var(--lz-nav-h, 0px); z-index: 50; background: var(--bg); padding: 6px 0; margin-bottom: 10px; }
+    .mode-tab { padding: 8px 16px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-weight: bold; font-size: 0.93rem; cursor: pointer; }
+    .mode-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .card {
+      background: #fff; border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+    }
+    .card-title {
+      font-size: 0.98rem; font-weight: bold; color: var(--primary-dark);
+      margin: 0 0 10px 0; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    .card-title small { font-weight: normal; color: #64748b; font-size: 0.8rem; }
+    .title-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .hint { font-size: 0.84rem; color: #64748b; margin: 0 0 10px 0; line-height: 1.6; }
+    .muted { color: #94a3b8; }
+
+    /* 今日工作 */
+    .today-layout { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
+    .today-side { display: none; }
+    @media (max-width: 980px) { .today-layout { grid-template-columns: 1fr; } }
+    .block-title { font-size: 0.86rem; font-weight: bold; color: var(--accent-dark); background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: 6px; padding: 4px 10px; margin: 10px 0 6px 0; display: flex; justify-content: space-between; }
+    .block-title:first-child { margin-top: 0; }
+    .check-row { display: flex; align-items: flex-start; gap: 10px; padding: 7px 10px; border: 1px solid #e2e8f0; border-radius: 7px; background: #fff; margin-bottom: 6px; }
+    .check-row.done { background: #f0fdfa; border-color: #99f6e4; }
+    .check-row input[type="checkbox"] { width: 18px; height: 18px; margin-top: 2px; cursor: pointer; accent-color: #0f766e; flex-shrink: 0; }
+    .check-content { flex: 1; min-width: 0; }
+    .check-label { font-size: 0.93rem; font-weight: bold; color: #1e293b; cursor: pointer; }
+    .check-row.done .check-label { color: #0f766e; }
+    .check-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+    .note-toggle { border: none; background: none; color: #94a3b8; font-size: 0.76rem; cursor: pointer; padding: 0 0 0 6px; text-decoration: underline; }
+    .check-note-input { width: 100%; margin-top: 5px; padding: 4px 8px; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 5px; color: #334155; background: #f8fafc; }
+    .t-time { display: inline-block; min-width: 46px; font-size: 0.76rem; color: #92400e; background: #fef3c7; border-radius: 5px; padding: 1px 6px; margin-right: 6px; font-weight: bold; text-align: center; }
+    .tag { display: inline-block; font-size: 0.72rem; font-weight: bold; padding: 1px 7px; border-radius: 999px; margin-left: 6px; vertical-align: middle; background: #e2e8f0; color: #475569; }
+    .tag.f-daily { background: #fef3c7; color: #92400e; }
+    .tag.f-weekly { background: #e0e7ff; color: #3730a3; }
+    .tag.f-monthly { background: #ccfbf1; color: #0f766e; }
+    .tag.f-yearly { background: #fce7f3; color: #9d174d; }
+    .tag.f-quarterly { background: #fef9c3; color: #854d0e; }
+    .tag.f-cycle { background: #dbeafe; color: #1d4ed8; }
+    .tag.f-memo { background: #f1f5f9; color: #475569; }
+    .tag.cat { background: #f1f5f9; color: #334155; font-weight: normal; }
+
+    .due-sec { font-size: 0.82rem; font-weight: bold; color: #475569; margin: 10px 0 6px 0; }
+    .due-sec:first-child { margin-top: 0; }
+    #dueCard { display: none; }
+    .moved-note { font-size: .86rem; color: #64748b; line-height: 1.7; }
+    .moved-note a { font-weight: bold; }
+    /* ?view=due：只顯示定期工作到期／逾期（嵌在備忘錄裡） */
+    body.only-due { background: transparent !important; }
+    body.only-due > *:not(#dueOnly) { display: none !important; }
+    body.only-due #dueCard { display: block; margin: 0; box-shadow: none; border: none; background: transparent; padding: 0; }
+    body.only-due #dueCard > .card-title { display: none; }
+    body.only-due .container { margin: 0; }
+    .due-row { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border: 1px solid #e2e8f0; border-radius: 7px; margin-bottom: 6px; background: #fff; }
+    .due-row.over { background: #fff1f2; border-color: #fecdd3; }
+    .due-row.today { background: #fffbeb; border-color: #fde68a; }
+    .due-row input[type="checkbox"] { width: 17px; height: 17px; margin-top: 2px; accent-color: #0f766e; cursor: pointer; flex-shrink: 0; }
+    .due-when { font-size: 0.78rem; font-weight: bold; white-space: nowrap; }
+    details.sub-box > summary { cursor: pointer; font-size: 0.82rem; font-weight: bold; color: #475569; margin: 10px 0 6px 0; }
+    .memo-item { padding: 6px 8px; border-left: 3px solid #cbd5e1; background: #f8fafc; border-radius: 4px; margin-bottom: 6px; font-size: 0.86rem; }
+    .memo-item b { display: block; color: #334155; }
+    .memo-item span { color: #64748b; font-size: 0.8rem; white-space: pre-wrap; }
+
+    .st-done { color: #0f766e; font-weight: bold; }
+    .st-over { color: #be123c; font-weight: bold; }
+    .st-soon { color: #b45309; font-weight: bold; }
+
+    /* 表格 */
+    .table-wrap { overflow-x: auto; }
+    table.grid { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    table.grid th, table.grid td { border: 1px solid #cbd5e1; padding: 6px 6px; text-align: center; }
+    table.grid thead th { background: #f1f5f9; color: #1e293b; font-weight: bold; position: sticky; top: 0; z-index: 2; }
+    table.grid td.left { text-align: left; }
+    table.grid .cur-m { background: #fffbeb; }
+    table.grid thead th.cur-m { background: #fde68a; }
+    table.grid tr.grp td { background: #f1f5f9; text-align: left; font-weight: bold; color: var(--primary-dark); border-top: 2px solid #94a3b8; }
+    table.grid tr.grp td small { font-weight: normal; color: #64748b; margin-left: 8px; }
+    table.grid tr.row-done td { background: #f0fdfa; }
+    table.grid tr.row-over td { background: #fff1f2; }
+    .m-check { width: 17px; height: 17px; cursor: pointer; accent-color: #0f766e; vertical-align: middle; }
+    .day-sub { font-size: 0.74rem; color: #94a3b8; font-weight: normal; margin-left: 6px; }
+    .ybar { height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden; min-width: 80px; }
+    .ybar i { display: block; height: 100%; background: #0f766e; }
+    .yr-item { display: flex; align-items: center; gap: 6px; padding: 2px 0; text-align: left; }
+    .yr-item label { cursor: pointer; }
+    .yr-item.done label { color: #0f766e; text-decoration: line-through; }
+
+    /* 本月工作清單：分類分區 */
+    .mg-switch { display: inline-flex; align-items: center; gap: 0; font-size: 0.84rem; font-weight: bold; color: #475569; }
+    .mg-switch button { border: 1px solid #cbd5e1; background: #fff; color: #334155; padding: 4px 11px; font-size: 0.82rem; font-weight: bold; cursor: pointer; margin-left: -1px; }
+    .mg-switch button:first-of-type { border-radius: 6px 0 0 6px; margin-left: 6px; }
+    .mg-switch button:last-of-type { border-radius: 0 6px 6px 0; }
+    .mg-switch button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .mg-overview { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .mg-ov { display: inline-flex; align-items: baseline; gap: 5px; padding: 4px 12px; border-radius: 999px; font-size: 0.84rem; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; }
+    .mg-ov b { font-size: 1rem; }
+    .mg-ov.over { background: #fff1f2; border-color: #fecdd3; color: #be123c; }
+    .mg-ov.soon { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+    .mg-ov.done { background: #f0fdfa; border-color: #99f6e4; color: #0f766e; }
+    details.mg-sec { border: 1px solid #e2e8f0; border-left: 5px solid #94a3b8; border-radius: 8px; margin-bottom: 10px; background: #fff; }
+    details.mg-sec.has-over { border-left-color: #e11d48; }
+    details.mg-sec.all-done { border-left-color: #14b8a6; }
+    details.mg-sec.st-soon { border-left-color: #f59e0b; }
+    details.mg-sec > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #f8fafc; border-radius: 8px; user-select: none; }
+    details.mg-sec > summary::-webkit-details-marker { display: none; }
+    details.mg-sec[open] > summary { border-bottom: 1px solid #e2e8f0; border-radius: 8px 8px 0 0; }
+    .mg-arrow { color: #94a3b8; font-size: 0.75rem; width: 12px; transition: transform 0.15s; }
+    details.mg-sec[open] .mg-arrow { transform: rotate(90deg); }
+    .mg-title { font-weight: bold; color: var(--primary-dark); font-size: 0.95rem; }
+    .mg-count { font-size: 0.82rem; color: #64748b; }
+    .mg-badge { font-size: 0.76rem; font-weight: bold; padding: 1px 8px; border-radius: 999px; }
+    .mg-badge.over { background: #ffe4e6; color: #be123c; }
+    .mg-badge.ok { background: #ccfbf1; color: #0f766e; }
+    .mg-prog { margin-left: auto; width: 120px; }
+    table.mg { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.86rem; }
+    table.mg td { border-top: 1px solid #f1f5f9; padding: 6px 8px; vertical-align: top; }
+    table.mg tr:first-child td { border-top: none; }
+    table.mg td.c1 { width: 44px; text-align: center; }
+    table.mg td.c2 { width: 104px; white-space: nowrap; color: #334155; }
+    table.mg td.c3 { width: 64px; }
+    table.mg td.c5 { width: 96px; text-align: right; white-space: nowrap; }
+    table.mg tr.row-done td { background: #f8fafc; color: #94a3b8; }
+    table.mg tr.row-done .mg-label { color: #94a3b8; text-decoration: line-through; font-weight: normal; }
+    table.mg tr.row-over td.c2 { color: #be123c; font-weight: bold; }
+    .mg-label { font-weight: bold; color: #1e293b; }
+    .mg-note { font-size: 0.78rem; color: #64748b; margin-top: 2px; line-height: 1.5; }
+    .mg-empty { padding: 16px; color: #64748b; text-align: center; border: 1px dashed #cbd5e1; border-radius: 8px; }
+    @media (max-width: 700px) { table.mg td.c3 { display: none; } .mg-prog { display: none; } }
+    @media print { .mg-switch { display: none !important; } details.mg-sec > summary { background: #fff; } }
+
+    /* 工作事項表：置頂工具列 */
+    .items-bar { position: sticky; top: calc(var(--lz-nav-h, 0px) + var(--tabs-h, 52px)); z-index: 40; background: #fff; margin: -14px -16px 10px -16px; padding: 10px 16px 8px 16px; border-bottom: 1px solid #e2e8f0; border-radius: 10px 10px 0 0; box-shadow: 0 4px 8px -6px rgba(0,0,0,0.18); }
+    .ib-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ib-row + .ib-row { margin-top: 8px; }
+    .ib-title { font-size: 0.98rem; font-weight: bold; color: var(--primary-dark); margin-right: 4px; }
+    .ib-status { font-size: 0.8rem; color: #64748b; }
+    .ib-right { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+    .items-bar .filter-bar { margin: 0; flex: 1; }
+    details.ib-more { position: relative; }
+    details.ib-more > summary { list-style: none; cursor: pointer; }
+    details.ib-more > summary::-webkit-details-marker { display: none; }
+    .ib-menu { position: absolute; right: 0; top: 100%; margin-top: 4px; z-index: 60; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 10px 24px rgba(0,0,0,0.16); padding: 6px; min-width: 200px; display: flex; flex-direction: column; gap: 2px; }
+    .ib-menu button { text-align: left; border: none; background: none; padding: 8px 10px; border-radius: 6px; font-size: 0.88rem; font-weight: bold; color: #334155; cursor: pointer; }
+    .ib-menu button:hover { background: #f1f5f9; }
+    .ib-menu .ib-sep { border-top: 1px solid #e2e8f0; margin: 4px 0; }
+    .ib-menu small { display: block; font-weight: normal; color: #94a3b8; font-size: 0.76rem; }
+    details.ib-help > summary { cursor: pointer; font-size: 0.84rem; font-weight: bold; color: #475569; }
+    details.ib-help { margin: 0 0 10px 0; }
+    details.ib-help[open] > summary { margin-bottom: 6px; }
+    details.ib-help .hint { margin: 0; padding: 8px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
+    @media print { .items-bar, details.ib-help { display: none !important; } }
+
+    /* 工作事項表（Excel 式） */
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+    .filter-bar .fl { font-size: 0.86rem; font-weight: bold; color: #334155; margin-right: 2px; }
+    .chip { padding: 5px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 0.85rem; font-weight: bold; cursor: pointer; }
+    .chip:hover { background: #f1f5f9; }
+    .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .chip .n { font-size: 0.76rem; font-weight: normal; opacity: 0.85; margin-left: 4px; }
+    .filter-bar select, .filter-bar input { padding: 5px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.86rem; }
+
+    table.xl { min-width: 1180px; }
+    table.xl td { padding: 0; vertical-align: middle; }
+    table.xl td.c-ord { width: 58px; white-space: nowrap; padding: 2px; }
+    table.xl td.c-chk { width: 46px; }
+    table.xl input[type="text"], table.xl input[type="number"], table.xl input[type="time"], table.xl input[type="date"], table.xl select, table.xl textarea {
+      width: 100%; border: none; background: transparent; padding: 7px 6px; font-size: 0.86rem; color: #1e293b; font-family: inherit;
+    }
+    table.xl textarea { resize: vertical; min-height: 34px; line-height: 1.4; display: block; }
+    table.xl input:focus, table.xl select:focus, table.xl textarea:focus { outline: 2px solid #2563eb; outline-offset: -2px; background: #fff; }
+    table.xl input.bad { outline: 2px solid #be123c; outline-offset: -2px; }
+    table.xl tr.inactive td { background: #f8fafc; }
+    table.xl tr.inactive input, table.xl tr.inactive select, table.xl tr.inactive textarea { color: #94a3b8; }
+    table.xl tr:hover td { background: #fefce8; }
+    .sched { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; padding: 3px 6px; font-size: 0.82rem; color: #475569; }
+    .sched input[type="number"] { width: 48px !important; border: 1px solid #e2e8f0 !important; padding: 3px 4px !important; }
+    .sched input[type="date"], .sched input[type="time"], .sched select { width: auto !important; border: 1px solid #e2e8f0 !important; padding: 3px 4px !important; }
+    .wd-btn { width: 22px; height: 22px; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; font-size: 0.72rem; cursor: pointer; padding: 0; color: #334155; }
+    .wd-btn.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .ord-btn { width: 24px; height: 24px; border: 1px solid #cbd5e1; background: #fff; border-radius: 5px; cursor: pointer; font-size: 0.72rem; color: #334155; padding: 0; line-height: 1; }
+    .ord-btn:hover:not(:disabled) { background: #e2e8f0; }
+    .ord-btn:disabled { opacity: 0.3; cursor: default; }
+    .del-btn { border: none; background: none; color: #be123c; cursor: pointer; font-size: 0.9rem; padding: 4px 8px; }
+    .next-cell { font-size: 0.8rem; white-space: nowrap; padding: 0 6px !important; }
+    .freq-sel { font-weight: bold; }
+    /* 可拖曳調整欄寬（寬度記在各電腦，會跟著雲端同步） */
+    table.xl.rs { table-layout: fixed; }
+    table.xl.rs td { overflow: hidden; }
+    table.xl .col-rs { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; z-index: 3; }
+    table.xl .col-rs::after { content: ""; position: absolute; top: 20%; bottom: 20%; left: 4px; width: 1px; background: #94a3b8; }
+    table.xl .col-rs:hover, table.xl .col-rs.on { background: rgba(37,99,235,0.25); }
+    /* 表頭列置頂：捲動時固定在工具列下方 */
+    table.xl thead th.pinned { box-shadow: 0 3px 6px -2px rgba(15,23,42,0.22); background: #e8eef5; }
+    @media print { table.xl thead th { transform: none !important; box-shadow: none !important; } }
+    body.col-dragging, body.col-dragging * { cursor: col-resize !important; user-select: none !important; }
+    table.xl td.c-sched .sched { gap: 2px 3px; }
+    table.xl select.cat-sel { cursor: pointer; }
+    /* 工作事項表：每種頻率一張表，各自只顯示需要的欄位 */
+    .fsec { margin-bottom: 14px; }
+    .fgrp { display: flex; align-items: baseline; gap: 8px; background: #f1f5f9; padding: 8px 12px; font-weight: bold; color: var(--primary-dark); cursor: pointer; border: 1px solid #cbd5e1; border-left: 5px solid #94a3b8; border-radius: 8px; user-select: none; }
+    .fgrp:hover { background: #e2e8f0; }
+    .fgrp.open { border-radius: 8px 8px 0 0; }
+    .fgrp.flow { border-left-color: #b45309; }
+    .fgrp.rem { border-left-color: #0f766e; }
+    .fgrp .fg-arrow { display: inline-block; width: 14px; color: #64748b; font-size: 0.75rem; transition: transform 0.15s; }
+    .fgrp.open .fg-arrow { transform: rotate(90deg); }
+    .fgrp small { font-weight: normal; color: #64748b; }
+    .fsec table.xl { border-top: none; }
+    .fsec .table-wrap { border-radius: 0 0 8px 8px; }
+    /* 每日流程編輯 */
+    #flowEditor { margin-bottom: 12px; padding: 10px; border: 1px dashed #b45309; border-radius: 8px; background: #fffbeb; }
+    #flowEditor table.xl { min-width: 0; background: #fff; }
+    #flowEditor .fe-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 0.84rem; color: #92400e; }
+    /* 今日流程 */
+    .flow-row { display: flex; gap: 10px; align-items: flex-start; padding: 7px 10px; border-left: 3px solid #e2e8f0; margin: 0 0 4px 6px; }
+    .flow-row.now { border-left-color: #b45309; background: #fffbeb; border-radius: 0 7px 7px 0; }
+    .flow-row.past .flow-label { color: #64748b; }
+    .flow-time { min-width: 50px; font-size: 0.82rem; font-weight: bold; color: #92400e; padding-top: 1px; }
+    .flow-time.none { color: #cbd5e1; }
+    .flow-label { font-size: 0.95rem; font-weight: bold; color: #1e293b; }
+    .now-tag { display: inline-block; font-size: 0.72rem; font-weight: bold; color: #fff; background: #b45309; border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: middle; }
+    .cm-freq { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 0.9rem; font-weight: bold; color: #334155; }
+    .cm-freq select { padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; }
+    /* 管理分類 */
+    #catMgr { position: fixed; inset: 0; z-index: 10000; background: rgba(15,23,42,0.45); display: none; align-items: center; justify-content: center; padding: 16px; }
+    #catMgr.open { display: flex; }
+    .cm-box { background: #fff; border-radius: 12px; width: min(520px, 100%); max-height: 86vh; display: flex; flex-direction: column; box-shadow: 0 16px 40px rgba(0,0,0,0.3); }
+    .cm-head { padding: 12px 16px; border-bottom: 1px solid #e2e8f0; font-weight: bold; color: var(--primary-dark); display: flex; justify-content: space-between; align-items: center; }
+    .cm-body { padding: 12px 16px; overflow-y: auto; }
+    .cm-row { display: grid; grid-template-columns: 54px 1fr 64px 46px; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px dashed #e2e8f0; }
+    .cm-row input { padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; width: 100%; }
+    .cm-row .cm-n { font-size: 0.8rem; color: #64748b; text-align: right; }
+    .cm-add { display: flex; gap: 6px; margin-top: 12px; }
+    .cm-add input { flex: 1; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; }
+    .cm-foot { padding: 10px 16px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; color: #64748b; }
+
+    details.rule-box { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px; margin-bottom: 14px; }
+    details.rule-box > summary { cursor: pointer; font-weight: bold; color: var(--primary-dark); font-size: 0.96rem; }
+    details.rule-box > summary small { font-weight: normal; color: #64748b; font-size: 0.8rem; margin-left: 8px; }
+    details.rule-box[open] > summary { margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; }
+    .rem-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
+    .rem-form label { font-size: 0.9rem; font-weight: bold; color: #334155; display: inline-flex; align-items: center; gap: 6px; }
+    .rem-form input, .rem-form select { padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem; background: #fff; }
+
+    .sql-box { background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 8px; font-family: Consolas, monospace; font-size: 0.8rem; overflow-x: auto; margin-top: 8px; white-space: pre; }
+    .page-foot { margin-top: 18px; font-size: 0.8rem; color: #94a3b8; }
+    .page-foot a { color: #64748b; cursor: pointer; text-decoration: underline; }
+
+    @media print {
+      .mode-tabs, .no-print, .rule-box, .page-foot, .filter-bar, .note-toggle, .check-note-input, .c-ord, .del-btn { display: none !important; }
+      body { background: #fff; }
+      .card, .page-card { box-shadow: none; border-color: #94a3b8; }
+      .today-layout { grid-template-columns: 1fr; }
+    }
+
+    /* ===== 改版：每個分頁就是那個頻率的輸入表（在哪裡用就在哪裡輸入） ===== */
+    .tab-hint { font-size: 0.84rem; color: #64748b; margin: -2px 0 10px 0; line-height: 1.6; }
+    .tab-hint b { color: #334155; }
+    table.ed { width: 100%; border-collapse: collapse; font-size: 0.88rem; table-layout: fixed; background: #fff; }
+    table.ed th, table.ed td { border: 1px solid #cbd5e1; padding: 0; vertical-align: middle; }
+    table.ed thead th { background: #f1f5f9; padding: 6px 4px; font-weight: bold; font-size: 0.82rem; color: #334155; text-align: center; }
+    table.ed td.c { text-align: center; }
+    table.ed textarea, table.ed input[type="text"], table.ed input[type="time"], table.ed input[type="date"], table.ed select {
+      width: 100%; border: none; background: transparent; padding: 6px 6px; font-family: inherit; font-size: 0.88rem; color: #1e293b;
+    }
+    table.ed textarea { resize: none; overflow: hidden; min-height: 32px; line-height: 1.45; display: block; }
+    table.ed input:focus, table.ed select:focus, table.ed textarea:focus { outline: 2px solid #2563eb; outline-offset: -2px; background: #fff; }
+    table.ed input.bad { outline: 2px solid #be123c; outline-offset: -2px; }
+    table.ed tr.grp td { background: #fffbeb; padding: 6px 10px; font-weight: bold; color: var(--accent-dark); border-top: 2px solid #f59e0b; }
+    table.ed tr.grp td small { font-weight: normal; color: #64748b; margin-left: 10px; }
+    table.ed tr.grp .grp-add { float: right; padding: 2px 10px; font-size: 0.8rem; }
+    table.ed tr.row-done td { background: #f0fdfa; }
+    table.ed tr.row-over td { background: #fff1f2; }
+    table.ed tr.now td { background: #fffbeb; }
+    table.ed tr.not-today textarea, table.ed tr.not-today input, table.ed tr.not-today select { color: #94a3b8; }
+    table.ed tr.inactive td { background: #f8fafc; }
+    table.ed tr.inactive textarea, table.ed tr.inactive input, table.ed tr.inactive select { color: #94a3b8; text-decoration: line-through; }
+    table.ed td.st { font-size: 0.8rem; padding: 2px 4px; }
+    table.ed .empty-td { padding: 14px; color: #64748b; text-align: center; }
+    .row-tags { padding: 0 6px 4px 6px; }
+    .row-tags .tag { margin: 0 4px 0 0; }
+    .remc { display: flex; align-items: center; gap: 3px; padding: 2px 4px; font-size: 0.8rem; color: #475569; }
+    .remc select { flex: 1; min-width: 0; padding: 5px 2px !important; }
+    .remc input[type="number"] { width: 38px; border: 1px solid #e2e8f0; padding: 2px; text-align: center; font-size: 0.82rem; }
+    .ops { white-space: nowrap; text-align: center; }
+    .lnk-btn { border: none; background: none; color: #475569; cursor: pointer; font-size: 0.8rem; padding: 4px 5px; text-decoration: underline; }
+    .lnk-btn:hover { color: #1e293b; }
+    .lnk-btn.del { color: #be123c; }
+    .ychk { display: inline-flex; align-items: center; gap: 3px; margin: 2px 6px 2px 4px; font-size: 0.82rem; white-space: nowrap; cursor: pointer; }
+    .ychk.done { color: #0f766e; }
+    .sched2 { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; padding: 2px 4px; }
+    .sched2 select { width: auto !important; flex: 1; min-width: 0; padding: 5px 2px !important; }
+    .month-nav { display: inline-flex; gap: 4px; }
+    .all-sec { margin-bottom: 14px; }
+    .all-head { display: flex; align-items: baseline; gap: 10px; background: #f1f5f9; padding: 8px 12px; border: 1px solid #cbd5e1; border-left: 5px solid #94a3b8; border-radius: 8px 8px 0 0; font-weight: bold; color: var(--primary-dark); }
+    .all-head small { font-weight: normal; color: #64748b; }
+    .all-head .lnk-btn { margin-left: auto; font-weight: bold; color: var(--accent-dark); }
+    table.ro { width: 100%; border-collapse: collapse; font-size: 0.86rem; background: #fff; }
+    table.ro th, table.ro td { border: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; vertical-align: top; }
+    table.ro thead th { background: #f8fafc; color: #475569; font-size: 0.8rem; }
+    table.ro tr.inactive td { color: #94a3b8; }
+    .all-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .all-bar input[type="search"] { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; min-width: 220px; }
+    @media print { .ops, .grp-add, .remc input, .month-nav, .all-bar { display: none !important; } table.ed { table-layout: auto; } }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="page-card">
+    <div class="page-header">
+      <div class="title-group">
+        <h1 class="page-title">工作檢核</h1>
+        <label class="tb-field">日期 <input type="date" id="checkDateInput" onchange="onDateChange()"></label>
+        <label class="tb-field">年度 <input type="number" id="rocYearInput" style="width:72px;" min="110" max="150" onchange="onYearChange()"></label>
+        <button type="button" class="btn btn-outline btn-sm no-print" onclick="setToday()">回到今天</button>
+      </div>
+      <div class="hdr-actions no-print">
+        <span id="cloudStatus" class="status-msg status-warn">正在連線雲端資料庫...</span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="saveAllToCloud()" title="勾選與修改都已即時存檔；此按鈕會再把整年度重新存一次">全部重新儲存</button>
+      </div>
+    </div>
+    <div class="stat-row">
+      <span class="stat-chip">今日流程 <b id="sumDaily">0</b><small id="sumDailyText"></small></span>
+      <span class="stat-chip">本月 <b id="sumMonth">0 / 0</b><small id="sumMonthText"></small></span>
+      <span class="stat-chip">全年 <b id="sumYear">0%</b><small id="sumYearText"></small></span>
+      <span class="stat-chip" id="sumOverChip">逾期未完成 <b id="sumOver">0</b></span>
+      <span class="stat-chip"><small id="sumLastSaved">勾選與修改後即時存入雲端</small></span>
+    </div>
+  </div>
+
+  <div class="mode-tabs no-print">
+    <button type="button" class="mode-tab active" id="tabTodayBtn" onclick="switchMode('today')">一、今日工作</button>
+    <button type="button" class="mode-tab" id="tabMonthBtn" onclick="switchMode('month')">二、每月工作</button>
+    <button type="button" class="mode-tab" id="tabYearBtn" onclick="switchMode('year')">三、年度行事</button>
+    <button type="button" class="mode-tab" id="tabAllBtn" onclick="switchMode('all')">四、全部工作總覽</button>
+  </div>
+
+  <!-- 一、今日工作：每日、每週的固定流程，在這裡直接輸入 -->
+  <div id="panelToday" class="panel active">
+    <div class="card">
+      <h2 class="card-title"><span>今日流程 <small id="todayLabel"></small></span>
+        <span class="title-acts no-print">
+          <label style="font-size:0.84rem;font-weight:normal;color:#475569;"><input type="checkbox" id="onlyToday" onchange="renderToday(true)"> 只顯示今天要做的</label>
+          <button type="button" class="btn btn-accent btn-sm" data-add="daily">＋ 新增每日流程</button>
+          <button type="button" class="btn btn-outline btn-sm" data-add="weekly">＋ 新增每週流程</button>
+        </span>
+      </h2>
+      <p class="tab-hint no-print">每天、每週固定的流程，<b>直接在表格裡打字</b>，停下來就自動存雲端；時間改好會自動重新排序。流程只顯示、不打勾、不提醒。黃底＝現在這個時段；灰字＝今天沒有的每週流程。</p>
+      <div class="table-wrap" id="todayTable"></div>
+    </div>
+    <!-- 定期工作到期／逾期：只在「備忘錄 → 到期提醒」裡顯示（以 ?view=due 嵌入） -->
+    <div class="today-side">
+      <div class="card" id="dueCard">
+        <h2 class="card-title"><span>定期工作到期／逾期</span><small>每月、每季、每年、週期工作；勾選＝完成</small></h2>
+        <div id="dueList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 二、每月工作：每月、每季的工作，在這裡輸入也在這裡打勾 -->
+  <div id="panelMonth" class="panel">
+    <div class="card">
+      <h2 class="card-title"><span>每月工作 <small id="monthLabel"></small></span>
+        <span class="title-acts no-print">
+          <span class="month-nav">
+            <button type="button" class="btn btn-outline btn-sm" onclick="shiftMonth(-1)">上個月</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="shiftMonth(1)">下個月</button>
+          </span>
+          <label style="font-size:0.84rem;font-weight:normal;color:#475569;"><input type="checkbox" id="hideDoneMonth" onchange="renderMonth(true)"> 只顯示未完成</label>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openCatMgr('monthly')">管理分類</button>
+          <button type="button" class="btn btn-accent btn-sm" data-add="monthly">＋ 新增每月工作</button>
+        </span>
+      </h2>
+      <p class="tab-hint no-print">所有工作不分分類，<b>依日期先後排列</b>。第一欄打勾＝這個月做完了。工作事項、說明直接打字；「日期」是每月幾號要完成；「提醒」選「提醒」會在到期前跳出通知，選「必辦」到期當天起導覽列會閃爍直到完成。</p>
+      <div id="monthOverview" class="mg-overview"></div>
+      <div class="table-wrap" id="monthTable"></div>
+    </div>
+    <div class="card">
+      <h2 class="card-title"><span>每季工作 <small>每 3 個月一次；本月不是該季月份時不能打勾</small></span>
+        <span class="title-acts no-print">
+          <button type="button" class="btn btn-outline btn-sm" onclick="openCatMgr('quarterly')">管理分類</button>
+          <button type="button" class="btn btn-outline btn-sm" data-add="quarterly">＋ 新增每季工作</button>
+        </span>
+      </h2>
+      <div class="table-wrap" id="quarterTable"></div>
+    </div>
+    <details class="card">
+      <summary class="card-title" style="cursor:pointer;border-bottom:none;margin:0;"><span>1–12 月檢核總表 <small>每月工作一整年的打勾狀況；黃底欄＝本月</small></span></summary>
+      <div class="table-wrap" style="margin-top:10px;"><table class="grid" id="tblMatrix" style="min-width:860px;"></table></div>
+    </details>
+  </div>
+
+  <!-- 三、年度行事：每年固定日期、週期工作，在這裡輸入；下方是 1–12 月年度行事曆 -->
+  <div id="panelYear" class="panel">
+    <div class="card">
+      <h2 class="card-title"><span>每年工作 <small id="yearLabel"></small></span>
+        <span class="title-acts no-print">
+          <button type="button" class="btn btn-outline btn-sm" onclick="openCatMgr('yearly')">管理分類</button>
+          <button type="button" class="btn btn-accent btn-sm" data-add="yearly">＋ 新增每年工作</button>
+        </span>
+      </h2>
+      <p class="tab-hint no-print">「日期」可一次輸入多個，例如「5/5、9/5、12/5」；「今年完成」每個日期各勾一次。</p>
+      <div class="table-wrap" id="yearTable"></div>
+    </div>
+    <div class="card">
+      <h2 class="card-title"><span>週期工作 <small>每 N 天／週／個月一次，例如每 2 個月向菜攤拿收據</small></span>
+        <span class="title-acts no-print">
+          <button type="button" class="btn btn-outline btn-sm" onclick="openCatMgr('cycle')">管理分類</button>
+          <button type="button" class="btn btn-outline btn-sm" data-add="cycle">＋ 新增週期工作</button>
+        </span>
+      </h2>
+      <div class="table-wrap" id="cycleTable"></div>
+    </div>
+    <div class="card">
+      <h2 class="card-title"><span>年度行事曆 <small>每年、每季、週期工作依月份排列；點月份可切到該月的每月工作</small></span></h2>
+      <div class="table-wrap"><table class="grid" id="tblYear" style="min-width:860px;"></table></div>
+    </div>
+  </div>
+
+  <!-- 四、全部工作總覽：所有工作整合在一頁，只看不改（修改請到各分頁） -->
+  <div id="panelAll" class="panel">
+    <div class="card">
+      <h2 class="card-title"><span>全部工作總覽 <small>每日、每週、每月、每季、每年、週期工作整合在一頁；要修改請按各區右邊的連結</small></span></h2>
+      <div class="all-bar no-print">
+        <input type="search" id="allQ" placeholder="搜尋工作事項、說明、分類…" oninput="renderAllView()">
+        <span class="sp" style="flex:1;"></span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="exportItemsExcel()">匯出 Excel</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="exportBackup()">下載備份檔</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('importFile').click()">從備份檔還原</button>
+        <input type="file" id="importFile" accept=".json,application/json" style="display:none;" onchange="importBackup(this)">
+      </div>
+      <div id="allList"></div>
+      <div id="itemMsg" class="hint" style="margin-top:8px;"></div>
+    </div>
+
+    <details class="rule-box no-print" id="ruleBox">
+      <summary>提醒規則設定<small>講師預警、月底提醒、彈出方式（所有電腦共用）</small></summary>
+      <div class="rem-form">
+        <label>講師未指派預警
+          <select id="remSetIns">
+            <option value="0">不提醒</option>
+            <option value="1">只看本月</option>
+            <option value="2">本月＋下個月</option>
+            <option value="3">本月＋後兩個月</option>
+          </select>
+        </label>
+        <label>行事曆提醒事項提前 <input type="number" id="remSetCalLead" min="0" style="width:60px;"> 天</label>
+      </div>
+      <div class="rem-form" style="border:1px dashed #fca5a5;background:#fef2f2;border-radius:8px;padding:8px 10px;">
+        <b style="color:#b91c1c;font-size:0.9rem;">延緩課程（必辦，導覽列閃爍）</b>
+        <label>前測：第一堂前 <input type="number" id="remSetYhPre" min="0" style="width:60px;"> 天開始提醒</label>
+        <label>後測：最後一堂後 <input type="number" id="remSetYhPost" min="0" style="width:60px;"> 天內完成</label>
+        <span class="hint" style="margin:0;">日期自動跟著行事曆上的延緩課程（第一堂、最後一堂）；延緩課當天另有「確認平台出席率」提醒。</span>
+      </div>
+      <div class="rem-form" style="border:1px dashed #86efac;background:#f0fdf4;border-radius:8px;padding:8px 10px;">
+        <b style="color:#15803d;font-size:0.9rem;">LINE 通知講師</b>
+        <label>上課前 <input type="number" id="remSetLine" min="0" style="width:60px;"> 天開始提醒（0＝不提醒）</label>
+        <span class="hint" style="margin:0;">跟著行事曆自動判斷：講師在該計畫的第一堂、換講師／代課、調課、停課；提醒裡可一鍵複製 LINE 訊息。</span>
+      </div>
+      <div class="rem-form">
+        <label>月底前 <input type="number" id="remSetMonthEnd" min="0" style="width:60px;"> 天彙整提醒本月未勾選的每月工作</label>
+        <label>月初 <input type="number" id="remSetPrevMonth" min="0" style="width:60px;"> 天內提醒上個月未完成</label>
+      </div>
+      <div class="rem-form">
+        <label>彈出方式
+          <select id="remSetPopup">
+            <option value="daily">每天第一次開啟系統時彈出</option>
+            <option value="every">每次開啟頁面都彈出</option>
+            <option value="off">不自動彈出（僅顯示上方「提醒」按鈕）</option>
+          </select>
+        </label>
+        <button type="button" class="btn btn-primary btn-sm" onclick="remSaveSettings()">儲存規則</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="remOpenPanel()">立即檢視目前提醒</button>
+      </div>
+      <div class="hint">天數填 0 為不提醒。提醒來源：行事曆未指派講師的課程、行事曆上的「提醒」事項、每月／每季／每年／週期工作選「提醒」或「必辦」的項目（各自到期前跳出）、選「不提醒」的每月工作（月底彙整成一則）。每項提醒可按「今天不再提醒」暫時略過。</div>
+    </details>
+  </div>
+
+  <div class="page-foot no-print">
+    第一次使用、出現「尚未建立資料表」時：<a onclick="toggleSqlGuide()">顯示 Supabase 建表語法</a>
+    <div id="sqlGuideBox" style="display:none;margin-top:8px;">
+      <div class="sql-box" id="sqlScriptText"></div>
+    </div>
+  </div>
+</div>
+
+
+<script>
+  const TABLE = 'daily_work_checklists';
+  const SQL_CREATE_TABLE = `CREATE TABLE IF NOT EXISTS daily_work_checklists (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  roc_year INTEGER NOT NULL,
+  scope_type TEXT NOT NULL, -- 'daily' | 'monthly' | 'yearly' | 'work_items' | 'custom_tasks' | 'recurring_tasks' ...
+  scope_key TEXT NOT NULL,  -- daily: 'YYYY-MM-DD' | monthly/yearly: 'M01'~'M12' | work_items: 'items'
+  task_key TEXT NOT NULL,
+  task_label TEXT NOT NULL,
+  is_done BOOLEAN NOT NULL DEFAULT FALSE,
+  note TEXT DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (roc_year, scope_type, scope_key, task_key)
+);
+ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
+  document.getElementById('sqlScriptText').textContent = SQL_CREATE_TABLE;
+
+  // ===== 常數 =====
+  const FREQ = { daily: '每日', weekly: '每週', monthly: '每月', quarterly: '每季', yearly: '每年', cycle: '週期', memo: '注意事項' };
+  const FREQ_ORDER = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly', 'cycle', 'memo'];
+  // 每日、每週是流程，不放在工作事項表（在「一、今日工作」按「編輯流程」修改）
+  const isFlow = f => f === 'daily' || f === 'weekly';
+  const ITEM_FREQS = FREQ_ORDER.filter(f => !isFlow(f));
+  const REMINDABLE = { monthly: true, quarterly: true, yearly: true, cycle: true };
+  const QM_TEXT = ['不定日：每季內隨時（例如突襲訪視），季末前完成即可', '每季第 1 個月（1、4、7、10 月）', '每季第 2 個月（2、5、8、11 月）', '每季第 3 個月（3、6、9、12 月）'];
+  const QM_SHORT = ['不定日（整季）', '1、4、7、10 月', '2、5、8、11 月', '3、6、9、12 月'];
+  const WD = ['', '一', '二', '三', '四', '五', '六', '日'];   // 1=週一 … 7=週日
+  const UNIT_TEXT = { day: '天', week: '週', month: '個月' };
+  // 舊版「1–12 月固定工作」預設項目代號（沿用以保留過去的勾選紀錄）
+  const LEGACY_MONTHLY_KEYS = new Set(['m_platform_course', 'm_ltc_class_sheet', 'm_ltc_lec_receipt', 'm_platform_cal', 'm_case_signin_print',
+    'm_fulltime_signin', 'm_temp_signin', 'm_vol_signin', 'm_lunch_fee_rec', 'm_petty_slip', 'm_date_input', 'm_elder_health',
+    'm_phone_visit', 'm_schedule_sheet', 'm_rice_grain']);
+
+  // ===== 依「提醒事項.xlsx」整理的初始工作事項（第一次開啟時自動建立，之後以雲端資料為準） =====
+  function buildSeedItems() {
+    const L = [];
+    let n = 0;
+    const id = () => 'w_seed' + String(++n).padStart(3, '0');
+    const base = (o) => { const r = Object.assign({ active: true, note: '', lead: 3, remind: false }, o); if (!r.id) r.id = id(); return r; };
+    const D = (cat, time, label, note) => L.push(base({ freq: 'daily', cat, time, label, note: note || '' }));
+    const W = (cat, days, time, label, note) => L.push(base({ freq: 'weekly', cat, days, time, label, note: note || '' }));
+    const M = (key, cat, day, label, note, remind, lead) => L.push(base({ id: key || undefined, freq: 'monthly', cat, day, label, note: note || '', remind: !!remind, lead: lead == null ? 3 : lead }));
+    const Y = (cat, dates, label, note, lead) => L.push(base({ freq: 'yearly', cat, dates, label, note: note || '', remind: true, lead: lead == null ? 14 : lead }));
+    const N = (cat, label, note) => L.push(base({ freq: 'memo', cat, label, note: note || '' }));
+
+    // ---- 每日（日行程） ----
+    D('開站與環境', '08:00', '開門、開燈、電扇／冷氣、電腦、血壓機、筆電', '開電視（東森新聞）');
+    D('簽到與人數', '08:00', '個案簽名');
+    D('簽到與人數', '08:00', '講師簽名（講師簽名簿）');
+    D('簽到與人數', '08:00', '行政人員簽名');
+    D('簽到與人數', '08:00', '志工簽名');
+    D('簽到與人數', '08:30', '檢查簽到人數', '關懷平台每天上下午要有 27 人報到；多元要達 20 人。\n沒來可能是去鎮公所日照中心：詹葉杏娘、詹郭水柳、詹錦服、詹劉品妹、陳火英');
+    D('課程與講師', '08:50', '播放健康操', '原記錄：雪里 CPR');
+    D('供餐與零用金', '09:00', '9 點前向廚房訂便當', '訂餐一次繳五天：江秋見、余立貴、水柳、月鳳');
+    D('關懷問安', '09:00', '問安記錄', '江秋見、詹顯欽若沒刷健保卡，要告訴廚房打電話請對方領便當');
+    D('課程與講師', '09:30', '拍上課照片', '伯公：每堂課人數統計記錄；多元：每堂課人數統計、課程簡述、長輩回饋');
+    D('關懷問安', '10:00', '提醒長輩喝水');
+    D('開站與環境', '11:00', '打掃廁所＋拖地');
+    D('供餐與零用金', '11:50', '統計便當費用、登記便當菜色、拍菜色');
+    D('開站與環境', '12:00', '關廚房門、檢查瓦斯 ×2、關後面窗戶（會漏雨）、外面垃圾拿進來倒');
+    D('供餐與零用金', '12:30', '記錄零用金');
+    D('簽到與人數', '13:30', '個案簽名統計人數，換明天課程的簽名表');
+    D('平台與系統登錄', '14:00', '系統輸入：課程內容、便當菜色、志工時數');
+    D('平台與系統登錄', '14:30', '手機照片轉存電腦');
+    D('開站與環境', '17:00', '關門、鎖抽屜', '星期四中醫超過時間可直接下班，有人會幫關門');
+
+    // ---- 每週 ----
+    W('開站與環境', [1, 2, 4, 5], '15:30', '倒垃圾（垃圾車 15:30、17:45）', '一、四、五：垃圾＋回收；二、六：只收垃圾；三、日：不收');
+    W('開站與環境', [2, 4], '', '倒廚房和據點的垃圾');
+    W('課程與講師', [2], '', '國堂老師課程：準備麥克風');
+    W('課程與講師', [3, 5], '', '手工課當老師助手', '或請秀美阿姨等人幫忙');
+    W('課程與講師', [5], '', '新增下星期的課程名稱、準備講師簽到表', '原記錄未註明星期，暫訂週五，可自行修改');
+
+    // ---- 每月（月行程＋工作檢核表） ----
+    M(null, '平台與系統登錄', 1, '上月平台統計資料：期程表＋米量表＋長照餐食統計', '', true, 0);
+    M(null, '供餐與零用金', 1, '椿茂大哥結算餐食費用（收錢）', '', true, 0);
+    M(null, '核銷資料', 1, '上月關懷食材收據', '每月瓦斯至少要叫 1 桶，不然核銷食材費會很痛苦', true, 0);
+    M(null, '平台與系統登錄', 5, '長照 Google 平台餐食統計', '集中用餐的男女人數及人次', true, 2);
+    M(null, '核銷資料', 5, '老師每月薪資資料給會計', '原記錄未註明日期，暫訂 5 日', true, 2);
+    M('m_rice_grain', '供餐與零用金', 7, '米糧需求表', '每月白米與主副食米糧估算需求', true, 2);
+    M(null, '平台與系統登錄', 10, '平台月報表：各項服務記錄＋志工時數＋菜單', '次月 10 日前登入填寫；約每月 1 日在【社照C單位】群組傳送填寫連結', true, 7);
+    M(null, '核銷資料', 22, '勞健保繳費單：核銷用收據黏貼＋掃描＋試算表記錄', '繳費單約每月 22–23 日到；勞健保 → 影印 → 關懷核銷計算表', true, 0);
+    M('m_case_signin_print', '列印與表單', 26, '列印下個月個案簽到表', '', true, 2);
+    M(null, '平台與系統登錄', 26, '下月平台課程簽到新增');
+    M('m_lunch_fee_rec', '列印與表單', 26, '便當收費記錄表（＋零錢數量統計單）', '列印下個月用');
+    M('m_fulltime_signin', '列印與表單', 26, '專職人員簽到表（出勤表）', '列印下個月用；字型標楷體 14pt、段落固定行高 15');
+    M('m_temp_signin', '列印與表單', 26, '臨時人員簽到表', '列印下個月用');
+    M('m_vol_signin', '列印與表單', 26, '志工簽到表（登記表）', '列印下個月用');
+    M(null, '核銷資料', 28, '勞健保自付額費用', '', true, 0);
+    M('m_phone_visit', '關懷問安', 29, '電話問安記錄上傳', '電訪記錄 → 長照時程表', true, 2);
+    M('m_schedule_sheet', '平台與系統登錄', 29, '長照期程表填寫');
+    M('m_elder_health', '列印與表單', 30, '個案資料夾換新的體溫表（長輩健康登記表）');
+    M(null, '列印與表單', 30, '列印行政人員簽到表、課程簽到表＋講師簽到表');
+    M(null, '核銷資料', 30, '講師所得稅統計表');
+    M('m_platform_course', '課程與講師', 31, '平台課程登錄', '課程以長照講師核銷領據時間為主');
+    M('m_platform_cal', '課程與講師', 31, '平台行事曆', '課程以長照講師核銷領據時間為主');
+    M('m_ltc_class_sheet', '課程與講師', 31, '長照核銷課表', '課程以長照講師核銷領據時間為主');
+    M('m_ltc_lec_receipt', '課程與講師', 31, '長照＋延緩講師領據', '課程以長照講師核銷領據時間為主');
+    M(null, '課程與講師', 31, '每月講師簽名＋講師領據（關懷、多元）', '各計畫核銷');
+    M(null, '課程與講師', 31, '白板行事曆（填寫下個月課程）');
+    M(null, '課程與講師', 31, '課程照片整理');
+    M(null, '簽到與人數', 31, '個案簽到表整理');
+    M(null, '簽到與人數', 31, '簽名文件要簽好');
+    M('m_date_input', '列印與表單', 31, '日期輸入（各表單日期格式）');
+    M('m_petty_slip', '供餐與零用金', 31, '零用金小紙條', '零用金支出憑證與盤點小紙條');
+    M(null, '供餐與零用金', 31, '月底共餐照片');
+    M(null, '核銷資料', 31, '專職人員出勤表＋專職人員領據（核銷用）');
+    M(null, '核銷資料', 31, '臨時人員簽到表（關懷核銷）＋統計每月臨時人員加值費');
+    M(null, '核銷資料', 31, '多元：每日課程照片＋統計表＋說明');
+    M(null, '核銷資料', 31, '影印簽到表（核銷用）');
+    M(null, '開站與環境', 31, '檢查電池等日用品是否足夠');
+
+    // ---- 每年（年行程） ----
+    Y('核銷資料', [[1, 31]], '各類所得扣繳暨免扣繳憑單（講師、廚房臨時人員）', '含免扣繳；申報期限依國稅局公告為準', 14);
+    Y('課程與講師', [[1, 10]], '老幼同樂要安排在寒假上完', '1 月同時排延緩 1–3 期', 14);
+    Y('供餐與零用金', [[3, 29], [6, 29], [9, 29], [12, 29]], '米糧統計表（季報）', '3 月統計 12、1、2 月；6 月統計 3–5 月；9 月統計 6–8 月；12 月統計 9–11 月', 7);
+    Y('人事與考核', [[5, 5], [9, 5], [12, 5]], '專職人員考核表', '1–4 月於 5/5 前、5–8 月於 9/5 前、9–12 月於 12/5 前（承辦溫沛晴）。\n須請鎮公所轉交、要有公文，不是直接寄給承辦；到期前會在【社照C單位】群組公告', 14);
+    Y('計畫與評鑑', [[7, 1]], '伯公：拍照＋宣導，隔天上傳', '原記錄：7/1 拍照宣導、7/2 上傳；日期每年請再確認', 7);
+    Y('計畫與評鑑', [[8, 1]], '關懷據點訪查（群組通知）', '', 7);
+    Y('計畫與評鑑', [[9, 11]], '社區評鑑', '日期每年請再確認', 21);
+    Y('計畫與評鑑', [[10, 31]], '填報「客家文化活動」「老幼同樂」執行場次與累計人數', '統計截至 10/31；長者擔任老幼同樂講者的人數勿重複累計', 7);
+    Y('人事與考核', [[11, 1]], '志工保險', '另確認志工團體保險什麼時候要保（原記錄 2 月有疑問）', 14);
+    Y('計畫與評鑑', [[11, 1]], '志工計畫案', '', 14);
+    Y('課程與講師', [[11, 15]], '下載明年行事曆＋安排明年課程', '', 7);
+    Y('計畫與評鑑', [[12, 15]], '年度總評', '', 14);
+
+    // ---- 備忘 ----
+    N('核銷資料', '核銷步驟', '1. 拆分核銷檔案\n2. 簽名、領據、照片等優先處理\n3. 電訪記錄 → 長照時程表\n4. 勞健保 → 影印 → 關懷核銷計算表');
+    N('核銷資料', '社長照核定公文到：先影印 15 份');
+    N('供餐與零用金', '瓦斯：每月至少叫 1 桶', '不然核銷食材費會很痛苦');
+    N('開站與環境', '垃圾車時間', '下午 3:30、5:45\n一、四、五：垃圾＋回收；二、六：只收垃圾；三、日：不收');
+    N('計畫與評鑑', '豐原醫院社區服務（血糖、講座）', '聯絡人：賴小姐 25271180#1120\n115 年場次：6/12（五）10:00–11:30、9/15（二）、12/22（二）');
+    N('課程與講師', '延緩失能模組', '115 年：6/15 前測、6/29 開始');
+    N('計畫與評鑑', '苗栗縣社區營養推廣中心：迷你營養評估量表（短表）');
+    N('計畫與評鑑', '年度服務人數／人次回報', '原記錄：115 年已回報，日期未註明');
+    return L;
+  }
+
+  // ===== 狀態 =====
+  let sbClient = null;
+  let cloudReady = false;
+  let currentDateStr = '';
+  let currentRocYear = 115;
+  let currentMonth = 12;
+
+  // dailyState[dateStr][id]、monthlyState[roc][m][id]、yearlyState[roc][m][id] = { done, note, saved, upd }
+  let dailyState = {};
+  let monthlyState = {};
+  let yearlyState = {};
+  let customTasksByYear = {};
+  let workItems = null;          // 工作事項表
+  let workCats = [];             // 舊版：所有頻率共用的分類清單（只用來相容舊資料）
+  let catsByFreq = {};           // 各頻率自己的分類清單（順序＝顯示順序）；每日不分類
+  const CAT_FREQS = ['weekly', 'monthly', 'quarterly', 'yearly', 'cycle', 'memo'];
+  const hasCat = f => f !== 'daily';
+  let remCfg = null;             // reminders.js 的設定（tasks + settings）
+  let rStatus = {};              // 提醒狀態 { taskId: { lastDone, nextDue } }
+  let itemFilter = { freq: '', cat: '', q: '' };
+  try { itemFilter.freq = localStorage.getItem('lz_work_filter_freq') || ''; } catch (e) {}
+  if (isFlow(itemFilter.freq)) itemFilter.freq = '';
+
+  // ===== 小工具 =====
+  const pad = n => String(n).padStart(2, '0');
+  function toDateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+  function ymd(y, m, d) { return `${y}-${pad(m)}-${pad(d)}`; }
+  function dim(y, m) { return new Date(y, m, 0).getDate(); }
+  function todayStr() { return toDateStr(new Date()); }
+  function dayDiff(a, b) { return Math.round((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 86400000); }
+  function addDaysStr(ds, n) { const t = new Date(ds + 'T00:00:00'); t.setDate(t.getDate() + n); return toDateStr(t); }
+  function addMonthsStr(ds, n) {
+    const [y, m, d] = ds.split('-').map(Number);
+    const t = y * 12 + (m - 1) + n;
+    const ny = Math.floor(t / 12), nm = t % 12 + 1;
+    return ymd(ny, nm, Math.min(d, dim(ny, nm)));
+  }
+  function weekdayOf(ds) { const j = new Date(ds + 'T00:00:00').getDay(); return j === 0 ? 7 : j; }
+  function adYear() { return currentRocYear + 1911; }
+  function rocOf(ds) { return parseInt(ds.slice(0, 4), 10) - 1911; }
+  function newId() { return 'w_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function leadOf(it) { const v = parseInt(it.lead, 10); return isNaN(v) ? 3 : Math.max(0, v); }
+  function isOn(it) { return it.active !== false; }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function nl2br(str) { return escapeHtml(str).replace(/\n/g, '<br>'); }
+
+  function dueText(due, ref) {
+    const n = dayDiff(due, ref || currentDateStr);
+    if (n < 0) return `<span class="st-over">逾期 ${-n} 天</span>`;
+    if (n === 0) return '<span class="st-over">今天</span>';
+    if (n <= 3) return `<span class="st-soon">${n} 天後</span>`;
+    return `${n} 天後`;
+  }
+  function mdShort(ds) { return `${+ds.slice(5, 7)}/${+ds.slice(8, 10)}`; }
+  function mdText(ds) { const [, m, d] = ds.split('-').map(Number); return `${m}/${d}（${WD[weekdayOf(ds)]}）`; }
+
+  function parseDates(str) {
+    const out = [];
+    const re = /(\d{1,2})\s*(?:[\/／.\-]|月)\s*(\d{1,2})?/g;
+    let mt;
+    while ((mt = re.exec(String(str || '')))) {
+      const m = parseInt(mt[1], 10), d = mt[2] ? parseInt(mt[2], 10) : 1;
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31 && !out.some(x => x[0] === m && x[1] === d)) out.push([m, d]);
+    }
+    return out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  }
+  function datesText(dates) { return (dates || []).map(([m, d]) => `${m}/${d}`).join('、'); }
+
+  function scheduleText(it) {
+    switch (it.freq) {
+      case 'daily': return '每日' + (it.time ? ' ' + it.time : '');
+      case 'weekly': return '每週' + (it.days || []).map(d => WD[d]).join('、') + (it.time ? ' ' + it.time : '');
+      case 'monthly': return '每月' + ((it.day || 1) >= 31 ? '月底' : (it.day || 1) + ' 日');
+      case 'quarterly': if (isFloatQ(it)) return '每季不定日（整季內隨時）';
+        return '每季 ' + quarterMonths(it).map(m => `${m}/${(it.day || 1) >= 31 ? '底' : (it.day || 1)}`).join('、');
+      case 'yearly': return '每年 ' + datesText(it.dates);
+      case 'cycle': return `每 ${it.interval || 1} ${UNIT_TEXT[it.unit] || '個月'}（${it.anchor || '未設起始日'} 起）`;
+      default: return '注意事項';
+    }
+  }
+
+  // 每月工作在某月的到期日（31 代表月底）
+  function monthlyDue(it, y, m) { return ymd(y, m, Math.min(it.day || 1, dim(y, m))); }
+  // 跳出提醒用的日期：避開 29–31 日在短月份造成的跳日，月底一律以 28 日為準
+  function remDay(d) { return Math.min(d || 1, 28); }
+  // 每季：qm＝每季第幾個月（1~3）
+  function qmOf(it) { const v = parseInt(it.qm, 10); return v >= 0 && v <= 3 ? v : 3; }
+  // 不定日（qm＝0）：整季內隨時完成，勾選紀錄存在季末月（3、6、9、12 月）
+  function isFloatQ(it) { return it.freq === 'quarterly' && qmOf(it) === 0; }
+  function qEnd(m) { return Math.ceil(m / 3) * 3; }
+  function qStartM(m) { return qEnd(m) - 2; }
+  function isQuarterMonth(it, m) { return qmOf(it) === 0 ? true : ((m - 1) % 3) + 1 === qmOf(it); }
+  function quarterMonths(it) { return qmOf(it) === 0 ? [3, 6, 9, 12] : [0, 1, 2, 3].map(k => qmOf(it) + k * 3); }
+
+  function cycleOccurrences(it, from, to) {
+    const out = [];
+    if (!it.anchor) return out;
+    const n = Math.max(1, parseInt(it.interval, 10) || 1);
+    for (let k = 0; k < 1200; k++) {
+      const occ = it.unit === 'month' || !it.unit ? addMonthsStr(it.anchor, k * n) : addDaysStr(it.anchor, k * n * (it.unit === 'week' ? 7 : 1));
+      if (occ > to) break;
+      if (occ >= from) out.push(occ);
+    }
+    return out;
+  }
+  function cycleTaskId(it) { return it.taskId || ('wk_' + it.id); }
+  function cycleOccDone(it, occ) {
+    const s = rStatus[cycleTaskId(it)];
+    if (!s) return false;
+    if (s.nextDue) return s.nextDue > occ;
+    return !!(s.lastDone && s.lastDone >= occ);
+  }
+
+  // ===== 狀態存取 =====
+  function entry(store, a, b, c) {
+    if (!store[a]) store[a] = {};
+    if (c === undefined) {
+      if (!store[a][b]) store[a][b] = { done: false, note: '' };
+      return store[a][b];
+    }
+    if (!store[a][b]) store[a][b] = {};
+    if (!store[a][b][c]) store[a][b][c] = { done: false, note: '' };
+    return store[a][b][c];
+  }
+  const dailyEntry = (ds, id) => entry(dailyState, ds, id);
+  const monthlyEntry = (roc, m, id) => entry(monthlyState, roc, m, id);
+  const yearlyEntry = (roc, m, id) => entry(yearlyState, roc, m, id);
+
+  // ===== 雲端 =====
+  function initSupabase() {
+    if (typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined' && window.supabase) {
+      sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+  }
+
+  function setStatus(text, type = 'ok') {
+    const el = document.getElementById('cloudStatus');
+    el.textContent = text;
+    el.className = 'status-msg ' + (type === 'ok' ? 'status-ok' : type === 'err' ? 'status-err' : 'status-warn');
+  }
+  function stampSaved(prefix) {
+    const now = new Date();
+    document.getElementById('sumLastSaved').textContent = `${prefix || '已同步'}：${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  }
+  function itemMsg(text, isErr) {
+    const el = document.getElementById('itemMsg');
+    el.textContent = text || '';
+    el.style.color = isErr ? '#be123c' : '#64748b';
+  }
+  function toggleSqlGuide() {
+    const box = document.getElementById('sqlGuideBox');
+    box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  }
+
+  async function upsertRows(rows) {
+    if (!sbClient || !cloudReady || !rows.length) return false;
+    const now = new Date().toISOString();
+    const payload = rows.map(r => ({
+      roc_year: r.roc_year, scope_type: r.scope_type, scope_key: String(r.scope_key), task_key: String(r.task_key),
+      task_label: String(r.task_label || ''), is_done: !!r.is_done, note: r.note || '', updated_at: now
+    }));
+    const { error } = await sbClient.from(TABLE).upsert(payload, { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    if (error) { setStatus('儲存失敗：' + error.message, 'err'); return false; }
+    stampSaved();
+    setStatus('已即時儲存至雲端資料庫', 'ok');
+    return true;
+  }
+
+  async function loadYearData(year) {
+    if (!sbClient) { setStatus('未設定 Supabase 連線設定（config.js）', 'err'); renderAll(); return false; }
+    setStatus(`正在讀取民國 ${year} 年雲端檢核資料...`, 'warn');
+    try {
+      const { data, error } = await sbClient.from(TABLE).select('*').eq('roc_year', year);
+      if (error) {
+        cloudReady = false;
+        setStatus('雲端尚未建立 daily_work_checklists 資料表（請點頁尾「顯示 Supabase 建表語法」）', 'err');
+        renderAll();
+        return false;
+      }
+      cloudReady = true;
+      monthlyState[year] = {};
+      yearlyState[year] = {};
+      customTasksByYear[year] = [];
+      (data || []).forEach(row => {
+        const st = { done: !!row.is_done, note: row.note || '', saved: true, upd: String(row.updated_at || '').slice(0, 10) };
+        if (row.scope_type === 'daily') {
+          if (!dailyState[row.scope_key]) dailyState[row.scope_key] = {};
+          dailyState[row.scope_key][row.task_key] = st;
+        } else if (row.scope_type === 'monthly' || row.scope_type === 'yearly') {
+          const mNum = parseInt(String(row.scope_key).replace(/^M/i, ''), 10);
+          if (mNum >= 1 && mNum <= 12) {
+            const store = row.scope_type === 'monthly' ? monthlyState : yearlyState;
+            if (!store[year][mNum]) store[year][mNum] = {};
+            store[year][mNum][row.task_key] = st;
+          }
+        } else if (row.scope_type === 'custom_tasks' && row.scope_key === 'items') {
+          try { const p = JSON.parse(row.note || '[]'); if (Array.isArray(p)) customTasksByYear[year] = p; } catch (_) {}
+        }
+      });
+      setStatus(`已載入民國 ${year} 年雲端檢核紀錄`, 'ok');
+      return true;
+    } catch (err) {
+      setStatus('讀取雲端資料發生錯誤：' + (err.message || err), 'err');
+      return false;
+    }
+  }
+
+  // ===== 工作事項表：讀取／儲存 =====
+  async function loadWorkItems() {
+    if (!sbClient || !cloudReady) return false;
+    const { data, error } = await sbClient.from(TABLE).select('*')
+      .eq('roc_year', 0).eq('scope_type', 'work_items').eq('scope_key', 'items');
+    if (error) { setStatus('讀取工作事項表失敗：' + error.message, 'err'); return false; }
+    if (data && data.length) {
+      try {
+        const p = JSON.parse(data[0].note || '{}');
+        workItems = Array.isArray(p) ? p : (Array.isArray(p.items) ? p.items : []);
+        workCats = (p && Array.isArray(p.cats)) ? p.cats.filter(Boolean) : [];
+        catsByFreq = (p && p.catsByFreq && typeof p.catsByFreq === 'object') ? p.catsByFreq : {};
+      } catch (e) { workItems = []; workCats = []; catsByFreq = {}; }
+      syncCatList();
+      return true;
+    }
+    // 第一次使用：依 Excel 整理的內容建立，並帶入舊版自訂項目
+    workItems = buildSeedItems();
+    workCats = []; catsByFreq = {};
+    const catMap = { monthly_a: '課程與講師', monthly_b: '列印與表單', monthly_c: '簽到與人數', monthly_d: '關懷問安' };
+    (customTasksByYear[currentRocYear] || []).forEach(t => {
+      if (!t || !t.id || workItems.some(x => x.id === t.id)) return;
+      if (t.group === 'daily') workItems.push({ id: t.id, freq: 'daily', cat: '自訂', time: '', label: t.label, note: t.note || '', active: true, lead: 3, remind: false });
+      else workItems.push({ id: t.id, freq: 'monthly', cat: catMap[t.group] || '自訂', day: 31, label: t.label, note: t.note || '', active: true, lead: 3, remind: false });
+    });
+    syncCatList();
+    await saveWorkItemsNow();
+    itemMsg('已依「提醒事項.xlsx」整理內容建立工作事項表，可直接在表格中修改。');
+    return true;
+  }
+
+  let saveTimer = null;
+  function saveWorkItemsSoon(delay) {
+    clearTimeout(saveTimer);
+    setStatus('修改中…', 'warn');
+    saveTimer = setTimeout(saveWorkItemsNow, delay == null ? 700 : delay);
+  }
+
+  async function saveWorkItemsNow() {
+    clearTimeout(saveTimer);
+    if (!workItems) return;
+    const rows = [{
+      roc_year: 0, scope_type: 'work_items', scope_key: 'items', task_key: 'list', task_label: '工作事項表',
+      is_done: true, note: JSON.stringify({ version: 2, items: workItems, cats: allCats(), catsByFreq })
+    }];
+    const ok = await upsertRows(rows);
+    if (ok) setStatus('工作事項表已存入雲端', 'ok');
+    await syncReminders();
+  }
+
+  // ===== 與 reminders.js（跳出提醒）連結 =====
+  function remWhenReady(fn) {
+    if (window.LZ_REMIND) fn(window.LZ_REMIND);
+    else window.addEventListener('lz-remind-ready', () => fn(window.LZ_REMIND), { once: true });
+  }
+
+  function nextMonthlyAnchor(dd) {
+    const t = todayStr(); const [y, m] = t.split('-').map(Number);
+    const here = ymd(y, m, dd);
+    return here >= t ? here : addMonthsStr(here, 1);
+  }
+  function nextQuarterAnchor(qm, dd) {
+    const t = todayStr(); const [y, m] = t.split('-').map(Number);
+    for (let k = 0; k < 4; k++) {
+      const ds = addMonthsStr(ymd(y, m, 1), k);
+      const mm = +ds.slice(5, 7);
+      if (((mm - 1) % 3) + 1 !== qm) continue;
+      const here = ds.slice(0, 8) + pad(dd);
+      if (here >= t) return here;
+    }
+    return addMonthsStr(ymd(y, m, dd), 3);
+  }
+  function nextYearlyAnchor(mm, dd) {
+    const t = todayStr(); const y = parseInt(t.slice(0, 4), 10);
+    const here = ymd(y, mm, dd);
+    return here >= t ? here : ymd(y + 1, mm, dd);
+  }
+
+  let syncing = false;
+  async function syncReminders() {
+    const R = window.LZ_REMIND;
+    if (!R || !workItems || syncing) return;
+    syncing = true;
+    try {
+      if (!remCfg) remCfg = await R.loadConfig();
+      if (!Array.isArray(remCfg.tasks)) remCfg.tasks = [];
+      const before = JSON.stringify(remCfg.tasks);
+
+      // 1. 舊版「定期提醒」自動轉成工作事項表的「週期」項目（保留原提醒的完成紀錄）
+      const bound = new Set(workItems.filter(i => i.taskId).map(i => i.taskId));
+      let migrated = 0;
+      remCfg.tasks.forEach(t => {
+        if (!t || !t.id || String(t.id).startsWith('wk_') || bound.has(t.id)) return;
+        workItems.push({
+          id: newId(), freq: 'cycle', cat: (t.category || '').trim() || '定期提醒', label: t.label, note: t.note || '',
+          interval: parseInt(t.interval, 10) || 1, unit: t.unit || 'month', anchor: t.anchor || todayStr(),
+          lead: parseInt(t.lead, 10) || 0, remind: t.active !== false, active: true, taskId: t.id
+        });
+        migrated++;
+      });
+
+      // 2. 依工作事項表產生提醒
+      const byId = new Map(remCfg.tasks.map(t => [t.id, t]));
+      const want = new Set();
+      const put = (tid, fields, anchorFn) => {
+        want.add(tid);
+        let t = byId.get(tid);
+        if (!t) { t = { id: tid }; remCfg.tasks.push(t); byId.set(tid, t); }
+        const anchor = anchorFn(t.anchor);
+        Object.assign(t, fields, { anchor });
+      };
+      workItems.forEach(it => {
+        const on = isOn(it) && !!it.remind;
+        const common = { label: it.label || '(未命名)', note: it.note || '', category: it.cat || '', lead: leadOf(it), active: on, must: on && !!it.must };
+        if (it.freq === 'monthly') {
+          const dd = remDay(it.day);
+          put('wk_' + it.id, Object.assign({ interval: 1, unit: 'month' }, common),
+            a => (a && parseInt(a.slice(8), 10) === dd) ? a : nextMonthlyAnchor(dd));
+        } else if (it.freq === 'quarterly') {
+          const fl = isFloatQ(it), dd = fl ? 1 : remDay(it.day), qm = fl ? 1 : qmOf(it);
+          if (fl) common.label = common.label + '（本季隨時）';
+          put('wk_' + it.id, Object.assign({ interval: 3, unit: 'month' }, common),
+            a => (a && parseInt(a.slice(8), 10) === dd && ((parseInt(a.slice(5, 7), 10) - 1) % 3) + 1 === qm) ? a : nextQuarterAnchor(qm, dd));
+        } else if (it.freq === 'yearly') {
+          (it.dates || []).forEach(([mm, d]) => {
+            const dd = remDay(d);
+            put('wk_' + it.id + '_' + mm, Object.assign({}, common, { label: `${common.label}（${mm}/${d}）`, interval: 12, unit: 'month' }),
+              a => (a && parseInt(a.slice(5, 7), 10) === mm && parseInt(a.slice(8), 10) === dd) ? a : nextYearlyAnchor(mm, dd));
+          });
+        } else if (it.freq === 'cycle') {
+          if (!it.taskId) it.taskId = 'wk_' + it.id;
+          put(it.taskId, Object.assign({}, common, { interval: Math.max(1, parseInt(it.interval, 10) || 1), unit: it.unit || 'month' }),
+            () => it.anchor || todayStr());
+        }
+      });
+      // 3. 工作事項已刪除或改頻率 → 移除對應的提醒
+      remCfg.tasks = remCfg.tasks.filter(t => !String(t.id).startsWith('wk_') || want.has(t.id));
+
+      if (JSON.stringify(remCfg.tasks) !== before) {
+        const r = await R.saveConfig(remCfg);
+        if (!r || !r.ok) setStatus('提醒同步失敗：' + ((r && r.error) || ''), 'err');
+        else R.refresh();
+      }
+      if (migrated) {
+        itemMsg(`已把原本「定期提醒」的 ${migrated} 項轉成工作事項表的「週期」項目。`);
+        syncing = false;
+        await saveWorkItemsNow();
+        return;
+      }
+      await refreshStatuses();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      syncing = false;
+    }
+  }
+
+  async function refreshStatuses() {
+    const R = window.LZ_REMIND;
+    if (!R || !remCfg) return;
+    try { rStatus = (await R.getStatuses(remCfg.tasks || [])) || {}; } catch (e) { rStatus = {}; }
+    await reconcileFromReminders();
+    renderAll();
+  }
+
+  // 在跳出的提醒裡按「已完成」→ 檢核表也自動打勾
+  function nearestOcc(lastDone, candidates) {
+    let best = null, bd = Infinity;
+    candidates.forEach(c => { const d = Math.abs(dayDiff(c.ds, lastDone)); if (d < bd) { bd = d; best = c; } });
+    return best;
+  }
+  async function reconcileFromReminders() {
+    if (!workItems || !cloudReady) return;
+    const Y = adYear(), t = todayStr(), rows = [];
+    const shouldMark = (e, lastDone) => !e.done && (!e.saved || (e.upd && lastDone > e.upd && lastDone <= t));
+    workItems.forEach(it => {
+      if (it.freq === 'monthly') {
+        const s = rStatus['wk_' + it.id];
+        if (!s || !s.lastDone || !/^\d{4}-\d{2}-\d{2}$/.test(s.lastDone)) return;
+        const dd = remDay(it.day);
+        const base = s.lastDone.slice(0, 8) + pad(dd);
+        const occ = nearestOcc(s.lastDone, [-1, 0, 1].map(k => { const ds = addMonthsStr(base, k); return { ds, y: +ds.slice(0, 4), m: +ds.slice(5, 7) }; }));
+        if (!occ || occ.y !== Y) return;
+        const e = monthlyEntry(currentRocYear, occ.m, it.id);
+        if (shouldMark(e, s.lastDone)) {
+          e.done = true; e.saved = true; e.upd = t;
+          rows.push({ roc_year: currentRocYear, scope_type: 'monthly', scope_key: 'M' + pad(occ.m), task_key: it.id, task_label: it.label, is_done: true, note: e.note });
+        }
+      } else if (it.freq === 'quarterly') {
+        const s = rStatus['wk_' + it.id];
+        if (!s || !s.lastDone || !/^\d{4}-\d{2}-\d{2}$/.test(s.lastDone)) return;
+        if (isFloatQ(it)) {
+          if (+s.lastDone.slice(0, 4) !== Y) return;
+          const qm = qEnd(+s.lastDone.slice(5, 7));
+          const e = monthlyEntry(currentRocYear, qm, it.id);
+          if (shouldMark(e, s.lastDone)) {
+            e.done = true; e.saved = true; e.upd = t;
+            if (!e.note) e.note = mdShort(s.lastDone);
+            rows.push({ roc_year: currentRocYear, scope_type: 'monthly', scope_key: 'M' + pad(qm), task_key: it.id, task_label: it.label, is_done: true, note: e.note });
+          }
+          return;
+        }
+        const dd = remDay(it.day);
+        const cands = [-3, -2, -1, 0, 1, 2, 3].map(k => addMonthsStr(s.lastDone.slice(0, 8) + '01', k))
+          .filter(ds => isQuarterMonth(it, +ds.slice(5, 7)))
+          .map(ds => ({ ds: ds.slice(0, 8) + pad(dd), y: +ds.slice(0, 4), m: +ds.slice(5, 7) }));
+        const occ = nearestOcc(s.lastDone, cands);
+        if (!occ || occ.y !== Y) return;
+        const e = monthlyEntry(currentRocYear, occ.m, it.id);
+        if (shouldMark(e, s.lastDone)) {
+          e.done = true; e.saved = true; e.upd = t;
+          rows.push({ roc_year: currentRocYear, scope_type: 'monthly', scope_key: 'M' + pad(occ.m), task_key: it.id, task_label: it.label, is_done: true, note: e.note });
+        }
+      } else if (it.freq === 'yearly') {
+        (it.dates || []).forEach(([mm, d]) => {
+          const s = rStatus['wk_' + it.id + '_' + mm];
+          if (!s || !s.lastDone || !/^\d{4}-\d{2}-\d{2}$/.test(s.lastDone)) return;
+          const ly = +s.lastDone.slice(0, 4);
+          const occ = nearestOcc(s.lastDone, [ly - 1, ly, ly + 1].map(y => ({ ds: ymd(y, mm, remDay(d)), y })));
+          if (!occ || occ.y !== Y) return;
+          const e = yearlyEntry(currentRocYear, mm, it.id);
+          if (shouldMark(e, s.lastDone)) {
+            e.done = true; e.saved = true; e.upd = t;
+            rows.push({ roc_year: currentRocYear, scope_type: 'yearly', scope_key: 'M' + pad(mm), task_key: it.id, task_label: it.label, is_done: true, note: e.note });
+          }
+        });
+      }
+    });
+    if (rows.length) await upsertRows(rows);
+  }
+
+  async function remMarkDone(taskId, due) {
+    const R = window.LZ_REMIND;
+    if (!R || !remCfg) return;
+    const t = (remCfg.tasks || []).find(x => x.id === taskId);
+    if (!t || t.active === false) return;
+    try {
+      const r = await R.markDone(t, due);
+      if (r && r.ok === false) { setStatus('提醒標記失敗：' + r.error, 'err'); return; }
+      R.refresh();
+      rStatus = (await R.getStatuses(remCfg.tasks)) || rStatus;
+    } catch (e) { console.error(e); }
+  }
+
+  // ===== 勾選事件 =====
+  async function toggleDaily(id, checked) {
+    const it = workItems.find(x => x.id === id);
+    const e = dailyEntry(currentDateStr, id);
+    e.done = checked; e.saved = true; e.upd = todayStr();
+    renderToday(); updateSummary();
+    await upsertRows([{ roc_year: rocOf(currentDateStr), scope_type: 'daily', scope_key: currentDateStr, task_key: id, task_label: it ? it.label : id, is_done: checked, note: e.note }]);
+  }
+  async function saveDailyNote(id, val) {
+    const it = workItems.find(x => x.id === id);
+    const e = dailyEntry(currentDateStr, id);
+    if (e.note === val) return;
+    e.note = val;
+    await upsertRows([{ roc_year: rocOf(currentDateStr), scope_type: 'daily', scope_key: currentDateStr, task_key: id, task_label: it ? it.label : id, is_done: e.done, note: val }]);
+  }
+  async function toggleMonthly(id, m, checked) {
+    const it = workItems.find(x => x.id === id);
+    if (!it) return;
+    const fl = isFloatQ(it);
+    if (fl) m = qEnd(m);
+    const e = monthlyEntry(currentRocYear, m, id);
+    if (fl && checked) {
+      const d = prompt(`「${it.label}」實際日期（例如 12/3，可留空）：`, mdShort(todayStr()));
+      if (d === null) { renderAllButItems(); return; }
+      e.note = d.trim();
+    }
+    e.done = checked; e.saved = true; e.upd = todayStr();
+    renderAllButItems();
+    await upsertRows([{ roc_year: currentRocYear, scope_type: 'monthly', scope_key: 'M' + pad(m), task_key: id, task_label: it.label, is_done: checked, note: e.note }]);
+    if (checked && it.remind) { await remMarkDone('wk_' + id, fl ? ymd(adYear(), qStartM(m), 1) : ymd(adYear(), m, remDay(it.day))); renderAllButItems(); }
+  }
+  // 每季：勾選紀錄和每月一樣存在該月（scope_type = 'monthly'）
+  async function toggleQuarterly(id, m, checked) { return toggleMonthly(id, m, checked); }
+  async function toggleYearly(id, m, checked) {
+    const it = workItems.find(x => x.id === id);
+    if (!it) return;
+    const e = yearlyEntry(currentRocYear, m, id);
+    e.done = checked; e.saved = true; e.upd = todayStr();
+    renderAllButItems();
+    await upsertRows([{ roc_year: currentRocYear, scope_type: 'yearly', scope_key: 'M' + pad(m), task_key: id, task_label: it.label, is_done: checked, note: e.note }]);
+    const dt = (it.dates || []).find(x => x[0] === m);
+    if (checked && it.remind && dt) { await remMarkDone('wk_' + id + '_' + m, ymd(adYear(), m, remDay(dt[1]))); renderAllButItems(); }
+  }
+  async function doneCycle(id, occ, cb) {
+    const it = workItems.find(x => x.id === id);
+    if (!it) return;
+    if (!window.LZ_REMIND) { alert('提醒模組（reminders.js）尚未載入，週期工作的完成狀態無法儲存。'); if (cb) cb.checked = false; return; }
+    if (!confirm(`將「${it.label}」${occ} 這一次標記為已完成？`)) { if (cb) cb.checked = false; return; }
+    await remMarkDone(cycleTaskId(it), occ);
+    renderAllButItems();
+  }
+
+  // 頁面上所有勾選框共用的事件
+  document.addEventListener('change', ev => {
+    const el = ev.target;
+    const act = el.dataset && el.dataset.act;
+    if (!act) return;
+    if (act === 'daily') toggleDaily(el.dataset.id, el.checked);
+    else if (act === 'quarterly') toggleQuarterly(el.dataset.id, parseInt(el.dataset.m, 10), el.checked);
+    else if (act === 'monthly') toggleMonthly(el.dataset.id, parseInt(el.dataset.m, 10), el.checked);
+    else if (act === 'yearly') toggleYearly(el.dataset.id, parseInt(el.dataset.m, 10), el.checked);
+    else if (act === 'cycle') { if (el.checked) doneCycle(el.dataset.id, el.dataset.occ, el); else { el.checked = true; alert('週期工作標記完成後無法在此取消。'); } }
+  });
+  document.addEventListener('focusout', ev => {
+    const el = ev.target;
+    if (el.dataset && el.dataset.act === 'dnote') saveDailyNote(el.dataset.id, el.value);
+  });
+
+  // ===== 共用：可直接輸入的表格（每個分頁就是那個頻率的輸入表） =====
+  // 正在格子裡打字時不重繪，以免游標跳掉
+  function busy(box) {
+    const ae = document.activeElement;
+    return !!(ae && box && box.contains(ae) &&
+      (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && !['checkbox', 'button'].includes(ae.type))));
+  }
+  function autoSize(ta) { ta.style.height = 'auto'; ta.style.height = Math.max(32, ta.scrollHeight) + 'px'; }
+  function autoSizeIn(box) { if (box) box.querySelectorAll('textarea').forEach(autoSize); }
+  function txtCell(it, f, ph) { return `<textarea rows="1" data-f="${f}" placeholder="${ph}">${escapeHtml(it[f] || '')}</textarea>`; }
+  function remCell(it) {
+    const v = !it.remind ? 'off' : (it.must ? 'must' : 'on');
+    const o = (k, t) => `<option value="${k}" ${v === k ? 'selected' : ''}>${t}</option>`;
+    return `<td><div class="remc"><select data-f="remmode" title="提醒＝到期前跳出通知；必辦＝到期當天起導覽列閃爍，完成才消失">${o('off', '不提醒')}${o('on', '提醒')}${o('must', '必辦')}</select>` +
+      (it.remind ? `前<input type="number" min="0" data-f="lead" value="${leadOf(it)}" title="提前幾天開始提醒">天` : '') + '</div></td>';
+  }
+  function opsCell(it) {
+    return `<td class="ops"><button type="button" class="lnk-btn" data-pause="1" title="${isOn(it) ? '暫停後不顯示、不提醒' : '恢復使用'}">${isOn(it) ? '暫停' : '恢復'}</button><button type="button" class="lnk-btn del" data-del="1">刪除</button></td>`;
+  }
+  function dayOpts(cur) {
+    let o = '';
+    for (let d = 1; d <= 31; d++) o += `<option value="${d}" ${(cur || 1) === d ? 'selected' : ''}>${d === 31 ? '月底' : d + ' 日'}</option>`;
+    return o;
+  }
+  function colgroup(ws) { return '<colgroup>' + ws.map(w => `<col${w ? ` style="width:${w}px"` : ''}>`).join('') + '</colgroup>'; }
+  function trOpen(it, cls) { return `<tr data-id="${escapeHtml(it.id)}" class="${[cls, isOn(it) ? '' : 'inactive'].filter(Boolean).join(' ')}">`; }
+  function grpRow(n, title, sub, freq, cat) {
+    return `<tr class="grp"><td colspan="${n}">${escapeHtml(title)}<small>${sub || ''}</small>` +
+      (freq ? `<button type="button" class="btn btn-outline btn-sm grp-add no-print" data-add="${freq}" data-cat="${escapeHtml(cat || '')}">＋ 在這個分類新增</button>` : '') + '</td></tr>';
+  }
+  function emptyRow(n, text) { return `<tr><td colspan="${n}" class="empty-td">${text}</td></tr>`; }
+  function itemOfEl(el) { const tr = el.closest('tr[data-id]'); return tr && workItems ? workItems.find(x => x.id === tr.dataset.id) : null; }
+  // 依分類分組（分類順序＝「管理分類」的順序）
+  function byCat(freq, items) {
+    const order = catOrder(items);
+    catsOf(freq).forEach(c => { if (!order.includes(c)) order.push(c); });
+    return order.map(c => ({ cat: c, items: items.filter(it => (it.cat || '未分類') === c) }));
+  }
+  // 不分分類：全部放在一起，依日期先後排列（同一天再依「管理分類」的順序）
+  const cmpVal = (x, y) => x < y ? -1 : (x > y ? 1 : 0);
+  function byDate(freq, items, key) {
+    const list = catsOf(freq);
+    const rk = it => { const i = list.indexOf(it.cat || ''); return i < 0 ? 999 : i; };
+    return items.slice().sort((a, b) => cmpVal(key(a), key(b)) || rk(a) - rk(b));
+  }
+  // 各頻率的「日期」排序值
+  const keyMonthly = it => it.day || 1;
+  const keyQuarterly = it => isFloatQ(it) ? 9999 : qmOf(it) * 100 + (it.day || 1);
+  const keyYearly = it => (it.dates && it.dates[0]) ? it.dates[0][0] * 100 + it.dates[0][1] : 9999;
+  function cycleNext(it, ref) {
+    const s = rStatus[cycleTaskId(it)];
+    return (s && s.nextDue) || cycleOccurrences(it, ref, addDaysStr(ref, 800))[0] || '';
+  }
+  const keyCycle = it => cycleNext(it, currentDateStr) || '9999-99-99';
+  function schedKey(it) {
+    if (it.freq === 'monthly') return keyMonthly(it);
+    if (it.freq === 'quarterly') return keyQuarterly(it);
+    if (it.freq === 'yearly') return keyYearly(it);
+    if (it.freq === 'cycle') return keyCycle(it);
+    return 0;
+  }
+
+  // ===== 一、今日工作（每日、每週流程） =====
+  function timeBlock(t) {
+    if (!t) return '不限時間';
+    if (t < '09:00') return '開站（09:00 前）';
+    if (t < '11:00') return '上午';
+    if (t < '13:30') return '中午';
+    if (t < '17:00') return '下午';
+    return '收尾';
+  }
+  const BLOCK_ORDER = ['開站（09:00 前）', '上午', '中午', '下午', '收尾', '不限時間'];
+  const byTime = (a, b) => (a.time || '99:99').localeCompare(b.time || '99:99');
+  function onDay(it, wd) { return it.freq === 'daily' || (it.freq === 'weekly' && (it.days || []).includes(wd)); }
+
+  function todayItems() {
+    const wd = weekdayOf(currentDateStr);
+    return (workItems || []).filter(it => isOn(it) && onDay(it, wd)).slice().sort(byTime);
+  }
+
+  function renderToday(force) {
+    document.getElementById('todayLabel').textContent = mdText(currentDateStr);
+    renderDue();
+    const box = document.getElementById('todayTable');
+    if (!workItems) { box.innerHTML = '<div class="muted">讀取中…</div>'; return; }
+    if (!force && busy(box)) return;
+    const wd = weekdayOf(currentDateStr), isToday = currentDateStr === todayStr();
+    const nowT = (() => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); })();
+    const todays = todayItems();
+    const timed = todays.filter(it => it.time && it.time <= nowT);
+    const curT = isToday && timed.length ? timed[timed.length - 1].time : '';
+    let list = workItems.filter(it => isFlow(it.freq));
+    if (document.getElementById('onlyToday').checked) list = list.filter(it => isOn(it) && onDay(it, wd));
+    list = list.slice().sort(byTime);
+    const N = 5;
+    // 不分時段：全部放在一起，依時間先後排列
+    let body = list.map(it => {
+      const today = onDay(it, wd);
+      const cls = !today ? 'not-today' : (isToday && isOn(it) && it.time && it.time === curT ? 'now' : '');
+      const freqCell = `<select data-f="freq"><option value="daily" ${it.freq === 'daily' ? 'selected' : ''}>每天</option><option value="weekly" ${it.freq === 'weekly' ? 'selected' : ''}>每週</option></select>` +
+        (it.freq === 'weekly' ? `<div class="sched">${[1, 2, 3, 4, 5, 6, 7].map(d => `<button type="button" class="wd-btn ${(it.days || []).includes(d) ? 'on' : ''}" data-wd="${d}">${WD[d]}</button>`).join('')}</div>` : '');
+      const tags = (cls === 'now' ? '<span class="now-tag" style="margin:0;">現在</span>' : '') + (!today ? '<span class="tag">今天沒有</span>' : '') + (!isOn(it) ? '<span class="tag">已暫停</span>' : '');
+      return trOpen(it, cls) +
+        `<td><input type="time" data-f="time" value="${escapeHtml(it.time || '')}"></td>` +
+        `<td>${freqCell}</td>` +
+        `<td>${txtCell(it, 'label', '輸入流程（可一次貼上多行）')}${tags ? `<div class="row-tags">${tags}</div>` : ''}</td>` +
+        `<td>${txtCell(it, 'note', '說明（選填）')}</td>` + opsCell(it) + '</tr>';
+    }).join('');
+    if (!body) body = emptyRow(N, document.getElementById('onlyToday').checked ? '今天沒有例行流程。' : '還沒有流程，按右上「＋ 新增每日流程」。');
+    box.innerHTML = `<table class="ed">${colgroup([124, 150, 0, 0, 96])}<thead><tr><th>時間</th><th>每天／每週</th><th>工作事項</th><th>說明</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
+    autoSizeIn(box);
+  }
+
+  // 近期到期／逾期
+  function collectDue() {
+    const ref = currentDateStr;
+    const y = adYear(), m = currentMonth;
+    const soon = [], prev = [];
+    if (!workItems) return { soon, prev };
+    workItems.filter(isOn).forEach(it => {
+      if (it.freq === 'monthly') {
+        const due = monthlyDue(it, y, m);
+        if (!monthlyEntry(currentRocYear, m, it.id).done && dayDiff(due, ref) <= leadOf(it)) soon.push({ it, due, kind: 'monthly', m });
+        if (m > 1 && !monthlyEntry(currentRocYear, m - 1, it.id).done) prev.push({ it, due: monthlyDue(it, y, m - 1), kind: 'monthly', m: m - 1 });
+      } else if (it.freq === 'quarterly' && isFloatQ(it)) {
+        const qe = qEnd(m), due = ymd(y, qe, dim(y, qe));
+        if (!monthlyEntry(currentRocYear, qe, it.id).done && dayDiff(due, ref) <= leadOf(it)) soon.push({ it, due, kind: 'quarterly', m: qe });
+      } else if (it.freq === 'quarterly') {
+        quarterMonths(it).forEach(mm => {
+          const due = monthlyDue(it, y, mm);
+          const diff = dayDiff(due, ref);
+          if (!monthlyEntry(currentRocYear, mm, it.id).done && diff <= leadOf(it) && diff >= -60) soon.push({ it, due, kind: 'quarterly', m: mm });
+        });
+      } else if (it.freq === 'yearly') {
+        (it.dates || []).forEach(([mm, d]) => {
+          const due = ymd(y, mm, Math.min(d, dim(y, mm)));
+          const diff = dayDiff(due, ref);
+          if (!yearlyEntry(currentRocYear, mm, it.id).done && diff <= leadOf(it) && diff >= -60) soon.push({ it, due, kind: 'yearly', m: mm });
+        });
+      } else if (it.freq === 'cycle') {
+        const s = rStatus[cycleTaskId(it)];
+        const due = s && s.nextDue ? s.nextDue : (cycleOccurrences(it, ref, addDaysStr(ref, 400))[0] || null);
+        if (due && dayDiff(due, ref) <= leadOf(it)) soon.push({ it, due, kind: 'cycle' });
+      }
+    });
+    soon.sort((a, b) => a.due.localeCompare(b.due));
+    prev.sort((a, b) => a.due.localeCompare(b.due));
+    return { soon, prev };
+  }
+
+  function dueRowHtml(x) {
+    const diff = dayDiff(x.due, currentDateStr);
+    const cls = diff < 0 ? 'over' : (diff === 0 ? 'today' : '');
+    let cb;
+    if (x.kind === 'cycle') cb = `<input type="checkbox" data-act="cycle" data-id="${escapeHtml(x.it.id)}" data-occ="${x.due}" title="標記完成">`;
+    else cb = `<input type="checkbox" data-act="${x.kind}" data-id="${escapeHtml(x.it.id)}" data-m="${x.m}" title="標記完成">`;
+    return `<div class="due-row ${cls}">${cb}
+      <div class="check-content">
+        <div><span class="due-when">${mdText(x.due)}　${dueText(x.due)}</span><span class="tag f-${x.it.freq}">${FREQ[x.it.freq]}</span>${x.it.cat ? `<span class="tag cat">${escapeHtml(x.it.cat)}</span>` : ''}</div>
+        <div class="check-label" style="cursor:default;">${nl2br(x.it.label)}</div>
+        ${x.it.note ? `<div class="check-meta">${nl2br(x.it.note)}</div>` : ''}
+      </div></div>`;
+  }
+
+  function renderDue() {
+    const box = document.getElementById('dueList');
+    if (!workItems) { box.innerHTML = '<div class="muted">讀取中…</div>'; return; }
+    const { soon, prev } = collectDue();
+    const over = soon.filter(x => dayDiff(x.due, currentDateStr) <= 0);
+    const next = soon.filter(x => dayDiff(x.due, currentDateStr) > 0);
+    let html = '';
+    html += `<div class="due-sec">逾期／今天到期（${over.length}）</div>` + (over.length ? over.map(dueRowHtml).join('') : '<div class="muted" style="font-size:0.84rem;">沒有逾期的工作 👍</div>');
+    html += `<div class="due-sec">即將到期（${next.length}）</div>` + (next.length ? next.map(dueRowHtml).join('') : '<div class="muted" style="font-size:0.84rem;">近期沒有到期的工作</div>');
+    if (prev.length) html += `<details class="sub-box"><summary>上個月（${currentMonth - 1} 月）還沒勾選的每月工作（${prev.length}）</summary>${prev.map(dueRowHtml).join('')}</details>`;
+    box.innerHTML = html;
+  }
+
+  // ===== 二、每月工作 =====
+  function monthRows(m) {
+    const y = adYear(), rows = [];
+    (workItems || []).filter(isOn).forEach(it => {
+      if (it.freq === 'monthly') rows.push({ it, due: monthlyDue(it, y, m), kind: 'monthly', m, done: monthlyEntry(currentRocYear, m, it.id).done });
+      else if (it.freq === 'quarterly' && isFloatQ(it)) { const qe = qEnd(m), e = monthlyEntry(currentRocYear, qe, it.id); rows.push({ it, due: ymd(y, qe, dim(y, qe)), kind: 'quarterly', m: qe, done: e.done, note: e.note, float: true }); }
+      else if (it.freq === 'quarterly') { if (isQuarterMonth(it, m)) rows.push({ it, due: monthlyDue(it, y, m), kind: 'quarterly', m, done: monthlyEntry(currentRocYear, m, it.id).done }); }
+      else if (it.freq === 'yearly') (it.dates || []).filter(x => x[0] === m).forEach(([mm, d]) =>
+        rows.push({ it, due: ymd(y, mm, Math.min(d, dim(y, mm))), kind: 'yearly', m, done: yearlyEntry(currentRocYear, mm, it.id).done }));
+      else if (it.freq === 'cycle') cycleOccurrences(it, ymd(y, m, 1), ymd(y, m, dim(y, m))).forEach(occ =>
+        rows.push({ it, due: occ, kind: 'cycle', m, done: cycleOccDone(it, occ) }));
+    });
+    return rows.sort((a, b) => a.due.localeCompare(b.due) || (a.it.cat || '').localeCompare(b.it.cat || ''));
+  }
+
+  // 本月工作清單：依分類或依狀態分區顯示
+  let monthGroupBy = 'cat';
+  try { monthGroupBy = localStorage.getItem('lz_month_group') === 'status' ? 'status' : 'cat'; } catch (e) {}
+  const monthSecOpen = {};   // 使用者手動展開／收合的區塊
+  const ST_SECS = [['over', '逾期未完成'], ['soon', '今天／3 天內到期'], ['todo', '還沒到期'], ['done', '已完成']];
+  function monthStatus(r, ref) {
+    if (r.done) return 'done';
+    const d = dayDiff(r.due, ref);
+    return d < 0 ? 'over' : (d <= 3 ? 'soon' : 'todo');
+  }
+  function setMonthGroup(g) {
+    monthGroupBy = g;
+    try { localStorage.setItem('lz_month_group', g); } catch (e) {}
+    renderMonth();
+  }
+  function setAllMonthSec(open) {
+    document.querySelectorAll('#monthGroups details.mg-sec').forEach(d => { d.open = open; monthSecOpen[d.dataset.key] = open; });
+  }
+
+  // ===== 二、每月工作（每月、每季：在這裡輸入，也在這裡打勾） =====
+  function shiftMonth(d) {
+    const ds = addMonthsStr(currentDateStr.slice(0, 8) + '01', d);
+    const day = Math.min(parseInt(currentDateStr.slice(8), 10), dim(+ds.slice(0, 4), +ds.slice(5, 7)));
+    changeDate(ds.slice(0, 8) + pad(day));
+  }
+
+  function renderMonth(force) {
+    const m = currentMonth, y = adYear(), ref = currentDateStr;
+    document.getElementById('monthLabel').textContent = `民國 ${currentRocYear} 年 ${m} 月`;
+    renderMatrix();
+    const box = document.getElementById('monthTable'), qbox = document.getElementById('quarterTable'), ov = document.getElementById('monthOverview');
+    if (!workItems) { box.innerHTML = qbox.innerHTML = '<div class="muted">讀取中…</div>'; ov.innerHTML = ''; return; }
+    const all = monthRows(m);
+    const cnt = k => all.filter(r => monthStatus(r, ref) === k).length;
+    ov.innerHTML = all.length ? ST_SECS.map(([k, t]) => `<span class="mg-ov ${k}">${t} <b>${cnt(k)}</b></span>`).join('') +
+      '<span class="mg-ov">本月全部（含每年、週期）<b>' + all.length + '</b></span>' : '';
+    const hide = document.getElementById('hideDoneMonth').checked;
+
+    // 每月工作
+    if (force || !busy(box)) {
+      const N = 8;
+      const items = workItems.filter(it => it.freq === 'monthly');
+      let body = byDate('monthly', items, keyMonthly).map(it => {
+          const e = monthlyEntry(currentRocYear, m, it.id), due = monthlyDue(it, y, m);
+          if (hide && e.done) return '';
+          const cls = !isOn(it) ? '' : (e.done ? 'row-done' : (dayDiff(due, ref) < 0 ? 'row-over' : ''));
+          const st = !isOn(it) ? '<span class="muted">暫停</span>' : (e.done ? '<span class="st-done">✓ 已完成</span>' : dueText(due, ref));
+          return trOpen(it, cls) +
+            `<td class="c"><input type="checkbox" class="m-check" data-act="monthly" data-id="${escapeHtml(it.id)}" data-m="${m}" ${e.done ? 'checked' : ''} ${isOn(it) ? '' : 'disabled'} title="${m} 月做完了打勾"></td>` +
+            `<td><select data-f="day">${dayOpts(it.day)}</select></td>` +
+            `<td>${txtCell(it, 'label', '輸入工作事項（可一次貼上多行）')}</td>` +
+            `<td>${txtCell(it, 'note', '說明（選填）')}</td>` +
+            `<td>${catSelect(it.cat, 'monthly')}</td>` + remCell(it) +
+            `<td class="c st">${st}</td>` + opsCell(it) + '</tr>';
+      }).join('');
+      if (!items.length) body = emptyRow(N, '還沒有每月工作，按右上「＋ 新增每月工作」。');
+      box.innerHTML = `<table class="ed">${colgroup([52, 92, 0, 0, 128, 150, 96, 96])}<thead><tr><th>${m} 月完成</th><th>每月幾號</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>狀態</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
+      autoSizeIn(box);
+    }
+
+    // 每季工作
+    if (force || !busy(qbox)) {
+      const N = 8;
+      const items = workItems.filter(it => it.freq === 'quarterly');
+      let body = byDate('quarterly', items, keyQuarterly).map(it => {
+          const fl = isFloatQ(it), inM = isQuarterMonth(it, m);
+          const km = fl ? qEnd(m) : m;
+          const e = monthlyEntry(currentRocYear, km, it.id);
+          const due = fl ? ymd(y, qEnd(m), dim(y, qEnd(m))) : monthlyDue(it, y, m);
+          if (hide && inM && e.done) return '';
+          const cb = isOn(it) && inM
+            ? `<input type="checkbox" class="m-check" data-act="quarterly" data-id="${escapeHtml(it.id)}" data-m="${m}" ${e.done ? 'checked' : ''} title="${fl ? '本季做完了打勾' : m + ' 月做完了打勾'}">`
+            : `<span class="muted" style="font-size:0.78rem;" title="本月不是這項工作的月份">非本月</span>`;
+          let st;
+          if (!isOn(it)) st = '<span class="muted">暫停</span>';
+          else if (!inM) { const nd = nextDueOf(it); st = nd ? `下次 ${mdText(nd)}` : '—'; }
+          else if (e.done) st = `<span class="st-done">✓ ${fl && e.note ? escapeHtml(e.note) + ' ' : ''}已完成</span>`;
+          else st = fl ? `本季剩 ${Math.max(0, dayDiff(due, ref))} 天` : dueText(due, ref);
+          const cls = !isOn(it) || !inM ? '' : (e.done ? 'row-done' : (dayDiff(due, ref) < 0 ? 'row-over' : ''));
+          const sched = `<div class="sched2"><select data-f="qm" title="${QM_TEXT[qmOf(it)]}">${[1, 2, 3, 0].map(q => `<option value="${q}" ${qmOf(it) === q ? 'selected' : ''}>${QM_SHORT[q]}</option>`).join('')}</select>` +
+            (fl ? '' : `<select data-f="day">${dayOpts(it.day)}</select>`) + '</div>';
+          return trOpen(it, cls) +
+            `<td class="c">${cb}</td><td>${sched}</td>` +
+            `<td>${txtCell(it, 'label', '輸入工作事項')}</td>` +
+            `<td>${txtCell(it, 'note', '說明（選填）')}</td>` +
+            `<td>${catSelect(it.cat, 'quarterly')}</td>` + remCell(it) +
+            `<td class="c st">${st}</td>` + opsCell(it) + '</tr>';
+      }).join('');
+      if (!items.length) body = emptyRow(N, '還沒有每季工作。');
+      qbox.innerHTML = `<table class="ed">${colgroup([52, 190, 0, 0, 128, 150, 110, 96])}<thead><tr><th>完成</th><th>哪幾個月／幾號</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>狀態</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
+      autoSizeIn(qbox);
+    }
+  }
+
+  // 分類順序：先照「管理分類」的順序，再接工作事項裡出現、但還沒列入清單的分類
+  function catOrder(list) {
+    list = list.filter(it => hasCat(it.freq));
+    const present = [], freqs = [];
+    list.forEach(it => { const c = it.cat || '未分類'; if (!present.includes(c)) present.push(c); if (!freqs.includes(it.freq)) freqs.push(it.freq); });
+    const out = [];
+    FREQ_ORDER.filter(f => freqs.includes(f)).forEach(f => catsOf(f).forEach(c => { if (present.includes(c) && !out.includes(c)) out.push(c); }));
+    present.forEach(c => { if (!out.includes(c)) out.push(c); });
+    return out;
+  }
+  // 每個頻率自己的分類清單：第一次依舊版共用清單的順序建立，之後各自增刪改名，互不影響
+  function catsOf(f) {
+    if (!Array.isArray(catsByFreq[f])) catsByFreq[f] = [];
+    return catsByFreq[f];
+  }
+  function syncCatList() {
+    const fresh = {};
+    CAT_FREQS.forEach(f => { if (!Array.isArray(catsByFreq[f])) { catsByFreq[f] = []; fresh[f] = true; } });
+    // 舊資料：照舊版共用清單的順序放入有用到的分類
+    CAT_FREQS.forEach(f => {
+      if (!fresh[f]) return;
+      const used = new Set((workItems || []).filter(it => it.freq === f).map(it => String(it.cat || '').trim()).filter(Boolean));
+      workCats.forEach(c => { if (used.has(c) && !catsByFreq[f].includes(c)) catsByFreq[f].push(c); });
+    });
+    (workItems || []).forEach(it => {
+      if (!hasCat(it.freq)) return;
+      const c = String(it.cat || '').trim();
+      if (c && !catsOf(it.freq).includes(c)) catsOf(it.freq).push(c);
+    });
+  }
+  function allCats() {
+    const out = [];
+    CAT_FREQS.forEach(f => catsOf(f).forEach(c => { if (!out.includes(c)) out.push(c); }));
+    return out;
+  }
+  function catSelect(cur, freq) {
+    cur = cur || '';
+    const list = catsOf(freq).slice();
+    if (cur && !list.includes(cur)) list.push(cur);
+    return `<select class="cat-sel" data-f="cat"><option value="" ${!cur ? 'selected' : ''}>（未分類）</option>` +
+      list.map(c => `<option value="${escapeHtml(c)}" ${c === cur ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('') +
+      '<option value="__new__">＋ 新增分類…</option></select>';
+  }
+  function askNewCat(freq) {
+    const name = (prompt(`新增「${FREQ[freq]}」的分類名稱：`) || '').trim();
+    if (!name) return '';
+    if (name === '未分類') { alert('「未分類」是保留名稱，請換一個。'); return ''; }
+    if (!catsOf(freq).includes(name)) catsOf(freq).push(name);
+    return name;
+  }
+
+  // 管理分類：新增、改名、刪除、排序（每個頻率各自一份，改這個頻率不會動到其他頻率）
+  let cmFreq = 'monthly';
+  function openCatMgr(freq) {
+    cmFreq = freq && hasCat(freq) && freq !== 'daily' ? freq : (cmFreq || 'monthly');
+    let ov = document.getElementById('catMgr');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'catMgr';
+      ov.innerHTML = `<div class="cm-box">
+        <div class="cm-head"><span>管理分類</span><button type="button" class="btn btn-outline btn-sm" onclick="closeCatMgr()">完成</button></div>
+        <div class="cm-body"><div class="cm-freq">頻率 <select id="cmFreqSel">${CAT_FREQS.map(f => `<option value="${f}">${FREQ[f]}</option>`).join('')}</select><span class="muted" style="font-weight:normal;font-size:0.8rem;">只修改這個頻率的分類；每日不分類</span></div><div id="cmList"></div>
+          <div class="cm-add"><input type="text" id="cmNew" placeholder="新分類名稱，例如：志工管理"><button type="button" class="btn btn-accent btn-sm" onclick="cmAdd()">＋ 新增</button></div>
+        </div>
+        <div class="cm-foot">改名只會修改這個頻率的工作事項；刪除時可把工作事項移到同頻率的其他分類。工作清單一律依日期排列；同一天的工作才依這裡的順序排。</div>
+      </div>`;
+      ov.addEventListener('click', e => { if (e.target === ov) closeCatMgr(); });
+      document.body.appendChild(ov);
+      document.getElementById('cmNew').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) cmAdd(); });
+      document.getElementById('cmFreqSel').addEventListener('change', e => { cmFreq = e.target.value; renderCatMgr(); });
+    }
+    document.getElementById('cmFreqSel').value = cmFreq;
+    syncCatList();
+    renderCatMgr();
+    ov.classList.add('open');
+  }
+  function closeCatMgr() {
+    const ov = document.getElementById('catMgr');
+    if (ov) ov.classList.remove('open');
+    renderAll();
+  }
+  const CL = () => catsOf(cmFreq);
+  function renderCatMgr() {
+    const box = document.getElementById('cmList');
+    if (!box) return;
+    const cnt = c => (workItems || []).filter(it => it.freq === cmFreq && (it.cat || '') === c).length;
+    const none = cnt('');
+    box.innerHTML = (CL().length ? CL().map((c, i) => `<div class="cm-row">
+        <span><button type="button" class="ord-btn" ${i === 0 ? 'disabled' : ''} onclick="cmMove(${i},-1)" title="往上">▲</button><button type="button" class="ord-btn" ${i === CL().length - 1 ? 'disabled' : ''} onclick="cmMove(${i},1)" title="往下">▼</button></span>
+        <input type="text" value="${escapeHtml(c)}" data-i="${i}" onchange="cmRename(${i}, this.value)">
+        <span class="cm-n">${cnt(c)} 項</span>
+        <button type="button" class="del-btn" onclick="cmDelete(${i})" title="刪除此分類">✕</button>
+      </div>`).join('') : '<div class="muted" style="padding:8px 0;">尚無分類</div>') +
+      (none ? `<div class="muted" style="font-size:0.82rem;margin-top:8px;">未分類的工作事項：${none} 項</div>` : '');
+  }
+  function cmAdd() {
+    const inp = document.getElementById('cmNew');
+    const name = inp.value.trim();
+    if (!name) return;
+    if (name === '未分類') { alert('「未分類」是保留名稱，請換一個。'); return; }
+    if (CL().includes(name)) { alert(`「${name}」已經有了。`); return; }
+    CL().push(name);
+    inp.value = '';
+    renderCatMgr(); saveWorkItemsSoon(300);
+  }
+  function cmMove(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= CL().length) return;
+    [CL()[i], CL()[j]] = [CL()[j], CL()[i]];
+    renderCatMgr(); saveWorkItemsSoon(500);
+  }
+  function cmRename(i, val) {
+    const old = CL()[i], name = String(val || '').trim();
+    if (!name || name === old) { renderCatMgr(); return; }
+    if (name === '未分類') { alert('「未分類」是保留名稱，請換一個。'); renderCatMgr(); return; }
+    const n = workItems.filter(it => it.freq === cmFreq && it.cat === old).length;
+    if (CL().includes(name)) {
+      if (!confirm(`已經有「${name}」分類，要把「${old}」的 ${n} 項併入「${name}」嗎？`)) { renderCatMgr(); return; }
+      CL().splice(i, 1);
+    } else CL()[i] = name;
+    workItems.forEach(it => { if (it.freq === cmFreq && it.cat === old) it.cat = name; });
+    if (itemFilter.cat === old && itemFilter.freq === cmFreq) itemFilter.cat = name;
+    renderCatMgr(); saveWorkItemsSoon(300);
+    itemMsg(`已把${FREQ[cmFreq]}的分類「${old}」改成「${name}」（${n} 項）`);
+  }
+  function cmDelete(i) {
+    const c = CL()[i];
+    const n = workItems.filter(it => it.freq === cmFreq && it.cat === c).length;
+    let target = '';
+    if (n) {
+      const others = CL().filter(x => x !== c);
+      const ans = prompt(`「${c}」還有 ${n} 項工作事項。\n要移到哪個分類？請輸入分類名稱（留空＝未分類）：\n\n現有分類：${others.join('、') || '（無）'}`, '');
+      if (ans === null) return;
+      target = ans.trim();
+      if (target === '未分類') target = '';
+      if (target && !CL().includes(target)) {
+        if (!confirm(`「${target}」不在分類清單中，要新增這個分類嗎？`)) return;
+        CL().push(target);
+      }
+    } else if (!confirm(`刪除分類「${c}」？`)) return;
+    workItems.forEach(it => { if (it.freq === cmFreq && it.cat === c) it.cat = target; });
+    catsByFreq[cmFreq] = CL().filter(x => x !== c);
+    if (itemFilter.cat === c && itemFilter.freq === cmFreq) itemFilter.cat = '';
+    renderCatMgr(); saveWorkItemsSoon(300);
+    itemMsg(`已刪除${FREQ[cmFreq]}的分類「${c}」${n ? `，${n} 項移到「${target || '未分類'}」` : ''}`);
+  }
+
+  function renderMatrix() {
+    const tbl = document.getElementById('tblMatrix');
+    const items = (workItems || []).filter(it => isOn(it) && it.freq === 'monthly');
+    const cur = m => (m === currentMonth ? ' class="cur-m"' : '');
+    let head = '<tr><th style="min-width:240px;">每月工作</th>';
+    for (let m = 1; m <= 12; m++) head += `<th${cur(m)}>${m}月</th>`;
+    head += '</tr>';
+    if (!items.length) { tbl.innerHTML = `<thead>${head}</thead><tbody><tr><td colspan="13" style="padding:14px;color:#64748b;">尚無每月工作</td></tr></tbody>`; return; }
+    const body = byDate('monthly', items, keyMonthly).map(it => {
+        let tds = '';
+        for (let m = 1; m <= 12; m++) {
+          const e = monthlyEntry(currentRocYear, m, it.id);
+          tds += `<td${cur(m)}><input type="checkbox" class="m-check" data-act="monthly" data-id="${escapeHtml(it.id)}" data-m="${m}" ${e.done ? 'checked' : ''} title="${m}月 - ${escapeHtml(it.label)}"></td>`;
+        }
+        return `<tr><td class="left"><b>${nl2br(it.label)}</b><span class="day-sub">${(it.day || 1) >= 31 ? '月底' : (it.day || 1) + ' 日'}</span></td>${tds}</tr>`;
+      }).join('');
+    tbl.innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+  }
+
+  // ===== 三、年度行事 =====
+  function renderYearCal() {
+    document.getElementById('yearLabel').textContent = `民國 ${currentRocYear} 年`;
+    const tbl = document.getElementById('tblYear');
+    if (!workItems) { tbl.innerHTML = '<tbody><tr><td>讀取中…</td></tr></tbody>'; return; }
+    const y = adYear();
+    const yearly = workItems.filter(it => isOn(it) && it.freq === 'yearly');
+    const quarterly = workItems.filter(it => isOn(it) && it.freq === 'quarterly');
+    const cycles = workItems.filter(it => isOn(it) && it.freq === 'cycle');
+    const monthly = workItems.filter(it => isOn(it) && it.freq === 'monthly');
+    let rows = '';
+    for (let m = 1; m <= 12; m++) {
+      const yi = [];
+      yearly.forEach(it => (it.dates || []).filter(x => x[0] === m).forEach(([mm, d]) => yi.push({ it, d, q: false })));
+      quarterly.forEach(it => {
+        if (isFloatQ(it)) { if (m % 3 === 0) yi.push({ it, d: 99, q: true, fl: true }); }
+        else if (isQuarterMonth(it, m)) yi.push({ it, d: Math.min(it.day || 1, dim(y, m)), q: true });
+      });
+      yi.sort((a, b) => a.d - b.d);
+      const yHtml = yi.map(({ it, d, q, fl }) => {
+        const en = (q ? monthlyEntry : yearlyEntry)(currentRocYear, m, it.id), done = en.done;
+        const cid = `yc_${it.id}_${m}`;
+        return `<div class="yr-item ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="${q ? 'quarterly' : 'yearly'}" data-id="${escapeHtml(it.id)}" data-m="${m}" ${done ? 'checked' : ''}>
+          <label for="${cid}" title="${escapeHtml(it.note || '')}"><b>${fl ? `${m - 2}–${m} 月` : `${m}/${d}`}</b> ${nl2br(it.label)}${q ? `<span class="tag f-quarterly">${fl ? '每季不定日' : '每季'}</span>` : ''}${fl && done && en.note ? `<small class="muted">（${escapeHtml(en.note)}）</small>` : ''}</label></div>`;
+      }).join('') || '<span class="muted">—</span>';
+      const cy = [];
+      cycles.forEach(it => cycleOccurrences(it, ymd(y, m, 1), ymd(y, m, dim(y, m))).forEach(occ => cy.push({ it, occ })));
+      cy.sort((a, b) => a.occ.localeCompare(b.occ));
+      const cHtml = cy.map(({ it, occ }) => `<div class="yr-item ${cycleOccDone(it, occ) ? 'done' : ''}"><span>${cycleOccDone(it, occ) ? '✓' : '○'}</span><label>${+occ.slice(5, 7)}/${+occ.slice(8)} ${nl2br(it.label)}</label></div>`).join('') || '<span class="muted">—</span>';
+      const mDone = monthly.filter(it => monthlyEntry(currentRocYear, m, it.id).done).length;
+      const pct = monthly.length ? Math.round(mDone / monthly.length * 100) : 0;
+      const c = m === currentMonth ? ' class="cur-m"' : '';
+      rows += `<tr><td${c} style="font-weight:bold;width:70px;"><a style="cursor:pointer;color:inherit;" onclick="jumpMonth(${m})" title="切換到 ${m} 月">${m} 月</a></td>
+        <td${c} class="left">${yHtml}</td><td${c} class="left" style="font-size:0.82rem;">${cHtml}</td>
+        <td${c} style="width:160px;"><div style="font-size:0.8rem;margin-bottom:3px;">${mDone} / ${monthly.length}</div><div class="ybar"><i style="width:${pct}%"></i></div></td></tr>`;
+    }
+    tbl.innerHTML = `<thead><tr><th>月份</th><th>每年／每季工作（勾選完成）</th><th>週期工作</th><th>每月工作進度</th></tr></thead><tbody>${rows}</tbody>`;
+  }
+
+  function jumpMonth(m) {
+    const d = Math.min(parseInt(currentDateStr.slice(8), 10), dim(adYear(), m));
+    currentDateStr = ymd(adYear(), m, d);
+    document.getElementById('checkDateInput').value = currentDateStr;
+    currentMonth = m;
+    renderAll();
+    switchMode('month');
+  }
+
+  function nextDueOf(it) {
+    const ref = todayStr();
+    if (!isOn(it)) return '';
+    if (it.freq === 'monthly') {
+      const [y, m] = ref.split('-').map(Number);
+      let due = monthlyDue(it, y, m);
+      if (due < ref) { const n = addMonthsStr(ymd(y, m, 1), 1); due = monthlyDue(it, +n.slice(0, 4), +n.slice(5, 7)); }
+      return due;
+    }
+    if (it.freq === 'quarterly' && isFloatQ(it)) {
+      const [y, m] = ref.split('-').map(Number), qe = qEnd(m);
+      return ymd(y, qe, dim(y, qe));
+    }
+    if (it.freq === 'quarterly') {
+      for (let k = 0; k < 4; k++) {
+        const ds = addMonthsStr(ref.slice(0, 8) + '01', k);
+        const yy = +ds.slice(0, 4), mm = +ds.slice(5, 7);
+        if (!isQuarterMonth(it, mm)) continue;
+        const due = monthlyDue(it, yy, mm);
+        if (due >= ref) return due;
+      }
+      return '';
+    }
+    if (it.freq === 'yearly') {
+      const y = +ref.slice(0, 4);
+      const all = [];
+      [y, y + 1].forEach(yy => (it.dates || []).forEach(([mm, d]) => all.push(ymd(yy, mm, Math.min(d, dim(yy, mm))))));
+      return all.sort().find(x => x >= ref) || '';
+    }
+    if (it.freq === 'cycle') {
+      const s = rStatus[cycleTaskId(it)];
+      return (s && s.nextDue) || cycleOccurrences(it, ref, addDaysStr(ref, 800))[0] || '';
+    }
+    return '';
+  }
+
+  function applyFreqDefaults(it) {
+    if (it.freq === 'weekly' && !Array.isArray(it.days)) it.days = [1, 2, 3, 4, 5];
+    if (it.freq === 'monthly' && !it.day) it.day = 1;
+    if (it.freq === 'quarterly') {
+      if (it.qm == null || it.qm === '') it.qm = (Array.isArray(it.dates) && it.dates.length) ? ((it.dates[0][0] - 1) % 3) + 1 : 3;
+      if (!it.day) it.day = (Array.isArray(it.dates) && it.dates.length) ? it.dates[0][1] : 1;
+    }
+    if (it.freq === 'yearly' && !Array.isArray(it.dates)) it.dates = [];
+    if (it.freq === 'cycle') { if (!it.interval) it.interval = 1; if (!it.unit) it.unit = 'month'; if (!it.anchor) it.anchor = todayStr(); }
+    if (REMINDABLE[it.freq] && it.remind === undefined) it.remind = true;
+    if (it.lead === undefined) it.lead = 3;
+  }
+
+  // ===== 三、年度行事（每年、週期：在這裡輸入；下方年度行事曆） =====
+  function renderYear(force) {
+    document.getElementById('yearLabel').textContent = `民國 ${currentRocYear} 年`;
+    renderYearCal();
+    const ybox = document.getElementById('yearTable'), cbox = document.getElementById('cycleTable');
+    if (!workItems) { ybox.innerHTML = cbox.innerHTML = '<div class="muted">讀取中…</div>'; return; }
+    const y = adYear(), ref = currentDateStr;
+
+    if (force || !busy(ybox)) {
+      const N = 7;
+      const items = workItems.filter(it => it.freq === 'yearly');
+      let body = byDate('yearly', items, keyYearly).map(it => {
+          const chks = (it.dates || []).map(([mm, d]) => {
+            const done = yearlyEntry(currentRocYear, mm, it.id).done;
+            return `<label class="ychk ${done ? 'done' : ''}"><input type="checkbox" class="m-check" data-act="yearly" data-id="${escapeHtml(it.id)}" data-m="${mm}" ${done ? 'checked' : ''} ${isOn(it) ? '' : 'disabled'}>${mm}/${d}</label>`;
+          }).join('') || '<span class="muted" style="padding:0 6px;">先填日期</span>';
+          const allDone = (it.dates || []).length && it.dates.every(([mm]) => yearlyEntry(currentRocYear, mm, it.id).done);
+          return trOpen(it, isOn(it) && allDone ? 'row-done' : '') +
+            `<td><input type="text" data-f="dates" value="${escapeHtml(datesText(it.dates))}" placeholder="例：5/5、9/5" title="可輸入多個日期，用頓號或空白分開"></td>` +
+            `<td>${txtCell(it, 'label', '輸入工作事項')}</td>` +
+            `<td>${txtCell(it, 'note', '說明（選填）')}</td>` +
+            `<td>${catSelect(it.cat, 'yearly')}</td>` + remCell(it) +
+            `<td>${chks}</td>` + opsCell(it) + '</tr>';
+      }).join('');
+      if (!items.length) body = emptyRow(N, '還沒有每年工作，按右上「＋ 新增每年工作」。');
+      ybox.innerHTML = `<table class="ed">${colgroup([150, 0, 0, 128, 150, 150, 96])}<thead><tr><th>日期</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>${currentRocYear} 年完成</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
+      autoSizeIn(ybox);
+    }
+
+    if (force || !busy(cbox)) {
+      const N = 7;
+      const items = workItems.filter(it => it.freq === 'cycle');
+      let body = byDate('cycle', items, keyCycle).map(it => {
+          const nd = cycleNext(it, ref);
+          const st = !isOn(it) ? '<span class="muted">暫停</span>' : (nd
+            ? `<label class="ychk"><input type="checkbox" class="m-check" data-act="cycle" data-id="${escapeHtml(it.id)}" data-occ="${nd}" title="這一次做完了打勾">${mdText(nd)}</label><div style="padding:0 6px;">${dueText(nd, ref)}</div>`
+            : '<span class="muted">先填起始日</span>');
+          const over = isOn(it) && nd && dayDiff(nd, ref) < 0;
+          const sched = `<div class="sched">每 <input type="number" min="1" data-f="interval" value="${parseInt(it.interval, 10) || 1}">
+            <select data-f="unit">${['day', 'week', 'month'].map(u => `<option value="${u}" ${(it.unit || 'month') === u ? 'selected' : ''}>${UNIT_TEXT[u]}</option>`).join('')}</select>
+            起 <input type="date" data-f="anchor" value="${escapeHtml(it.anchor || '')}" title="第一次到期日"></div>`;
+          return trOpen(it, over ? 'row-over' : '') +
+            `<td>${sched}</td>` +
+            `<td>${txtCell(it, 'label', '輸入工作事項')}</td>` +
+            `<td>${txtCell(it, 'note', '說明（選填）')}</td>` +
+            `<td>${catSelect(it.cat, 'cycle')}</td>` + remCell(it) +
+            `<td class="st">${st}</td>` + opsCell(it) + '</tr>';
+      }).join('');
+      if (!items.length) body = emptyRow(N, '還沒有週期工作。');
+      cbox.innerHTML = `<table class="ed">${colgroup([250, 0, 0, 128, 150, 150, 96])}<thead><tr><th>多久一次</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>下次到期（做完打勾）</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
+      autoSizeIn(cbox);
+    }
+  }
+
+  // ===== 四、全部工作總覽（只看不改） =====
+  const FREQ_TAB = { daily: 'today', weekly: 'today', monthly: 'month', quarterly: 'month', yearly: 'year', cycle: 'year' };
+  const TAB_NAME = { today: '一、今日工作', month: '二、每月工作', year: '三、年度行事' };
+  function renderAllView() {
+    const box = document.getElementById('allList');
+    if (!box) return;
+    if (!workItems) { box.innerHTML = '<div class="muted">讀取中…</div>'; return; }
+    const q = (document.getElementById('allQ').value || '').trim().toLowerCase();
+    const hit = it => !q || ((it.label || '') + ' ' + (it.note || '') + ' ' + (it.cat || '')).toLowerCase().includes(q);
+    const html = FREQ_ORDER.map(f => {
+      let sub = workItems.filter(it => it.freq === f && hit(it));
+      if (!sub.length) return '';
+      if (isFlow(f)) sub = sub.slice().sort(byTime);
+      else if (f !== 'memo') sub = byDate(f, sub, schedKey);
+      const tab = FREQ_TAB[f];
+      const link = tab ? `<button type="button" class="lnk-btn" data-goto="${tab}">到「${TAB_NAME[tab]}」修改</button>` : '<span class="lnk-btn" style="text-decoration:none;">已改用「工作注意事項」頁記錄</span>';
+      const rows = sub.map(it => {
+        const rem = REMINDABLE[f] ? (it.remind ? `${it.must ? '必辦' : '提醒'}（前 ${leadOf(it)} 天）` : '不提醒') : '—';
+        const nd = nextDueOf(it);
+        return `<tr class="${isOn(it) ? '' : 'inactive'}"><td style="white-space:nowrap;">${escapeHtml(scheduleText(it))}</td><td>${hasCat(f) ? escapeHtml(it.cat || '') : ''}</td>` +
+          `<td><b>${nl2br(it.label || '(未命名)')}</b>${isOn(it) ? '' : '<span class="tag">已暫停</span>'}</td><td>${nl2br(it.note || '')}</td><td style="white-space:nowrap;">${rem}</td>` +
+          `<td style="white-space:nowrap;">${nd ? mdText(nd) : '—'}</td></tr>`;
+      }).join('');
+      return `<div class="all-sec"><div class="all-head">${FREQ[f]}<small>${sub.length} 項</small>${link}</div>` +
+        `<table class="ro"><thead><tr><th style="width:170px;">時間／日期</th><th style="width:120px;">分類</th><th>工作事項</th><th>說明</th><th style="width:130px;">提醒</th><th style="width:110px;">下次到期</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    }).join('');
+    box.innerHTML = html || `<div class="mg-empty">${q ? '找不到符合的工作' : '還沒有任何工作事項'}</div>`;
+  }
+
+  // ===== 新增一列（在哪個分頁按，就新增哪種頻率） =====
+  function addRow(freq, cat, preset) {
+    if (!workItems) return null;
+    const it = Object.assign({ id: newId(), freq, cat: hasCat(freq) ? (cat || '') : '', label: '', note: '', active: true, lead: 3, remind: false }, preset || {});
+    if ((freq === 'monthly' || freq === 'quarterly') && !it.day) it.day = 1;
+    applyFreqDefaults(it);
+    if (hasCat(it.freq) && it.cat && !catsOf(it.freq).includes(it.cat)) catsOf(it.freq).push(it.cat);
+    workItems.push(it);
+    if (!preset) {
+      renderAll(true);
+      const ta = document.querySelector(`tr[data-id="${CSS.escape(it.id)}"] textarea[data-f="label"]`);
+      if (ta) { ta.scrollIntoView({ block: 'center' }); ta.focus(); }
+      saveWorkItemsSoon(800);
+    }
+    return it;
+  }
+
+  // ===== 表格事件：輸入、變更、按鈕（四個分頁共用） =====
+  const editRoot = document.querySelector('.container');
+  editRoot.addEventListener('input', ev => {
+    const el = ev.target, it = itemOfEl(el);
+    if (!it || !el.dataset.f) return;
+    if (el.tagName === 'TEXTAREA') autoSize(el);
+    if (el.dataset.f === 'label' || el.dataset.f === 'note') { it[el.dataset.f] = el.value; saveWorkItemsSoon(1200); }
+  });
+  editRoot.addEventListener('change', ev => {
+    const el = ev.target, it = itemOfEl(el);
+    if (!it || !el.dataset.f) return;
+    const f = el.dataset.f;
+    let rerender = true;
+    if (f === 'label' || f === 'note') { it[f] = el.value.trim(); rerender = false; }
+    else if (f === 'lead') { it.lead = Math.max(0, parseInt(el.value, 10) || 0); rerender = false; }
+    else if (f === 'remmode') { it.remind = el.value !== 'off'; it.must = el.value === 'must'; }
+    else if (f === 'freq') { it.freq = el.value; applyFreqDefaults(it); }
+    else if (f === 'day' || f === 'interval') it[f] = Math.max(1, parseInt(el.value, 10) || 1);
+    else if (f === 'qm') { const v = parseInt(el.value, 10); it.qm = isNaN(v) ? 3 : Math.min(3, Math.max(0, v)); }
+    else if (f === 'dates') {
+      const ds = parseDates(el.value);
+      if (el.value.trim() && !ds.length) { el.classList.add('bad'); setStatus('日期格式看不懂，請輸入像「5/5、9/5」或「11月」', 'err'); return; }
+      el.classList.remove('bad'); it.dates = ds;
+    }
+    else if (f === 'time' || f === 'unit' || f === 'anchor') it[f] = el.value;
+    else if (f === 'cat') {
+      if (el.value === '__new__') {
+        const name = askNewCat(it.freq);
+        if (!name) { el.value = it.cat || ''; return; }
+        it.cat = name;
+      } else it.cat = el.value;
+    }
+    saveWorkItemsSoon(300);
+    if (rerender) { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); renderAll(true); }
+  });
+  editRoot.addEventListener('click', ev => {
+    const btn = ev.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.add) { addRow(btn.dataset.add, btn.dataset.cat || ''); return; }
+    if (btn.dataset.goto) { switchMode(btn.dataset.goto); window.scrollTo(0, 0); return; }
+    const it = itemOfEl(btn);
+    if (!it) return;
+    if (btn.dataset.wd) {
+      const d = parseInt(btn.dataset.wd, 10);
+      it.days = (it.days || []).includes(d) ? it.days.filter(x => x !== d) : [...(it.days || []), d].sort();
+      saveWorkItemsSoon(500); renderAll(true);
+    } else if (btn.dataset.pause) {
+      it.active = !isOn(it);
+      saveWorkItemsSoon(300); renderAll(true);
+    } else if (btn.dataset.del) {
+      if (!confirm(`確定要刪除「${it.label || '(未命名)'}」嗎？\n（過去的勾選紀錄會保留在雲端，但不再顯示）`)) return;
+      workItems = workItems.filter(x => x !== it && x.id !== it.id);
+      if (it.taskId && !String(it.taskId).startsWith('wk_') && remCfg) remCfg.tasks = (remCfg.tasks || []).filter(t => t.id !== it.taskId);
+      btn.blur();
+      renderAll(true); saveWorkItemsNow();
+      setStatus(`已刪除「${it.label || '(未命名)'}」`, 'ok');
+    }
+  });
+  // 日期、數字等格子按 Enter → 下一列同一格；文字格按 Enter 換行
+  editRoot.addEventListener('keydown', ev => {
+    const el = ev.target;
+    if (ev.key !== 'Enter' || ev.shiftKey || !el.dataset || !el.dataset.f || ev.isComposing) return;
+    if (el.tagName === 'TEXTAREA') { setTimeout(() => autoSize(el), 0); return; }
+    if (el.tagName !== 'INPUT') return;
+    ev.preventDefault();
+    const f = el.dataset.f, tr = el.closest('tr');
+    let nx = tr && tr.nextElementSibling;
+    while (nx && !nx.querySelector(`[data-f="${f}"]`)) nx = nx.nextElementSibling;
+    const nid = nx && nx.dataset.id;
+    el.blur();
+    if (nid) { const t = document.querySelector(`tr[data-id="${CSS.escape(nid)}"] [data-f="${f}"]`); if (t) t.focus(); }
+  });
+  // 在「工作事項」格貼上多行文字 → 拆成多列（同頻率、同分類）
+  editRoot.addEventListener('paste', ev => {
+    const el = ev.target, it = itemOfEl(el);
+    if (!it || el.dataset.f !== 'label') return;
+    const text = (ev.clipboardData || window.clipboardData).getData('text');
+    const lines = text.split(/\r?\n/).map(s => s.split('\t')[0].trim()).filter(Boolean);
+    if (lines.length < 2) return;
+    if (!confirm(`要把貼上的 ${lines.length} 行拆成 ${lines.length} 列工作事項嗎？\n\n按「取消」＝保留換行，貼在同一格裡`)) return;
+    ev.preventDefault();
+    it.label = it.label ? it.label + lines[0] : lines[0];
+    lines.slice(1).forEach(l => addRow(it.freq, it.cat, { label: l, day: it.day, qm: it.qm, time: it.time,
+      dates: it.dates ? it.dates.map(x => x.slice()) : undefined, days: it.days ? it.days.slice() : undefined }));
+    el.blur();
+    renderAll(true); saveWorkItemsSoon(300);
+    setStatus(`已新增 ${lines.length - 1} 列，請確認日期`, 'ok');
+  });
+
+  // ===== 匯出與備份 =====
+  function stamp() { const d = new Date(); return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()); }
+  function download(content, filename, type) {
+    const blob = new Blob([content], { type });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  // Excel 2007 可直接開啟、中文不亂碼的表格檔（.xls）
+  function exportItemsExcel() {
+    if (!workItems || !workItems.length) { itemMsg('目前沒有工作事項可以匯出', true); return; }
+    const td = s => `<td style="border:1px solid #999;padding:4px 8px;vertical-align:top;mso-number-format:'\\@';">${nl2br(s)}</td>`;
+    const th = s => `<th style="border:1px solid #999;padding:4px 8px;background:#fde68a;">${s}</th>`;
+    let rows = '';
+    FREQ_ORDER.forEach(f => workItems.filter(it => it.freq === f).forEach(it => {
+      rows += '<tr>' + td(FREQ[f]) + td(scheduleText(it)) + td(hasCat(f) ? (it.cat || '') : '') + td(it.label || '') + td(it.note || '') +
+        td(REMINDABLE[f] ? leadOf(it) + ' 天' : '') + td(REMINDABLE[f] ? (it.remind ? '是' : '否') : '') + td(REMINDABLE[f] ? (it.must ? '是' : '') : '') + td(isOn(it) ? '啟用' : '暫停') + '</tr>';
+    }));
+    const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">' +
+      '<head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>' +
+      `<h3>老庄據點 工作事項表（匯出時間：${new Date().toLocaleString('zh-TW')}）</h3>` +
+      '<table style="border-collapse:collapse;font-family:Microsoft JhengHei;"><tr>' +
+      ['頻率', '時間／日期', '分類', '工作事項', '說明', '提前', '跳出提醒', '必辦', '狀態'].map(th).join('') + '</tr>' + rows + '</table></body></html>';
+    download('\ufeff' + html, `工作事項表_${stamp()}.xls`, 'application/vnd.ms-excel;charset=utf-8');
+    itemMsg(`已匯出 ${workItems.length} 項（Excel 開啟時若出現格式提示，按「是」即可）`);
+  }
+
+  function exportBackup() {
+    if (!workItems) { itemMsg('資料尚未載入', true); return; }
+    const data = { type: 'lz_work_items_backup', version: 1, exported_at: new Date().toISOString(), items: workItems, cats: allCats(), catsByFreq,
+      reminders: remCfg ? { tasks: remCfg.tasks || [], settings: remCfg.settings || {} } : null };
+    download(JSON.stringify(data, null, 2), `工作事項表備份_${stamp()}.json`, 'application/json;charset=utf-8');
+    itemMsg(`已下載備份檔（${workItems.length} 項），請存放在安全的資料夾`);
+  }
+
+  function importBackup(input) {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      let data;
+      try { data = JSON.parse(String(reader.result).replace(/^\ufeff/, '')); }
+      catch (e) { itemMsg('無法讀取這個檔案，請選擇「下載備份檔」產生的 .json 檔', true); return; }
+      const when = data.exported_at ? new Date(data.exported_at).toLocaleString('zh-TW') : '不明時間';
+      if (data.type === 'lz_work_items_backup' && Array.isArray(data.items)) {
+        if (!confirm(`備份時間：${when}\n內含 ${data.items.length} 項工作事項。\n\n還原後會「取代」目前的 ${workItems.length} 項，確定要還原嗎？\n（建議先按「下載備份檔」保存目前狀態）`)) return;
+        workItems = data.items;
+        workCats = Array.isArray(data.cats) ? data.cats : [];
+        catsByFreq = (data.catsByFreq && typeof data.catsByFreq === 'object') ? data.catsByFreq : {};
+        syncCatList();
+        if (data.reminders && remCfg && window.LZ_REMIND) {
+          remCfg.tasks = data.reminders.tasks || [];
+          if (data.reminders.settings) remCfg.settings = Object.assign({}, remCfg.settings, data.reminders.settings);
+          await window.LZ_REMIND.saveConfig(remCfg);
+        }
+      } else if (data.type === 'lz_recurring_backup' && Array.isArray(data.tasks)) {
+        // 舊版「定期提醒」備份：加入成週期工作
+        if (!remCfg || !window.LZ_REMIND) { itemMsg('提醒模組尚未載入，無法匯入舊版定期提醒備份', true); return; }
+        if (!confirm(`這是舊版「定期提醒」備份（${when}，${data.tasks.length} 項），要加入工作事項表嗎？`)) return;
+        const have = new Set((remCfg.tasks || []).map(t => t.id));
+        data.tasks.forEach(t => { if (t && t.id && !have.has(t.id)) remCfg.tasks.push(t); });
+        await window.LZ_REMIND.saveConfig(remCfg);
+      } else { itemMsg('這不是工作事項表的備份檔', true); return; }
+      renderAll();
+      await saveWorkItemsNow();
+      itemMsg('已從備份還原');
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  // ===== 提醒規則設定 =====
+  function remFillSettings() {
+    if (!remCfg || !remCfg.settings) return;
+    const S = remCfg.settings;
+    document.getElementById('remSetIns').value = String(S.instructorMonths != null ? S.instructorMonths : 2);
+    document.getElementById('remSetCalLead').value = S.calLeadDays != null ? S.calLeadDays : 3;
+    document.getElementById('remSetMonthEnd').value = S.monthEndDays != null ? S.monthEndDays : 7;
+    document.getElementById('remSetPrevMonth').value = S.prevMonthDays != null ? S.prevMonthDays : 10;
+    document.getElementById('remSetPopup').value = S.popup || 'daily';
+    document.getElementById('remSetYhPre').value = S.yhPreDays != null ? S.yhPreDays : 3;
+    document.getElementById('remSetYhPost').value = S.yhPostDays != null ? S.yhPostDays : 1;
+    document.getElementById('remSetLine').value = S.lineLeadDays != null ? S.lineLeadDays : 3;
+  }
+  async function remSaveSettings() {
+    const R = window.LZ_REMIND;
+    if (!R || !remCfg) { alert('提醒模組（reminders.js）尚未載入'); return; }
+    const num = (id, def) => { const v = parseInt(document.getElementById(id).value, 10); return isNaN(v) || v < 0 ? def : v; };
+    remCfg.settings = Object.assign({}, remCfg.settings, {
+      instructorMonths: num('remSetIns', 2), calLeadDays: num('remSetCalLead', 3),
+      monthEndDays: num('remSetMonthEnd', 7), prevMonthDays: num('remSetPrevMonth', 10),
+      popup: document.getElementById('remSetPopup').value,
+      yhPreDays: num('remSetYhPre', 3), yhPostDays: num('remSetYhPost', 1), lineLeadDays: num('remSetLine', 3)
+    });
+    const r = await R.saveConfig(remCfg);
+    if (r && r.ok) { setStatus('提醒規則已儲存', 'ok'); R.refresh(); } else setStatus('提醒規則儲存失敗：' + ((r && r.error) || ''), 'err');
+  }
+  function remOpenPanel() { remWhenReady(R => R.open()); }
+
+  // ===== 摘要 =====
+  function updateSummary() {
+    if (!workItems) return;
+    const ti = todayItems();
+    document.getElementById('sumDaily').textContent = `${ti.length} 項`;
+    document.getElementById('sumDailyText').textContent = mdText(currentDateStr);
+
+    const mr = monthRows(currentMonth);
+    document.getElementById('sumMonth').textContent = `${mr.filter(r => r.done).length} / ${mr.length}`;
+    document.getElementById('sumMonthText').textContent = `${currentRocYear} 年 ${currentMonth} 月`;
+
+    let total = 0, done = 0;
+    workItems.filter(isOn).forEach(it => {
+      if (it.freq === 'monthly') for (let m = 1; m <= 12; m++) { total++; if (monthlyEntry(currentRocYear, m, it.id).done) done++; }
+      else if (it.freq === 'quarterly') quarterMonths(it).forEach(m => { total++; if (monthlyEntry(currentRocYear, m, it.id).done) done++; });
+      else if (it.freq === 'yearly') (it.dates || []).forEach(([m]) => { total++; if (yearlyEntry(currentRocYear, m, it.id).done) done++; });
+    });
+    document.getElementById('sumYear').textContent = total ? Math.round(done / total * 100) + '%' : '0%';
+    document.getElementById('sumYearText').textContent = `${done} / ${total} 格`;
+
+    const over = collectDue().soon.filter(x => dayDiff(x.due, currentDateStr) < 0).length;
+    document.getElementById('sumOver').textContent = over;
+    document.getElementById('sumOverChip').classList.toggle('warn', over > 0);
+  }
+
+  function renderAll(force) { renderToday(force); renderMonth(force); renderYear(force); renderAllView(); updateSummary(); }
+  function renderAllButItems() { renderAll(); }
+
+  // ===== 分頁與日期 =====
+  function switchMode(mode) {
+    ['Today', 'Month', 'Year', 'All'].forEach(name => {
+      const on = (mode === name.toLowerCase());
+      document.getElementById('tab' + name + 'Btn').classList.toggle('active', on);
+      document.getElementById('panel' + name).classList.toggle('active', on);
+    });
+    if (mode === 'all') { renderAllView(); remWhenReady(() => remFillSettings()); }
+    // 分頁剛顯示時重新計算文字格高度（隱藏時量不到，長文字會被切掉）
+    autoSizeIn(document.getElementById('panel' + mode.charAt(0).toUpperCase() + mode.slice(1)));
+    try { history.replaceState(null, '', mode === 'today' ? location.pathname + location.search : '#' + mode); } catch (e) {}
+  }
+
+  async function changeDate(ds) {
+    currentDateStr = ds;
+    currentMonth = parseInt(ds.slice(5, 7), 10);
+    const y = rocOf(ds);
+    document.getElementById('checkDateInput').value = ds;
+    document.getElementById('rocYearInput').value = y;
+    if (y !== currentRocYear) {
+      currentRocYear = y;
+      await loadYearData(y);
+      await reconcileFromReminders();
+    }
+    renderAll();
+  }
+  function setToday() { changeDate(todayStr()); }
+  function onDateChange() { const ds = document.getElementById('checkDateInput').value; if (ds) changeDate(ds); }
+  function onYearChange() {
+    const y = parseInt(document.getElementById('rocYearInput').value, 10);
+    if (!y || y < 100 || y > 200) return;
+    const ad = y + 1911, m = currentMonth;
+    changeDate(ymd(ad, m, Math.min(parseInt(currentDateStr.slice(8), 10), dim(ad, m))));
+  }
+
+  async function saveAllToCloud() {
+    if (!sbClient) { alert('尚未連線 Supabase 資料庫'); return; }
+    if (!cloudReady) { alert('請先點頁尾「顯示 Supabase 建表語法」至 Supabase 執行建表語法。'); return; }
+    if (!workItems) return;
+    setStatus('正在儲存整年度檢核紀錄...', 'warn');
+    const rows = [];
+    workItems.filter(isOn).forEach(it => {
+      if (it.freq === 'monthly') for (let m = 1; m <= 12; m++) {
+        const e = monthlyEntry(currentRocYear, m, it.id);
+        rows.push({ roc_year: currentRocYear, scope_type: 'monthly', scope_key: 'M' + pad(m), task_key: it.id, task_label: it.label, is_done: e.done, note: e.note });
+      } else if (it.freq === 'quarterly') quarterMonths(it).forEach(m => {
+        const e = monthlyEntry(currentRocYear, m, it.id);
+        rows.push({ roc_year: currentRocYear, scope_type: 'monthly', scope_key: 'M' + pad(m), task_key: it.id, task_label: it.label, is_done: e.done, note: e.note });
+      }); else if (it.freq === 'yearly') (it.dates || []).forEach(([m]) => {
+        const e = yearlyEntry(currentRocYear, m, it.id);
+        rows.push({ roc_year: currentRocYear, scope_type: 'yearly', scope_key: 'M' + pad(m), task_key: it.id, task_label: it.label, is_done: e.done, note: e.note });
+      });
+    });
+    const ok = await upsertRows(rows);
+    await saveWorkItemsNow();
+    if (ok) { stampSaved('已全部儲存'); setStatus(`民國 ${currentRocYear} 年檢核表已全部存入雲端資料庫`, 'ok'); }
+  }
+
+  window.addEventListener('beforeunload', () => { if (saveTimer) saveWorkItemsNow(); });
+  // 今日流程的「現在」標記：每 5 分鐘更新一次
+  setInterval(() => {
+    if (!document.hidden && document.getElementById('panelToday').classList.contains('active') && currentDateStr === todayStr()) renderToday();
+  }, 5 * 60 * 1000);
+
+  // 置頂工具列：接在分頁按鈕下方
+  function updateTabsHeight() {
+    const t = document.querySelector('.mode-tabs');
+    if (t) document.documentElement.style.setProperty('--tabs-h', t.offsetHeight + 'px');
+  }
+  window.addEventListener('resize', updateTabsHeight);
+  window.addEventListener('lz-nav-ready', updateTabsHeight);
+  function closeIbMore() { const d = document.getElementById('ibMore'); if (d) d.open = false; }
+  document.addEventListener('click', ev => {
+    const d = document.getElementById('ibMore');
+    if (d && d.open && !d.contains(ev.target)) d.open = false;
+  });
+
+  // ===== 初始化 =====
+  // 嵌在「備忘錄 → 到期提醒」時，只留定期工作到期／逾期這一塊
+  (function onlyDueMode() {
+    if (new URLSearchParams(location.search).get('view') !== 'due') return;
+    const card = document.getElementById('dueCard');
+    if (!card) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'dueOnly';
+    wrap.appendChild(card);
+    document.body.insertBefore(wrap, document.body.firstChild);
+    document.body.classList.add('only-due');
+  })();
+
+  (async function init() {
+    initSupabase();
+    updateTabsHeight();
+    const ds = todayStr();
+    currentDateStr = ds;
+    currentRocYear = rocOf(ds);
+    currentMonth = parseInt(ds.slice(5, 7), 10);
+    document.getElementById('checkDateInput').value = ds;
+    document.getElementById('rocYearInput').value = currentRocYear;
+    const hash = (location.hash || '').replace('#', '');
+    const legacy = { monthly: 'month', recurring: 'year', items: 'all' };
+    const mode = legacy[hash] || hash;
+    if (['month', 'year', 'all'].includes(mode)) switchMode(mode);
+    renderAll(true);
+    if (await loadYearData(currentRocYear)) await loadWorkItems();
+    renderAll(true);
+    remWhenReady(async R => {
+      try { remCfg = await R.loadConfig(); } catch (e) { remCfg = { tasks: [], settings: {} }; }
+      if (!remCfg.settings) remCfg.settings = {};
+      remFillSettings();
+      const wait = () => workItems ? syncReminders() : setTimeout(wait, 500);
+      wait();
+    });
+  })();
+</script>
+
+</body>
+</html>
