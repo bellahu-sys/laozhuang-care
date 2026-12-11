@@ -531,10 +531,6 @@
       <p class="tab-hint no-print">「日期」可一次輸入多個，例如「5/5、9/5、12/5」；「今年完成」每個日期各勾一次。</p>
       <div class="table-wrap" id="yearTable"></div>
     </div>
-    <div class="card">
-      <h2 class="card-title"><span>年度行事曆 <small>每年、每季、週期工作依月份排列；點月份可切到該月的每月工作</small></span></h2>
-      <div class="table-wrap"><table class="grid" id="tblYear" style="min-width:860px;"></table></div>
-    </div>
   </div>
 
   <!-- 工作檢核表：每月、每季/週期、每年工作皆以檢核表模式直接打勾 -->
@@ -556,6 +552,15 @@
         <span class="title-acts no-print"><button type="button" class="lnk-btn" data-goto="month" style="font-weight:bold;color:var(--accent-dark);">到「每月工作」修改</button></span>
       </h2>
       <div class="table-wrap"><table class="grid" id="tblMatrix" style="min-width:860px;"></table></div>
+    </div>
+    <div class="card">
+      <h2 class="card-title"><span>年度行事曆 <small>每年、每季、週期工作依月份排列；勾選＝完成；點月份可切到該月的每月工作</small></span>
+        <span class="title-acts no-print">
+          <button type="button" class="lnk-btn" data-goto="quarter" style="font-weight:bold;color:var(--accent-dark);">到「每季/週期工作」修改</button>
+          <button type="button" class="lnk-btn" data-goto="year" style="font-weight:bold;color:var(--accent-dark);">到「年度行事」修改</button>
+        </span>
+      </h2>
+      <div class="table-wrap"><table class="grid" id="tblYear" style="min-width:860px;"></table></div>
     </div>
     <div id="allList"></div>
   </div>
@@ -1715,9 +1720,12 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     const tbl = document.getElementById('tblYear');
     if (!workItems) { tbl.innerHTML = '<tbody><tr><td>讀取中…</td></tr></tbody>'; return; }
     const y = adYear();
-    const yearly = workItems.filter(it => isOn(it) && it.freq === 'yearly');
-    const quarterly = workItems.filter(it => isOn(it) && it.freq === 'quarterly');
-    const cycles = workItems.filter(it => isOn(it) && it.freq === 'cycle');
+    const qEl = document.getElementById('allQ');
+    const q = (qEl ? qEl.value : '').trim().toLowerCase();
+    const hit = it => !q || ((it.label || '') + ' ' + (it.note || '') + ' ' + (it.cat || '')).toLowerCase().includes(q);
+    const yearly = workItems.filter(it => isOn(it) && it.freq === 'yearly' && hit(it));
+    const quarterly = workItems.filter(it => isOn(it) && it.freq === 'quarterly' && hit(it));
+    const cycles = workItems.filter(it => isOn(it) && it.freq === 'cycle' && hit(it));
     const monthly = workItems.filter(it => isOn(it) && it.freq === 'monthly');
     let rows = '';
     for (let m = 1; m <= 12; m++) {
@@ -1737,7 +1745,11 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       const cy = [];
       cycles.forEach(it => cycleOccurrences(it, ymd(y, m, 1), ymd(y, m, dim(y, m))).forEach(occ => cy.push({ it, occ })));
       cy.sort((a, b) => a.occ.localeCompare(b.occ));
-      const cHtml = cy.map(({ it, occ }) => `<div class="yr-item ${cycleOccDone(it, occ) ? 'done' : ''}"><span>${cycleOccDone(it, occ) ? '✓' : '○'}</span><label>${+occ.slice(5, 7)}/${+occ.slice(8)} ${nl2br(it.label)}</label></div>`).join('') || '<span class="muted">—</span>';
+      const cHtml = cy.map(({ it, occ }) => {
+        const done = cycleOccDone(it, occ);
+        const cid = `ycc_${it.id}_${occ}`;
+        return `<div class="yr-item ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="cycle" data-id="${escapeHtml(it.id)}" data-occ="${occ}" ${done ? 'checked' : ''}><label for="${cid}">${+occ.slice(5, 7)}/${+occ.slice(8)} ${nl2br(it.label)}</label></div>`;
+      }).join('') || '<span class="muted">—</span>';
       const mDone = monthly.filter(it => monthlyEntry(currentRocYear, m, it.id).done).length;
       const pct = monthly.length ? Math.round(mDone / monthly.length * 100) : 0;
       const c = m === currentMonth ? ' class="cur-m"' : '';
@@ -1840,6 +1852,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   const TAB_NAME = { today: '每日工作', month: '每月工作', quarter: '每季/週期工作', year: '年度行事' };
   function renderAllView() {
     renderMatrix();
+    renderYearCal();
     const box = document.getElementById('allList');
     if (!box) return;
     if (!workItems) { box.innerHTML = '<div class="muted">讀取中…</div>'; return; }
