@@ -14,7 +14,7 @@
   'use strict';
   if (window.__lzNavLoaded) return;
   window.__lzNavLoaded = true;
-  var REMIND_SRC = 'reminders.js?v=20261210a';   // 版本號：reminders.js 更新時改這裡，避免手機／瀏覽器沿用舊版快取
+  var REMIND_SRC = 'reminders.js?v=20261211a';   // 版本號：reminders.js 更新時改這裡，避免手機／瀏覽器沿用舊版快取
 
   // 放在「注意事項.html」分頁裡（iframe）時：不顯示導覽列，只套用全站字體並載入提醒程式（排進提醒、勾完成要用）
   var IN_FRAME = false;
@@ -208,8 +208,8 @@
     '#lz-nav .lz-btn:hover,#lz-nav .lz-item.open>.lz-btn{background:#d9e1e8;color:#23303d}',
     '#lz-nav .lz-btn.active{background:#3b5f80;color:#f5ecd9}',
     '#lz-nav .lz-caret{font-size:.7em;margin-left:5px;opacity:.6}',
-    '#lz-nav #lz-remind-btn{background:#a7804f;border-color:#a7804f;color:#fff}',
-    '#lz-nav #lz-remind-btn:hover,#lz-nav #lz-note-item.open>#lz-remind-btn{background:#7a5a33;border-color:#7a5a33;color:#fff}',
+    '#lz-nav #lz-remind-btn{background:#3b5f80;border-color:#3b5f80;color:#fff;animation:none!important}',
+    '#lz-nav #lz-remind-btn:hover,#lz-nav #lz-note-item.open>#lz-remind-btn{background:#2f4d69;border-color:#2f4d69;color:#fff}',
     '#lz-nav #lz-remind-btn.cur-page{box-shadow:0 0 0 2px #f5ecd9 inset}',
     '#lz-nav #lz-memo-btn{display:none!important}',
     '#lz-nav .lz-dd a.lz-act{font-weight:700}',
@@ -218,8 +218,8 @@
     '#lz-nav #lz-sys-btn{border-color:#c6d1dc}',
     '#lz-nav #lz-sys-btn.active{border-color:#3b5f80}',
     '[data-lz-pwa-hidden]{display:none!important}',
-    '#lz-nav #lz-remind-btn .lz-badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#fff;color:#7a5a33;font-size:.78rem;font-weight:700;line-height:1.5;text-align:center}',
-    '#lz-nav #lz-remind-btn.has-urgent .lz-badge{background:#b0646e;color:#fff}',
+    '#lz-nav #lz-remind-btn .lz-badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#fff;color:#2f4d69;font-size:.78rem;font-weight:700;line-height:1.5;text-align:center}',
+    '#lz-nav #lz-remind-btn.has-urgent .lz-badge{background:#e4f06e;color:#23303d}',
     '#lz-nav .lz-dd{display:none;position:absolute;top:calc(100% + 6px);left:0;background:#f2f5f8;border-radius:14px;box-shadow:0 14px 34px rgba(35,48,61,.16);border:1px solid #cfd8e1;padding:8px;z-index:810;align-items:flex-start}',
     '#lz-nav .lz-dd::before{content:"";position:absolute;left:0;right:0;top:-8px;height:8px}',
     '#lz-nav .lz-item.open>.lz-dd{display:flex}',
@@ -331,9 +331,9 @@
     var rBtn = el('button', 'lz-btn' + (onHubPage ? ' cur-page' : ''));
     rBtn.type = 'button';
     rBtn.id = 'lz-remind-btn';
-    rBtn.title = '提醒事項、隨手記一筆、注意事項';
+    rBtn.title = '點一下查看所有提醒事項（不閃爍）';
     rBtn.setAttribute('data-lz-owned', '1');
-    rBtn.appendChild(document.createTextNode('注意事項'));
+    rBtn.appendChild(document.createTextNode('提醒'));
     var rBadge = el('span', 'lz-badge');
     rBadge.style.display = 'none';
     rBadge.title = '目前的提醒數';
@@ -342,21 +342,21 @@
 
     var nDd = el('div', 'lz-dd');
     var c1 = el('div', 'lz-col');
-    c1.appendChild(el('div', 'lz-title', '提醒與隨手記'));
-    var aRem = el('a', 'lz-act', '提醒事項');
+    c1.appendChild(el('div', 'lz-title', '提醒與備忘錄'));
+    var aRem = el('a', 'lz-act', '查看所有提醒');
     aRem.href = '#'; aRem.id = 'lz-dd-remind';
     var aRemN = el('span', 'lz-n'); aRemN.style.display = 'none'; aRem.appendChild(aRemN);
-    aRem.style.setProperty('--dot', '#b0646e');
+    aRem.style.setProperty('--dot', '#3b5f80');
     aRem.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); closeAll(); openRemind(); });
-    var aMemo = el('a', 'lz-act', '＋ 記一筆');
+    var aMemo = el('a', 'lz-act', '＋ 記一筆（備忘／工作／靈感）');
     aMemo.href = '#';
-    aMemo.title = '到期提醒、工作清單或靈感，手機也能記';
+    aMemo.title = '備忘、工作清單或靈感，手機也能記';
     aMemo.style.setProperty('--dot', '#a7804f');
     aMemo.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); closeAll(); openMemo(); });
     c1.appendChild(aRem); c1.appendChild(aMemo);
     nDd.appendChild(c1);
     var c2 = el('div', 'lz-col');
-    c2.appendChild(el('div', 'lz-title', '注意事項'));
+    c2.appendChild(el('div', 'lz-title', '工作檢核與注意事項'));
     hubTabs.forEach(function (t) {
       var a = el('a', t.file === CUR ? 'cur' : '', t.name);
       a.href = t.url;

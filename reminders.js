@@ -921,7 +921,7 @@
             key: 'must:' + m.id, kind: 'must', pinned: true, memoId: m.id, memoDue: true,
             level: 'urgent', sort: -50 + dd, navLabel: mustLabel(m.text),
             title: '【必辦】' + m.text,
-            detail: '待辦備忘・' + shortDate(md) + (m.time ? ' ' + m.time : '') + (dd < 0 ? '（已過 ' + (-dd) + ' 天）' : '（今天）'),
+            detail: '備忘錄・' + shortDate(md) + (m.time ? ' ' + m.time : '') + (dd < 0 ? '（已過 ' + (-dd) + ' 天）' : '（今天）'),
             doneLabel: '已完成', done: function () { return setMemoDone(m, true); }
           });
           return;
@@ -931,7 +931,7 @@
           key: 'memo:' + m.id + (due ? '' : ':pre'), kind: 'memo', memoId: m.id, memoDue: due,
           level: due ? 'urgent' : 'soon', sort: dd,
           title: m.text,
-          detail: '待辦備忘・' + shortDate(md) + (m.time ? ' ' + m.time : '') + whenTxt,
+          detail: '備忘錄・' + shortDate(md) + (m.time ? ' ' + m.time : '') + whenTxt,
           doneLabel: '已完成',
           done: function () { return setMemoDone(m, true); },
           extra: due ? [{ label: '明天再提醒', fn: function () { m.date = tmrISO; m.time = ''; return saveMemo(m); } }] : []
@@ -1024,9 +1024,9 @@
     '@media (max-width:600px){#lz-memo-ov{padding:10px 8px}#lz-memo-box .mm-key{display:none}}',
     /* 導覽列閃爍提醒（延緩課程出席率未確認等常駐提醒） */
     '@keyframes lzPinBlink{0%,100%{background:#b91c1c;box-shadow:0 0 0 0 rgba(185,28,28,.55)}50%{background:#f97316;box-shadow:0 0 0 6px rgba(249,115,22,0)}}',
-    '#lz-nav #lz-pin-alert{background:#b91c1c;border-color:#b91c1c;color:#fff;font-weight:700;animation:lzPinBlink 1.1s ease-in-out infinite}',
+    '#lz-nav #lz-pin-alert{background:#b91c1c!important;border-color:#b91c1c!important;color:#fff!important;font-weight:700;animation:lzPinBlink 1.1s ease-in-out infinite!important}',
     '#lz-nav #lz-pin-alert:hover{animation-play-state:paused;background:#991b1b;color:#fff}',
-    '@media (prefers-reduced-motion:reduce){#lz-nav #lz-pin-alert{animation:none}}',
+    '#lz-nav #lz-remind-btn{animation:none!important}',
     '#lz-remind-box .rm-item.pinned{border-left-color:#b91c1c;background:#fee2e2;border-color:#fca5a5}',
     '#lz-remind-box .rm-item.pinned .rm-title{color:#991b1b;font-size:1.02rem}',
     '@media print{#lz-remind-overlay,#lz-memo-fab,#lz-memo-ov,#lz-pin-alert{display:none!important}}'
@@ -1176,7 +1176,7 @@
   /* ---------- 「＋ 備忘」快速記錄 ---------- */
   var memoUi = null;
   var MEMO_KIND_KEY = 'lz_memo_last_kind';
-  var KIND_TEXT = { memo: '提醒', task: '工作', idea: '靈感' };
+  var KIND_TEXT = { memo: '備忘', task: '工作', idea: '靈感' };
   function nextMonday() { var t = today0(); var add = ((8 - t.getDay()) % 7) || 7; return addDays(t, add); }
   // 建立時間（ISO）轉本機日期
   function createdDay(m) { var d = m.created ? new Date(m.created) : null; return d && !isNaN(d) ? toISO(d) : ''; }
@@ -1200,10 +1200,10 @@
     buildUi();
     var ov = document.createElement('div');
     ov.id = 'lz-memo-ov';
-    ov.innerHTML = '<div id="lz-memo-box" role="dialog" aria-label="新增待辦備忘">' +
-      '<div class="mm-head"><b>＋ 備忘</b><a href="' + MEMO_PAGE + '">打開待辦備忘頁</a><button type="button" class="mm-x" id="mm-x" title="關閉">關閉</button></div>' +
+    ov.innerHTML = '<div id="lz-memo-box" role="dialog" aria-label="新增備忘錄">' +
+      '<div class="mm-head"><b>＋ 備忘錄</b><a href="' + MEMO_PAGE + '">打開備忘錄頁</a><button type="button" class="mm-x" id="mm-x" title="關閉">關閉</button></div>' +
       '<div class="mm-body">' +
-      '<div class="mm-seg" id="mm-seg"><button type="button" data-k="memo">到期提醒</button><button type="button" data-k="task">工作清單</button><button type="button" data-k="idea">靈感</button></div>' +
+      '<div class="mm-seg" id="mm-seg"><button type="button" data-k="memo">備忘</button><button type="button" data-k="task">工作清單</button><button type="button" data-k="idea">靈感</button></div>' +
       '<textarea id="mm-text" placeholder=""></textarea>' +
       '<div class="mm-row mm-k-task"><label class="mm-chk"><input type="checkbox" id="mm-today"> 今天要做</label><span class="mm-lbl">截止日</span><input type="date" id="mm-deadline"><span class="mm-hint">選填</span></div>' +
       '<div class="mm-row mm-k-memo"><span class="mm-lbl">哪天</span>' +
@@ -1211,7 +1211,7 @@
       '<button type="button" class="mm-chip" data-d="2">後天</button><button type="button" class="mm-chip" data-d="mon">下週一</button>' +
       '<input type="date" id="mm-date"></div>' +
       '<div class="mm-row mm-k-memo"><span class="mm-lbl">幾點</span><input type="time" id="mm-time"><span class="mm-hint">不填＝當天一開系統就提醒</span></div>' +
-      '<div class="mm-row mm-k-idea"><span class="mm-hint">只記下來，不會跳提醒；之後可在待辦備忘頁「轉成工作」。</span></div>' +
+      '<div class="mm-row mm-k-idea"><span class="mm-hint">只記下來，不會跳提醒；之後可在備忘錄頁「轉成工作」。</span></div>' +
       '<div class="mm-row mm-k-must"><label class="mm-chk mm-must"><input type="checkbox" id="mm-must"> 必辦</label><span class="mm-hint">當天導覽列閃爍，按「已完成」才消失</span></div>' +
       '</div>' +
       '<div class="mm-foot"><span class="mm-msg" id="mm-msg"></span><span class="mm-hint mm-key">Ctrl＋Enter 儲存</span><button type="button" class="mm-btn primary" id="mm-save">儲存</button></div>' +
@@ -1254,8 +1254,8 @@
 
     // 下方清單：只列目前分頁（到期提醒／工作清單／靈感）的未完成項目；剛存好的那筆排最上面並標「已存到雲端」
     var cache = null, savedId = '';
-    var KIND_NAME = { memo: '到期提醒', task: '工作清單', idea: '靈感' };
-    var EMPTY = { memo: '沒有未完成的到期提醒', task: '工作清單是空的', idea: '還沒有靈感' };
+    var KIND_NAME = { memo: '備忘', task: '工作清單', idea: '靈感' };
+    var EMPTY = { memo: '沒有未完成的備忘', task: '工作清單是空的', idea: '還沒有靈感' };
     function sortKind(list) {
       var td = toISO(today0());
       if (kind === 'memo') return list.sort(sortMemos);
@@ -1473,7 +1473,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
-    version: '20261210a',
+    version: '20261211a',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,
