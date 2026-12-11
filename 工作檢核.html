@@ -504,25 +504,18 @@
     </div>
   </div>
 
-  <!-- 每季/週期工作：每季、週期工作，在這裡輸入也在這裡打勾 -->
+  <!-- 每季/週期工作：每季、週期工作合併在同一張清爽表格 -->
   <div id="panelQuarter" class="panel">
     <div class="card">
-      <h2 class="card-title"><span>每季工作 <small>每 3 個月一次；本月不是該季月份時不能打勾</small></span>
+      <h2 class="card-title"><span>每季／週期工作 <small>每季固定月份或每 N 個月／週／天一次；完成打勾請至「工作檢核表」</small></span>
         <span class="title-acts no-print">
           <button type="button" class="btn btn-outline btn-sm" onclick="openCatMgr('quarterly')">管理分類</button>
-          <button type="button" class="btn btn-outline btn-sm" data-add="quarterly">＋ 新增每季工作</button>
-        </span>
-      </h2>
-      <div class="table-wrap" id="quarterTable"></div>
-    </div>
-    <div class="card">
-      <h2 class="card-title"><span>週期工作 <small>每 N 天／週／個月一次，例如每 2 個月向菜攤拿收據</small></span>
-        <span class="title-acts no-print">
-          <button type="button" class="btn btn-outline btn-sm" onclick="openCatMgr('cycle')">管理分類</button>
+          <button type="button" class="btn btn-accent btn-sm" data-add="quarterly">＋ 新增每季工作</button>
           <button type="button" class="btn btn-outline btn-sm" data-add="cycle">＋ 新增週期工作</button>
         </span>
       </h2>
-      <div class="table-wrap" id="cycleTable"></div>
+      <p class="tab-hint no-print">所有每季與週期工作合併顯示；第一欄可切換「每季月份（如 2、5、8、11 月）」或「週期（如每 2 個月＋起始日）」，並依時間順序排列。</p>
+      <div class="table-wrap" id="quarterTable"></div>
     </div>
   </div>
 
@@ -544,26 +537,27 @@
     </div>
   </div>
 
-  <!-- 四、全部工作總覽：所有工作整合在一頁，只看不改（修改請到各分頁） -->
+  <!-- 工作檢核表：每月、每季/週期、每年工作皆以檢核表模式直接打勾 -->
   <div id="panelAll" class="panel">
-    <div class="card">
-      <h2 class="card-title"><span>1–12 月檢核總表 <small>每月工作一整年的打勾狀況；黃底欄＝本月</small></span></h2>
-      <div class="table-wrap"><table class="grid" id="tblMatrix" style="min-width:860px;"></table></div>
-    </div>
-    <div class="card">
-      <h2 class="card-title"><span>全部工作總覽 <small>每週、每月、每季、每年、週期工作整合在一頁；要修改請按各區右邊的連結</small></span></h2>
-      <div class="all-bar no-print">
+    <div class="card" style="padding-bottom:10px;">
+      <div class="all-bar no-print" style="margin-bottom:0;">
         <input type="search" id="allQ" placeholder="搜尋工作事項、說明、分類…" oninput="renderAllView()">
+        <span class="hint" style="margin:0;">直接勾選各項工作完成狀態；若要新增、修改內容或調整日期，請按各區右邊的連結。</span>
         <span class="sp" style="flex:1;"></span>
         <button type="button" class="btn btn-outline btn-sm" onclick="exportItemsExcel()">匯出 Excel</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="exportBackup()">下載備份檔</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('importFile').click()">從備份檔還原</button>
         <input type="file" id="importFile" accept=".json,application/json" style="display:none;" onchange="importBackup(this)">
       </div>
-      <div id="allList"></div>
-      <div id="itemMsg" class="hint" style="margin-top:8px;"></div>
+      <div id="itemMsg" class="hint" style="margin-top:6px;margin-bottom:0;"></div>
     </div>
-
+    <div class="card">
+      <h2 class="card-title"><span>1–12 月檢核總表（每月工作） <small>每月工作一整年的打勾狀況；黃底欄＝本月</small></span>
+        <span class="title-acts no-print"><button type="button" class="lnk-btn" data-goto="month" style="font-weight:bold;color:var(--accent-dark);">到「每月工作」修改</button></span>
+      </h2>
+      <div class="table-wrap"><table class="grid" id="tblMatrix" style="min-width:860px;"></table></div>
+    </div>
+    <div id="allList"></div>
   </div>
 
 </div>
@@ -1476,35 +1470,72 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       autoSizeIn(box);
     }
 
-    // 每季工作
+    // 每季／週期工作（合併在同一張表，使用清爽的雙下拉／單行排列）
     if (force || !busy(qbox)) {
-      const N = 8;
-      const items = workItems.filter(it => it.freq === 'quarterly');
-      let body = byDate('quarterly', items, keyQuarterly).map(it => {
+      const N = 7;
+      const items = workItems.filter(it => it.freq === 'quarterly' || it.freq === 'cycle');
+      const qcOrder = (a, b) => {
+        const na = nextDueOf(a) || '9999-99-99', nb = nextDueOf(b) || '9999-99-99';
+        return cmpVal(na, nb) || cmpVal(schedKey(a), schedKey(b));
+      };
+      const presets = [
+        ['q_1', '1、4、7、10 月'],
+        ['q_2', '2、5、8、11 月'],
+        ['q_3', '3、6、9、12 月'],
+        ['q_0', '每季不定日'],
+        ['c_2_month', '每 2 個月'],
+        ['c_3_month', '每 3 個月'],
+        ['c_4_month', '每 4 個月'],
+        ['c_6_month', '每 6 個月'],
+        ['c_12_month', '每 12 個月'],
+        ['c_1_week', '每 1 週'],
+        ['c_2_week', '每 2 週']
+      ];
+      let body = items.slice().sort(qcOrder).map(it => {
+        const isQ = it.freq === 'quarterly';
+        const curCode = isQ ? ('q_' + qmOf(it)) : (`c_${Math.max(1, parseInt(it.interval, 10) || 1)}_${it.unit || 'month'}`);
+        const optsList = presets.slice();
+        if (!optsList.some(x => x[0] === curCode)) {
+          optsList.push([curCode, `每 ${it.interval || 1} ${UNIT_TEXT[it.unit] || '個月'}`]);
+        }
+        optsList.push(['c_custom', '自訂週期…']);
+        const modeOpts = optsList.map(([val, txt]) => `<option value="${val}" ${val === curCode ? 'selected' : ''}>${txt}</option>`).join('');
+        let rightCtrl = '';
+        if (isQ) {
+          rightCtrl = isFloatQ(it) ? '' : `<select data-f="day">${dayOpts(it.day)}</select>`;
+        } else {
+          rightCtrl = `<input type="date" data-f="anchor" value="${escapeHtml(it.anchor || '')}" title="起始到期日" style="width:auto;flex:1;min-width:105px;padding:4px 2px;">`;
+        }
+        const sched = `<div class="sched2" style="flex-wrap:nowrap;"><select data-f="qcmode" title="選擇每季月份或週期頻率">${modeOpts}</select>${rightCtrl}</div>`;
+
+        let st = '', cls = '';
+        if (!isOn(it)) {
+          st = '<span class="muted">暫停</span>';
+        } else if (isQ) {
           const fl = isFloatQ(it), inM = isQuarterMonth(it, m);
           const km = fl ? qEnd(m) : m;
           const e = monthlyEntry(currentRocYear, km, it.id);
           const due = fl ? ymd(y, qEnd(m), dim(y, qEnd(m))) : monthlyDue(it, y, m);
-          const cb = isOn(it) && inM
-            ? `<input type="checkbox" class="m-check" data-act="quarterly" data-id="${escapeHtml(it.id)}" data-m="${m}" ${e.done ? 'checked' : ''} title="${fl ? '本季做完了打勾' : m + ' 月做完了打勾'}">`
-            : `<span class="muted" style="font-size:0.78rem;" title="本月不是這項工作的月份">非本月</span>`;
-          let st;
-          if (!isOn(it)) st = '<span class="muted">暫停</span>';
-          else if (!inM) { const nd = nextDueOf(it); st = nd ? `下次 ${mdText(nd)}` : '—'; }
-          else if (e.done) st = `<span class="st-done">✓ ${fl && e.note ? escapeHtml(e.note) + ' ' : ''}已完成</span>`;
-          else st = fl ? `本季剩 ${Math.max(0, dayDiff(due, ref))} 天` : dueText(due, ref);
-          const cls = !isOn(it) || !inM ? '' : (e.done ? 'row-done' : (dayDiff(due, ref) < 0 ? 'row-over' : ''));
-          const sched = `<div class="sched2"><select data-f="qm" title="${QM_TEXT[qmOf(it)]}">${[1, 2, 3, 0].map(q => `<option value="${q}" ${qmOf(it) === q ? 'selected' : ''}>${QM_SHORT[q]}</option>`).join('')}</select>` +
-            (fl ? '' : `<select data-f="day">${dayOpts(it.day)}</select>`) + '</div>';
-          return trOpen(it, cls) +
-            `<td class="c">${cb}</td><td>${sched}</td>` +
-            `<td>${txtCell(it, 'label', '輸入工作事項')}</td>` +
-            `<td>${txtCell(it, 'note', '說明（選填）')}</td>` +
-            `<td>${catSelect(it.cat, 'quarterly')}</td>` + remCell(it) +
-            `<td class="c st">${st}</td>` + opsCell(it) + '</tr>';
+          if (!inM) { const nd = nextDueOf(it); st = nd ? `下次 ${mdText(nd)}` : '—'; }
+          else if (e.done) { st = `<span class="st-done">✓ ${fl && e.note ? escapeHtml(e.note) + ' ' : ''}已完成</span>`; cls = 'row-done'; }
+          else { st = fl ? `本季剩 ${Math.max(0, dayDiff(due, ref))} 天` : dueText(due, ref); if (dayDiff(due, ref) < 0) cls = 'row-over'; }
+        } else {
+          const nd = cycleNext(it, ref);
+          if (!nd) st = '<span class="muted">先填起始日</span>';
+          else {
+            st = `<div>${mdText(nd)}</div><div>${dueText(nd, ref)}</div>`;
+            if (dayDiff(nd, ref) < 0) cls = 'row-over';
+          }
+        }
+        return trOpen(it, cls) +
+          `<td>${sched}</td>` +
+          `<td>${txtCell(it, 'label', '輸入工作事項')}</td>` +
+          `<td>${txtCell(it, 'note', '說明（選填）')}</td>` +
+          `<td>${catSelect(it.cat, it.freq)}</td>` + remCell(it) +
+          `<td class="c st">${st}</td>` + opsCell(it) + '</tr>';
       }).join('');
-      if (!items.length) body = emptyRow(N, '還沒有每季工作。');
-      qbox.innerHTML = `<table class="ed">${colgroup([52, 190, 0, 0, 128, 150, 110, 96])}<thead><tr><th>完成</th><th>哪幾個月／幾號</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>狀態</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
+      if (!items.length) body = emptyRow(N, '還沒有每季或週期工作，按右上「＋ 新增每季工作」或「＋ 新增週期工作」。');
+      qbox.innerHTML = `<table class="ed">${colgroup([225, 0, 0, 128, 150, 115, 96])}<thead><tr><th>哪幾個月／週期與日期</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>狀態</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
       autoSizeIn(qbox);
     }
   }
@@ -1658,7 +1689,10 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
 
   function renderMatrix() {
     const tbl = document.getElementById('tblMatrix');
-    const items = (workItems || []).filter(it => isOn(it) && it.freq === 'monthly');
+    const qEl = document.getElementById('allQ');
+    const q = (qEl ? qEl.value : '').trim().toLowerCase();
+    const hit = it => !q || ((it.label || '') + ' ' + (it.note || '') + ' ' + (it.cat || '')).toLowerCase().includes(q);
+    const items = (workItems || []).filter(it => isOn(it) && it.freq === 'monthly' && hit(it));
     const cur = m => (m === currentMonth ? ' class="cur-m"' : '');
     let head = '<tr><th style="min-width:240px;">每月工作</th>';
     for (let m = 1; m <= 12; m++) head += `<th${cur(m)}>${m}月</th>`;
@@ -1772,13 +1806,12 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (it.lead === undefined) it.lead = 3;
   }
 
-  // ===== 三、年度行事（每年、週期：在這裡輸入；下方年度行事曆） =====
+  // ===== 年度行事（每年固定日期在這裡輸入；下方年度行事曆） =====
   function renderYear(force) {
     document.getElementById('yearLabel').textContent = `民國 ${currentRocYear} 年`;
     renderYearCal();
-    const ybox = document.getElementById('yearTable'), cbox = document.getElementById('cycleTable');
-    if (!workItems) { ybox.innerHTML = cbox.innerHTML = '<div class="muted">讀取中…</div>'; return; }
-    const y = adYear(), ref = currentDateStr;
+    const ybox = document.getElementById('yearTable');
+    if (!workItems) { ybox.innerHTML = '<div class="muted">讀取中…</div>'; return; }
 
     if (force || !busy(ybox)) {
       const N = 7;
@@ -1800,59 +1833,71 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
       ybox.innerHTML = `<table class="ed">${colgroup([150, 0, 0, 128, 150, 150, 96])}<thead><tr><th>日期</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>${currentRocYear} 年完成</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
       autoSizeIn(ybox);
     }
-
-    if (force || !busy(cbox)) {
-      const N = 7;
-      const items = workItems.filter(it => it.freq === 'cycle');
-      let body = byDate('cycle', items, keyCycle).map(it => {
-          const nd = cycleNext(it, ref);
-          const st = !isOn(it) ? '<span class="muted">暫停</span>' : (nd
-            ? `<label class="ychk"><input type="checkbox" class="m-check" data-act="cycle" data-id="${escapeHtml(it.id)}" data-occ="${nd}" title="這一次做完了打勾">${mdText(nd)}</label><div style="padding:0 6px;">${dueText(nd, ref)}</div>`
-            : '<span class="muted">先填起始日</span>');
-          const over = isOn(it) && nd && dayDiff(nd, ref) < 0;
-          const sched = `<div class="sched">每 <input type="number" min="1" data-f="interval" value="${parseInt(it.interval, 10) || 1}">
-            <select data-f="unit">${['day', 'week', 'month'].map(u => `<option value="${u}" ${(it.unit || 'month') === u ? 'selected' : ''}>${UNIT_TEXT[u]}</option>`).join('')}</select>
-            起 <input type="date" data-f="anchor" value="${escapeHtml(it.anchor || '')}" title="第一次到期日"></div>`;
-          return trOpen(it, over ? 'row-over' : '') +
-            `<td>${sched}</td>` +
-            `<td>${txtCell(it, 'label', '輸入工作事項')}</td>` +
-            `<td>${txtCell(it, 'note', '說明（選填）')}</td>` +
-            `<td>${catSelect(it.cat, 'cycle')}</td>` + remCell(it) +
-            `<td class="st">${st}</td>` + opsCell(it) + '</tr>';
-      }).join('');
-      if (!items.length) body = emptyRow(N, '還沒有週期工作。');
-      cbox.innerHTML = `<table class="ed">${colgroup([250, 0, 0, 128, 150, 150, 96])}<thead><tr><th>多久一次</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>下次到期（做完打勾）</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
-      autoSizeIn(cbox);
-    }
   }
 
-  // ===== 全部工作總覽（只看不改） =====
+  // ===== 工作檢核表（每季/週期、每年皆以檢核表模式直接勾選；不顯示每日/每週工作流程） =====
   const FREQ_TAB = { weekly: 'today', monthly: 'month', quarterly: 'quarter', yearly: 'year', cycle: 'quarter' };
   const TAB_NAME = { today: '每日工作', month: '每月工作', quarter: '每季/週期工作', year: '年度行事' };
   function renderAllView() {
+    renderMatrix();
     const box = document.getElementById('allList');
     if (!box) return;
     if (!workItems) { box.innerHTML = '<div class="muted">讀取中…</div>'; return; }
     const q = (document.getElementById('allQ').value || '').trim().toLowerCase();
     const hit = it => !q || ((it.label || '') + ' ' + (it.note || '') + ' ' + (it.cat || '')).toLowerCase().includes(q);
-    const html = FREQ_ORDER.filter(f => f !== 'daily').map(f => {
-      let sub = workItems.filter(it => it.freq === f && hit(it));
-      if (!sub.length) return '';
-      if (isFlow(f)) sub = sub.slice().sort(byTime);
-      else if (f !== 'memo') sub = byDate(f, sub, schedKey);
-      const tab = FREQ_TAB[f];
-      const link = tab ? `<button type="button" class="lnk-btn" data-goto="${tab}">到「${TAB_NAME[tab]}」修改</button>` : '<span class="lnk-btn" style="text-decoration:none;">已改用「工作注意事項」頁記錄</span>';
-      const rows = sub.map(it => {
-        const rem = REMINDABLE[f] ? (it.remind ? `${it.must ? '必辦' : '提醒'}（前 ${leadOf(it)} 天）` : '不提醒') : '—';
-        const nd = nextDueOf(it);
-        return `<tr class="${isOn(it) ? '' : 'inactive'}"><td style="white-space:nowrap;">${escapeHtml(scheduleText(it))}</td><td>${hasCat(f) ? escapeHtml(it.cat || '') : ''}</td>` +
-          `<td><b>${nl2br(it.label || '(未命名)')}</b>${isOn(it) ? '' : '<span class="tag">已暫停</span>'}</td><td>${nl2br(it.note || '')}</td><td style="white-space:nowrap;">${rem}</td>` +
-          `<td style="white-space:nowrap;">${nd ? mdText(nd) : '—'}</td></tr>`;
+    const ref = currentDateStr;
+    const sections = [];
+
+    // 1. 每季／週期工作檢核表
+    const qcItems = workItems.filter(it => isOn(it) && (it.freq === 'quarterly' || it.freq === 'cycle') && hit(it));
+    if (qcItems.length) {
+      qcItems.sort((a, b) => cmpVal(nextDueOf(a) || '9999-99-99', nextDueOf(b) || '9999-99-99') || cmpVal(schedKey(a), schedKey(b)));
+      const rows = qcItems.map(it => {
+        let chkHtml = '';
+        if (it.freq === 'quarterly') {
+          if (isFloatQ(it)) {
+            chkHtml = [3, 6, 9, 12].map((qm, idx) => {
+              const e = monthlyEntry(currentRocYear, qm, it.id);
+              return `<label class="ychk ${e.done ? 'done' : ''}"><input type="checkbox" class="m-check" data-act="quarterly" data-id="${escapeHtml(it.id)}" data-m="${qm}" ${e.done ? 'checked' : ''}>第${idx + 1}季${e.done && e.note ? `(${escapeHtml(e.note)})` : ''}</label>`;
+            }).join('');
+          } else {
+            const dStr = (it.day || 1) >= 31 ? '底' : (it.day || 1);
+            chkHtml = quarterMonths(it).map(qm => {
+              const e = monthlyEntry(currentRocYear, qm, it.id);
+              return `<label class="ychk ${e.done ? 'done' : ''}"><input type="checkbox" class="m-check" data-act="quarterly" data-id="${escapeHtml(it.id)}" data-m="${qm}" ${e.done ? 'checked' : ''}>${qm}/${dStr}</label>`;
+            }).join('');
+          }
+        } else {
+          const nd = cycleNext(it, ref);
+          chkHtml = nd
+            ? `<label class="ychk"><input type="checkbox" class="m-check" data-act="cycle" data-id="${escapeHtml(it.id)}" data-occ="${nd}">下次 ${mdText(nd)}（${dueText(nd, ref)}）</label>`
+            : '<span class="muted">未設起始日</span>';
+        }
+        return `<tr><td style="white-space:nowrap;">${escapeHtml(scheduleText(it))}</td><td>${escapeHtml(it.cat || '')}</td>` +
+          `<td><b>${nl2br(it.label || '(未命名)')}</b></td><td>${nl2br(it.note || '')}</td><td>${chkHtml}</td></tr>`;
       }).join('');
-      return `<div class="all-sec"><div class="all-head">${FREQ[f]}<small>${sub.length} 項</small>${link}</div>` +
-        `<table class="ro"><thead><tr><th style="width:170px;">時間／日期</th><th style="width:120px;">分類</th><th>工作事項</th><th>說明</th><th style="width:130px;">提醒</th><th style="width:110px;">下次到期</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-    }).join('');
-    box.innerHTML = html || `<div class="mg-empty">${q ? '找不到符合的工作' : '還沒有任何工作事項'}</div>`;
+      sections.push(`<div class="card"><h2 class="card-title"><span>每季／週期工作檢核表 <small>${qcItems.length} 項；勾選＝完成</small></span>` +
+        `<span class="title-acts no-print"><button type="button" class="lnk-btn" data-goto="quarter" style="font-weight:bold;color:var(--accent-dark);">到「每季/週期工作」修改</button></span></h2>` +
+        `<div class="table-wrap"><table class="ro"><thead><tr><th style="width:190px;">頻率／日期</th><th style="width:110px;">分類</th><th>工作事項</th><th>說明</th><th style="width:290px;">${currentRocYear} 年完成檢核</th></tr></thead><tbody>${rows}</tbody></table></div></div>`);
+    }
+
+    // 2. 每年工作檢核表
+    const yrItems = byDate('yearly', workItems.filter(it => isOn(it) && it.freq === 'yearly' && hit(it)), keyYearly);
+    if (yrItems.length) {
+      const rows = yrItems.map(it => {
+        const chkHtml = (it.dates || []).map(([mm, d]) => {
+          const done = yearlyEntry(currentRocYear, mm, it.id).done;
+          return `<label class="ychk ${done ? 'done' : ''}"><input type="checkbox" class="m-check" data-act="yearly" data-id="${escapeHtml(it.id)}" data-m="${mm}" ${done ? 'checked' : ''}>${mm}/${d}</label>`;
+        }).join('') || '<span class="muted">未設日期</span>';
+        return `<tr><td style="white-space:nowrap;">${escapeHtml(datesText(it.dates) || '—')}</td><td>${escapeHtml(it.cat || '')}</td>` +
+          `<td><b>${nl2br(it.label || '(未命名)')}</b></td><td>${nl2br(it.note || '')}</td><td>${chkHtml}</td></tr>`;
+      }).join('');
+      sections.push(`<div class="card"><h2 class="card-title"><span>每年工作檢核表 <small>${yrItems.length} 項；勾選＝完成</small></span>` +
+        `<span class="title-acts no-print"><button type="button" class="lnk-btn" data-goto="year" style="font-weight:bold;color:var(--accent-dark);">到「年度行事」修改</button></span></h2>` +
+        `<div class="table-wrap"><table class="ro"><thead><tr><th style="width:150px;">日期</th><th style="width:110px;">分類</th><th>工作事項</th><th>說明</th><th style="width:290px;">${currentRocYear} 年完成檢核</th></tr></thead><tbody>${rows}</tbody></table></div></div>`);
+    }
+
+    box.innerHTML = sections.join('') || (q ? '<div class="card"><div class="mg-empty">找不到符合的工作</div></div>' : '');
   }
 
   // ===== 新增一列（在哪個分頁按，就新增哪種頻率） =====
@@ -1891,6 +1936,29 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     else if (f === 'freq') { it.freq = el.value; applyFreqDefaults(it); }
     else if (f === 'day' || f === 'interval') it[f] = Math.max(1, parseInt(el.value, 10) || 1);
     else if (f === 'qm') { const v = parseInt(el.value, 10); it.qm = isNaN(v) ? 3 : Math.min(3, Math.max(0, v)); }
+    else if (f === 'qcmode') {
+      const val = el.value;
+      if (val.startsWith('q_')) {
+        it.freq = 'quarterly';
+        it.qm = parseInt(val.slice(2), 10);
+        if (!it.day) it.day = 1;
+      } else if (val === 'c_custom') {
+        const ans = prompt('請輸入週期（例如：2個月、3週、10天）：', `${it.interval || 2}${UNIT_TEXT[it.unit] || '個月'}`);
+        if (!ans) { renderAll(true); return; }
+        const mt = ans.trim().match(/^(\d+)\s*(個?月|週|周|天|日)/);
+        if (!mt) { alert('格式看不懂，請輸入像「2個月」、「3週」或「10天」'); renderAll(true); return; }
+        it.freq = 'cycle';
+        it.interval = Math.max(1, parseInt(mt[1], 10));
+        it.unit = mt[2].includes('月') ? 'month' : ((mt[2] === '週' || mt[2] === '周') ? 'week' : 'day');
+        if (!it.anchor) it.anchor = todayStr();
+      } else if (val.startsWith('c_')) {
+        const parts = val.split('_');
+        it.freq = 'cycle';
+        it.interval = Math.max(1, parseInt(parts[1], 10) || 1);
+        it.unit = parts[2] || 'month';
+        if (!it.anchor) it.anchor = todayStr();
+      }
+    }
     else if (f === 'dates') {
       const ds = parseDates(el.value);
       if (el.value.trim() && !ds.length) { el.classList.add('bad'); setStatus('日期格式看不懂，請輸入像「5/5、9/5」或「11月」', 'err'); return; }
