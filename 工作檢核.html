@@ -28,7 +28,8 @@
     .page-card {
       background: #fff; border-radius: 10px; padding: 12px 18px;
       border: 1px solid var(--border); border-left: 6px solid var(--accent);
-      box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 12px;
+      box-shadow: 0 3px 10px rgba(15,23,42,0.08); margin-bottom: 12px;
+      position: sticky; top: var(--lz-nav-h, 0px); z-index: 60;
     }
     .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
     .title-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -61,9 +62,10 @@
     .btn-sm { padding: 4px 10px; font-size: 0.82rem; }
     .btn:disabled { opacity: 0.45; cursor: default; }
 
-    .mode-tabs { display: flex; gap: 8px; flex-wrap: wrap; position: sticky; top: var(--lz-nav-h, 0px); z-index: 50; background: var(--bg); padding: 6px 0; margin-bottom: 10px; }
-    .mode-tab { padding: 8px 16px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-weight: bold; font-size: 0.93rem; cursor: pointer; }
-    .mode-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .mode-tabs { display: flex; gap: 8px; flex-wrap: wrap; background: #f8fafc; border-top: 1px solid #e2e8f0; margin: 10px -18px -12px -18px; padding: 8px 18px; border-radius: 0 0 10px 10px; }
+    .mode-tab { padding: 7px 15px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-weight: bold; font-size: 0.92rem; cursor: pointer; transition: all 0.14s; }
+    .mode-tab:hover:not(.active) { background: #f1f5f9; border-color: #94a3b8; }
+    .mode-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); box-shadow: 0 1px 3px rgba(180,83,9,0.25); }
 
     .panel { display: none; }
     .panel.active { display: block; }
@@ -411,6 +413,13 @@
       <span class="stat-chip" id="sumOverChip">逾期未完成 <b id="sumOver">0</b></span>
       <span class="stat-chip"><small id="sumLastSaved">勾選與修改後即時存入雲端</small></span>
     </div>
+    <div class="mode-tabs no-print">
+      <button type="button" class="mode-tab active" id="tabTodayBtn" onclick="switchMode('today')">每日工作</button>
+      <button type="button" class="mode-tab" id="tabMonthBtn" onclick="switchMode('month')">每月工作</button>
+      <button type="button" class="mode-tab" id="tabQuarterBtn" onclick="switchMode('quarter')">每季/週期工作</button>
+      <button type="button" class="mode-tab" id="tabYearBtn" onclick="switchMode('year')">年度行事</button>
+      <button type="button" class="mode-tab" id="tabAllBtn" onclick="switchMode('all')">工作檢核表</button>
+    </div>
   </div>
 
   <details class="rule-box no-print" id="ruleBox">
@@ -454,14 +463,6 @@
       </div>
       <div class="hint">天數填 0 為不提醒。提醒來源：行事曆未指派講師的課程、行事曆上的「提醒」事項、每月／每季／每年／週期工作選「提醒」或「必辦」的項目（各自到期前跳出）、選「不提醒」的每月工作（月底彙整成一則）。每項提醒可按「今天不再提醒」暫時略過。</div>
   </details>
-
-  <div class="mode-tabs no-print">
-    <button type="button" class="mode-tab active" id="tabTodayBtn" onclick="switchMode('today')">每日工作</button>
-    <button type="button" class="mode-tab" id="tabMonthBtn" onclick="switchMode('month')">每月工作</button>
-    <button type="button" class="mode-tab" id="tabQuarterBtn" onclick="switchMode('quarter')">每季/週期工作</button>
-    <button type="button" class="mode-tab" id="tabYearBtn" onclick="switchMode('year')">年度行事</button>
-    <button type="button" class="mode-tab" id="tabAllBtn" onclick="switchMode('all')">工作檢核表</button>
-  </div>
 
   <!-- 每日工作：每日、每週的固定流程，在這裡直接輸入 -->
   <div id="panelToday" class="panel active">
@@ -2143,6 +2144,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     if (mode === 'all') { renderAllView(); }
     // 分頁剛顯示時重新計算文字格高度（隱藏時量不到，長文字會被切掉）
     autoSizeIn(document.getElementById('panel' + mode.charAt(0).toUpperCase() + mode.slice(1)));
+    if (window.scrollY > 20) window.scrollTo({ top: 0, behavior: 'smooth' });
     try { history.replaceState(null, '', mode === 'today' ? location.pathname + location.search : '#' + mode); } catch (e) {}
   }
 
@@ -2199,7 +2201,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
 
   // 置頂工具列：接在分頁按鈕下方
   function updateTabsHeight() {
-    const t = document.querySelector('.mode-tabs');
+    const t = document.querySelector('.page-card');
     if (t) document.documentElement.style.setProperty('--tabs-h', t.offsetHeight + 'px');
   }
   window.addEventListener('resize', updateTabsHeight);
