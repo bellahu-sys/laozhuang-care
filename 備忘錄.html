@@ -39,8 +39,10 @@
 
     /* ===== 輸入區 ===== */
     .composer { --k: var(--k-task); --k-bg: var(--k-task-bg); --k-tint: var(--k-task-tint); --k-border: var(--k-task-border); background: var(--k-bg); border: 2px solid var(--k-border); border-top: 6px solid var(--k); border-radius: 16px; padding: 11px 14px; margin-bottom: 12px; box-shadow: 0 4px 14px rgba(35,48,61,.07); transition: background .18s, border-color .18s; }
+    --k-done: #475569; --k-done-bg: #f1f5f9; --k-done-tint: #e2e8f0; --k-done-border: #cbd5e1;   /* 完成事項：石板灰 */
     .composer[data-kind=memo] { --k: var(--k-memo); --k-bg: var(--k-memo-bg); --k-tint: var(--k-memo-tint); --k-border: var(--k-memo-border); }
     .composer[data-kind=idea] { --k: var(--k-idea); --k-bg: var(--k-idea-bg); --k-tint: var(--k-idea-tint); --k-border: var(--k-idea-border); }
+    .composer[data-kind=done] { --k: var(--k-done); --k-bg: var(--k-done-bg); --k-tint: var(--k-done-tint); --k-border: var(--k-done-border); }
     .composer.editing { box-shadow: 0 0 0 2px var(--k), 0 6px 18px rgba(35,48,61,.1); }
     @media (min-width: 861px) { .composer { position: sticky; top: calc(var(--lz-nav-h, 0px) + 8px); z-index: 40; } }
     .composer-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 9px; padding-bottom: 8px; border-bottom: 1px solid var(--k-border); }
@@ -104,6 +106,15 @@
     .p-task { --dot: var(--k-task); }
     .p-memo { --dot: var(--k-memo); }
     .p-idea { --dot: var(--k-idea); }
+    .p-done { --dot: var(--k-done); }
+    .done-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .done-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .f-chip { border: 1px solid var(--line); background: var(--card); color: var(--ink-soft); border-radius: 999px; padding: 4px 12px; font-size: .82rem; font-weight: bold; cursor: pointer; }
+    .f-chip.on { background: var(--k-done); border-color: var(--k-done); color: #fff; }
+    .k-badge { display: inline-block; font-size: .7rem; font-weight: bold; padding: 1px 7px; border-radius: 999px; margin-right: 6px; vertical-align: 1px; }
+    .k-badge.memo { background: var(--k-memo-tint); color: #92400e; }
+    .k-badge.task { background: var(--k-task-tint); color: #0369a1; }
+    .k-badge.idea { background: var(--k-idea-tint); color: #0f766e; }
 
     .list { display: flex; flex-direction: column; gap: 6px; }
     .item { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border: 1px solid var(--line-soft); border-radius: 12px; padding: 10px 12px; }
@@ -183,6 +194,7 @@
         <button type="button" data-k="memo" class="on">⏰ 提醒</button>
         <button type="button" data-k="task">📋 工作清單</button>
         <button type="button" data-k="idea">💡 靈感</button>
+        <button type="button" data-k="done">✓ 完成事項</button>
       </div>
       <span class="mode-pill" id="modePill">⏰ 提醒</span>
       <span class="edit-label" id="formTitle"></span>
@@ -246,6 +258,26 @@
     </section>
   </div>
 
+  <!-- 完成事項（保留 30 天，統一彙整提醒／工作清單／靈感已完成的項目，支援取消完成與刪除） -->
+  <div class="view" id="viewDone" style="grid-template-columns: 1fr;">
+    <section class="panel p-done">
+      <div class="panel-head">
+        <span class="panel-title">完成事項 <small>自動保留最近 30 天（超過 30 天自動清理）</small></span>
+        <span class="count" id="doneCount"></span>
+      </div>
+      <div class="done-toolbar">
+        <div class="done-filters" id="doneFilterBar">
+          <button type="button" class="f-chip on" data-df="all" onclick="setDoneFilter('all')">全部</button>
+          <button type="button" class="f-chip" data-df="memo" onclick="setDoneFilter('memo')">⏰ 提醒</button>
+          <button type="button" class="f-chip" data-df="task" onclick="setDoneFilter('task')">📋 工作清單</button>
+          <button type="button" class="f-chip" data-df="idea" onclick="setDoneFilter('idea')">💡 靈感</button>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="purgeExpiredDone(true)">立即清理超過 30 天</button>
+      </div>
+      <div id="doneBox" class="list"><div class="empty">讀取中…</div></div>
+    </section>
+  </div>
+
 
 </div>
 
@@ -270,8 +302,9 @@
   function whenReady(fn) { if (R()) fn(R()); else window.addEventListener('lz-remind-ready', () => fn(R()), { once: true }); }
 
   /* ---------- 輸入區 ---------- */
-  const PH = { memo: '新增提醒：例如 印聖誕餐會交通資訊給長輩', task: '新增工作：例如 寄志工個資同意書', idea: '突然想到的點子，先記下來…' };
-  const VIEW = { task: 'viewTask', memo: 'viewMemo', idea: 'viewIdea' };
+  const PH = { memo: '新增提醒：例如 印聖誕餐會交通資訊給長輩', task: '新增工作：例如 寄志工個資同意書', idea: '突然想到的點子，先記下來…', done: '' };
+  const VIEW = { task: 'viewTask', memo: 'viewMemo', idea: 'viewIdea', done: 'viewDone' };
+  let doneFilterKind = 'all';
   function autosize(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
   function toggleDetail(force) {
     const w = document.getElementById('detailWrap');
@@ -292,20 +325,25 @@
     f.src = '工作檢核.html?view=due';
   }
   function setKind(k) {
-    kind = (k === 'memo' || k === 'idea') ? k : 'task';
+    kind = (k === 'memo' || k === 'idea' || k === 'done') ? k : 'task';
     try { sessionStorage.setItem('lz_memo_view', kind); } catch (e) {}
     Object.keys(VIEW).forEach(x => document.getElementById(VIEW[x]).classList.toggle('on', x === kind));
     if (kind !== 'task') toggleDetail(false);
+    if (kind === 'memo') loadDueFrame();
 
+    const isDoneTab = (kind === 'done');
+    document.getElementById('addCard').querySelector('.c-row').style.display = isDoneTab ? 'none' : '';
+    document.getElementById('detailWrap').style.display = 'none';
     document.querySelectorAll('#kindSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
     document.getElementById('addCard').dataset.kind = kind;
     document.getElementById('taskFields').style.display = kind === 'task' ? '' : 'none';
     document.getElementById('memoFields').style.display = kind === 'memo' ? '' : 'none';
     document.getElementById('ideaFields').style.display = kind === 'idea' ? '' : 'none';
-    document.getElementById('mustWrap').style.display = kind === 'idea' ? 'none' : '';
+    document.getElementById('mustWrap').style.display = (kind === 'idea' || isDoneTab) ? 'none' : '';
     const pill = document.getElementById('modePill');
-    if (pill) pill.textContent = { memo: '⏰ 提醒', task: '📋 工作清單', idea: '💡 靈感' }[kind];
-    document.getElementById('mText').placeholder = PH[kind];
+    if (pill) pill.textContent = { memo: '⏰ 提醒', task: '📋 工作清單', idea: '💡 靈感', done: '✓ 完成事項' }[kind];
+    if (PH[kind]) document.getElementById('mText').placeholder = PH[kind];
+    if (isDoneTab) renderDone();
   }
   document.querySelectorAll('#kindSeg button').forEach(b => b.addEventListener('click', () => { setKind(b.dataset.k); msg(''); document.getElementById('mText').focus(); }));
   function markChips() {
@@ -401,9 +439,38 @@
   }
 
   /* ---------- 資料 ---------- */
-  async function load() {
+  function isExpiredDone(m) {
+    if (!m || !m.done) return false;
+    const cutoff = addDays(-30);
+    const refDay = m.doneAt || createdDay(m) || '';
+    return !!(refDay && refDay < cutoff);
+  }
+  async function purgeExpiredDone(manual) {
+    if (!R() || !R().removeMemo) return;
+    const expired = memos.filter(isExpiredDone);
+    if (!expired.length) {
+      if (manual) msg('目前沒有超過 30 天的已完成項目');
+      return;
+    }
+    if (manual && !confirm(`確定要刪除 ${expired.length} 筆超過 30 天的已完成項目嗎？`)) return;
+    for (const m of expired) {
+      try { await R().removeMemo(m.id); } catch (e) {}
+    }
     memos = await R().listMemos({ includeDone: true });
+    memos = memos.filter(m => !isExpiredDone(m));
     render();
+    if (manual) msg(`已清理 ${expired.length} 筆超過 30 天的已完成項目`);
+  }
+  async function load() {
+    const raw = await R().listMemos({ includeDone: true });
+    memos = raw.filter(m => !isExpiredDone(m));
+    render();
+    const expired = raw.filter(isExpiredDone);
+    if (expired.length) {
+      for (const m of expired) {
+        try { await R().removeMemo(m.id); } catch (e) {}
+      }
+    }
   }
   async function save(m, patch) {
     Object.assign(m, patch);
@@ -555,14 +622,44 @@
 
 
 
+    const doneAll = memos.filter(m => m.done && !isExpiredDone(m));
+    renderDone(doneAll);
+
     // 分頁上的數字
-    const cnt = { task: tasks.length, memo: memoList.length, idea: ideas.length };
+    const cnt = { task: tasks.length, memo: memoList.length, idea: ideas.length, done: doneAll.length };
     document.querySelectorAll('#kindSeg button').forEach(b => {
-      const name = { memo: '⏰ 提醒', task: '📋 工作清單', idea: '💡 靈感' }[b.dataset.k];
+      const name = { memo: '⏰ 提醒', task: '📋 工作清單', idea: '💡 靈感', done: '✓ 完成事項' }[b.dataset.k];
       b.innerHTML = esc(name) + `<span class="n">${cnt[b.dataset.k]}</span>`;
     });
     document.getElementById('stats').innerHTML = `<span class="stat">今天要做<b>${plannedToday.length}</b></span>` +
       (memoDue.length ? `<span class="stat">提醒到了<b>${memoDue.length}</b></span>` : '');
+  }
+
+  function setDoneFilter(fk) {
+    doneFilterKind = fk || 'all';
+    document.querySelectorAll('#doneFilterBar .f-chip').forEach(btn => {
+      btn.classList.toggle('on', btn.dataset.df === doneFilterKind);
+    });
+    renderDone();
+  }
+
+  function renderDone(precomputed) {
+    const box = document.getElementById('doneBox');
+    const cntEl = document.getElementById('doneCount');
+    if (!box) return;
+    const allDone = precomputed || memos.filter(m => m.done && !isExpiredDone(m));
+    const filtered = allDone
+      .filter(m => doneFilterKind === 'all' || m.kind === doneFilterKind)
+      .sort((a, b) => String(b.doneAt || b.created || '').localeCompare(String(a.doneAt || a.created || '')));
+    if (cntEl) cntEl.textContent = `${filtered.length} 項（共 ${allDone.length} 項）`;
+    const badgeMap = {
+      memo: '<span class="k-badge memo">⏰ 提醒</span>',
+      task: '<span class="k-badge task">📋 工作清單</span>',
+      idea: '<span class="k-badge idea">💡 靈感</span>'
+    };
+    box.innerHTML = filtered.length
+      ? filtered.map(m => row(m, { tag: badgeMap[m.kind] || '' })).join('')
+      : '<div class="empty">最近 30 天沒有已完成的項目</div>';
   }
 
 
