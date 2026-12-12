@@ -398,6 +398,9 @@
         <h1 class="page-title">工作檢核</h1>
         <label class="tb-field">日期 <input type="date" id="checkDateInput" onchange="onDateChange()"></label>
         <label class="tb-field">年度 <input type="number" id="rocYearInput" style="width:72px;" min="110" max="150" onchange="onYearChange()"></label>
+        <label class="tb-field no-print" style="cursor:pointer;background:#fffbeb;border:1px solid #fde68a;padding:4px 10px;border-radius:6px;color:#92400e;" title="勾選後，下次開啟或重新整理頁面仍維持目前選定的年度；取消勾選則恢復為系統當日年度">
+          <input type="checkbox" id="pinYearChk" onchange="onPinYearChange()" style="width:15px;height:15px;accent-color:#b45309;cursor:pointer;"> 固定顯示目前選定年份
+        </label>
         <button type="button" class="btn btn-outline btn-sm no-print" onclick="setToday()">回到今天</button>
       </div>
       <div class="hdr-actions no-print">
@@ -405,13 +408,6 @@
         <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
         <button type="button" class="btn btn-primary btn-sm" onclick="saveAllToCloud()" title="勾選與修改都已即時存檔；此按鈕會再把整年度重新存一次">全部重新儲存</button>
       </div>
-    </div>
-    <div class="stat-row">
-      <span class="stat-chip">今日流程 <b id="sumDaily">0</b><small id="sumDailyText"></small></span>
-      <span class="stat-chip">本月 <b id="sumMonth">0 / 0</b><small id="sumMonthText"></small></span>
-      <span class="stat-chip">全年 <b id="sumYear">0%</b><small id="sumYearText"></small></span>
-      <span class="stat-chip" id="sumOverChip">逾期未完成 <b id="sumOver">0</b></span>
-      <span class="stat-chip"><small id="sumLastSaved">勾選與修改後即時存入雲端</small></span>
     </div>
     <div class="mode-tabs no-print">
       <button type="button" class="mode-tab active" id="tabTodayBtn" onclick="switchMode('today')">每日工作</button>
@@ -857,8 +853,10 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     el.className = 'status-msg ' + (type === 'ok' ? 'status-ok' : type === 'err' ? 'status-err' : 'status-warn');
   }
   function stampSaved(prefix) {
+    const el = document.getElementById('sumLastSaved');
+    if (!el) return;
     const now = new Date();
-    document.getElementById('sumLastSaved').textContent = `${prefix || '已同步'}：${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    el.textContent = `${prefix || '已同步'}：${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
   }
   function itemMsg(text, isErr) {
     const el = document.getElementById('itemMsg');
@@ -2107,29 +2105,7 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   function remOpenPanel() { remWhenReady(R => R.open()); }
 
   // ===== 摘要 =====
-  function updateSummary() {
-    if (!workItems) return;
-    const ti = todayItems();
-    document.getElementById('sumDaily').textContent = `${ti.length} 項`;
-    document.getElementById('sumDailyText').textContent = mdText(currentDateStr);
-
-    const mr = monthRows(currentMonth);
-    document.getElementById('sumMonth').textContent = `${mr.filter(r => r.done).length} / ${mr.length}`;
-    document.getElementById('sumMonthText').textContent = `${currentRocYear} 年 ${currentMonth} 月`;
-
-    let total = 0, done = 0;
-    workItems.filter(isOn).forEach(it => {
-      if (it.freq === 'monthly') for (let m = 1; m <= 12; m++) { total++; if (monthlyEntry(currentRocYear, m, it.id).done) done++; }
-      else if (it.freq === 'quarterly') quarterMonths(it).forEach(m => { total++; if (monthlyEntry(currentRocYear, m, it.id).done) done++; });
-      else if (it.freq === 'yearly') (it.dates || []).forEach(([m]) => { total++; if (yearlyEntry(currentRocYear, m, it.id).done) done++; });
-    });
-    document.getElementById('sumYear').textContent = total ? Math.round(done / total * 100) + '%' : '0%';
-    document.getElementById('sumYearText').textContent = `${done} / ${total} 格`;
-
-    const over = collectDue().soon.filter(x => dayDiff(x.due, currentDateStr) < 0).length;
-    document.getElementById('sumOver').textContent = over;
-    document.getElementById('sumOverChip').classList.toggle('warn', over > 0);
-  }
+  function updateSummary() {}
 
   function renderAll(force) { renderToday(force); renderMonth(force); renderYear(force); renderAllView(); updateSummary(); }
   function renderAllButItems() { renderAll(); }
@@ -2148,12 +2124,45 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
     try { history.replaceState(null, '', mode === 'today' ? location.pathname + location.search : '#' + mode); } catch (e) {}
   }
 
+  const PIN_YEAR_KEY = 'lz_work_pin_roc_year';
+  function getPinnedRocYear() {
+    try {
+      const v = parseInt(localStorage.getItem(PIN_YEAR_KEY) || '', 10);
+      return (v >= 100 && v <= 200) ? v : null;
+    } catch (e) { return null; }
+  }
+  function savePinnedRocYear(y) {
+    try {
+      if (y) localStorage.setItem(PIN_YEAR_KEY, String(y));
+      else localStorage.removeItem(PIN_YEAR_KEY);
+    } catch (e) {}
+  }
+  async function onPinYearChange() {
+    const chk = document.getElementById('pinYearChk');
+    if (!chk) return;
+    if (chk.checked) {
+      savePinnedRocYear(currentRocYear);
+      setStatus(`已固定顯示民國 ${currentRocYear} 年`, 'ok');
+    } else {
+      savePinnedRocYear(null);
+      const t = todayStr();
+      const tRoc = rocOf(t);
+      if (currentRocYear !== tRoc) {
+        const ad = tRoc + 1911, m = currentMonth;
+        await changeDate(ymd(ad, m, Math.min(parseInt(currentDateStr.slice(8), 10), dim(ad, m))));
+      }
+      setStatus(`已取消固定年份，恢復預設當日年度（民國 ${tRoc} 年）`, 'ok');
+    }
+  }
+
   async function changeDate(ds) {
     currentDateStr = ds;
     currentMonth = parseInt(ds.slice(5, 7), 10);
     const y = rocOf(ds);
     document.getElementById('checkDateInput').value = ds;
     document.getElementById('rocYearInput').value = y;
+    const chk = document.getElementById('pinYearChk');
+    if (chk && chk.checked) savePinnedRocYear(y);
     if (y !== currentRocYear) {
       currentRocYear = y;
       await loadYearData(y);
@@ -2228,12 +2237,19 @@ ALTER TABLE daily_work_checklists DISABLE ROW LEVEL SECURITY;`;
   (async function init() {
     initSupabase();
     updateTabsHeight();
-    const ds = todayStr();
+    const baseDs = todayStr();
+    const pinnedY = getPinnedRocYear();
+    const initY = pinnedY || rocOf(baseDs);
+    const initM = parseInt(baseDs.slice(5, 7), 10);
+    const initAd = initY + 1911;
+    const ds = ymd(initAd, initM, Math.min(parseInt(baseDs.slice(8), 10), dim(initAd, initM)));
     currentDateStr = ds;
-    currentRocYear = rocOf(ds);
-    currentMonth = parseInt(ds.slice(5, 7), 10);
+    currentRocYear = initY;
+    currentMonth = initM;
     document.getElementById('checkDateInput').value = ds;
     document.getElementById('rocYearInput').value = currentRocYear;
+    const pinChk = document.getElementById('pinYearChk');
+    if (pinChk) pinChk.checked = !!pinnedY;
     const hash = (location.hash || '').replace('#', '');
     const legacy = { monthly: 'month', recurring: 'year', items: 'all' };
     const mode = legacy[hash] || hash;
