@@ -128,7 +128,10 @@
       課程名稱決定好後，按該列的「AI 寫概述」，把指令貼給 Gemini 或 Claude，再把回覆貼回來就會填進「課程內容(概述)」。</p>
     <div class="toolbar">
       <span class="lbl">年度</span>
-      <select id="yearSel" onchange="loadYear()"></select>
+      <select id="yearSel" onchange="onYearSelChange()"></select>
+      <label class="no-print" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;background:#fbf5e8;border:1px solid #e6d2ac;padding:4px 10px;border-radius:8px;font-size:.86rem;font-weight:bold;color:#6e4e22;" title="勾選後，下次開啟或重新整理頁面仍維持目前選定的年度；取消勾選則恢復為預設當日年度">
+        <input type="checkbox" id="pinYearChk" onchange="onPinYearChange()" style="width:15px;height:15px;accent-color:var(--accent);cursor:pointer;"> 固定顯示目前選定年份
+      </label>
       <span class="hint" id="yearHint"></span>
       <div class="right">
         <button type="button" class="btn btn-ai btn-sm" onclick="openAi('batch', 'all')">AI 一次寫完所有空白概述</button>
@@ -732,6 +735,49 @@ ${secTable('B')}
     setTimeout(() => w.print(), 400);
   }
 
+  const PIN_YEAR_KEY = 'lz_bogong_pin_year';
+  function getDefaultRocYear(ys) {
+    const now = new Date().getFullYear() - 1911;
+    return String(ys.includes(now) ? now : 115);
+  }
+  function getPinnedYear(ys) {
+    try {
+      const v = localStorage.getItem(PIN_YEAR_KEY);
+      if (v && ys.map(String).includes(String(v))) return String(v);
+    } catch (e) {}
+    return null;
+  }
+  function savePinnedYear(y) {
+    try {
+      if (y) localStorage.setItem(PIN_YEAR_KEY, String(y));
+      else localStorage.removeItem(PIN_YEAR_KEY);
+    } catch (e) {}
+  }
+  async function onYearSelChange() {
+    const chk = document.getElementById('pinYearChk');
+    const sel = document.getElementById('yearSel');
+    if (chk && chk.checked && sel && sel.value) savePinnedYear(sel.value);
+    await loadYear();
+  }
+  async function onPinYearChange() {
+    const chk = document.getElementById('pinYearChk');
+    const sel = document.getElementById('yearSel');
+    if (!chk || !sel) return;
+    const ys = [...sel.options].map(o => o.value);
+    if (chk.checked) {
+      savePinnedYear(sel.value);
+      setStatus(`已固定顯示 ${sel.value} 年度計畫`, 'ok');
+    } else {
+      savePinnedYear(null);
+      const defY = getDefaultRocYear(ys.map(Number));
+      if (sel.value !== defY) {
+        sel.value = defY;
+        await loadYear();
+      }
+      setStatus(`已取消固定年度，恢復預設年度（${defY} 年度）`, 'ok');
+    }
+  }
+
   /* ---------- 初始化 ---------- */
   (async function init() {
     const sel = document.getElementById('yearSel');
@@ -739,7 +785,10 @@ ${secTable('B')}
     const ys = [];
     for (let y = 115; y <= Math.max(now + 1, 117); y++) ys.push(y);
     sel.innerHTML = ys.map(y => `<option value="${y}">${y} 年度</option>`).join('');
-    sel.value = String(ys.includes(now) ? now : 115);
+    const pinnedY = getPinnedYear(ys);
+    sel.value = pinnedY || getDefaultRocYear(ys);
+    const pinChk = document.getElementById('pinYearChk');
+    if (pinChk) pinChk.checked = !!pinnedY;
     document.getElementById('aiRules').value = DEFAULT_RULES;
     document.getElementById('aiModal').addEventListener('click', e => { if (e.target.id === 'aiModal') closeAi(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAi(); });
