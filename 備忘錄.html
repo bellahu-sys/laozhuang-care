@@ -13,16 +13,16 @@
   <script src="cloud-store.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- 本頁直接載入新版提醒程式（帶版本號，避免手機沿用舊版快取把靈感存成提醒） -->
-  <script src="reminders.js?v=20261211d" data-lz-remind="1"></script>
+  <script src="reminders.js?v=20261212b" data-lz-remind="1"></script>
   <style>
     /* 與首頁同一套霧藍色系：底色最深、欄位次之、項目最亮，用深淺做層次，不用大片白色 */
     :root {
       --bg: #dfe5eb; --paper: #e9eef2; --card: #f3f6f8; --line: #cfd8e1; --line-soft: #dce3e9;
       --ink: #23303d; --ink-soft: #4a5866; --muted: #7c8a98;
       --navy: #3b5f80; --navy-deep: #2f4d69;
-      --k-memo: #a7804f; --k-memo-bg: #f2e9dc;     /* 到期提醒：行政琥珀 */
-      --k-task: #3b5f80; --k-task-bg: #dfe8f0;     /* 工作清單：霧藍 */
-      --k-idea: #7b6f98; --k-idea-bg: #e8e4f0;     /* 靈感：淡紫 */
+      --k-memo: #b45309; --k-memo-bg: #fffbeb; --k-memo-tint: #fef3c7; --k-memo-border: #fcd34d;   /* 提醒：暖琥珀橘 */
+      --k-task: #0284c7; --k-task-bg: #f0f9ff; --k-task-tint: #e0f2fe; --k-task-border: #7dd3fc;   /* 工作清單：天青藍 */
+      --k-idea: #0f766e; --k-idea-bg: #f0fdfa; --k-idea-tint: #ccfbf1; --k-idea-border: #5eead4;   /* 靈感：翡翠青綠 */
       --red: #a14450; --red-bg: #f3e1e3; --green: #3f7a5f;
     }
     * { box-sizing: border-box; }
@@ -38,14 +38,15 @@
     .stat b { color: var(--ink); margin-left: 3px; }
 
     /* ===== 輸入區 ===== */
-    .composer { --k: var(--k-task); --k-bg: var(--k-task-bg); background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(35,48,61,.05); }
-    .composer[data-kind=memo] { --k: var(--k-memo); --k-bg: var(--k-memo-bg); }
-    .composer[data-kind=idea] { --k: var(--k-idea); --k-bg: var(--k-idea-bg); }
-    .composer.editing { box-shadow: 0 0 0 2px var(--k), 0 6px 18px rgba(35,48,61,.08); }
+    .composer { --k: var(--k-task); --k-bg: var(--k-task-bg); --k-tint: var(--k-task-tint); --k-border: var(--k-task-border); background: var(--k-bg); border: 2px solid var(--k-border); border-top: 6px solid var(--k); border-radius: 16px; padding: 11px 14px; margin-bottom: 12px; box-shadow: 0 4px 14px rgba(35,48,61,.07); transition: background .18s, border-color .18s; }
+    .composer[data-kind=memo] { --k: var(--k-memo); --k-bg: var(--k-memo-bg); --k-tint: var(--k-memo-tint); --k-border: var(--k-memo-border); }
+    .composer[data-kind=idea] { --k: var(--k-idea); --k-bg: var(--k-idea-bg); --k-tint: var(--k-idea-tint); --k-border: var(--k-idea-border); }
+    .composer.editing { box-shadow: 0 0 0 2px var(--k), 0 6px 18px rgba(35,48,61,.1); }
     @media (min-width: 861px) { .composer { position: sticky; top: calc(var(--lz-nav-h, 0px) + 8px); z-index: 40; } }
-    .composer-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+    .composer-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 9px; padding-bottom: 8px; border-bottom: 1px solid var(--k-border); }
     .composer-top .stats { margin-left: auto; }
-    .seg .n { font-weight: normal; font-size: .78rem; margin-left: 5px; opacity: .75; }
+    .mode-pill { font-size: .82rem; padding: 3px 11px; border-radius: 999px; background: var(--k); color: #fff; font-weight: bold; letter-spacing: .04em; }
+    .seg .n { font-weight: normal; font-size: .78rem; margin-left: 5px; opacity: .82; }
     /* 一列輸入：內容＋選項＋必辦＋儲存 */
     .c-row { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
     .c-row .opts { margin-top: 0; }
@@ -56,12 +57,13 @@
     #detailWrap { margin-top: 8px; }
     .msg-row { min-height: 0; margin-top: 4px; }
     .msg-row:empty { display: none; }
-    .seg { display: inline-flex; background: var(--bg); border-radius: 999px; padding: 3px; gap: 2px; }
-    .seg button { border: none; background: transparent; border-radius: 999px; padding: 7px 18px; font-size: .92rem; font-weight: bold; color: var(--ink-soft); cursor: pointer; }
-    .seg button.on { background: var(--card); color: var(--k); box-shadow: 0 1px 3px rgba(35,48,61,.15); }
+    .seg { display: inline-flex; background: rgba(15,23,42,.07); border-radius: 999px; padding: 3px; gap: 3px; }
+    .seg button { border: none; background: transparent; border-radius: 999px; padding: 7px 18px; font-size: .92rem; font-weight: bold; color: var(--ink-soft); cursor: pointer; transition: all .15s; }
+    .seg button:hover:not(.on) { background: rgba(255,255,255,.55); color: var(--ink); }
+    .seg button.on { background: var(--k); color: #fff; box-shadow: 0 2px 6px rgba(15,23,42,.18); }
     .edit-label { font-size: .85rem; font-weight: bold; color: var(--k); }
-    .composer textarea { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-left: 4px solid var(--k); border-radius: 10px; font-size: 16px; line-height: 1.5; resize: none; overflow: hidden; background: var(--card); color: var(--ink); font-family: inherit; }
-    .composer textarea:focus { outline: none; border-color: var(--k); }
+    .composer textarea { width: 100%; min-height: 40px; padding: 8px 12px; border: 1.5px solid var(--k-border); border-left: 5px solid var(--k); border-radius: 10px; font-size: 16px; line-height: 1.5; resize: none; overflow: hidden; background: #fff; color: var(--ink); font-family: inherit; }
+    .composer textarea:focus { outline: none; border-color: var(--k); box-shadow: 0 0 0 3px var(--k-tint); }
     #mDetail { min-height: 40px; font-size: 15px; border-left-width: 1px; }
     .opts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 10px; font-size: .9rem; color: var(--ink-soft); }
     .opt-group { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -92,14 +94,13 @@
     #viewIdea .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     @media (max-width: 860px) { .view { grid-template-columns: 1fr; } #viewIdea .list { grid-template-columns: 1fr; } }
     .col-stack { display: flex; flex-direction: column; gap: 14px; }
-    .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+    .panel { background: var(--paper); border: 1px solid var(--line); border-top: 4px solid var(--dot, var(--navy)); border-radius: 16px; padding: 14px; }
     .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 10px; }
-    .panel-title { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: bold; color: var(--ink); letter-spacing: .06em; }
+    .panel-title { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: bold; color: var(--dot, var(--ink)); letter-spacing: .06em; }
     .panel-title::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, var(--navy)); }
     .panel-title small { font-size: .78rem; color: var(--muted); font-weight: normal; letter-spacing: 0; }
     .count { font-size: .78rem; color: var(--ink-soft); background: var(--bg); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
-    .col-today { --dot: var(--navy); }
-    .col-today .panel { background: #e2e9ef; border-color: #c4d0db; }
+    .col-today { --dot: var(--k-task); background: #e8f3fb; border-color: var(--k-task-border); }
     .p-task { --dot: var(--k-task); }
     .p-memo { --dot: var(--k-memo); }
     .p-idea { --dot: var(--k-idea); }
@@ -179,10 +180,11 @@
   <section class="composer" id="addCard" data-kind="task">
     <div class="composer-top">
       <div class="seg" id="kindSeg">
-        <button type="button" data-k="memo" class="on">提醒</button>
-        <button type="button" data-k="task">工作清單</button>
-        <button type="button" data-k="idea">靈感</button>
+        <button type="button" data-k="memo" class="on">⏰ 提醒</button>
+        <button type="button" data-k="task">📋 工作清單</button>
+        <button type="button" data-k="idea">💡 靈感</button>
       </div>
+      <span class="mode-pill" id="modePill">⏰ 提醒</span>
       <span class="edit-label" id="formTitle"></span>
       <div class="stats" id="stats"></div>
     </div>
@@ -329,6 +331,8 @@
     document.getElementById('memoFields').style.display = kind === 'memo' ? '' : 'none';
     document.getElementById('ideaFields').style.display = kind === 'idea' ? '' : 'none';
     document.getElementById('mustWrap').style.display = kind === 'idea' ? 'none' : '';
+    const pill = document.getElementById('modePill');
+    if (pill) pill.textContent = { memo: '⏰ 提醒', task: '📋 工作清單', idea: '💡 靈感' }[kind];
     document.getElementById('mText').placeholder = PH[kind];
   }
   document.querySelectorAll('#kindSeg button').forEach(b => b.addEventListener('click', () => { setKind(b.dataset.k); msg(''); document.getElementById('mText').focus(); }));
@@ -582,7 +586,7 @@
     // 分頁上的數字
     const cnt = { task: tasks.length, memo: memoList.length, idea: ideas.length };
     document.querySelectorAll('#kindSeg button').forEach(b => {
-      const name = { memo: '提醒', task: '工作清單', idea: '靈感' }[b.dataset.k];
+      const name = { memo: '⏰ 提醒', task: '📋 工作清單', idea: '💡 靈感' }[b.dataset.k];
       b.innerHTML = esc(name) + `<span class="n">${cnt[b.dataset.k]}</span>`;
     });
     document.getElementById('stats').innerHTML = `<span class="stat">今天要做<b>${plannedToday.length}</b></span>` +

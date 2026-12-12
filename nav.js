@@ -14,7 +14,7 @@
   'use strict';
   if (window.__lzNavLoaded) return;
   window.__lzNavLoaded = true;
-  var REMIND_SRC = 'reminders.js?v=20261212a';   // 版本號：reminders.js 更新時改這裡，避免手機／瀏覽器沿用舊版快取
+  var REMIND_SRC = 'reminders.js?v=20261212b';   // 版本號：reminders.js 更新時改這裡，避免手機／瀏覽器沿用舊版快取
 
   // 放在「注意事項.html」分頁裡（iframe）時：不顯示導覽列，只套用全站字體並載入提醒程式（排進提醒、勾完成要用）
   var IN_FRAME = false;
