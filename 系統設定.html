@@ -129,6 +129,21 @@
       <a class="btn" href="交接打包.html">開啟交接打包（打包下載／備份設定）</a>
     </div>
   </section>
+
+  <!-- 三、手機通知列快速記錄 -->
+  <section class="sys-card" id="quickNotifCard">
+    <h2>手機通知列快速記錄 <span id="qnStatusBadge" class="status">檢查中…</span></h2>
+    <p class="lead">在<b>手機</b>上開啟後，通知列會常駐一則「老庄據點・快速記錄」，上面有<b>「記靈感」「記待辦」</b>兩個按鈕，按了直接打開輸入框（不用找頁面）。</p>
+    <ul class="feature-list">
+      <li><b>每台手機各自設定</b>：建議在手機上設定，電腦不建議開啟。被滑掉的話，下次打開系統會自動補回來；不要了請按「關閉」。</li>
+      <li><b>Android／iPhone 說明</b>：Android 用 Chrome 開啟即可；iPhone 請先用 Safari「加入主畫面」，再從主畫面圖示打開系統才能開啟（iPhone 通知沒有按鈕，點通知本身就會打開「記靈感」）。</li>
+    </ul>
+    <div class="msg" id="qnMsg"></div>
+    <div class="btn-row" style="margin-top:10px;">
+      <button type="button" class="btn" id="qnEnableBtn" onclick="doQnEnable()">在這台手機開啟</button>
+      <button type="button" class="btn outline" id="qnDisableBtn" onclick="doQnDisable()">關閉</button>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -211,6 +226,77 @@
   window.addEventListener('appinstalled', refreshInstallStatus);
   refreshInstallStatus();
   refreshBackupStatus();
+  function setQnMsg(text, isWarn) {
+    const el = document.getElementById('qnMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.style.color = isWarn ? 'var(--warn)' : 'var(--ok)';
+  }
+
+  function refreshQuickNotifStatus() {
+    const badge = document.getElementById('qnStatusBadge');
+    const enBtn = document.getElementById('qnEnableBtn');
+    const disBtn = document.getElementById('qnDisableBtn');
+    if (!badge) return;
+    const R = window.LZ_REMIND;
+    if (!R || typeof R.quickNotifStatus !== 'function') {
+      badge.textContent = '載入中…';
+      badge.className = 'status';
+      return;
+    }
+    const s = R.quickNotifStatus();
+    if (!s.supported) {
+      badge.textContent = '此裝置／瀏覽器不支援';
+      badge.className = 'status warn';
+      if (enBtn) enBtn.disabled = true;
+      if (disBtn) disBtn.disabled = !s.enabled;
+      return;
+    }
+    if (enBtn) enBtn.disabled = false;
+    if (disBtn) disBtn.disabled = !s.enabled;
+    if (s.enabled && s.permission === 'granted') {
+      badge.textContent = '這台裝置：已開啟';
+      badge.className = 'status ok';
+    } else if (s.permission === 'denied') {
+      badge.textContent = '通知已封鎖';
+      badge.className = 'status warn';
+    } else {
+      badge.textContent = '這台裝置：尚未開啟';
+      badge.className = 'status';
+    }
+  }
+
+  async function doQnEnable() {
+    setQnMsg('');
+    const R = window.LZ_REMIND;
+    if (!R || typeof R.enableQuickNotif !== 'function') {
+      setQnMsg('提醒模組尚未就緒，請稍後再試。', true);
+      return;
+    }
+    const r = await R.enableQuickNotif();
+    refreshQuickNotifStatus();
+    if (!r || !r.ok) {
+      setQnMsg((r && r.error) || '無法開啟通知列快速記錄。', true);
+      return;
+    }
+    setQnMsg('已開啟「手機通知列快速記錄」，請下拉手機通知列查看。', false);
+  }
+
+  async function doQnDisable() {
+    setQnMsg('');
+    const R = window.LZ_REMIND;
+    if (R && typeof R.disableQuickNotif === 'function') {
+      await R.disableQuickNotif();
+    }
+    refreshQuickNotifStatus();
+    setQnMsg('已關閉這台裝置的通知列快速記錄。', false);
+  }
+
+  window.addEventListener('lz-remind-ready', refreshQuickNotifStatus);
+  refreshQuickNotifStatus();
+  setTimeout(refreshQuickNotifStatus, 800);
+  setTimeout(refreshQuickNotifStatus, 2500);
+
   // pwa.js 的按鈕可能稍後才出現，過一下再更新狀態
   setTimeout(refreshInstallStatus, 1200);
   setTimeout(refreshInstallStatus, 3000);

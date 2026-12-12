@@ -246,35 +246,7 @@
     </section>
   </div>
 
-  <div class="bottom">
-    <details class="fold">
-      <summary id="doneSummary">最近 30 天已完成</summary>
-      <div class="fold-body"><div id="doneBox" class="list"></div></div>
-    </details>
 
-    <details class="fold" id="qnFold">
-      <summary>手機通知列快速記錄</summary>
-      <div class="fold-body guide">
-        在<b>手機</b>上開啟後，通知列會常駐一則「老庄據點・快速記錄」，上面有<b>「記靈感」「記待辦」</b>兩個按鈕，按了直接打開輸入框（不用找頁面）。<br>
-        ・每台手機各自設定，電腦不建議開啟。被滑掉的話，下次打開系統會自動補回來；不要了請按「關閉」。<br>
-        ・Android：用 Chrome 開啟即可。iPhone：要先用 Safari「加入主畫面」，再從主畫面圖示打開本頁才能開啟（iPhone 通知沒有按鈕，點通知本身就會打開「記靈感」）。
-        <div class="qn-state" id="qnState"></div>
-        <button type="button" class="btn btn-primary btn-sm" id="qnOn" style="--k: var(--navy);" onclick="qnEnable()">在這台手機開啟</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="qnOff" onclick="qnDisable()">關閉</button>
-      </div>
-    </details>
-
-    <details class="fold">
-      <summary>怎麼用</summary>
-      <div class="fold-body guide">
-        <b>工作清單：</b>想到要做的事先丟進來；每天早上按「＋ 今天」挑出今天要做的幾項，用 ▲▼ 排順序，做完打勾。沒做完的，隔天會問你要「全部排到今天」還是放回清單。<br>
-        <b>提醒：</b>只在某一天要記得的事（例如明天要印交通資訊），到了那天打開系統就會跳出。<br>
-        <b>靈感：</b>上課、開會時突然想到的點子，先記下來不提醒；有空時整理，要做的按「轉成工作」。<br>
-        <b>必辦：</b>一定要當天處理的事勾「必辦」，導覽列會常駐閃爍按鈕，做完按「已完成」才會停。每月、每年固定的必辦事項，請到「工作檢核」勾「必辦」。<br>
-        <b>隨時記：</b>電腦上任何一頁導覽列「注意事項 → ＋ 記一筆」都能記，存好會直接列在視窗下方。手機請看上面「手機通知列快速記錄」。
-      </div>
-    </details>
-  </div>
 </div>
 
 <script>
@@ -324,7 +296,7 @@
     try { sessionStorage.setItem('lz_memo_view', kind); } catch (e) {}
     Object.keys(VIEW).forEach(x => document.getElementById(VIEW[x]).classList.toggle('on', x === kind));
     if (kind !== 'task') toggleDetail(false);
-    if (memos.length || document.getElementById('doneBox').dataset.ready) renderDone();
+
     document.querySelectorAll('#kindSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
     document.getElementById('addCard').dataset.kind = kind;
     document.getElementById('taskFields').style.display = kind === 'task' ? '' : 'none';
@@ -581,7 +553,7 @@
     document.getElementById('ideaBox').innerHTML = ideas.length ? ideas.map(m => row(m, { idea: true })).join('') : '<div class="empty">想到什麼先記下來。手機可以開「通知列快速記錄」，隨時按一下就能寫。</div>';
     document.getElementById('ideaCount').textContent = `${ideas.length} 則`;
 
-    renderDone();
+
 
     // 分頁上的數字
     const cnt = { task: tasks.length, memo: memoList.length, idea: ideas.length };
@@ -592,33 +564,7 @@
     document.getElementById('stats').innerHTML = `<span class="stat">今天要做<b>${plannedToday.length}</b></span>` +
       (memoDue.length ? `<span class="stat">提醒到了<b>${memoDue.length}</b></span>` : '');
   }
-  // 最近 30 天已完成：只列目前分頁這一類
-  function renderDone() {
-    const cutoff = addDays(-30);
-    const name = { memo: '提醒', task: '工作', idea: '靈感' }[kind];
-    const done = memos.filter(m => m.done && m.kind === kind && (!m.doneAt || m.doneAt >= cutoff)).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)));
-    document.getElementById('doneSummary').textContent = `最近 30 天已完成的${name}（${done.length}）`;
-    const box = document.getElementById('doneBox');
-    box.dataset.ready = '1';
-    box.innerHTML = done.map(m => row(m)).join('') || '<div class="empty">—</div>';
-  }
 
-  /* ---------- 手機通知列快速記錄 ---------- */
-  function qnRender() {
-    const box = document.getElementById('qnState');
-    if (!R() || !R().quickNotifStatus) { box.textContent = '請先更新 reminders.js'; return; }
-    const s = R().quickNotifStatus();
-    if (!s.supported) { box.className = 'qn-state qn-off'; box.textContent = '這個瀏覽器不支援（iPhone 請先「加入主畫面」，從主畫面圖示打開）'; }
-    else if (s.enabled && s.permission === 'granted') { box.className = 'qn-state qn-on'; box.textContent = '這台裝置已開啟'; }
-    else if (s.permission === 'denied') { box.className = 'qn-state qn-off'; box.textContent = '通知被封鎖了，請到瀏覽器設定把本網站的通知改成允許'; }
-    else { box.className = 'qn-state qn-off'; box.textContent = '這台裝置尚未開啟'; }
-  }
-  async function qnEnable() {
-    const r = await R().enableQuickNotif();
-    if (!r.ok) alert(r.error); else msg('已開啟，請下拉通知列看看');
-    qnRender();
-  }
-  async function qnDisable() { await R().disableQuickNotif(); qnRender(); }
 
   /* ---------- 從通知列開啟：?quick=idea / ?quick=task ---------- */
   function applyQuick() {
@@ -635,7 +581,7 @@
   setKind(startKind);
   resetForm();
   applyQuick();
-  whenReady(() => { showOldWarn(); load(); qnRender(); });
+  whenReady(() => { showOldWarn(); load(); });
   window.addEventListener('lz-memo-changed', () => { if (R()) load(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && R()) load(); });
 </script>
