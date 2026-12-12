@@ -876,8 +876,9 @@
       // 工作清單：截止日快到或已過；今天安排的進度
       var tasks = memos.filter(function (m) { return m.kind === 'task'; });
       tasks.forEach(function (m) {
-        // 必辦的工作：排進今天、或截止日已到 → 導覽列閃爍
-        if (m.must && (m.plan === tISO || (m.deadline && m.deadline <= tISO))) {
+        // 必辦的工作：有設截止日則「截止日當天起」才閃爍；未設截止日但勾「今天要做」則今天閃爍（與「提醒」統一邏輯）
+        var taskMustDue = m.deadline ? (m.deadline <= tISO) : (m.plan === tISO);
+        if (m.must && taskMustDue) {
           items.push({
             key: 'must:' + m.id, kind: 'must', pinned: true, memoId: m.id, memoDue: false,
             level: 'urgent', sort: -50, navLabel: mustLabel(m.text),
@@ -986,34 +987,39 @@
     '#lz-memo-ov{display:none;position:fixed;inset:0;background:rgba(35,48,61,.42);z-index:1250;align-items:flex-start;justify-content:center;padding:64px 12px 20px;overflow-y:auto}',
     '#lz-memo-ov.open{display:flex}',
     '#lz-memo-ov,#lz-memo-ov *{box-sizing:border-box;font-family:"Microsoft JhengHei","微軟正黑體","PingFang TC",sans-serif}',
-    '#lz-memo-box{--k:#a7804f;--k-bg:#f6efe4;background:#eef2f5;border-radius:16px;width:100%;max-width:500px;box-shadow:0 18px 40px rgba(35,48,61,.28);overflow:hidden;border:1px solid #cfd8e1}',
-    '#lz-memo-box[data-kind=task]{--k:#3b5f80;--k-bg:#e6edf4}',
-    '#lz-memo-box[data-kind=idea]{--k:#7b6f98;--k-bg:#eeebf5}',
-    '#lz-memo-box .mm-head{display:flex;align-items:center;gap:10px;padding:12px 16px;color:#23303d;border-bottom:1px solid #d9e1e8}',
-    '#lz-memo-box .mm-head b{font-size:1rem;letter-spacing:.06em}',
-    '#lz-memo-box .mm-head a{margin-left:auto;color:#3b5f80;font-size:.84rem;text-decoration:none;font-weight:bold}',
-    '#lz-memo-box .mm-x{border:1px solid #cfd8e1;background:#f6f8fa;color:#4a5866;border-radius:999px;padding:3px 11px;font-size:.8rem;cursor:pointer}',
+    '#lz-memo-box{--k:#b45309;--k-bg:#fffbeb;--k-tint:#fef3c7;--k-border:#fcd34d;--k-list:#fdf6e7;background:var(--k-bg);border-radius:16px;width:100%;max-width:500px;box-shadow:0 18px 40px rgba(35,48,61,.3);overflow:hidden;border:2px solid var(--k-border);border-top:6px solid var(--k);transition:background .18s,border-color .18s}',
+    '#lz-memo-box[data-kind=task]{--k:#0f766e;--k-bg:#f0fdfa;--k-tint:#ccfbf1;--k-border:#5eead4;--k-list:#e6f7f4}',
+    '#lz-memo-box[data-kind=idea]{--k:#6d28d9;--k-bg:#f5f3ff;--k-tint:#ede9fe;--k-border:#c4b5fd;--k-list:#ece8ff}',
+    '#lz-memo-box .mm-head{display:flex;align-items:center;gap:8px;padding:11px 16px;background:var(--k-tint);color:var(--k);border-bottom:1px solid var(--k-border);transition:background .18s}',
+    '#lz-memo-box .mm-head b{font-size:1.02rem;letter-spacing:.05em;display:inline-flex;align-items:center;gap:6px}',
+    '#lz-memo-box .mm-mode-pill{font-size:.78rem;padding:2px 9px;border-radius:999px;background:var(--k);color:#fff;font-weight:bold;letter-spacing:.04em}',
+    '#lz-memo-box .mm-head a{margin-left:auto;color:var(--k);font-size:.84rem;text-decoration:none;font-weight:bold}',
+    '#lz-memo-box .mm-head a:hover{text-decoration:underline}',
+    '#lz-memo-box .mm-x{border:1px solid var(--k-border);background:#fff;color:#475569;border-radius:999px;padding:3px 11px;font-size:.8rem;cursor:pointer;font-weight:bold}',
+    '#lz-memo-box .mm-x:hover{background:#f8fafc}',
     '#lz-memo-box .mm-body{padding:12px 16px 6px;display:flex;flex-direction:column;gap:9px}',
-    '#lz-memo-box .mm-seg{display:flex;background:#dfe5eb;border-radius:999px;padding:3px;gap:2px}',
-    '#lz-memo-box .mm-seg button{flex:1;border:none;background:transparent;border-radius:999px;padding:7px 4px;font-size:.9rem;font-weight:bold;color:#4a5866;cursor:pointer}',
-    '#lz-memo-box .mm-seg button.on{background:#f8fafb;color:var(--k);box-shadow:0 1px 3px rgba(35,48,61,.15)}',
-    '#lz-memo-box textarea{width:100%;min-height:84px;padding:10px 12px;border:1px solid #cfd8e1;border-left:4px solid var(--k);border-radius:10px;font-size:16px;line-height:1.5;resize:vertical;background:#f8fafb;color:#23303d}',
-    '#lz-memo-box textarea:focus{outline:none;border-color:var(--k)}',
-    '#lz-memo-box .mm-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.88rem;color:#4a5866}',
-    '#lz-memo-box .mm-lbl{font-weight:bold;color:#23303d;margin-right:2px}',
-    '#lz-memo-box .mm-hint{font-size:.78rem;color:#7c8a98}',
-    '#lz-memo-box .mm-chk{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:bold;color:#23303d;margin-right:8px}',
-    '#lz-memo-box .mm-must{color:#a14450}',
-    '#lz-memo-box .mm-chip{border:1px solid #cfd8e1;background:#f8fafb;border-radius:999px;padding:5px 12px;font-size:.86rem;font-weight:bold;cursor:pointer;color:#4a5866}',
+    '#lz-memo-box .mm-seg{display:flex;background:rgba(15,23,42,.07);border-radius:999px;padding:3px;gap:3px}',
+    '#lz-memo-box .mm-seg button{flex:1;border:none;background:transparent;border-radius:999px;padding:7px 6px;font-size:.9rem;font-weight:bold;color:#475569;cursor:pointer;transition:all .15s}',
+    '#lz-memo-box .mm-seg button:hover:not(.on){background:rgba(255,255,255,.55);color:#1e293b}',
+    '#lz-memo-box .mm-seg button.on{background:var(--k);color:#fff;box-shadow:0 2px 6px rgba(15,23,42,.18)}',
+    '#lz-memo-box textarea{width:100%;min-height:84px;padding:10px 12px;border:1.5px solid var(--k-border);border-left:5px solid var(--k);border-radius:10px;font-size:16px;line-height:1.5;resize:vertical;background:#fff;color:#1e293b}',
+    '#lz-memo-box textarea:focus{outline:none;border-color:var(--k);box-shadow:0 0 0 3px var(--k-tint)}',
+    '#lz-memo-box .mm-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.88rem;color:#334155}',
+    '#lz-memo-box .mm-lbl{font-weight:bold;color:var(--k);margin-right:2px}',
+    '#lz-memo-box .mm-hint{font-size:.78rem;color:#64748b}',
+    '#lz-memo-box .mm-chk{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:bold;color:#1e293b;margin-right:8px}',
+    '#lz-memo-box .mm-must{color:#be123c}',
+    '#lz-memo-box .mm-chip{border:1px solid var(--k-border);background:#fff;border-radius:999px;padding:5px 12px;font-size:.86rem;font-weight:bold;cursor:pointer;color:#334155;transition:all .12s}',
+    '#lz-memo-box .mm-chip:hover:not(.on){background:var(--k-tint)}',
     '#lz-memo-box .mm-chip.on{background:var(--k);border-color:var(--k);color:#fff}',
-    '#lz-memo-box input[type=date],#lz-memo-box input[type=time]{padding:5px 8px;border:1px solid #cfd8e1;border-radius:8px;font-size:16px;background:#f8fafb;color:#23303d}',
+    '#lz-memo-box input[type=date],#lz-memo-box input[type=time]{padding:5px 8px;border:1px solid var(--k-border);border-radius:8px;font-size:16px;background:#fff;color:#1e293b}',
     '#lz-memo-box .mm-foot{display:flex;gap:8px;padding:8px 16px 14px;align-items:center}',
-    '#lz-memo-box .mm-msg{margin-right:auto;font-size:.84rem;color:#3f7a5f;font-weight:bold}',
-    '#lz-memo-box .mm-msg.err{color:#a14450}',
-    '#lz-memo-box .mm-btn{border:none;border-radius:999px;padding:8px 22px;font-weight:bold;cursor:pointer;font-size:.92rem}',
+    '#lz-memo-box .mm-msg{margin-right:auto;font-size:.84rem;color:#0f766e;font-weight:bold}',
+    '#lz-memo-box .mm-msg.err{color:#be123c}',
+    '#lz-memo-box .mm-btn{border:none;border-radius:999px;padding:8px 22px;font-weight:bold;cursor:pointer;font-size:.92rem;box-shadow:0 2px 6px rgba(15,23,42,.15)}',
     '#lz-memo-box .mm-btn.primary{background:var(--k);color:#fff}',
     '#lz-memo-box .mm-btn:disabled{opacity:.6}',
-    '#lz-memo-box .mm-list-wrap{background:#e3e9ee;border-top:1px solid #d3dbe3;padding:10px 12px 12px}',
+    '#lz-memo-box .mm-list-wrap{background:var(--k-list);border-top:1px solid var(--k-border);padding:10px 12px 12px;transition:background .18s}',
     '#lz-memo-box .mm-list-head{display:flex;justify-content:space-between;align-items:center;font-size:.8rem;font-weight:bold;color:#4a5866;padding:0 4px 6px;letter-spacing:.04em}',
     '#lz-memo-box .mm-list-head a{color:#3b5f80;text-decoration:none;font-weight:normal}',
     '#lz-memo-box #mm-list{display:flex;flex-direction:column;gap:5px;max-height:38vh;overflow-y:auto}',
@@ -1224,9 +1230,9 @@
     var ov = document.createElement('div');
     ov.id = 'lz-memo-ov';
     ov.innerHTML = '<div id="lz-memo-box" role="dialog" aria-label="新增備忘錄">' +
-      '<div class="mm-head"><b>＋ 備忘錄</b><a href="' + MEMO_PAGE + '">打開備忘錄頁</a><button type="button" class="mm-x" id="mm-x" title="關閉">關閉</button></div>' +
+      '<div class="mm-head"><b>＋ 備忘錄 <span class="mm-mode-pill" id="mm-mode-pill">⏰ 提醒</span></b><a href="' + MEMO_PAGE + '">打開備忘錄頁</a><button type="button" class="mm-x" id="mm-x" title="關閉">關閉</button></div>' +
       '<div class="mm-body">' +
-      '<div class="mm-seg" id="mm-seg"><button type="button" data-k="memo">提醒</button><button type="button" data-k="task">工作清單</button><button type="button" data-k="idea">靈感</button></div>' +
+      '<div class="mm-seg" id="mm-seg"><button type="button" data-k="memo">⏰ 提醒</button><button type="button" data-k="task">📋 工作清單</button><button type="button" data-k="idea">💡 靈感</button></div>' +
       '<textarea id="mm-text" placeholder=""></textarea>' +
       '<div class="mm-row mm-k-task"><label class="mm-chk"><input type="checkbox" id="mm-today"> 今天要做</label><span class="mm-lbl">截止日</span><input type="date" id="mm-deadline"><span class="mm-hint">選填</span></div>' +
       '<div class="mm-row mm-k-memo"><span class="mm-lbl">哪天</span>' +
@@ -1235,7 +1241,7 @@
       '<input type="date" id="mm-date"></div>' +
       '<div class="mm-row mm-k-memo"><span class="mm-lbl">幾點</span><input type="time" id="mm-time"><span class="mm-hint">不填＝當天一開系統就提醒</span></div>' +
       '<div class="mm-row mm-k-idea"><span class="mm-hint">只記下來，不會跳提醒；之後可在備忘錄頁「轉成工作」。</span></div>' +
-      '<div class="mm-row mm-k-must"><label class="mm-chk mm-must"><input type="checkbox" id="mm-must"> 必辦</label><span class="mm-hint">當天導覽列閃爍，按「已完成」才消失</span></div>' +
+      '<div class="mm-row mm-k-must"><label class="mm-chk mm-must"><input type="checkbox" id="mm-must"> 必辦</label><span class="mm-hint" id="mm-must-hint">當天導覽列閃爍，按「已完成」才消失</span></div>' +
       '</div>' +
       '<div class="mm-foot"><span class="mm-msg" id="mm-msg"></span><span class="mm-hint mm-key">Ctrl＋Enter 儲存</span><button type="button" class="mm-btn primary" id="mm-save">儲存</button></div>' +
       '<div class="mm-list-wrap"><div class="mm-list-head"><span id="mm-list-title"></span><a href="' + MEMO_PAGE + '" id="mm-list-count">全部看 →</a></div><div id="mm-list"><div class="mm-empty">讀取中…</div></div></div>' +
@@ -1269,6 +1275,10 @@
       ov.querySelectorAll('.mm-k-must').forEach(function (r) { r.style.display = kind === 'idea' ? 'none' : 'flex'; });
       ov.querySelector('#mm-text').placeholder = PH[kind];
       ov.querySelector('#lz-memo-box').setAttribute('data-kind', kind);
+      var pill = ov.querySelector('#mm-mode-pill');
+      if (pill) pill.textContent = KIND_ICON[kind];
+      var mh = ov.querySelector('#mm-must-hint');
+      if (mh) mh.textContent = MUST_HINT[kind] || '';
       if (cache) drawList();
     }
     ov.querySelectorAll('#mm-seg button').forEach(function (b) {
@@ -1277,7 +1287,13 @@
 
     // 下方清單：只列目前分頁（到期提醒／工作清單／靈感）的未完成項目；剛存好的那筆排最上面並標「已存到雲端」
     var cache = null, savedId = '';
+    var KIND_ICON = { memo: '⏰ 提醒', task: '📋 工作清單', idea: '💡 靈感' };
     var KIND_NAME = { memo: '提醒', task: '工作清單', idea: '靈感' };
+    var MUST_HINT = {
+      memo: '指定日期當天（若有設時間則到點時）導覽列閃爍，按「已完成」才消失',
+      task: '截止日當天起（未設截止日則勾「今天要做」當天）導覽列閃爍，按「已完成」才消失',
+      idea: ''
+    };
     var EMPTY = { memo: '沒有未完成的提醒', task: '工作清單是空的', idea: '還沒有靈感' };
     function sortKind(list) {
       var td = toISO(today0());
@@ -1295,7 +1311,7 @@
       all.forEach(function (m) { cnt[m.kind] = (cnt[m.kind] || 0) + 1; });
       ov.querySelectorAll('#mm-seg button').forEach(function (b) {
         var k = b.getAttribute('data-k');
-        b.innerHTML = KIND_NAME[k] + '<span class="mm-n">' + cnt[k] + '</span>';
+        b.innerHTML = KIND_ICON[k] + '<span class="mm-n">' + cnt[k] + '</span>';
       });
       var mine = sortKind(all.filter(function (m) { return m.kind === kind; }));
       var i = mine.findIndex(function (m) { return m.id === savedId; });
@@ -1496,7 +1512,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
-    version: '20261211d',
+    version: '20261212a',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,
