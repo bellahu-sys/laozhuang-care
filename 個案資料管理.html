@@ -2,547 +2,1850 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="UTF-8">
+  <meta name="lz-file" content="個案資料管理.html">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>個案資料管理（翻閱・新增・編輯・服務狀況） - 老庄社區照顧關懷據點</title>
+  <title>個案資料管理 ｜ 老庄社區照顧關懷據點</title>
   <script src="config.js"></script>
   <script src="cloud-store.js"></script>
-
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
-    :root { --primary: #2c5e4f; --border: #cbd5e1; --text: #1e293b; --bg: #e2e8f0; }
-    * { box-sizing: border-box; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
-    body { background-color: var(--bg); color: var(--text); margin: 0; line-height: 1.5; }
+    :root {
+      --primary: #2c5e4f;
+      --primary-dark: #1e4237;
+      --primary-soft: #eef5f2;
+      --primary-border: #c5dcd2;
+      --accent: #0f766e;
+      --bg: #e7edf2;
+      --surface: #ffffff;
+      --surface-muted: #f8fafc;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --text: #1e293b;
+      --text-soft: #475569;
+      --muted: #64748b;
+      --danger: #dc2626;
+      --blue: #0284c7;
+      --amber: #d97706;
+      --green: #15803d;
+    }
 
-    /* 仿 Access 表單翻頁控制列 */
-    .pager-bar {
-      position: sticky; top: var(--lz-nav-h, 0px); z-index: 100;
-      background: #f8fafc; border-bottom: 2px solid #94a3b8;
-      padding: 10px 15px; display: flex; justify-content: center; align-items: center;
-      flex-wrap: wrap; gap: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", "微軟正黑體", "PingFang TC", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+
+    /* ===== 主容器與標頭 ===== */
+    .page-shell {
+      max-width: 1460px;
+      margin: 18px auto 44px auto;
+      padding: 0 16px;
     }
-    .pager-btn {
-      background: white; border: 1px solid #94a3b8; color: #1e293b;
-      padding: 6px 12px; border-radius: 5px; font-weight: bold; cursor: pointer;
-      font-size: 0.95rem; min-width: auto;
+    .panel-card {
+      background: var(--surface);
+      border-radius: 14px;
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.08);
+      border: 1px solid #d5dfe8;
+      border-top: 5px solid var(--primary);
+      padding: 22px 24px 26px 24px;
     }
-    .pager-btn:hover:not(:disabled) { background: #e2e8f0; border-color: var(--primary); }
-    .pager-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid var(--primary);
+      margin-bottom: 16px;
+    }
+    .page-title-wrap { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    .page-header h1 { margin: 0; color: var(--primary); font-size: 1.45rem; letter-spacing: 0.03em; }
+    .page-sub { font-size: 0.9rem; color: var(--muted); }
+    .count-badge {
+      background: #dcfce7;
+      color: #166534;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      border: 1px solid #bbf7d0;
+    }
+
+    /* ===== 分頁模式切換 ===== */
+    .mode-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .mode-tabs {
+      display: inline-flex;
+      background: #edf2f6;
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .mode-tab {
+      padding: 8px 18px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-soft);
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    }
+    .mode-tab:hover { background: rgba(255, 255, 255, 0.7); color: var(--text); }
+    .mode-tab.active {
+      background: var(--primary);
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(44, 94, 79, 0.25);
+    }
+    .mode-tab.tab-new.active { background: var(--blue); box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25); }
+
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* ===== 通用按鈕 ===== */
+    button.btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 8px 14px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s, opacity 0.15s;
+      white-space: nowrap;
+    }
+    button.btn:hover:not(:disabled) { filter: brightness(0.95); }
+    button.btn:active:not(:disabled) { transform: translateY(1px); }
+    button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-amber { background: var(--amber); color: #fff; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-slate { background: #64748b; color: #fff; }
+    .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
+    .btn-outline:hover:not(:disabled) { background: #f1f5f9; border-color: var(--primary); }
+    .btn-sm { padding: 5px 10px; font-size: 0.85rem; border-radius: 6px; }
+
+    /* ===== 狀態快篩統計膠囊 ===== */
+    .summary-strip {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .stat-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .stat-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .stat-chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .stat-chip .stat-num {
+      background: rgba(15, 23, 42, 0.08);
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+    }
+    .stat-chip.active .stat-num { background: rgba(255, 255, 255, 0.25); color: #fff; }
+
+    /* ===== 搜尋與篩選列 ===== */
+    .filter-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      background: var(--surface-muted);
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .search-box {
+      position: relative;
+      flex: 1 1 280px;
+      min-width: 220px;
+    }
+    .search-box input {
+      width: 100%;
+      padding: 9px 34px 9px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 7px;
+      font-size: 0.95rem;
+      background: #fff;
+      min-height: 40px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .search-box input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(44, 94, 79, 0.14);
+    }
+    .search-clear {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 24px;
+      height: 24px;
+      border: none;
+      border-radius: 50%;
+      background: #e2e8f0;
+      color: #475569;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .search-clear:hover { background: #cbd5e1; color: #0f172a; }
+    .filter-bar select {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-size: 0.92rem;
+      background: #fff;
+      min-height: 40px;
+      cursor: pointer;
+    }
+
+    /* ===== 服務狀態彩色標籤 ===== */
+    .st-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.83rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .st-active { background: #dcfce7; color: #166534; }
+    .st-paused { background: #fef3c7; color: #92400e; }
+    .st-closed { background: #fee2e2; color: #991b1b; }
+    .st-none { background: #f1f5f9; color: #64748b; }
+
+    /* ===== 名冊表格（徹底解決姓名過擠與折行） ===== */
+    .table-wrapper {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+    }
+    table.case-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 1080px;
+    }
+    table.case-table th,
+    table.case-table td {
+      border-bottom: 1px solid var(--border-soft);
+      border-right: 1px solid var(--border-soft);
+      padding: 9px 8px;
+      text-align: left;
+      font-size: 0.92rem;
+      vertical-align: middle;
+    }
+    table.case-table th:last-child,
+    table.case-table td:last-child { border-right: none; }
+    table.case-table thead th {
+      background: #e6eef2;
+      color: #1e293b;
+      font-weight: 700;
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      border-bottom: 2px solid #cbd5e1;
+    }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { background: #dce6ec; }
+    .sort-mark { font-size: 0.78rem; color: var(--primary); margin-left: 3px; }
+
+    table.case-table tbody tr { transition: background 0.12s; }
+    table.case-table tbody tr:nth-child(even) { background: #fafcfd; }
+    table.case-table tbody tr:hover { background: #eef6f3; }
+
+    /* 各欄位寬度與不折行控制（姓名至少可單行容納 4～5 個中文字，且不需左右捲動） */
+    .col-num { width: 72px; min-width: 68px; white-space: nowrap; font-weight: 700; color: var(--primary-dark); }
+    .col-status { width: 112px; min-width: 104px; white-space: nowrap; }
+    .col-name {
+      width: 110px;
+      min-width: 104px;
+      white-space: nowrap;
+      font-weight: 700;
+      font-size: 0.96rem;
+    }
+    .name-link {
+      background: none;
+      border: none;
+      padding: 0;
+      color: var(--primary-dark);
+      font-weight: 700;
+      font-size: 0.96rem;
+      cursor: pointer;
+      text-align: left;
+      white-space: nowrap;
+      text-decoration: underline;
+      text-decoration-color: rgba(44, 94, 79, 0.3);
+      text-underline-offset: 3px;
+    }
+    .name-link:hover { color: var(--blue); text-decoration-color: var(--blue); }
+    .col-idnum { width: 106px; min-width: 100px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .col-gov { width: 102px; min-width: 96px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .col-gender { width: 50px; min-width: 46px; text-align: center !important; white-space: nowrap; }
+    .col-birth { width: 142px; min-width: 132px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .col-phone { width: 98px; min-width: 92px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .col-mobile { width: 108px; min-width: 100px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .col-addr { min-width: 170px; line-height: 1.45; }
+    .col-actions { width: 138px; min-width: 132px; white-space: nowrap; text-align: center !important; }
+    .col-actions .btn + .btn { margin-left: 4px; }
+
+    /* ===== 單筆資料卡（翻閱／編輯）控制列 ===== */
+    .card-toolbar {
+      position: sticky;
+      top: var(--lz-nav-h, 0px);
+      z-index: 90;
+      background: #f4f8f6;
+      border: 1.5px solid var(--primary-border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+    .card-toolbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pager-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
     .pager-select {
-      padding: 6px 10px; border: 1px solid var(--primary); border-radius: 5px;
-      font-size: 0.95rem; font-weight: bold; color: var(--primary); background: white;
-      min-height: 36px; width: auto;
+      padding: 7px 10px;
+      border: 1.5px solid var(--primary);
+      border-radius: 7px;
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--primary-dark);
+      background: #fff;
+      min-height: 38px;
+      max-width: 240px;
     }
-    .pager-info { font-weight: bold; font-size: 0.95rem; color: #334155; padding: 0 6px; }
-    .btn-new-page { background: #0284c7; color: white; border: none; }
-    .btn-new-page:hover { background: #0369a1 !important; }
+    .pager-info {
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: var(--text-soft);
+      padding: 0 6px;
+      white-space: nowrap;
+    }
 
-    /* 表單本體外框 */
-    .container {
-      max-width: 920px; margin: 20px auto 40px auto; background: #ffffff;
-      padding: 25px; border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
-      border-top: 6px solid var(--primary);
+    /* 單筆資料卡內建快速搜尋 */
+    .quick-find-wrap {
+      position: relative;
+      flex: 1 1 280px;
+      max-width: 440px;
     }
-    header { text-align: center; border-bottom: 2px solid var(--primary); padding-bottom: 15px; margin-bottom: 20px; }
-    header h1 { font-size: 1.45rem; color: var(--primary); margin: 0 0 10px 0; }
-    .top-meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 0.95rem; }
-    .mode-tag { background: #dcfce7; color: #166534; padding: 4px 12px; border-radius: 20px; font-weight: bold; font-size: 0.85rem; }
+    .quick-find-wrap input {
+      width: 100%;
+      padding: 8px 34px 8px 12px;
+      border: 1.5px solid var(--primary);
+      border-radius: 7px;
+      font-size: 0.94rem;
+      background: #fff;
+      min-height: 38px;
+    }
+    .quick-find-wrap input:focus {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(44, 94, 79, 0.16);
+    }
+    .quick-find-results {
+      display: none;
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      background: #fff;
+      border: 1.5px solid var(--primary);
+      border-radius: 9px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+      max-height: 320px;
+      overflow-y: auto;
+      z-index: 200;
+    }
+    .quick-find-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      border-bottom: 1px solid var(--border-soft);
+      background: #fff;
+      text-align: left;
+      cursor: pointer;
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+    .quick-find-item:last-child { border-bottom: none; }
+    .quick-find-item:hover,
+    .quick-find-item.is-active { background: var(--primary-soft); }
+    .quick-find-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .quick-find-num { font-weight: 700; color: var(--primary); min-width: 42px; }
+    .quick-find-name { font-weight: 700; }
+    .quick-find-meta { font-size: 0.82rem; color: var(--muted); }
+    .quick-find-empty { padding: 12px; text-align: center; color: var(--muted); font-size: 0.9rem; }
+
+    .scope-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 7px;
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      color: #92400e;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    /* ===== 單筆表單卡片 ===== */
+    .form-sheet {
+      max-width: 960px;
+      margin: 0 auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 26px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+    }
+    .sheet-header {
+      border-bottom: 2px solid var(--primary);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+    .sheet-header h2 {
+      text-align: center;
+      font-size: 1.38rem;
+      color: var(--primary);
+      margin: 0 0 14px 0;
+    }
+    .top-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.95rem;
+    }
+    .top-meta-left {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .mode-tag {
+      background: #dcfce7;
+      color: #166534;
+      padding: 5px 13px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.88rem;
+    }
     .mode-tag.new-mode { background: #dbeafe; color: #1e40af; }
-    .top-meta input { width: 90px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; }
+    .status-jump-btn {
+      border: none;
+      cursor: pointer;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.86rem;
+    }
+    .top-meta-fields {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .meta-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 700;
+      color: #334155;
+      white-space: nowrap;
+    }
+    /* 修正原本右上角輸入框被 100% 寬度覆蓋導致跑版的問題 */
+    .form-sheet .top-meta-fields input.meta-case-num { width: 105px; min-height: 36px; padding: 5px 9px; font-weight: 700; }
+    .form-sheet .top-meta-fields input.meta-small { width: 64px; min-height: 36px; padding: 5px 8px; text-align: center; }
+    .next-num-hint { font-size: 0.82rem; color: var(--blue); font-weight: 700; }
 
-    .form-section { border: 1px solid var(--border); border-radius: 6px; margin-bottom: 18px; overflow: hidden; }
-    .section-title { background-color: var(--primary); color: white; padding: 8px 12px; font-weight: bold; font-size: 1rem; display: flex; justify-content: space-between; align-items: center; }
+    .form-section { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 18px; overflow: hidden; }
+    .section-title {
+      background: var(--primary);
+      color: #fff;
+      padding: 8px 14px;
+      font-weight: 700;
+      font-size: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
     .form-row { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
     .form-row:last-child { border-bottom: none; }
-    .form-group { flex: 1 1 250px; padding: 12px; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+    .form-group {
+      flex: 1 1 220px;
+      padding: 12px;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
     .form-group:last-child { border-right: none; }
     .form-group.full-width { flex: 1 1 100%; }
-    label.field-label { font-weight: bold; margin-bottom: 6px; color: #334155; font-size: 0.95rem; }
-    input[type="text"], input[type="tel"], input[type="date"], input[type="number"], select, textarea {
-      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 5px; font-size: 1rem; min-height: 38px;
+    label.field-label { font-weight: 700; margin-bottom: 6px; color: #334155; font-size: 0.93rem; }
+    .form-sheet input[type="text"],
+    .form-sheet input[type="tel"],
+    .form-sheet input[type="date"],
+    .form-sheet input[type="number"],
+    .form-sheet select,
+    .form-sheet textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.98rem;
+      min-height: 38px;
+      background: #fff;
+    }
+    .form-sheet input:focus,
+    .form-sheet select:focus,
+    .form-sheet textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(44, 94, 79, 0.12);
     }
     .options-group { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 4px; }
     .option-item { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: 0.95rem; min-height: 34px; }
-    .option-item input[type="radio"], .option-item input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
-    .inline-input { width: 120px !important; min-height: 32px !important; padding: 4px 8px !important; font-size: 0.9rem !important; }
-    .inline-num { width: 65px !important; min-height: 32px !important; padding: 4px 6px !important; text-align: center; }
+    .option-item input[type="radio"],
+    .option-item input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
+    .form-sheet .inline-input { width: 130px !important; min-height: 32px !important; padding: 4px 8px !important; font-size: 0.9rem !important; }
+    .form-sheet .inline-num { width: 65px !important; min-height: 32px !important; padding: 4px 6px !important; text-align: center; }
 
-    .btn-area { display: flex; gap: 15px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
-    .btn-save { background-color: var(--primary); color: white; padding: 12px 32px; font-size: 1.05rem; font-weight: bold; border: none; border-radius: 6px; cursor: pointer; }
-    .btn-save:hover { background-color: #1e4237; }
-    .btn-save:disabled { background-color: #94a3b8; cursor: not-allowed; }
+    .btn-area {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      align-items: center;
+      margin-top: 20px;
+      flex-wrap: wrap;
+    }
+    .btn-save-lg { padding: 12px 30px; font-size: 1.02rem; }
 
-    /* =====================================================================
-       仿 Access 子表單區塊樣式 (case_service_status)
-       ===================================================================== */
+    /* ===== 子表單：個案服務狀況異動紀錄 ===== */
     .subform-section {
-      margin-top: 30px; border: 2px solid #0f766e; border-radius: 8px;
-      background: #f0fdfa; overflow: hidden;
+      margin-top: 26px;
+      border: 2px solid var(--accent);
+      border-radius: 10px;
+      background: #f0fdfa;
+      overflow: hidden;
     }
     .subform-header {
-      background: #0f766e; color: white; padding: 10px 15px;
-      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      background: var(--accent);
+      color: #fff;
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
     }
-    .subform-header h2 { margin: 0; font-size: 1.08rem; }
+    .subform-header h3 { margin: 0; font-size: 1.05rem; }
     .status-pill {
-      padding: 3px 12px; border-radius: 20px; font-size: 0.88rem; font-weight: bold; background: white; color: #0f766e;
+      padding: 4px 13px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      background: #fff;
+      color: var(--accent);
     }
     .status-pill.active { background: #dcfce7; color: #166534; }
     .status-pill.paused { background: #fef3c7; color: #92400e; }
     .status-pill.closed { background: #fee2e2; color: #991b1b; }
-
     .subform-body { padding: 15px; }
     .subform-add-bar {
-      display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;
-      background: white; padding: 12px; border-radius: 6px; border: 1px solid #99f6e4; margin-bottom: 15px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+      background: #fff;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #99f6e4;
+      margin-bottom: 14px;
     }
     .sub-field { display: flex; flex-direction: column; gap: 4px; }
-    .sub-field label { font-size: 0.85rem; font-weight: bold; color: #334155; }
-    .sub-field select, .sub-field input { min-height: 36px; padding: 5px 8px; font-size: 0.95rem; }
-    .btn-add-sub {
-      background: #0f766e; color: white; border: none; border-radius: 6px;
-      padding: 8px 16px; font-weight: bold; cursor: pointer; min-height: 36px;
+    .sub-field label { font-size: 0.85rem; font-weight: 700; color: #334155; }
+    .sub-field select,
+    .sub-field input {
+      min-height: 36px;
+      padding: 5px 8px;
+      font-size: 0.94rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
     }
-    .btn-add-sub:hover { background: #115e59; }
-    .sub-table { width: 100%; border-collapse: collapse; background: white; }
-    .sub-table th, .sub-table td { border: 1px solid #cbd5e1; padding: 8px 10px; font-size: 0.92rem; text-align: left; }
-    .sub-table th { background: #ccfbf1; color: #134e4a; }
-    .btn-del-sub { background: #ef4444; color: white; border: none; border-radius: 4px; padding: 3px 8px; font-size: 0.8rem; cursor: pointer; }
+    .sub-table { width: 100%; border-collapse: collapse; background: #fff; }
+    .sub-table th,
+    .sub-table td { border: 1px solid var(--border); padding: 8px 10px; font-size: 0.92rem; text-align: left; }
+    .sub-table th { background: #ccfbf1; color: #134e4a; white-space: nowrap; }
 
+    /* ===== Excel 批次匯入彈窗 ===== */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      z-index: 1000;
+      overflow-y: auto;
+      padding: 20px;
+    }
+    .modal-box {
+      max-width: 860px;
+      margin: 24px auto;
+      background: #fff;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.24);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid var(--primary);
+      padding-bottom: 10px;
+      margin-bottom: 15px;
+    }
+    .modal-header h2 { margin: 0; color: var(--primary); font-size: 1.25rem; }
+    .import-guide {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      padding: 12px 15px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+      color: #92400e;
+    }
+    .preview-box {
+      max-height: 300px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 12px;
+    }
+    .preview-box table { width: 100%; border-collapse: collapse; min-width: 680px; }
+    .preview-box th,
+    .preview-box td { border: 1px solid var(--border-soft); padding: 7px 9px; font-size: 0.9rem; text-align: left; }
+    .preview-box th { background: #e2e8f0; white-space: nowrap; }
+    .modal-footer { display: flex; justify-content: center; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+
+    /* ===== 操作提示條（Toast） ===== */
+    .toast-msg {
+      position: fixed;
+      right: 22px;
+      bottom: 24px;
+      z-index: 1200;
+      background: #1e293b;
+      color: #fff;
+      padding: 11px 18px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .toast-msg.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 768px) {
+      .page-shell { padding: 0 10px; margin-top: 12px; }
+      .panel-card { padding: 15px 14px 20px 14px; }
+      .form-sheet { padding: 16px 14px; }
+      .form-group { border-right: none; border-bottom: 1px solid var(--border); }
+      .form-group:last-child { border-bottom: none; }
+      .quick-find-wrap { max-width: 100%; }
+    }
   </style>
   <script src="nav.js" defer></script>
 </head>
 <body>
 
-<!-- 仿 Access 單一表單翻頁導覽列 -->
-<div class="pager-bar">
-  <button type="button" class="pager-btn" id="btnFirst" onclick="goToPage(0)" title="第一筆">|◀ 第一筆</button>
-  <button type="button" class="pager-btn" id="btnPrev" onclick="goToPage(currentIndex - 1)" title="上一筆 (鍵盤 ←)">◀ 上一頁</button>
-  
-  <select id="jumpSelect" class="pager-select" onchange="goToPage(parseInt(this.value, 10))">
-    <option value="">載入名單中...</option>
-  </select>
-  <span class="pager-info" id="pageIndicator">第 0 / 0 頁</span>
-
-  <button type="button" class="pager-btn" id="btnNext" onclick="goToPage(currentIndex + 1)" title="下一筆 (鍵盤 →)">下一頁 ▶</button>
-  <button type="button" class="pager-btn" id="btnLast" onclick="goToPage(allCases.length - 1)" title="最後一筆">最後一筆 ▶|</button>
-  <button type="button" class="pager-btn btn-new-page" onclick="switchToNewMode()">➕ 新增空白頁</button>
-</div>
-
-<div class="container">
-  <form id="bookForm">
-    <input type="hidden" id="record_id" name="id">
-    <header>
-      <h1>苗栗縣卓蘭鎮老庄社區照顧關懷據點個案基本資料表</h1>
-      <div class="top-meta">
-        <span id="modeBadge" class="mode-tag">📖 檢視／編輯模式</span>
-        <div>
-          <span>據點編號 *：<input type="text" name="case_number" placeholder="如: 001" required></span>
-          <span><input type="text" name="neighborhood" style="width: 50px;"> 鄰</span>
-          <span><input type="text" name="house_number" style="width: 60px;"> 號</span>
-        </div>
+<div class="page-shell">
+  <div class="panel-card">
+    <div class="page-header">
+      <div class="page-title-wrap">
+        <h1>個案資料管理</h1>
+        <span class="page-sub">名冊搜尋篩選・單筆資料卡翻閱・服務狀況異動・Excel 匯入匯出</span>
       </div>
-    </header>
+      <span class="count-badge" id="totalCount">讀取資料中...</span>
+    </div>
 
-    <div class="form-section">
-      <div class="section-title">一、基本資料與政府系統編號</div>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="field-label">姓名 *</label>
-          <input type="text" name="name" required>
-        </div>
-        <div class="form-group">
-          <label class="field-label">身分證字號</label>
-          <input type="text" name="id_number" placeholder="如：K123456789" style="text-transform: uppercase;">
-        </div>
-        <div class="form-group">
-          <label class="field-label">系統 ID（政府給個案的編號）</label>
-          <input type="text" name="gov_system_id" placeholder="請輸入政府系統編號">
-        </div>
+    <!-- 檢視模式切換列 -->
+    <div class="mode-bar">
+      <div class="mode-tabs" role="tablist" aria-label="檢視模式切換">
+        <button type="button" class="mode-tab active" id="tabList" role="tab" aria-selected="true" onclick="switchView('list')">📋 個案名冊總表</button>
+        <button type="button" class="mode-tab" id="tabCard" role="tab" aria-selected="false" onclick="switchView('card')">📖 單筆資料卡（翻閱／編輯）</button>
+        <button type="button" class="mode-tab tab-new" id="tabNew" role="tab" aria-selected="false" onclick="switchView('new')">➕ 新增個案</button>
       </div>
 
-      <div class="form-row">
-        <div class="form-group">
-          <label class="field-label">性別</label>
-          <div class="options-group">
-            <label class="option-item"><input type="radio" name="gender" value="男"> 男</label>
-            <label class="option-item"><input type="radio" name="gender" value="女"> 女</label>
-          </div>
-        </div>
-        <div class="form-group" style="flex: 2 1 400px;">
-          <label class="field-label">使用語言</label>
-          <div class="options-group">
-            <label class="option-item"><input type="checkbox" name="languages" value="國語"> 國語</label>
-            <label class="option-item"><input type="checkbox" name="languages" value="台語"> 台語</label>
-            <label class="option-item"><input type="checkbox" name="languages" value="客語"> 客語</label>
-            <label class="option-item"><input type="checkbox" name="languages" value="其它"> 其它 <input type="text" name="language_other" class="inline-input"></label>
-          </div>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group">
-          <label class="field-label">電話</label>
-          <input type="tel" name="phone" placeholder="室內電話">
-        </div>
-        <div class="form-group">
-          <label class="field-label">手機</label>
-          <input type="tel" name="mobile" placeholder="如：0912-345678">
-        </div>
-        <div class="form-group">
-          <label class="field-label">生日</label>
-          <input type="date" name="birth_date">
-        </div>
-        <div class="form-group">
-          <label class="field-label">信仰</label>
-          <input type="text" name="religion">
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group">
-          <label class="field-label">興趣專長</label>
-          <input type="text" name="interests">
-        </div>
-        <div class="form-group">
-          <label class="field-label">過去從事何職</label>
-          <input type="text" name="past_occupation">
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group full-width">
-          <label class="field-label">地址</label>
-          <input type="text" name="address" value="苗栗縣卓蘭鎮老庄里">
-        </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-amber" onclick="openImportModal()">📤 匯入 Excel</button>
+        <button type="button" class="btn btn-green" onclick="exportToExcel()">📥 匯出 Excel</button>
+        <button type="button" class="btn btn-slate" onclick="loadAllData(true)">🔄 重新整理</button>
       </div>
     </div>
 
-    <div class="form-section">
-      <div class="section-title">二、生活與福利狀況</div>
-      <div class="form-row">
-        <div class="form-group full-width">
-          <label class="field-label">住屋狀況</label>
-          <div class="options-group">
-            <label class="option-item"><input type="radio" name="housing" value="自有住宅"> 自有住宅</label>
-            <label class="option-item"><input type="radio" name="housing" value="租賃"> 租賃</label>
-            <label class="option-item"><input type="radio" name="housing" value="借住"> 借住</label>
-            <label class="option-item"><input type="radio" name="housing" value="臨時住屋"> 臨時住屋 <input type="text" name="housing_other" class="inline-input"></label>
-          </div>
-        </div>
+    <!-- ==================== 分頁一：個案名冊總表 ==================== -->
+    <section id="viewList">
+      <!-- 狀態快篩統計膠囊 -->
+      <div class="summary-strip" id="statusSummaryStrip">
+        <button type="button" class="stat-chip active" data-st="" onclick="quickFilterStatus('')">全部個案 <span class="stat-num" id="statAll">0</span></button>
+        <button type="button" class="stat-chip" data-st="服務中" onclick="quickFilterStatus('服務中')">🟢 服務中 <span class="stat-num" id="statActive">0</span></button>
+        <button type="button" class="stat-chip" data-st="暫停服務" onclick="quickFilterStatus('暫停服務')">🟡 暫停服務 <span class="stat-num" id="statPaused">0</span></button>
+        <button type="button" class="stat-chip" data-st="已結案" onclick="quickFilterStatus('已結案')">🔴 已結案 <span class="stat-num" id="statClosed">0</span></button>
+        <button type="button" class="stat-chip" data-st="未登錄" id="chipUnset" style="display:none;" onclick="quickFilterStatus('未登錄')">⚪ 未登錄 <span class="stat-num" id="statUnset">0</span></button>
       </div>
 
-      <div class="form-row">
-        <div class="form-group full-width">
-          <label class="field-label">身分別</label>
-          <div class="options-group">
-            <label class="option-item"><input type="checkbox" name="identity" value="低收入戶"> 低收入戶</label>
-            <label class="option-item"><input type="checkbox" name="identity" value="中低收入戶"> 中低收入戶</label>
-            <label class="option-item"><input type="checkbox" name="identity" value="一般戶老人"> 一般戶老人</label>
-            <label class="option-item"><input type="checkbox" name="identity" value="獨居老人"> 獨居老人</label>
-            <label class="option-item">
-              <input type="checkbox" name="identity" value="身心障礙者"> 身心障礙者
-              <select name="disability_level" style="width:105px; min-height:32px; padding:2px 6px;">
-                <option value="">選擇等級</option>
-                <option value="輕度">輕度</option>
-                <option value="中度">中度</option>
-                <option value="重度">重度</option>
-                <option value="極重度">極重度</option>
-              </select>
-            </label>
-            <label class="option-item"><input type="checkbox" name="identity" value="其他"> 其他 <input type="text" name="identity_other" class="inline-input"></label>
-          </div>
+      <!-- 搜尋與條件篩選列 -->
+      <div class="filter-bar">
+        <div class="search-box">
+          <input type="text" id="searchInput" placeholder="🔍 搜尋編號、姓名、身分證字號、政府系統 ID、電話、手機、地址或緊急聯絡人..." oninput="onSearchInput()">
+          <button type="button" class="search-clear" id="searchClearBtn" title="清除搜尋文字" onclick="clearSearchText()">✕</button>
         </div>
+
+        <select id="statusFilter" onchange="applyFilters()" aria-label="篩選服務狀況">
+          <option value="">全部服務狀況</option>
+          <option value="服務中">🟢 服務中</option>
+          <option value="暫停服務">🟡 暫停服務</option>
+          <option value="已結案">⚫🔴 已結案（含死亡／遷出）</option>
+          <option value="已結案-死亡">⚫ 已結案－死亡</option>
+          <option value="未登錄">⚪ 尚未登錄狀態</option>
+        </select>
+
+        <select id="genderFilter" onchange="applyFilters()" aria-label="篩選性別">
+          <option value="">全部性別</option>
+          <option value="男">男</option>
+          <option value="女">女</option>
+        </select>
+
+        <select id="identityFilter" onchange="applyFilters()" aria-label="篩選身分別">
+          <option value="">全部身分別</option>
+          <option value="低收入戶">低收入戶</option>
+          <option value="中低收入戶">中低收入戶</option>
+          <option value="一般戶老人">一般戶老人</option>
+          <option value="獨居老人">獨居老人</option>
+          <option value="身心障礙者">身心障礙者</option>
+        </select>
+
+        <button type="button" class="btn btn-outline" id="resetFilterBtn" style="display:none;" onclick="resetAllFilters()">✕ 清除條件</button>
+        <button type="button" class="btn btn-blue" onclick="switchView('new')">➕ 新增個案</button>
       </div>
 
-      <div class="form-row">
-        <div class="form-group full-width">
-          <label class="field-label">經濟來源</label>
-          <div class="options-group">
-            <label class="option-item"><input type="checkbox" name="income_source" value="無"> 無</label>
-            <label class="option-item"><input type="checkbox" name="income_source" value="子女奉養"> 子女奉養</label>
-            <label class="option-item"><input type="checkbox" name="income_source" value="政府補助"> 政府補助</label>
-            <label class="option-item"><input type="checkbox" name="income_source" value="其他"> 其他 <input type="text" name="income_other" class="inline-input"></label>
-          </div>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group full-width">
-          <label class="field-label">婚姻狀況</label>
-          <div class="options-group">
-            <label class="option-item"><input type="radio" name="marital_status" value="未婚"> 未婚</label>
-            <label class="option-item"><input type="radio" name="marital_status" value="已婚"> 已婚</label>
-            <label class="option-item"><input type="radio" name="marital_status" value="離婚"> 離婚</label>
-            <label class="option-item"><input type="radio" name="marital_status" value="喪偶"> 喪偶</label>
-            <label class="option-item"><input type="radio" name="marital_status" value="分居"> 分居</label>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="form-section">
-      <div class="section-title">三、健康與行動能力</div>
-      <div class="form-row">
-        <div class="form-group full-width">
-          <label class="field-label">身體狀況</label>
-          <div class="options-group">
-            <label class="option-item"><input type="checkbox" name="health" value="健康"> 健康</label>
-            <label class="option-item"><input type="checkbox" name="health" value="眼部疾病"> 眼部疾病</label>
-            <label class="option-item"><input type="checkbox" name="health" value="腎臟疾病"> 腎臟疾病</label>
-            <label class="option-item"><input type="checkbox" name="health" value="心臟病"> 心臟病</label>
-            <label class="option-item"><input type="checkbox" name="health" value="糖尿病"> 糖尿病</label>
-            <label class="option-item"><input type="checkbox" name="health" value="骨與關節疾病"> 骨與關節疾病</label>
-            <label class="option-item"><input type="checkbox" name="health" value="老化"> 老化</label>
-            <label class="option-item"><input type="checkbox" name="health" value="肝臟疾病"> 肝臟疾病</label>
-            <label class="option-item"><input type="checkbox" name="health" value="肺部疾病"> 肺部疾病</label>
-            <label class="option-item"><input type="checkbox" name="health" value="高血壓"> 高血壓</label>
-            <label class="option-item"><input type="checkbox" name="health" value="腸胃部"> 腸胃部</label>
-            <label class="option-item"><input type="checkbox" name="health" value="其他"> 其他 <input type="text" name="health_other" class="inline-input"></label>
-          </div>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group full-width">
-          <label class="field-label">活動型態</label>
-          <div class="options-group">
-            <label class="option-item"><input type="radio" name="mobility" value="完全自理"> 完全自理</label>
-            <label class="option-item"><input type="radio" name="mobility" value="部分自理"> 部分自理</label>
-            <label class="option-item"><input type="radio" name="mobility" value="完全無法自理"> 完全無法自理</label>
-          </div>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group full-width">
-          <label class="field-label">輔助器材</label>
-          <div class="options-group">
-            <label class="option-item"><input type="checkbox" name="assistive_devices" value="無"> 無</label>
-            <label class="option-item"><input type="checkbox" name="assistive_devices" value="助聽器"> 助聽器</label>
-            <label class="option-item"><input type="checkbox" name="assistive_devices" value="輪椅"> 輪椅</label>
-            <label class="option-item"><input type="checkbox" name="assistive_devices" value="助行器"> 助行器</label>
-            <label class="option-item"><input type="checkbox" name="assistive_devices" value="柺杖"> 柺杖</label>
-            <label class="option-item"><input type="checkbox" name="assistive_devices" value="其他"> 其他 <input type="text" name="assistive_other" class="inline-input"></label>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="form-section">
-      <div class="section-title">四、緊急聯絡與家庭狀況</div>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="field-label">聯絡人</label>
-          <input type="text" name="contact_person">
-        </div>
-        <div class="form-group">
-          <label class="field-label">關係</label>
-          <input type="text" name="contact_relation">
-        </div>
-        <div class="form-group">
-          <label class="field-label">聯絡電話</label>
-          <input type="tel" name="contact_phone">
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group full-width">
-          <label class="field-label">家庭狀況</label>
-          <div class="options-group">
-            <label class="option-item"><input type="checkbox" name="family_status" value="夫妻同住"> 夫妻同住</label>
-            <label class="option-item"><input type="checkbox" name="family_status" value="女兒"> 女兒 <input type="number" name="daughters_count" class="inline-num" min="0"> 人</label>
-            <label class="option-item"><input type="checkbox" name="family_status" value="兒子"> 兒子 <input type="number" name="sons_count" class="inline-num" min="0"> 人</label>
-            <label class="option-item"><input type="checkbox" name="family_status" value="子女居住外地"> 子女居住外地</label>
-            <label class="option-item"><input type="checkbox" name="family_status" value="獨居"> 獨居</label>
-            <label class="option-item"><input type="checkbox" name="family_status" value="其他共同居住"> 其他同住 <input type="number" name="other_cohabitants_count" class="inline-num" min="0"> 人，關係：<input type="text" name="other_cohabitants_relation" class="inline-input"></label>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="form-section">
-      <div class="section-title">五、需求評估與訪視紀錄</div>
-      <div class="form-row">
-        <div class="form-group" style="flex: 1 1 55%;">
-          <label class="field-label">個案主觀問題陳述</label>
-          <textarea name="subjective_statement" rows="3"></textarea>
-        </div>
-        <div class="form-group" style="flex: 1 1 45%;">
-          <label class="field-label">希望提供的服務</label>
-          <div class="options-group" style="flex-direction: column; align-items: flex-start; gap: 4px;">
-            <label class="option-item"><input type="checkbox" name="desired_services" value="關懷問安"> 關懷問安</label>
-            <label class="option-item"><input type="checkbox" name="desired_services" value="電話問安"> 電話問安</label>
-            <label class="option-item"><input type="checkbox" name="desired_services" value="餐飲服務"> 餐飲服務</label>
-            <label class="option-item"><input type="checkbox" name="desired_services" value="健康促進活動"> 健康促進活動</label>
-            <label class="option-item"><input type="checkbox" name="desired_services" value="其他"> 其他 <input type="text" name="desired_services_other" class="inline-input"></label>
-          </div>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group full-width">
-          <label class="field-label">補充陳述（訪視員）</label>
-          <textarea name="visitor_notes" rows="2"></textarea>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group">
-          <label class="field-label">填表人</label>
-          <input type="text" name="filler">
-        </div>
-        <div class="form-group">
-          <label class="field-label">單位主管</label>
-          <input type="text" name="supervisor">
-        </div>
-        <div class="form-group">
-          <label class="field-label">填表日期</label>
-          <input type="date" name="record_date">
-        </div>
-      </div>
-    </div>
-
-    <div class="btn-area">
-      <button type="submit" id="saveBtn" class="btn-save">💾 儲存本頁基本資料至雲端</button>
-    </div>
-  </form>
-
-  <!-- =====================================================================
-       仿 Access 子表單：個案服務狀況異動紀錄 (case_service_status)
-       ===================================================================== -->
-  <div class="subform-section" id="subformContainer">
-    <div class="subform-header">
-      <h2>📌 子表單｜個案目前服務狀況與異動紀錄</h2>
-      <span class="status-pill" id="latestStatusPill">目前狀態：讀取中...</span>
-    </div>
-
-    <div class="subform-body">
-      <div id="subformNewHint" style="display:none; color:#0f766e; font-weight:bold; padding:10px;">
-        ℹ️ 請先儲存上方「新增個案基本資料」後，即可在此登錄該個案的服務狀況紀錄。
-      </div>
-
-      <div id="subformInteractiveArea">
-        <!-- 新增一筆服務狀態變更列 -->
-        <div class="subform-add-bar">
-          <div class="sub-field" style="flex: 1 1 160px;">
-            <label>服務狀態 *</label>
-            <select id="sub_status">
-              <option value="服務中">🟢 服務中</option>
-              <option value="暫停服務">🟡 暫停服務（住院/外出）</option>
-              <option value="已結案-死亡">⚫ 已結案－死亡</option>
-              <option value="已結案-遷出">🔴 已結案－遷出</option>
-              <option value="已結案-轉機構">🔴 已結案－轉入長照機構</option>
-              <option value="已結案-其他">🔴 已結案－其他原因</option>
-            </select>
-          </div>
-          <div class="sub-field" style="flex: 1 1 140px;">
-            <label>異動／生效日期 *</label>
-            <input type="date" id="sub_date">
-          </div>
-          <div class="sub-field" style="flex: 2 1 220px;">
-            <label>異動原因／備註說明</label>
-            <input type="text" id="sub_reason" placeholder="例如：住院暫停、往生結案日期等">
-          </div>
-          <div class="sub-field" style="flex: 1 1 110px;">
-            <label>登記人員</label>
-            <input type="text" id="sub_recorder" placeholder="姓名">
-          </div>
-          <button type="button" class="btn-add-sub" onclick="addServiceStatusRecord()">➕ 新增狀態紀錄</button>
-        </div>
-
-        <!-- 該個案的歷次服務狀況明細表 -->
-        <table class="sub-table">
+      <!-- 名冊表格 -->
+      <div class="table-wrapper">
+        <table class="case-table">
           <thead>
             <tr>
-              <th style="width: 130px;">異動／生效日期</th>
-              <th style="width: 170px;">服務狀況</th>
-              <th>原因／備註說明</th>
-              <th style="width: 100px;">登記人員</th>
-              <th style="width: 70px; text-align:center;">刪除</th>
+              <th class="col-num sortable" onclick="toggleSort('case_number')">據點編號<span class="sort-mark" id="sort_case_number">▲</span></th>
+              <th class="col-status sortable" onclick="toggleSort('status')">服務狀況<span class="sort-mark" id="sort_status"></span></th>
+              <th class="col-name sortable" onclick="toggleSort('name')">姓名<span class="sort-mark" id="sort_name"></span></th>
+              <th class="col-idnum">身分證字號</th>
+              <th class="col-gov">政府系統 ID</th>
+              <th class="col-gender">性別</th>
+              <th class="col-birth sortable" onclick="toggleSort('birth_date')">生日／年齡<span class="sort-mark" id="sort_birth_date"></span></th>
+              <th class="col-phone">電話</th>
+              <th class="col-mobile">手機</th>
+              <th class="col-addr">地址</th>
+              <th class="col-actions">操作</th>
             </tr>
           </thead>
-          <tbody id="subformTableBody">
-            <tr><td colspan="5" style="text-align:center;">載入服務狀況中...</td></tr>
+          <tbody id="caseTableBody">
+            <tr><td colspan="11" style="text-align:center; padding:28px; color:#64748b;">載入雲端資料庫中...</td></tr>
           </tbody>
         </table>
       </div>
+    </section>
+
+    <!-- ==================== 分頁二與三：單筆資料卡（翻閱／編輯／新增） ==================== -->
+    <section id="viewCard" style="display:none;">
+      <!-- 翻頁與快速找人控制列 -->
+      <div class="card-toolbar">
+        <div class="card-toolbar-row">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="switchView('list')">← 返回名冊總表</button>
+            <div class="quick-find-wrap">
+              <input type="text" id="cardQuickSearch" placeholder="🔍 快速找人（輸入姓名、編號、電話、身分證字號或地址）..." oninput="renderQuickFind()" onfocus="renderQuickFind()" onkeydown="handleQuickFindKey(event)" autocomplete="off">
+              <button type="button" class="search-clear" id="cardQuickClear" title="清除搜尋" onclick="clearQuickFind()">✕</button>
+              <div class="quick-find-results" id="quickFindResults"></div>
+            </div>
+          </div>
+
+          <div class="pager-controls">
+            <button type="button" class="btn btn-outline btn-sm" id="btnFirst" onclick="goToPage(0)" title="第一筆">|◀ 第一筆</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnPrev" onclick="goToPage(currentIndex - 1)" title="上一筆（鍵盤 ←）">◀ 上一頁</button>
+            <select id="jumpSelect" class="pager-select" onchange="goToPage(parseInt(this.value, 10))" aria-label="選擇個案"></select>
+            <span class="pager-info" id="pageIndicator">第 0 / 0 頁</span>
+            <button type="button" class="btn btn-outline btn-sm" id="btnNext" onclick="goToPage(currentIndex + 1)" title="下一筆（鍵盤 →）">下一頁 ▶</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnLast" onclick="goToPage(getBrowseList().length - 1)" title="最後一筆">最後一筆 ▶|</button>
+            <button type="button" class="btn btn-blue btn-sm" onclick="switchToNewMode()">➕ 新增空白頁</button>
+          </div>
+        </div>
+
+        <div class="scope-banner" id="scopeBanner">
+          <span id="scopeBannerText"></span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="browseAllCases()">切換為翻閱全部名單</button>
+        </div>
+      </div>
+
+      <!-- 單筆個案資料表單 -->
+      <div class="form-sheet">
+        <form id="bookForm">
+          <input type="hidden" id="record_id" name="id">
+
+          <div class="sheet-header">
+            <h2>苗栗縣卓蘭鎮老庄社區照顧關懷據點個案基本資料表</h2>
+            <div class="top-meta">
+              <div class="top-meta-left">
+                <span id="modeBadge" class="mode-tag">📖 檢視／編輯模式</span>
+                <button type="button" id="topStatusBtn" class="status-jump-btn st-none" onclick="scrollToSubform()" title="點此跳到下方服務狀況異動紀錄">狀態：讀取中</button>
+              </div>
+              <div class="top-meta-fields">
+                <span class="meta-inline">
+                  據點編號 *：
+                  <input type="text" name="case_number" class="meta-case-num" placeholder="如：001" required>
+                </span>
+                <span class="next-num-hint" id="nextNumHint" style="display:none;"></span>
+                <span class="meta-inline">
+                  <input type="text" name="neighborhood" class="meta-small" placeholder="鄰"> 鄰
+                </span>
+                <span class="meta-inline">
+                  <input type="text" name="house_number" class="meta-small" placeholder="號"> 號
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="section-title">一、基本資料與政府系統編號</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="field-label">姓名 *</label>
+                <input type="text" name="name" required>
+              </div>
+              <div class="form-group">
+                <label class="field-label">身分證字號</label>
+                <input type="text" name="id_number" placeholder="如：K123456789" style="text-transform: uppercase;">
+              </div>
+              <div class="form-group">
+                <label class="field-label">系統 ID（政府給個案的編號）</label>
+                <input type="text" name="gov_system_id" placeholder="請輸入政府系統編號">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="field-label">性別</label>
+                <div class="options-group">
+                  <label class="option-item"><input type="radio" name="gender" value="男"> 男</label>
+                  <label class="option-item"><input type="radio" name="gender" value="女"> 女</label>
+                </div>
+              </div>
+              <div class="form-group" style="flex: 2 1 400px;">
+                <label class="field-label">使用語言</label>
+                <div class="options-group">
+                  <label class="option-item"><input type="checkbox" name="languages" value="國語"> 國語</label>
+                  <label class="option-item"><input type="checkbox" name="languages" value="台語"> 台語</label>
+                  <label class="option-item"><input type="checkbox" name="languages" value="客語"> 客語</label>
+                  <label class="option-item"><input type="checkbox" name="languages" value="其它"> 其它 <input type="text" name="language_other" class="inline-input"></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="field-label">電話</label>
+                <input type="tel" name="phone" placeholder="室內電話">
+              </div>
+              <div class="form-group">
+                <label class="field-label">手機</label>
+                <input type="tel" name="mobile" placeholder="如：0912-345678">
+              </div>
+              <div class="form-group">
+                <label class="field-label">生日</label>
+                <input type="date" name="birth_date">
+              </div>
+              <div class="form-group">
+                <label class="field-label">信仰</label>
+                <input type="text" name="religion">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="field-label">興趣專長</label>
+                <input type="text" name="interests">
+              </div>
+              <div class="form-group">
+                <label class="field-label">過去從事何職</label>
+                <input type="text" name="past_occupation">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group full-width">
+                <label class="field-label">地址</label>
+                <input type="text" name="address" value="苗栗縣卓蘭鎮老庄里">
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="section-title">二、生活與福利狀況</div>
+            <div class="form-row">
+              <div class="form-group full-width">
+                <label class="field-label">住屋狀況</label>
+                <div class="options-group">
+                  <label class="option-item"><input type="radio" name="housing" value="自有住宅"> 自有住宅</label>
+                  <label class="option-item"><input type="radio" name="housing" value="租賃"> 租賃</label>
+                  <label class="option-item"><input type="radio" name="housing" value="借住"> 借住</label>
+                  <label class="option-item"><input type="radio" name="housing" value="臨時住屋"> 臨時住屋 <input type="text" name="housing_other" class="inline-input"></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group full-width">
+                <label class="field-label">身分別</label>
+                <div class="options-group">
+                  <label class="option-item"><input type="checkbox" name="identity" value="低收入戶"> 低收入戶</label>
+                  <label class="option-item"><input type="checkbox" name="identity" value="中低收入戶"> 中低收入戶</label>
+                  <label class="option-item"><input type="checkbox" name="identity" value="一般戶老人"> 一般戶老人</label>
+                  <label class="option-item"><input type="checkbox" name="identity" value="獨居老人"> 獨居老人</label>
+                  <label class="option-item">
+                    <input type="checkbox" name="identity" value="身心障礙者"> 身心障礙者
+                    <select name="disability_level" style="width:105px; min-height:32px; padding:2px 6px;">
+                      <option value="">選擇等級</option>
+                      <option value="輕度">輕度</option>
+                      <option value="中度">中度</option>
+                      <option value="重度">重度</option>
+                      <option value="極重度">極重度</option>
+                    </select>
+                  </label>
+                  <label class="option-item"><input type="checkbox" name="identity" value="其他"> 其他 <input type="text" name="identity_other" class="inline-input"></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group full-width">
+                <label class="field-label">經濟來源</label>
+                <div class="options-group">
+                  <label class="option-item"><input type="checkbox" name="income_source" value="無"> 無</label>
+                  <label class="option-item"><input type="checkbox" name="income_source" value="子女奉養"> 子女奉養</label>
+                  <label class="option-item"><input type="checkbox" name="income_source" value="政府補助"> 政府補助</label>
+                  <label class="option-item"><input type="checkbox" name="income_source" value="其他"> 其他 <input type="text" name="income_other" class="inline-input"></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group full-width">
+                <label class="field-label">婚姻狀況</label>
+                <div class="options-group">
+                  <label class="option-item"><input type="radio" name="marital_status" value="未婚"> 未婚</label>
+                  <label class="option-item"><input type="radio" name="marital_status" value="已婚"> 已婚</label>
+                  <label class="option-item"><input type="radio" name="marital_status" value="離婚"> 離婚</label>
+                  <label class="option-item"><input type="radio" name="marital_status" value="喪偶"> 喪偶</label>
+                  <label class="option-item"><input type="radio" name="marital_status" value="分居"> 分居</label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="section-title">三、健康與行動能力</div>
+            <div class="form-row">
+              <div class="form-group full-width">
+                <label class="field-label">身體狀況</label>
+                <div class="options-group">
+                  <label class="option-item"><input type="checkbox" name="health" value="健康"> 健康</label>
+                  <label class="option-item"><input type="checkbox" name="health" value="眼部疾病"> 眼部疾病</label>
+                  <label class="option-item"><input type="checkbox" name="health" value="腎臟疾病"> 腎臟疾病</label>
+                  <label class="option-item"><input type="checkbox" name="health" value="心臟病"> 心臟病</label>
+                  <label class="option-item"><input type="checkbox" name="health" value="糖尿病"> 糖尿病</label>
+                  <label class="option-item"><input type="checkbox" name="health" value="骨與關節疾病"> 骨與關節疾病</label>
+                  <label class="option-item"><input type="checkbox" name="health" value="老化"> 老化</label>
+                  <label class="option-item"><input type="checkbox" name="health" value="肝臟疾病"> 肝臟疾病</label>
+                  <label class="option-item"><input type="checkbox" name="health" value="肺部疾病"> 肺部疾病</label>
+                  <label class="option-item"><input type="checkbox" name="health" value="高血壓"> 高血壓</label>
+                  <label class="option-item"><input type="checkbox" name="health" value="腸胃部"> 腸胃部</label>
+                  <label class="option-item"><input type="checkbox" name="health" value="其他"> 其他 <input type="text" name="health_other" class="inline-input"></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group full-width">
+                <label class="field-label">活動型態</label>
+                <div class="options-group">
+                  <label class="option-item"><input type="radio" name="mobility" value="完全自理"> 完全自理</label>
+                  <label class="option-item"><input type="radio" name="mobility" value="部分自理"> 部分自理</label>
+                  <label class="option-item"><input type="radio" name="mobility" value="完全無法自理"> 完全無法自理</label>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group full-width">
+                <label class="field-label">輔助器材</label>
+                <div class="options-group">
+                  <label class="option-item"><input type="checkbox" name="assistive_devices" value="無"> 無</label>
+                  <label class="option-item"><input type="checkbox" name="assistive_devices" value="助聽器"> 助聽器</label>
+                  <label class="option-item"><input type="checkbox" name="assistive_devices" value="輪椅"> 輪椅</label>
+                  <label class="option-item"><input type="checkbox" name="assistive_devices" value="助行器"> 助行器</label>
+                  <label class="option-item"><input type="checkbox" name="assistive_devices" value="柺杖"> 柺杖</label>
+                  <label class="option-item"><input type="checkbox" name="assistive_devices" value="其他"> 其他 <input type="text" name="assistive_other" class="inline-input"></label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="section-title">四、緊急聯絡與家庭狀況</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="field-label">聯絡人</label>
+                <input type="text" name="contact_person">
+              </div>
+              <div class="form-group">
+                <label class="field-label">關係</label>
+                <input type="text" name="contact_relation">
+              </div>
+              <div class="form-group">
+                <label class="field-label">聯絡電話</label>
+                <input type="tel" name="contact_phone">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group full-width">
+                <label class="field-label">家庭狀況</label>
+                <div class="options-group">
+                  <label class="option-item"><input type="checkbox" name="family_status" value="夫妻同住"> 夫妻同住</label>
+                  <label class="option-item"><input type="checkbox" name="family_status" value="女兒"> 女兒 <input type="number" name="daughters_count" class="inline-num" min="0"> 人</label>
+                  <label class="option-item"><input type="checkbox" name="family_status" value="兒子"> 兒子 <input type="number" name="sons_count" class="inline-num" min="0"> 人</label>
+                  <label class="option-item"><input type="checkbox" name="family_status" value="子女居住外地"> 子女居住外地</label>
+                  <label class="option-item"><input type="checkbox" name="family_status" value="獨居"> 獨居</label>
+                  <label class="option-item"><input type="checkbox" name="family_status" value="其他共同居住"> 其他同住 <input type="number" name="other_cohabitants_count" class="inline-num" min="0"> 人，關係：<input type="text" name="other_cohabitants_relation" class="inline-input"></label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="section-title">五、需求評估與訪視紀錄</div>
+            <div class="form-row">
+              <div class="form-group" style="flex: 1 1 55%;">
+                <label class="field-label">個案主觀問題陳述</label>
+                <textarea name="subjective_statement" rows="3"></textarea>
+              </div>
+              <div class="form-group" style="flex: 1 1 45%;">
+                <label class="field-label">希望提供的服務</label>
+                <div class="options-group" style="flex-direction: column; align-items: flex-start; gap: 4px;">
+                  <label class="option-item"><input type="checkbox" name="desired_services" value="關懷問安"> 關懷問安</label>
+                  <label class="option-item"><input type="checkbox" name="desired_services" value="電話問安"> 電話問安</label>
+                  <label class="option-item"><input type="checkbox" name="desired_services" value="餐飲服務"> 餐飲服務</label>
+                  <label class="option-item"><input type="checkbox" name="desired_services" value="健康促進活動"> 健康促進活動</label>
+                  <label class="option-item"><input type="checkbox" name="desired_services" value="其他"> 其他 <input type="text" name="desired_services_other" class="inline-input"></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group full-width">
+                <label class="field-label">補充陳述（訪視員）</label>
+                <textarea name="visitor_notes" rows="2"></textarea>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="field-label">填表人</label>
+                <input type="text" name="filler">
+              </div>
+              <div class="form-group">
+                <label class="field-label">單位主管</label>
+                <input type="text" name="supervisor">
+              </div>
+              <div class="form-group">
+                <label class="field-label">填表日期</label>
+                <input type="date" name="record_date">
+              </div>
+            </div>
+          </div>
+
+          <div class="btn-area">
+            <button type="submit" id="saveBtn" class="btn btn-primary btn-save-lg">💾 儲存本頁基本資料至雲端</button>
+            <button type="button" id="cardDeleteBtn" class="btn btn-danger" onclick="deleteCurrentCardCase()">🗑️ 刪除此個案</button>
+          </div>
+        </form>
+
+        <!-- 子表單：個案服務狀況異動紀錄 -->
+        <div class="subform-section" id="subformContainer">
+          <div class="subform-header">
+            <h3>📌 個案目前服務狀況與異動紀錄</h3>
+            <span class="status-pill" id="latestStatusPill">目前狀態：讀取中...</span>
+          </div>
+
+          <div class="subform-body">
+            <div id="subformNewHint" style="display:none; color:#0f766e; font-weight:bold; padding:10px;">
+              ℹ️ 請先儲存上方「新增個案基本資料」後，系統會自動建立「服務中」初始狀態，屆時即可在此新增後續異動紀錄。
+            </div>
+
+            <div id="subformInteractiveArea">
+              <div class="subform-add-bar">
+                <div class="sub-field" style="flex: 1 1 170px;">
+                  <label>服務狀態 *</label>
+                  <select id="sub_status">
+                    <option value="服務中">🟢 服務中</option>
+                    <option value="暫停服務">🟡 暫停服務（住院／外出）</option>
+                    <option value="已結案-死亡">⚫ 已結案－死亡</option>
+                    <option value="已結案-遷出">🔴 已結案－遷出</option>
+                    <option value="已結案-轉機構">🔴 已結案－轉入長照機構</option>
+                    <option value="已結案-其他">🔴 已結案－其他原因</option>
+                  </select>
+                </div>
+                <div class="sub-field" style="flex: 1 1 140px;">
+                  <label>異動／生效日期 *</label>
+                  <input type="date" id="sub_date">
+                </div>
+                <div class="sub-field" style="flex: 2 1 220px;">
+                  <label>異動原因／備註說明</label>
+                  <input type="text" id="sub_reason" placeholder="例如：住院暫停、往生結案日期等">
+                </div>
+                <div class="sub-field" style="flex: 1 1 110px;">
+                  <label>登記人員</label>
+                  <input type="text" id="sub_recorder" placeholder="姓名">
+                </div>
+                <button type="button" class="btn btn-primary" style="background:#0f766e;" onclick="addServiceStatusRecord()">➕ 新增狀態紀錄</button>
+              </div>
+
+              <div style="overflow-x:auto;">
+                <table class="sub-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 130px;">異動／生效日期</th>
+                      <th style="width: 170px;">服務狀況</th>
+                      <th>原因／備註說明</th>
+                      <th style="width: 100px;">登記人員</th>
+                      <th style="width: 74px; text-align:center;">刪除</th>
+                    </tr>
+                  </thead>
+                  <tbody id="subformTableBody">
+                    <tr><td colspan="5" style="text-align:center;">載入服務狀況中...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- 彈出式「上傳 Excel 批次匯入」視窗 -->
+<div class="modal-overlay" id="importModal" onclick="if(event.target===this) closeImportModal()">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h2>📤 上傳 Excel 批次匯入個案資料</h2>
+      <button type="button" class="btn btn-outline btn-sm" onclick="closeImportModal()">✕ 關閉</button>
+    </div>
+
+    <div class="import-guide">
+      <strong>💡 支援欄位說明：</strong><br>
+      系統會自動對應標題：<strong>編號（或個案編號／據點編號）、鄰-號（或鄰別／門牌）、姓名（必填）、身分證號（或身分證字號）、系統 ID（或政府系統 ID）、性別、生日、電話、手機、住址（或地址）、身分別</strong>。<br>
+      匯入新個案時，系統也會自動為其建立一筆「服務中」的初始狀態紀錄。
+    </div>
+
+    <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px;">
+      <input type="file" id="excelFileInput" accept=".xlsx, .xls, .csv" onchange="handleExcelFile(event)">
+      <label style="font-size: 0.92rem; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+        <input type="checkbox" id="skipDuplicateCheck" checked> 自動略過雲端已存在的相同「據點編號」
+      </label>
+    </div>
+
+    <div id="importPreviewArea" style="display: none;">
+      <div style="font-weight: bold; color: var(--primary); margin-top: 10px;" id="previewSummary"></div>
+      <div class="preview-box">
+        <table>
+          <thead>
+            <tr>
+              <th>據點編號</th>
+              <th style="min-width:104px;">姓名</th>
+              <th>身分證字號</th>
+              <th>政府系統 ID</th>
+              <th>電話</th>
+              <th>地址</th>
+            </tr>
+          </thead>
+          <tbody id="previewTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" id="confirmImportBtn" class="btn btn-primary" onclick="executeBatchImport()" disabled>🚀 確認匯入雲端資料庫</button>
+      <button type="button" class="btn btn-outline" onclick="closeImportModal()">取消</button>
     </div>
   </div>
 </div>
 
+<div class="toast-msg" id="toastMsg"></div>
+
 <script>
-  if (sessionStorage.getItem('care_auth') !== 'true') {
+  // 通行密碼驗證（同時相容 sessionStorage 與 localStorage）
+  if (typeof STATION_PASSCODE !== 'undefined' &&
+      sessionStorage.getItem('care_auth') !== 'true' &&
+      localStorage.getItem('care_auth') !== 'true') {
     const input = prompt('🔒 請輸入老庄據點系統通行密碼：');
     if (input === STATION_PASSCODE) {
       sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
     } else {
       document.body.innerHTML = '<div style="text-align:center;margin-top:80px;font-family:sans-serif;"><h2>⛔ 密碼錯誤，無法存取系統</h2><button onclick="location.reload()" style="padding:10px 20px;font-size:1rem;">重新輸入</button></div>';
     }
   }
 
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
   let allCases = [];
+  let filteredCases = [];
+  let latestStatusMap = {}; // case_id -> latest status string
+  let parsedImportRows = [];
+
+  let currentView = 'list'; // 'list' | 'card' | 'new'
+  let browseFilteredOnly = false;
   let currentIndex = 0;
+  let currentCaseId = null;
   let isNewMode = false;
+  let formDirty = false;
+  let sortKey = 'case_number';
+  let sortAsc = true;
+  let quickFindActiveIdx = -1;
+  let quickFindMatches = [];
 
   document.getElementById('sub_date').valueAsDate = new Date();
 
-  async function initBook(targetId = null) {
-    const { data, error } = await supabaseClient
-      .from('cases')
-      .select('*')
-      .order('case_number', { ascending: true });
+  // ===== 工具函式 =====
+  function escapeHtml(str) {
+    return String(str == null ? '' : str).replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+  }
 
-    if (error) {
-      alert('❌ 讀取資料庫失敗：' + error.message);
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toastMsg');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  function calculateAge(birthDateStr) {
+    if (!birthDateStr) return '';
+    const birth = new Date(birthDateStr);
+    if (isNaN(birth.getTime())) return '';
+    const today = new Date();
+    let age = today.getFullYear() - birth.getFullYear();
+    const m = today.getMonth() - birth.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+    return age >= 0 ? `（${age} 歲）` : '';
+  }
+
+  // 顯示完整地址，若地址欄本身已包含相同的鄰／號則不重複附加
+  function formatFullAddress(c) {
+    let addr = String(c.address || '').trim();
+    const neighRaw = String(c.neighborhood || '').trim();
+    const houseRaw = String(c.house_number || '').trim();
+    const neighNum = neighRaw.replace(/^0+/, '');
+    const houseNum = houseRaw.replace(/^0+/, '');
+    const neigh = neighRaw ? `${neighRaw}鄰` : '';
+    const house = houseRaw ? `${houseRaw}號` : '';
+
+    if (neigh || house) {
+      const hasNeigh = neighNum && (addr.includes(`${neighRaw}鄰`) || addr.includes(`${neighNum}鄰`));
+      const hasHouse = houseNum && (addr.includes(`${houseRaw}號`) || addr.includes(`${houseNum}號`));
+      if (hasNeigh && hasHouse) {
+        return addr;
+      }
+      if (!hasNeigh && !hasHouse) {
+        return `${addr} ${neigh}${house}`.trim();
+      }
+      if (!hasNeigh && neigh) {
+        return `${addr} ${neigh}${hasHouse ? '' : house}`.trim();
+      }
+      if (!hasHouse && house) {
+        return `${addr} ${house}`.trim();
+      }
+    }
+    return addr;
+  }
+
+  function statusDot(status) {
+    if (!status) return '⚪';
+    if (status === '服務中') return '🟢';
+    if (status.includes('暫停')) return '🟡';
+    if (status.includes('死亡')) return '⚫';
+    return '🔴';
+  }
+
+  function renderStatusBadge(status) {
+    if (!status) return '<span class="st-badge st-none">未登錄</span>';
+    if (status === '服務中') return `<span class="st-badge st-active">🟢 ${escapeHtml(status)}</span>`;
+    if (status.includes('暫停')) return `<span class="st-badge st-paused">🟡 ${escapeHtml(status)}</span>`;
+    if (status.includes('死亡')) return `<span class="st-badge st-closed">⚫ ${escapeHtml(status)}</span>`;
+    return `<span class="st-badge st-closed">🔴 ${escapeHtml(status)}</span>`;
+  }
+
+  function suggestNextCaseNumber() {
+    let maxNum = 0;
+    allCases.forEach(c => {
+      const m = String(c.case_number || '').trim().match(/^(\d+)$/);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxNum) maxNum = n;
+      }
+    });
+    if (maxNum <= 0) return '';
+    return String(maxNum + 1).padStart(3, '0');
+  }
+
+  function hasActiveFilters() {
+    return Boolean(
+      document.getElementById('searchInput').value.trim() ||
+      document.getElementById('statusFilter').value ||
+      document.getElementById('genderFilter').value ||
+      document.getElementById('identityFilter').value
+    );
+  }
+
+  function getBrowseList() {
+    if (browseFilteredOnly && filteredCases.length > 0) return filteredCases;
+    return allCases;
+  }
+
+  // ===== 讀取雲端資料 =====
+  async function loadAllData(showNotify = false, focusCaseId = null) {
+    const tbody = document.getElementById('caseTableBody');
+    if (allCases.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="11" style="text-align:center; padding:28px; color:#64748b;">讀取雲端資料中...</td></tr>';
+    }
+
+    const [casesRes, statusRes] = await Promise.all([
+      supabaseClient.from('cases').select('*').order('case_number', { ascending: true }),
+      supabaseClient.from('case_service_status').select('*').order('effective_date', { ascending: false }).order('id', { ascending: false })
+    ]);
+
+    if (casesRes.error) {
+      tbody.innerHTML = `<tr><td colspan="11" style="color:#dc2626; text-align:center; padding:24px;">讀取資料庫失敗：${escapeHtml(casesRes.error.message)}</td></tr>`;
       return;
     }
 
-    allCases = data || [];
-    updateJumpDropdown();
+    allCases = casesRes.data || [];
+    latestStatusMap = {};
+    if (!statusRes.error && Array.isArray(statusRes.data)) {
+      statusRes.data.forEach(row => {
+        if (!latestStatusMap[row.case_id]) {
+          latestStatusMap[row.case_id] = row.status;
+        }
+      });
+    }
 
-    if (allCases.length === 0) {
-      switchToNewMode();
-    } else {
-      let idx = 0;
-      if (targetId) {
-        const found = allCases.findIndex(c => c.id === targetId);
-        if (found !== -1) idx = found;
+    updateSummaryCounts();
+    applyFilters();
+
+    if (focusCaseId) {
+      openCaseCardById(focusCaseId, false);
+    } else if (currentView === 'card' && !isNewMode) {
+      if (currentCaseId) {
+        openCaseCardById(currentCaseId, browseFilteredOnly);
+      } else if (allCases.length > 0) {
+        goToPage(0);
       }
-      goToPage(idx);
+    }
+
+    if (showNotify) showToast('✅ 已從雲端重新整理最新名單');
+  }
+
+  function updateSummaryCounts() {
+    let active = 0, paused = 0, closed = 0, unset = 0;
+    allCases.forEach(c => {
+      const st = latestStatusMap[c.id] || '';
+      if (!st) unset++;
+      else if (st === '服務中') active++;
+      else if (st.includes('暫停')) paused++;
+      else closed++;
+    });
+
+    document.getElementById('statAll').textContent = allCases.length;
+    document.getElementById('statActive').textContent = active;
+    document.getElementById('statPaused').textContent = paused;
+    document.getElementById('statClosed').textContent = closed;
+    document.getElementById('statUnset').textContent = unset;
+    document.getElementById('chipUnset').style.display = unset > 0 ? 'inline-flex' : 'none';
+  }
+
+  // ===== 搜尋、篩選與排序 =====
+  function onSearchInput() {
+    const val = document.getElementById('searchInput').value;
+    document.getElementById('searchClearBtn').style.display = val ? 'inline-flex' : 'none';
+    applyFilters();
+  }
+
+  function clearSearchText() {
+    const input = document.getElementById('searchInput');
+    input.value = '';
+    document.getElementById('searchClearBtn').style.display = 'none';
+    applyFilters();
+    input.focus();
+  }
+
+  function quickFilterStatus(statusVal) {
+    document.getElementById('statusFilter').value = statusVal;
+    applyFilters();
+  }
+
+  function resetAllFilters() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('searchClearBtn').style.display = 'none';
+    document.getElementById('statusFilter').value = '';
+    document.getElementById('genderFilter').value = '';
+    document.getElementById('identityFilter').value = '';
+    applyFilters();
+  }
+
+  function syncSummaryActiveChip(statusVal) {
+    document.querySelectorAll('#statusSummaryStrip .stat-chip').forEach(btn => {
+      const st = btn.getAttribute('data-st');
+      btn.classList.toggle('active', st === statusVal || (statusVal === '已結案-死亡' && st === '已結案'));
+    });
+  }
+
+  function toggleSort(key) {
+    if (sortKey === key) {
+      sortAsc = !sortAsc;
+    } else {
+      sortKey = key;
+      sortAsc = true;
+    }
+    ['case_number', 'status', 'name', 'birth_date'].forEach(k => {
+      const el = document.getElementById('sort_' + k);
+      if (el) el.textContent = (k === sortKey) ? (sortAsc ? '▲' : '▼') : '';
+    });
+    applyFilters();
+  }
+
+  function compareCases(a, b) {
+    const dir = sortAsc ? 1 : -1;
+    if (sortKey === 'case_number') {
+      const sa = String(a.case_number || '');
+      const sb = String(b.case_number || '');
+      return sa.localeCompare(sb, 'zh-Hant', { numeric: true }) * dir;
+    }
+    if (sortKey === 'status') {
+      const sa = latestStatusMap[a.id] || '未登錄';
+      const sb = latestStatusMap[b.id] || '未登錄';
+      return sa.localeCompare(sb, 'zh-Hant') * dir;
+    }
+    if (sortKey === 'name') {
+      return String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hant') * dir;
+    }
+    if (sortKey === 'birth_date') {
+      const da = a.birth_date || '9999-99-99';
+      const db = b.birth_date || '9999-99-99';
+      return da.localeCompare(db) * dir;
+    }
+    return 0;
+  }
+
+  function applyFilters() {
+    const kw = document.getElementById('searchInput').value.trim().toLowerCase();
+    const statusVal = document.getElementById('statusFilter').value;
+    const genderVal = document.getElementById('genderFilter').value;
+    const identityVal = document.getElementById('identityFilter').value;
+
+    syncSummaryActiveChip(statusVal);
+    document.getElementById('resetFilterBtn').style.display = hasActiveFilters() ? 'inline-flex' : 'none';
+
+    filteredCases = allCases.filter(c => {
+      const fullAddr = formatFullAddress(c).toLowerCase();
+      const rawAddr = String(c.address || '').toLowerCase();
+      const matchKw = !kw ||
+        (c.case_number && String(c.case_number).toLowerCase().includes(kw)) ||
+        (c.name && String(c.name).toLowerCase().includes(kw)) ||
+        (c.id_number && String(c.id_number).toLowerCase().includes(kw)) ||
+        (c.gov_system_id && String(c.gov_system_id).toLowerCase().includes(kw)) ||
+        (c.phone && String(c.phone).replace(/[-\s]/g, '').includes(kw.replace(/[-\s]/g, ''))) ||
+        (c.mobile && String(c.mobile).replace(/[-\s]/g, '').includes(kw.replace(/[-\s]/g, ''))) ||
+        (c.contact_person && String(c.contact_person).toLowerCase().includes(kw)) ||
+        fullAddr.includes(kw) ||
+        rawAddr.includes(kw);
+
+      const curStatus = latestStatusMap[c.id] || '';
+      let matchStatus = true;
+      if (statusVal === '未登錄') matchStatus = !curStatus;
+      else if (statusVal === '已結案') matchStatus = curStatus.startsWith('已結案');
+      else if (statusVal) matchStatus = curStatus === statusVal;
+
+      const matchGender = !genderVal || c.gender === genderVal;
+      const matchIdentity = !identityVal || (Array.isArray(c.identity) && c.identity.includes(identityVal));
+
+      return matchKw && matchStatus && matchGender && matchIdentity;
+    });
+
+    filteredCases.sort(compareCases);
+    renderTable(filteredCases);
+  }
+
+  function renderTable(list) {
+    const tbody = document.getElementById('caseTableBody');
+    document.getElementById('totalCount').textContent = `顯示 ${list.length} 筆（總計 ${allCases.length} 筆）`;
+
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="11" style="text-align:center; padding:32px; color:#64748b;">查無符合條件的個案資料，請試著調整搜尋關鍵字或清除篩選條件。</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = list.map(c => {
+      const birthDisplay = c.birth_date ? `${escapeHtml(c.birth_date)} ${calculateAge(c.birth_date)}` : '';
+      const stBadge = renderStatusBadge(latestStatusMap[c.id]);
+      return `
+        <tr>
+          <td class="col-num">${escapeHtml(c.case_number || '')}</td>
+          <td class="col-status">${stBadge}</td>
+          <td class="col-name">
+            <button type="button" class="name-link" onclick="openCaseCardById(${c.id}, true)" title="點此開啟「${escapeHtml(c.name || '')}」的完整資料卡">${escapeHtml(c.name || '')}</button>
+          </td>
+          <td class="col-idnum">${escapeHtml(c.id_number || '')}</td>
+          <td class="col-gov">${escapeHtml(c.gov_system_id || '')}</td>
+          <td class="col-gender">${escapeHtml(c.gender || '')}</td>
+          <td class="col-birth">${birthDisplay}</td>
+          <td class="col-phone">${escapeHtml(c.phone || '')}</td>
+          <td class="col-mobile">${escapeHtml(c.mobile || '')}</td>
+          <td class="col-addr">${escapeHtml(formatFullAddress(c))}</td>
+          <td class="col-actions">
+            <button type="button" class="btn btn-blue btn-sm" onclick="openCaseCardById(${c.id}, true)">✏️ 編輯</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteCase(${c.id})">🗑️ 刪除</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  // ===== 分頁切換 =====
+  function confirmLeaveIfDirty() {
+    if (!formDirty) return true;
+    return confirm('⚠️ 這頁的基本資料有修改尚未儲存，確定要離開嗎？');
+  }
+
+  function setTabActive(mode) {
+    document.getElementById('tabList').classList.toggle('active', mode === 'list');
+    document.getElementById('tabCard').classList.toggle('active', mode === 'card');
+    document.getElementById('tabNew').classList.toggle('active', mode === 'new');
+    document.getElementById('tabList').setAttribute('aria-selected', String(mode === 'list'));
+    document.getElementById('tabCard').setAttribute('aria-selected', String(mode === 'card'));
+    document.getElementById('tabNew').setAttribute('aria-selected', String(mode === 'new'));
+  }
+
+  function switchView(mode, skipDirtyCheck = false) {
+    if (!skipDirtyCheck && currentView !== mode && (currentView === 'card' || currentView === 'new')) {
+      if (!confirmLeaveIfDirty()) return;
+    }
+    formDirty = false;
+    currentView = mode;
+    setTabActive(mode);
+
+    if (mode === 'list') {
+      document.getElementById('viewList').style.display = 'block';
+      document.getElementById('viewCard').style.display = 'none';
+      closeQuickFindDropdown();
+      return;
+    }
+
+    document.getElementById('viewList').style.display = 'none';
+    document.getElementById('viewCard').style.display = 'block';
+
+    if (mode === 'new') {
+      switchToNewMode(true);
+    } else {
+      if (allCases.length === 0) {
+        switchToNewMode(true);
+      } else if (currentCaseId) {
+        openCaseCardById(currentCaseId, browseFilteredOnly, true);
+      } else {
+        browseFilteredOnly = hasActiveFilters() && filteredCases.length > 0;
+        updateJumpDropdown();
+        goToPage(0, true);
+      }
     }
   }
 
+  function openCaseCardById(caseId, preferFiltered = true, skipDirtyCheck = false) {
+    if (!skipDirtyCheck && !confirmLeaveIfDirty()) return;
+    formDirty = false;
+
+    browseFilteredOnly = Boolean(preferFiltered && hasActiveFilters() && filteredCases.some(c => c.id === caseId));
+    const list = getBrowseList();
+    let idx = list.findIndex(c => c.id === caseId);
+    if (idx === -1) {
+      browseFilteredOnly = false;
+      idx = allCases.findIndex(c => c.id === caseId);
+    }
+    if (idx === -1) return;
+
+    currentView = 'card';
+    setTabActive('card');
+    document.getElementById('viewList').style.display = 'none';
+    document.getElementById('viewCard').style.display = 'block';
+
+    updateJumpDropdown();
+    goToPage(idx, true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function browseAllCases() {
+    if (!confirmLeaveIfDirty()) return;
+    const keepId = currentCaseId;
+    browseFilteredOnly = false;
+    updateJumpDropdown();
+    const idx = allCases.findIndex(c => c.id === keepId);
+    goToPage(idx >= 0 ? idx : 0, true);
+  }
+
+  // ===== 單筆資料卡翻閱與快速找人 =====
   function updateJumpDropdown() {
+    const list = getBrowseList();
     const sel = document.getElementById('jumpSelect');
-    if (allCases.length === 0) {
+    const banner = document.getElementById('scopeBanner');
+
+    if (browseFilteredOnly && hasActiveFilters()) {
+      banner.style.display = 'flex';
+      document.getElementById('scopeBannerText').textContent = `🔎 目前依名冊總表的篩選結果翻閱（共 ${list.length} 筆，全體共 ${allCases.length} 筆）`;
+    } else {
+      banner.style.display = 'none';
+    }
+
+    if (list.length === 0) {
       sel.innerHTML = '<option value="">尚無已建檔資料</option>';
       return;
     }
-    sel.innerHTML = allCases.map((c, idx) =>
-      `<option value="${idx}">${c.case_number || '無編號'} - ${c.name || '未命名'}</option>`
-    ).join('');
+
+    sel.innerHTML = list.map((c, idx) => {
+      const dot = statusDot(latestStatusMap[c.id]);
+      return `<option value="${idx}">${dot} ${escapeHtml(c.case_number || '無編號')} - ${escapeHtml(c.name || '未命名')}</option>`;
+    }).join('');
   }
 
-  async function goToPage(index) {
-    if (allCases.length === 0) return;
+  function renderQuickFind() {
+    const input = document.getElementById('cardQuickSearch');
+    const clearBtn = document.getElementById('cardQuickClear');
+    const box = document.getElementById('quickFindResults');
+    const kw = input.value.trim().toLowerCase();
+    clearBtn.style.display = kw ? 'inline-flex' : 'none';
+
+    if (!kw) {
+      box.style.display = 'none';
+      quickFindMatches = [];
+      quickFindActiveIdx = -1;
+      return;
+    }
+
+    const kwCompact = kw.replace(/[-\s]/g, '');
+    quickFindMatches = allCases.filter(c => {
+      const addr = formatFullAddress(c).toLowerCase();
+      return (c.case_number && String(c.case_number).toLowerCase().includes(kw)) ||
+        (c.name && String(c.name).toLowerCase().includes(kw)) ||
+        (c.id_number && String(c.id_number).toLowerCase().includes(kw)) ||
+        (c.gov_system_id && String(c.gov_system_id).toLowerCase().includes(kw)) ||
+        (c.phone && String(c.phone).replace(/[-\s]/g, '').includes(kwCompact)) ||
+        (c.mobile && String(c.mobile).replace(/[-\s]/g, '').includes(kwCompact)) ||
+        addr.includes(kw);
+    }).slice(0, 15);
+
+    quickFindActiveIdx = quickFindMatches.length > 0 ? 0 : -1;
+
+    if (quickFindMatches.length === 0) {
+      box.innerHTML = '<div class="quick-find-empty">找不到符合的個案，請試試其他關鍵字</div>';
+    } else {
+      box.innerHTML = quickFindMatches.map((c, i) => {
+        const tel = c.mobile || c.phone || '';
+        const st = latestStatusMap[c.id] || '';
+        return `
+          <button type="button" class="quick-find-item ${i === 0 ? 'is-active' : ''}" onmousedown="event.preventDefault(); selectQuickFind(${c.id})">
+            <span class="quick-find-main">
+              <span class="quick-find-num">${escapeHtml(c.case_number || '無編號')}</span>
+              <span class="quick-find-name">${escapeHtml(c.name || '未命名')}</span>
+              <span class="quick-find-meta">${escapeHtml(tel)}</span>
+            </span>
+            ${renderStatusBadge(st)}
+          </button>
+        `;
+      }).join('');
+    }
+    box.style.display = 'block';
+  }
+
+  function handleQuickFindKey(e) {
+    const box = document.getElementById('quickFindResults');
+    if (box.style.display !== 'block' || quickFindMatches.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      quickFindActiveIdx = (quickFindActiveIdx + 1) % quickFindMatches.length;
+      highlightQuickFindItem();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      quickFindActiveIdx = (quickFindActiveIdx - 1 + quickFindMatches.length) % quickFindMatches.length;
+      highlightQuickFindItem();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const target = quickFindMatches[quickFindActiveIdx >= 0 ? quickFindActiveIdx : 0];
+      if (target) selectQuickFind(target.id);
+    } else if (e.key === 'Escape') {
+      closeQuickFindDropdown();
+    }
+  }
+
+  function highlightQuickFindItem() {
+    document.querySelectorAll('#quickFindResults .quick-find-item').forEach((el, idx) => {
+      el.classList.toggle('is-active', idx === quickFindActiveIdx);
+    });
+  }
+
+  function selectQuickFind(caseId) {
+    closeQuickFindDropdown();
+    document.getElementById('cardQuickSearch').value = '';
+    document.getElementById('cardQuickClear').style.display = 'none';
+    openCaseCardById(caseId, false);
+  }
+
+  function clearQuickFind() {
+    const input = document.getElementById('cardQuickSearch');
+    input.value = '';
+    document.getElementById('cardQuickClear').style.display = 'none';
+    closeQuickFindDropdown();
+    input.focus();
+  }
+
+  function closeQuickFindDropdown() {
+    document.getElementById('quickFindResults').style.display = 'none';
+  }
+
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.quick-find-wrap')) closeQuickFindDropdown();
+  });
+
+  function updateTopStatusButton(status) {
+    const btn = document.getElementById('topStatusBtn');
+    if (!status) {
+      btn.textContent = '狀態：尚未登錄';
+      btn.className = 'status-jump-btn st-none';
+    } else if (status === '服務中') {
+      btn.textContent = '🟢 服務中';
+      btn.className = 'status-jump-btn st-active';
+    } else if (status.includes('暫停')) {
+      btn.textContent = `🟡 ${status}`;
+      btn.className = 'status-jump-btn st-paused';
+    } else if (status.includes('死亡')) {
+      btn.textContent = `⚫ ${status}`;
+      btn.className = 'status-jump-btn st-closed';
+    } else {
+      btn.textContent = `🔴 ${status}`;
+      btn.className = 'status-jump-btn st-closed';
+    }
+  }
+
+  function scrollToSubform() {
+    document.getElementById('subformContainer').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function goToPage(index, skipDirtyCheck = false) {
+    const list = getBrowseList();
+    if (list.length === 0) return;
+    if (!skipDirtyCheck && !confirmLeaveIfDirty()) return;
+
     if (index < 0) index = 0;
-    if (index >= allCases.length) index = allCases.length - 1;
+    if (index >= list.length) index = list.length - 1;
 
     isNewMode = false;
+    formDirty = false;
     currentIndex = index;
-    const c = allCases[currentIndex];
+    const c = list[currentIndex];
+    currentCaseId = c.id;
+
+    currentView = 'card';
+    setTabActive('card');
 
     const badge = document.getElementById('modeBadge');
     badge.textContent = `📖 檢視／編輯模式（編號：${c.case_number || '無'}）`;
     badge.className = 'mode-tag';
 
-    document.getElementById('jumpSelect').value = currentIndex;
-    document.getElementById('pageIndicator').textContent = `第 ${currentIndex + 1} / ${allCases.length} 頁`;
+    document.getElementById('nextNumHint').style.display = 'none';
+    document.getElementById('cardDeleteBtn').style.display = 'inline-flex';
+    document.getElementById('topStatusBtn').style.display = 'inline-block';
+    updateTopStatusButton(latestStatusMap[c.id]);
+
+    document.getElementById('jumpSelect').value = String(currentIndex);
+    document.getElementById('pageIndicator').textContent = `第 ${currentIndex + 1} / ${list.length} 頁`;
     document.getElementById('btnFirst').disabled = (currentIndex === 0);
     document.getElementById('btnPrev').disabled = (currentIndex === 0);
-    document.getElementById('btnNext').disabled = (currentIndex === allCases.length - 1);
-    document.getElementById('btnLast').disabled = (currentIndex === allCases.length - 1);
+    document.getElementById('btnNext').disabled = (currentIndex === list.length - 1);
+    document.getElementById('btnLast').disabled = (currentIndex === list.length - 1);
     document.getElementById('saveBtn').textContent = '💾 儲存本頁基本資料修改';
 
     document.getElementById('subformNewHint').style.display = 'none';
@@ -552,29 +1855,52 @@
     await loadSubformStatus(c.id);
   }
 
-  function switchToNewMode() {
+  function switchToNewMode(skipDirtyCheck = false) {
+    if (!skipDirtyCheck && !confirmLeaveIfDirty()) return;
     isNewMode = true;
+    formDirty = false;
+    currentView = 'new';
+    setTabActive('new');
+    document.getElementById('viewList').style.display = 'none';
+    document.getElementById('viewCard').style.display = 'block';
+
     const form = document.getElementById('bookForm');
     form.reset();
     document.getElementById('record_id').value = '';
     form.elements['address'].value = '苗栗縣卓蘭鎮老庄里';
     form.elements['record_date'].valueAsDate = new Date();
 
+    const suggested = suggestNextCaseNumber();
+    const hint = document.getElementById('nextNumHint');
+    if (suggested) {
+      hint.textContent = `（建議下一個編號：${suggested}）`;
+      hint.style.display = 'inline';
+    } else {
+      hint.style.display = 'none';
+    }
+
     const badge = document.getElementById('modeBadge');
     badge.textContent = '➕ 新增個案模式（空白新頁）';
     badge.className = 'mode-tag new-mode';
 
-    document.getElementById('pageIndicator').textContent = `新增頁（共 ${allCases.length} 筆）`;
-    document.getElementById('btnFirst').disabled = (allCases.length === 0);
-    document.getElementById('btnPrev').disabled = (allCases.length === 0);
+    document.getElementById('cardDeleteBtn').style.display = 'none';
+    document.getElementById('topStatusBtn').style.display = 'none';
+
+    updateJumpDropdown();
+    const listLen = getBrowseList().length;
+    document.getElementById('pageIndicator').textContent = `新增頁（現有 ${allCases.length} 筆）`;
+    document.getElementById('btnFirst').disabled = (listLen === 0);
+    document.getElementById('btnPrev').disabled = (listLen === 0);
     document.getElementById('btnNext').disabled = true;
     document.getElementById('btnLast').disabled = true;
-    document.getElementById('saveBtn').textContent = '💾 儲存並加入名冊本';
+    document.getElementById('saveBtn').textContent = '💾 儲存並加入名冊';
 
-    document.getElementById('latestStatusPill').textContent = '目前狀態：新個案（預設服務中）';
+    document.getElementById('latestStatusPill').textContent = '目前狀態：新個案（儲存後自動設為服務中）';
     document.getElementById('latestStatusPill').className = 'status-pill active';
     document.getElementById('subformNewHint').style.display = 'block';
     document.getElementById('subformInteractiveArea').style.display = 'none';
+
+    form.elements['case_number'].focus();
   }
 
   function fillFormWithData(c) {
@@ -600,7 +1926,7 @@
     const radioFields = ['gender', 'housing', 'marital_status', 'mobility'];
     radioFields.forEach(field => {
       if (c[field]) {
-        const radio = form.querySelector(`input[name="${field}"][value="${c[field]}"]`);
+        const radio = form.querySelector(`input[name="${field}"][value="${CSS.escape(c[field])}"]`);
         if (radio) radio.checked = true;
       }
     });
@@ -609,14 +1935,18 @@
     checkboxFields.forEach(field => {
       if (Array.isArray(c[field])) {
         c[field].forEach(val => {
-          const cb = form.querySelector(`input[name="${field}"][value="${val}"]`);
+          const cb = form.querySelector(`input[name="${field}"][value="${CSS.escape(val)}"]`);
           if (cb) cb.checked = true;
         });
       }
     });
   }
 
-  // 讀取該個案的子表單服務狀況歷程
+  // 追蹤表單是否已修改
+  document.getElementById('bookForm').addEventListener('input', () => { formDirty = true; });
+  document.getElementById('bookForm').addEventListener('change', () => { formDirty = true; });
+
+  // ===== 子表單：個案服務狀況異動 =====
   async function loadSubformStatus(caseId) {
     const tbody = document.getElementById('subformTableBody');
     const pill = document.getElementById('latestStatusPill');
@@ -630,39 +1960,47 @@
       .order('id', { ascending: false });
 
     if (error) {
-      tbody.innerHTML = `<tr><td colspan="5" style="color:red; text-align:center;">讀取子表單失敗：${error.message}（請確認已在 Supabase 建立 case_service_status 資料表）</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" style="color:#dc2626; text-align:center;">讀取子表單失敗：${escapeHtml(error.message)}</td></tr>`;
       return;
     }
 
     const list = data || [];
     if (list.length === 0) {
+      latestStatusMap[caseId] = '';
+      updateTopStatusButton('');
       pill.textContent = '目前狀態：尚未登錄';
       pill.className = 'status-pill';
       tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#64748b;">尚無服務狀況紀錄，請從上方新增</td></tr>';
-      return;
+    } else {
+      const latest = list[0].status;
+      latestStatusMap[caseId] = latest;
+      updateTopStatusButton(latest);
+      pill.textContent = `目前狀態：${latest}`;
+      if (latest === '服務中') pill.className = 'status-pill active';
+      else if (latest.includes('暫停')) pill.className = 'status-pill paused';
+      else pill.className = 'status-pill closed';
+
+      tbody.innerHTML = list.map(row => `
+        <tr>
+          <td>${escapeHtml(row.effective_date || '')}</td>
+          <td><strong>${escapeHtml(row.status || '')}</strong></td>
+          <td>${escapeHtml(row.reason || '')}</td>
+          <td>${escapeHtml(row.recorded_by || '')}</td>
+          <td style="text-align:center;">
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteSubRecord(${row.id}, ${caseId})">刪除</button>
+          </td>
+        </tr>
+      `).join('');
     }
 
-    // 最新一筆狀態顯示在子表單右上角
-    const latest = list[0].status;
-    pill.textContent = `目前狀態：${latest}`;
-    if (latest === '服務中') pill.className = 'status-pill active';
-    else if (latest.includes('暫停')) pill.className = 'status-pill paused';
-    else pill.className = 'status-pill closed';
-
-    tbody.innerHTML = list.map(row => `
-      <tr>
-        <td>${row.effective_date || ''}</td>
-        <td><strong>${row.status || ''}</strong></td>
-        <td>${row.reason || ''}</td>
-        <td>${row.recorded_by || ''}</td>
-        <td style="text-align:center;">
-          <button type="button" class="btn-del-sub" onclick="deleteSubRecord(${row.id}, ${caseId})">刪除</button>
-        </td>
-      </tr>
-    `).join('');
+    updateSummaryCounts();
+    applyFilters();
+    updateJumpDropdown();
+    if (!isNewMode) {
+      document.getElementById('jumpSelect').value = String(currentIndex);
+    }
   }
 
-  // 新增一筆子表單服務狀況紀錄
   async function addServiceStatusRecord() {
     const caseId = document.getElementById('record_id').value;
     if (!caseId) return;
@@ -690,10 +2028,10 @@
     } else {
       document.getElementById('sub_reason').value = '';
       await loadSubformStatus(parseInt(caseId, 10));
+      showToast('✅ 已新增服務狀況紀錄並同步更新名冊');
     }
   }
 
-  // 刪除一筆子表單紀錄
   async function deleteSubRecord(subId, caseId) {
     if (!confirm('確定要刪除這筆服務狀況異動紀錄嗎？')) return;
     const { error } = await supabaseClient.from('case_service_status').delete().eq('id', subId);
@@ -701,11 +2039,12 @@
       alert('❌ 刪除失敗：' + error.message);
     } else {
       await loadSubformStatus(caseId);
+      showToast('🗑️ 已刪除服務狀況紀錄');
     }
   }
 
-  // 儲存主表單基本資料
-  document.getElementById('bookForm').addEventListener('submit', async function(e) {
+  // ===== 儲存主表單（新增或修改） =====
+  document.getElementById('bookForm').addEventListener('submit', async function (e) {
     e.preventDefault();
     const saveBtn = document.getElementById('saveBtn');
     saveBtn.disabled = true;
@@ -738,7 +2077,6 @@
         alert('❌ 新增失敗：' + error.message);
       } else {
         const newId = data && data[0] ? data[0].id : null;
-        // 自動為新個案建立一筆「服務中」初始子表單紀錄
         if (newId) {
           await supabaseClient.from('case_service_status').insert([{
             case_id: newId,
@@ -748,8 +2086,9 @@
             recorded_by: payload.filler || null
           }]);
         }
-        alert('✅ 已成功新增並建立「服務中」初始狀態！');
-        await initBook(newId);
+        formDirty = false;
+        showToast('✅ 已成功新增個案並設為「服務中」');
+        await loadAllData(false, newId);
       }
     } else {
       const id = document.getElementById('record_id').value;
@@ -757,24 +2096,295 @@
       if (error) {
         alert('❌ 儲存修改失敗：' + error.message);
       } else {
-        alert('✅ 本頁基本資料已成功更新！');
-        await initBook(parseInt(id, 10));
+        formDirty = false;
+        showToast('✅ 本頁基本資料已儲存更新');
+        await loadAllData(false, parseInt(id, 10));
       }
     }
 
     saveBtn.disabled = false;
+    saveBtn.textContent = isNewMode ? '💾 儲存並加入名冊' : '💾 儲存本頁基本資料修改';
   });
 
-  document.addEventListener('keydown', function(e) {
+  // ===== 刪除個案（雙重確認） =====
+  async function deleteCase(id) {
+    const c = allCases.find(item => item.id === id);
+    if (!c) return;
+    const caseNumber = c.case_number || '無編號';
+    const name = c.name || '未命名';
+
+    const firstCheck = confirm(`⚠️ 警告：您確定要刪除【編號：${caseNumber}｜姓名：${name}】的資料嗎？`);
+    if (!firstCheck) return;
+
+    const secondCheck = confirm(`🚨 再次確認：資料刪除後將「無法復原」（包含所有服務狀況異動紀錄）！\n確定要永久刪除「${name}」嗎？`);
+    if (!secondCheck) return;
+
+    const { error } = await supabaseClient.from('cases').delete().eq('id', id);
+    if (error) {
+      alert('❌ 刪除失敗：' + error.message);
+      return;
+    }
+
+    formDirty = false;
+    showToast(`🗑️ 已刪除「${name}」的資料`);
+    if (currentCaseId === id) currentCaseId = null;
+
+    await loadAllData(false);
+    if (currentView === 'card') {
+      const list = getBrowseList();
+      if (list.length === 0) {
+        switchView('list', true);
+      } else {
+        goToPage(Math.min(currentIndex, list.length - 1), true);
+      }
+    }
+  }
+
+  function deleteCurrentCardCase() {
+    if (!currentCaseId || isNewMode) return;
+    deleteCase(currentCaseId);
+  }
+
+  // ===== Excel 批次匯入 =====
+  function openImportModal() {
+    parsedImportRows = [];
+    document.getElementById('excelFileInput').value = '';
+    document.getElementById('importPreviewArea').style.display = 'none';
+    document.getElementById('confirmImportBtn').disabled = true;
+    document.getElementById('importModal').style.display = 'block';
+  }
+
+  function closeImportModal() {
+    document.getElementById('importModal').style.display = 'none';
+  }
+
+  function handleExcelFile(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function (e) {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const firstSheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[firstSheetName];
+        const jsonRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+        parsedImportRows = [];
+        jsonRows.forEach((row, idx) => {
+          const name = String(row['姓名'] || '').trim();
+          if (!name) return;
+
+          let rawNum = row['個案編號'] !== undefined && row['個案編號'] !== '' ? row['個案編號']
+            : (row['據點編號'] !== undefined && row['據點編號'] !== '' ? row['據點編號'] : row['編號']);
+          let caseNumber = '';
+          if (rawNum !== undefined && String(rawNum).trim() !== '') {
+            const numStr = String(rawNum).trim();
+            caseNumber = /^\d+$/.test(numStr) ? numStr.padStart(3, '0') : numStr;
+          } else if (row['鄰-號']) {
+            caseNumber = String(row['鄰-號']).trim();
+          } else {
+            caseNumber = `IMP-${String(idx + 1).padStart(3, '0')}`;
+          }
+
+          let neigh = String(row['鄰別'] || '').trim();
+          let house = String(row['門牌號碼'] || row['門牌'] || '').trim();
+          if (row['鄰-號']) {
+            const linHao = String(row['鄰-號']).trim();
+            if (linHao.includes('-')) {
+              const parts = linHao.split('-');
+              neigh = parts[0].trim();
+              house = parts[1].trim();
+            } else {
+              neigh = linHao;
+            }
+          }
+
+          let rawAddr = String(row['地址'] || row['住址'] || '').trim();
+          let fullAddr = rawAddr;
+          if (rawAddr && !rawAddr.startsWith('苗栗縣') && !rawAddr.startsWith('卓蘭鎮')) {
+            fullAddr = `苗栗縣卓蘭鎮${rawAddr}`;
+          } else if (rawAddr.startsWith('卓蘭鎮')) {
+            fullAddr = `苗栗縣${rawAddr}`;
+          }
+
+          let identityArr = [];
+          if (row['身分別']) {
+            identityArr = String(row['身分別']).split(/[、,，]/).map(s => s.trim()).filter(Boolean);
+          }
+
+          const idNumber = String(row['身分證字號'] || row['身分證號'] || row['身份證字號'] || row['身份證號'] || '').trim().toUpperCase();
+          const govSystemId = String(row['政府系統ID'] || row['系統ID'] || row['系統id'] || row['政府編號'] || '').trim();
+
+          parsedImportRows.push({
+            case_number: caseNumber,
+            neighborhood: neigh || null,
+            house_number: house || null,
+            name: name,
+            id_number: idNumber || null,
+            gov_system_id: govSystemId || null,
+            gender: String(row['性別'] || '').trim() || null,
+            birth_date: String(row['生日'] || '').trim() || null,
+            phone: String(row['電話'] || '').trim() || null,
+            mobile: String(row['手機'] || '').trim() || null,
+            address: fullAddr || null,
+            identity: identityArr.length > 0 ? identityArr : null
+          });
+        });
+
+        if (parsedImportRows.length === 0) {
+          alert('⚠️ 在檔案中找不到有效的「姓名」資料列！');
+          return;
+        }
+
+        document.getElementById('previewSummary').textContent = `✅ 已成功解析 ${parsedImportRows.length} 筆個案資料（預覽前 20 筆）：`;
+        document.getElementById('previewTableBody').innerHTML = parsedImportRows.slice(0, 20).map(r => `
+          <tr>
+            <td>${escapeHtml(r.case_number)}</td>
+            <td style="white-space:nowrap;"><strong>${escapeHtml(r.name)}</strong></td>
+            <td>${escapeHtml(r.id_number || '')}</td>
+            <td>${escapeHtml(r.gov_system_id || '')}</td>
+            <td>${escapeHtml(r.phone || '')}</td>
+            <td>${escapeHtml(r.address || '')}</td>
+          </tr>
+        `).join('');
+
+        document.getElementById('importPreviewArea').style.display = 'block';
+        document.getElementById('confirmImportBtn').disabled = false;
+      } catch (err) {
+        alert('❌ 解析 Excel 檔案失敗：' + err.message);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  async function executeBatchImport() {
+    if (parsedImportRows.length === 0) return;
+
+    const btn = document.getElementById('confirmImportBtn');
+    btn.disabled = true;
+    btn.textContent = '匯入中，請稍候...';
+
+    const skipDup = document.getElementById('skipDuplicateCheck').checked;
+    const existingNumbers = new Set(allCases.map(c => String(c.case_number).trim()));
+
+    let rowsToInsert = parsedImportRows;
+    let skippedCount = 0;
+
+    if (skipDup) {
+      rowsToInsert = parsedImportRows.filter(r => {
+        if (existingNumbers.has(r.case_number)) {
+          skippedCount++;
+          return false;
+        }
+        return true;
+      });
+    }
+
+    if (rowsToInsert.length === 0) {
+      alert(`ℹ️ 檔案中的 ${parsedImportRows.length} 筆資料編號皆已存在於雲端，本次未新增任何重複資料。`);
+      btn.disabled = false;
+      btn.textContent = '🚀 確認匯入雲端資料庫';
+      return;
+    }
+
+    const { data: insertedCases, error } = await supabaseClient.from('cases').insert(rowsToInsert).select('id');
+
+    if (error) {
+      alert('❌ 批次匯入失敗：' + error.message);
+    } else {
+      if (Array.isArray(insertedCases) && insertedCases.length > 0) {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const statusRows = insertedCases.map(ic => ({
+          case_id: ic.id,
+          status: '服務中',
+          effective_date: todayStr,
+          reason: 'Excel 批次匯入建檔',
+          recorded_by: '系統匯入'
+        }));
+        await supabaseClient.from('case_service_status').insert(statusRows);
+      }
+      alert(`🎉 匯入完成！\n・成功新增：${rowsToInsert.length} 筆（並自動設為「服務中」）\n・自動略過重複編號：${skippedCount} 筆`);
+      closeImportModal();
+      await loadAllData(false);
+    }
+
+    btn.disabled = false;
+    btn.textContent = '🚀 確認匯入雲端資料庫';
+  }
+
+  // ===== 匯出 Excel (CSV) =====
+  function exportToExcel() {
+    if (filteredCases.length === 0) {
+      alert('目前沒有可匯出的資料！');
+      return;
+    }
+
+    const headers = [
+      '據點編號', '目前服務狀況', '姓名', '身分證字號', '政府系統ID', '性別', '生日', '實歲年齡', '電話', '手機', '地址',
+      '使用語言', '信仰', '興趣專長', '過去職業', '住屋狀況', '身分別',
+      '經濟來源', '婚姻狀況', '身體狀況', '活動型態', '輔助器材',
+      '緊急聯絡人', '關係', '聯絡人電話', '家庭狀況', '希望提供服務', '填表日期'
+    ];
+
+    const escapeCsv = (val) => {
+      if (val === null || val === undefined) return '""';
+      const str = Array.isArray(val) ? val.join('、') : String(val);
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+
+    const rows = filteredCases.map(c => {
+      const ageNum = calculateAge(c.birth_date).replace(/[（）歲\s]/g, '');
+      const curSt = latestStatusMap[c.id] || '未登錄';
+      return [
+        c.case_number, curSt, c.name, c.id_number, c.gov_system_id, c.gender, c.birth_date, ageNum, c.phone, c.mobile, formatFullAddress(c),
+        c.languages, c.religion, c.interests, c.past_occupation, c.housing, c.identity,
+        c.income_source, c.marital_status, c.health, c.mobility, c.assistive_devices,
+        c.contact_person, c.contact_relation, c.contact_phone, c.family_status, c.desired_services, c.record_date
+      ].map(escapeCsv).join(',');
+    });
+
+    const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `老庄社區據點個案名冊_${todayStr}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`📥 已匯出 ${filteredCases.length} 筆個案名冊`);
+  }
+
+  // 鍵盤左右鍵翻頁（在單筆資料卡模式、且焦點不在輸入框時）
+  document.addEventListener('keydown', function (e) {
+    if (currentView !== 'card' || isNewMode) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
-    if (e.key === 'ArrowLeft' && !isNewMode && currentIndex > 0) {
+    const list = getBrowseList();
+    if (e.key === 'ArrowLeft' && currentIndex > 0) {
       goToPage(currentIndex - 1);
-    } else if (e.key === 'ArrowRight' && !isNewMode && currentIndex < allCases.length - 1) {
+    } else if (e.key === 'ArrowRight' && currentIndex < list.length - 1) {
       goToPage(currentIndex + 1);
     }
   });
 
-  initBook();
+  // 啟動載入並支援網址參數（例如 ?id=123 或 #card / #new）
+  (async function initPage() {
+    await loadAllData(false);
+    const params = new URLSearchParams(location.search);
+    const idParam = parseInt(params.get('id') || '', 10);
+    if (!isNaN(idParam)) {
+      openCaseCardById(idParam, false, true);
+    } else if (location.hash === '#new') {
+      switchView('new', true);
+    } else if (location.hash === '#card' && allCases.length > 0) {
+      switchView('card', true);
+    }
+  })();
 </script>
 </body>
 </html>
