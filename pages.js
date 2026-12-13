@@ -33,8 +33,7 @@ window.LZ_REGISTRY = {
 
   /* ===== 二、每一頁的名稱與說明 ===== */
   pages: {
-    cases: { file: '個案資料管理.html', name: '個案資料管理', desc: '單頁翻閱、新增與編輯長輩基本資料及底部服務狀況記錄。', badge: '人事資料管理' },
-    caseList: { file: '個案清單.html', name: '個案清單', desc: '查詢服務中／結案個案、篩選狀態與匯入匯出名冊。', badge: '人事資料管理' },
+    cases: { file: '個案資料管理.html', name: '個案資料管理', desc: '整合個案名冊查詢與單筆資料卡：支援即時搜尋、服務狀況快篩與異動紀錄、翻閱編輯及 Excel 匯入匯出。', badge: '名冊搜尋 ＋ 單筆翻閱 ＋ 服務狀況', hot: true },
     lecturers: { file: '講師資料.html', name: '講師資料', desc: '維護授課講師基本資料、聯絡方式與服務狀態。', badge: '人事資料管理' },
     tempStaff: { file: '臨時人員資料.html', name: '臨時人員資料', desc: '維護廚房主廚與助手等臨時人員基本資料。', badge: '人事資料管理' },
     volunteers: { file: '志工資料管理.html', name: '志工資料管理', desc: '匯入志工基本資料 Excel 直接存入資料庫（不暫存），管理志工名冊與基礎／特殊訓練證書資訊。', badge: 'Excel 直存資料庫 ＋ 證書管理', hot: true },
@@ -99,7 +98,6 @@ window.LZ_REGISTRY = {
       tabs: [
         { key: 'mgmt', title: '人事資料管理', items: [
           'cases',
-          'caseList',
           'lecturers',
           'tempStaff',
           'volunteers',
