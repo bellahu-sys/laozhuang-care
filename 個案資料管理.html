@@ -604,6 +604,21 @@
     .status-pill.paused { background: #fef3c7; color: #92400e; }
     .status-pill.closed { background: #fee2e2; color: #991b1b; }
     .subform-body { padding: 15px; }
+    .sub-pending-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: #fffbeb;
+      border: 1.5px solid #f59e0b;
+      color: #92400e;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
     .subform-add-bar {
       display: flex;
       flex-wrap: wrap;
@@ -614,6 +629,16 @@
       border-radius: 8px;
       border: 1px solid #99f6e4;
       margin-bottom: 14px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .subform-add-bar.has-pending {
+      border-color: #f59e0b;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.15);
+    }
+    .btn-sub-confirm {
+      background: #d97706 !important;
+      color: #fff !important;
+      box-shadow: 0 2px 8px rgba(217, 119, 6, 0.35);
     }
     .sub-field { display: flex; flex-direction: column; gap: 4px; }
     .sub-field label { font-size: 0.85rem; font-weight: 700; color: #334155; }
@@ -1146,10 +1171,14 @@
             </div>
 
             <div id="subformInteractiveArea">
-              <div class="subform-add-bar">
+              <div class="sub-pending-banner" id="subPendingBanner">
+                <span id="subPendingText">⚠️ 您已選擇新的服務狀態（尚未套用）—— 請點選橘色確認按鈕，或按上方「儲存本頁基本資料修改」一起生效。</span>
+              </div>
+
+              <div class="subform-add-bar" id="subformAddBar">
                 <div class="sub-field" style="flex: 1 1 170px;">
                   <label>服務狀態 *</label>
-                  <select id="sub_status">
+                  <select id="sub_status" onchange="onSubStatusInputChange()">
                     <option value="服務中">🟢 服務中</option>
                     <option value="暫停服務">🟡 暫停服務（住院／外出）</option>
                     <option value="已結案-死亡">⚫ 已結案－死亡</option>
@@ -1164,13 +1193,13 @@
                 </div>
                 <div class="sub-field" style="flex: 2 1 220px;">
                   <label>異動原因／備註說明</label>
-                  <input type="text" id="sub_reason" placeholder="例如：住院暫停、往生結案日期等">
+                  <input type="text" id="sub_reason" placeholder="例如：住院暫停、往生結案日期等" oninput="onSubStatusInputChange()">
                 </div>
                 <div class="sub-field" style="flex: 1 1 110px;">
                   <label>登記人員</label>
                   <input type="text" id="sub_recorder" placeholder="姓名">
                 </div>
-                <button type="button" class="btn btn-primary" style="background:#0f766e;" onclick="addServiceStatusRecord()">➕ 新增狀態紀錄</button>
+                <button type="button" id="subAddBtn" class="btn btn-primary" style="background:#0f766e;" onclick="addServiceStatusRecord()">➕ 新增狀態紀錄</button>
               </div>
 
               <div style="overflow-x:auto;">
@@ -1273,6 +1302,8 @@
   let currentCaseId = null;
   let isNewMode = false;
   let formDirty = false;
+  let subStatusPending = false;
+  let currentSubformLatestDate = '';
   let sortKey = 'case_number';
   let sortAsc = true;
   let quickFindActiveIdx = -1;
@@ -1589,6 +1620,12 @@
 
   // ===== 分頁切換 =====
   function confirmLeaveIfDirty() {
+    if (subStatusPending) {
+      const selStatus = document.getElementById('sub_status').value;
+      if (!confirm(`⚠️ 您下方已選擇變更服務狀態為「${selStatus}」，但尚未點選確認按鈕（目前狀態尚未變更），確定要離開嗎？`)) {
+        return false;
+      }
+    }
     if (!formDirty) return true;
     return confirm('⚠️ 這頁的基本資料有修改尚未儲存，確定要離開嗎？');
   }
@@ -1607,6 +1644,7 @@
       if (!confirmLeaveIfDirty()) return;
     }
     formDirty = false;
+    resetSubPendingUI();
     currentView = mode;
     setTabActive(mode);
 
@@ -1947,6 +1985,46 @@
   document.getElementById('bookForm').addEventListener('change', () => { formDirty = true; });
 
   // ===== 子表單：個案服務狀況異動 =====
+  function resetSubPendingUI() {
+    subStatusPending = false;
+    const banner = document.getElementById('subPendingBanner');
+    const bar = document.getElementById('subformAddBar');
+    const btn = document.getElementById('subAddBtn');
+    if (banner) banner.style.display = 'none';
+    if (bar) bar.classList.remove('has-pending');
+    if (btn) {
+      btn.classList.remove('btn-sub-confirm');
+      btn.textContent = '➕ 新增狀態紀錄';
+    }
+  }
+
+  function onSubStatusInputChange() {
+    if (isNewMode || !currentCaseId) {
+      resetSubPendingUI();
+      return;
+    }
+    const selStatus = document.getElementById('sub_status').value;
+    const reason = document.getElementById('sub_reason').value.trim();
+    const curStatus = latestStatusMap[currentCaseId] || '';
+    const changed = (selStatus !== curStatus) || reason.length > 0;
+
+    subStatusPending = changed;
+    const banner = document.getElementById('subPendingBanner');
+    const bannerText = document.getElementById('subPendingText');
+    const bar = document.getElementById('subformAddBar');
+    const btn = document.getElementById('subAddBtn');
+
+    if (changed) {
+      banner.style.display = 'flex';
+      bannerText.textContent = `⚠️ 您已選擇「${selStatus}」（尚未生效）—— 請點選橘色「✅ 確認套用為『${selStatus}』」按鈕，或直接按上方「💾 儲存本頁基本資料修改」一起生效！`;
+      bar.classList.add('has-pending');
+      btn.classList.add('btn-sub-confirm');
+      btn.textContent = `✅ 確認套用為「${selStatus}」`;
+    } else {
+      resetSubPendingUI();
+    }
+  }
+
   async function loadSubformStatus(caseId) {
     const tbody = document.getElementById('subformTableBody');
     const pill = document.getElementById('latestStatusPill');
@@ -1965,12 +2043,15 @@
     }
 
     const list = data || [];
+    currentSubformLatestDate = list.length > 0 ? (list[0].effective_date || '') : '';
+
     if (list.length === 0) {
       latestStatusMap[caseId] = '';
       updateTopStatusButton('');
       pill.textContent = '目前狀態：尚未登錄';
       pill.className = 'status-pill';
       tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#64748b;">尚無服務狀況紀錄，請從上方新增</td></tr>';
+      document.getElementById('sub_status').value = '服務中';
     } else {
       const latest = list[0].status;
       latestStatusMap[caseId] = latest;
@@ -1979,6 +2060,12 @@
       if (latest === '服務中') pill.className = 'status-pill active';
       else if (latest.includes('暫停')) pill.className = 'status-pill paused';
       else pill.className = 'status-pill closed';
+
+      // 將下方下拉選單同步為目前狀態，方便辨識是否有尚未套用的變更
+      const subSel = document.getElementById('sub_status');
+      if ([...subSel.options].some(opt => opt.value === latest)) {
+        subSel.value = latest;
+      }
 
       tbody.innerHTML = list.map(row => `
         <tr>
@@ -1993,6 +2080,9 @@
       `).join('');
     }
 
+    document.getElementById('sub_reason').value = '';
+    resetSubPendingUI();
+
     updateSummaryCounts();
     applyFilters();
     updateJumpDropdown();
@@ -2001,9 +2091,9 @@
     }
   }
 
-  async function addServiceStatusRecord() {
+  async function addServiceStatusRecord(fromMainSave = false) {
     const caseId = document.getElementById('record_id').value;
-    if (!caseId) return;
+    if (!caseId) return false;
 
     const status = document.getElementById('sub_status').value;
     const effectiveDate = document.getElementById('sub_date').value;
@@ -2012,7 +2102,16 @@
 
     if (!effectiveDate) {
       alert('請選擇異動／生效日期！');
-      return;
+      return false;
+    }
+
+    if (currentSubformLatestDate && effectiveDate < currentSubformLatestDate) {
+      const ok = confirm(
+        `⚠️ 注意：您填寫的生效日期（${effectiveDate}）比目前最新一筆紀錄（${currentSubformLatestDate}）還要早。\n` +
+        `系統是以「最新日期」決定目前狀態，若用較早日期新增，畫面上的目前狀態仍會停留在舊狀態。\n\n` +
+        `建議改填 ${currentSubformLatestDate} 或之後的日期（例如今天）；若仍要以 ${effectiveDate} 新增請按「確定」。`
+      );
+      if (!ok) return false;
     }
 
     const { error } = await supabaseClient.from('case_service_status').insert([{
@@ -2025,11 +2124,16 @@
 
     if (error) {
       alert('❌ 新增服務狀況失敗：' + error.message);
-    } else {
-      document.getElementById('sub_reason').value = '';
-      await loadSubformStatus(parseInt(caseId, 10));
-      showToast('✅ 已新增服務狀況紀錄並同步更新名冊');
+      return false;
     }
+
+    document.getElementById('sub_reason').value = '';
+    resetSubPendingUI();
+    await loadSubformStatus(parseInt(caseId, 10));
+    if (!fromMainSave) {
+      showToast(`✅ 服務狀態已更新為「${status}」並同步至名冊`);
+    }
+    return true;
   }
 
   async function deleteSubRecord(subId, caseId) {
@@ -2092,12 +2196,19 @@
       }
     } else {
       const id = document.getElementById('record_id').value;
+      const pendingStatusToSave = subStatusPending ? document.getElementById('sub_status').value : '';
       const { error } = await supabaseClient.from('cases').update(payload).eq('id', id);
       if (error) {
         alert('❌ 儲存修改失敗：' + error.message);
       } else {
+        let statusUpdated = false;
+        if (pendingStatusToSave) {
+          statusUpdated = await addServiceStatusRecord(true);
+        }
         formDirty = false;
-        showToast('✅ 本頁基本資料已儲存更新');
+        showToast(statusUpdated
+          ? `✅ 基本資料已儲存，並已更新服務狀態為「${pendingStatusToSave}」`
+          : '✅ 本頁基本資料已儲存更新');
         await loadAllData(false, parseInt(id, 10));
       }
     }
