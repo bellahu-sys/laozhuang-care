@@ -735,6 +735,7 @@
     }
   </style>
   <script src="nav.js" defer></script>
+  <script src="print.js" defer></script>
 </head>
 <body>
 
@@ -2496,6 +2497,115 @@
       switchView('card', true);
     }
   })();
+
+  // Ragic 式分頁套印註冊（自動帶入本頁完整中文欄位，支援單筆表單／多筆合併一人一頁／名冊明細表）
+  window.addEventListener('DOMContentLoaded', function () {
+    if (!window.LZ_PRINT) return;
+    const mapCaseRow = c => {
+      const ageNum = calculateAge(c.birth_date).replace(/[（）歲\s]/g, '');
+      const joinArr = v => Array.isArray(v) ? v.join('、') : (v || '');
+      const fullAddr = formatFullAddress(c);
+      return Object.assign({}, c, {
+        id: c.id,
+        address: fullAddr,
+        據點編號: c.case_number || '',
+        目前服務狀況: latestStatusMap[c.id] || '未登錄',
+        姓名: c.name || '',
+        身分證字號: c.id_number || '',
+        政府系統ID: c.gov_system_id || '',
+        性別: c.gender || '',
+        使用語言: [joinArr(c.languages), c.language_other].filter(Boolean).join('、'),
+        生日: c.birth_date || '',
+        年齡: ageNum,
+        電話: c.phone || '',
+        手機: c.mobile || '',
+        信仰: c.religion || '',
+        興趣專長: c.interests || '',
+        過去職業: c.past_occupation || '',
+        地址: fullAddr,
+        鄰別: c.neighborhood || '',
+        門牌號碼: c.house_number || '',
+        住屋狀況: [c.housing, c.housing_other].filter(Boolean).join(' '),
+        身分別: [joinArr(c.identity), c.disability_level ? `(${c.disability_level})` : '', c.identity_other].filter(Boolean).join(' '),
+        身障等級: c.disability_level || '',
+        經濟來源: [joinArr(c.income_source), c.income_other].filter(Boolean).join('、'),
+        婚姻狀況: c.marital_status || '',
+        身體狀況: [joinArr(c.health), c.health_other].filter(Boolean).join('、'),
+        活動型態: c.mobility || '',
+        輔助器材: [joinArr(c.assistive_devices), c.assistive_other].filter(Boolean).join('、'),
+        緊急聯絡人: c.contact_person || '',
+        聯絡人關係: c.contact_relation || '',
+        聯絡人電話: c.contact_phone || '',
+        家庭狀況: joinArr(c.family_status),
+        主觀問題陳述: c.subjective_statement || '',
+        希望提供服務: [joinArr(c.desired_services), c.desired_services_other].filter(Boolean).join('、'),
+        訪視員補充: c.visitor_notes || '',
+        填表人: c.filler || '',
+        單位主管: c.supervisor || '',
+        填表日期: c.record_date || ''
+      });
+    };
+    const CASE_FIELDS = [
+      { col: '據點編號', label: '據點編號', aliases: ['編號', '個案編號'] },
+      { col: '目前服務狀況', label: '目前服務狀況', aliases: ['服務狀況', '狀態'] },
+      { col: '姓名', label: '姓名', aliases: ['長輩姓名', '個案姓名'] },
+      { col: '身分證字號', label: '身分證字號', aliases: ['身分證號', '身分證', '身份證字號'] },
+      { col: '政府系統ID', label: '政府系統 ID', aliases: ['系統ID', '政府編號'] },
+      { col: '性別', label: '性別' },
+      { col: '生日', label: '生日', aliases: ['出生日期', '出生年月日'] },
+      { col: '年齡', label: '實歲年齡', aliases: ['年齡', '歲數'] },
+      { col: '電話', label: '電話', aliases: ['室內電話', '聯絡電話'] },
+      { col: '手機', label: '手機', aliases: ['行動電話'] },
+      { col: '地址', label: '地址', aliases: ['住址', '居住地址', '戶籍地址'] },
+      { col: '鄰別', label: '鄰別', aliases: ['鄰'] },
+      { col: '門牌號碼', label: '門牌號碼', aliases: ['號', '門牌'] },
+      { col: '使用語言', label: '使用語言', aliases: ['語言'] },
+      { col: '信仰', label: '信仰', aliases: ['宗教信仰'] },
+      { col: '興趣專長', label: '興趣專長', aliases: ['興趣', '專長'] },
+      { col: '過去職業', label: '過去從事何職', aliases: ['過去職業', '職業'] },
+      { col: '住屋狀況', label: '住屋狀況', aliases: ['居住狀況'] },
+      { col: '身分別', label: '身分別', aliases: ['福利身分別', '福利身分'] },
+      { col: '身障等級', label: '身障等級' },
+      { col: '經濟來源', label: '經濟來源' },
+      { col: '婚姻狀況', label: '婚姻狀況', aliases: ['婚姻'] },
+      { col: '身體狀況', label: '身體狀況', aliases: ['健康狀況', '疾病史'] },
+      { col: '活動型態', label: '活動型態', aliases: ['行動能力'] },
+      { col: '輔助器材', label: '輔助器材', aliases: ['輔具'] },
+      { col: '緊急聯絡人', label: '緊急聯絡人', aliases: ['聯絡人'] },
+      { col: '聯絡人關係', label: '聯絡人關係', aliases: ['關係'] },
+      { col: '聯絡人電話', label: '聯絡人電話', aliases: ['緊急聯絡電話'] },
+      { col: '家庭狀況', label: '家庭狀況' },
+      { col: '主觀問題陳述', label: '個案主觀問題陳述' },
+      { col: '希望提供服務', label: '希望提供的服務' },
+      { col: '訪視員補充', label: '補充陳述（訪視員）' },
+      { col: '填表人', label: '填表人' },
+      { col: '單位主管', label: '單位主管' },
+      { col: '填表日期', label: '填表日期' }
+    ];
+    LZ_PRINT.page({
+      key: 'cases',
+      title: '個案資料管理',
+      section: 'personnel',
+      pageFile: '個案資料管理.html',
+      mount: '.header-actions',
+      fields: CASE_FIELDS,
+      pickerCols: [
+        { col: '據點編號', label: '編號' },
+        { col: '目前服務狀況', label: '服務狀況' },
+        { col: '姓名', label: '姓名' },
+        { col: '性別', label: '性別' },
+        { col: '電話', label: '電話' }
+      ],
+      getRows: () => (filteredCases.length ? filteredCases : allCases).map(mapCaseRow),
+      getRecord: () => {
+        if (currentView === 'card' && !isNewMode && currentCaseId) {
+          const found = allCases.find(c => c.id === currentCaseId);
+          return found ? mapCaseRow(found) : null;
+        }
+        return null;
+      }
+    });
+  });
 </script>
 </body>
 </html>
