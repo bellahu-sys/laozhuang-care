@@ -16,8 +16,10 @@
   <script src="config.js"></script>
   <script src="cloud-store.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="pages.js"></script>
   <script src="nav.js" defer></script>
+  <script src="print.js" defer></script>
   <style>
     :root {
       --bg: #e4e1eb; --paper: #eeecf3; --card: #f6f5f9;
@@ -156,6 +158,23 @@
       #printHost .lb.skip { background: none; }
       #printHost .lb.skip * { display: none; }
     }
+    /* 自訂 Word 標籤範本面板 */
+    .word-tpl-panel { background: #f3f7fb; border: 1.5px solid #93c5fd; }
+    .word-tpl-panel h2 { color: #0369a1; }
+    .word-tpl-status {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 14px; margin-bottom: 10px;
+    }
+    .word-tpl-status.has { background: #f0fdf4; border-color: #86efac; }
+    .word-tpl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .word-tpl-chip {
+      display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid #bae6fd; background: #fff; color: #0369a1; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+    }
+    .word-tpl-chip:hover { background: #0284c7; color: #fff; border-color: #0284c7; }
+    .word-tpl-chip code { font-family: Consolas, monospace; font-size: 0.76rem; opacity: 0.85; }
+    .btn.word-pri { background: #0284c7; border-color: #0284c7; color: #fff; }
+    .btn.word-pri:hover { background: #0369a1; color: #fff; }
   </style>
 </head>
 <body>
@@ -163,7 +182,7 @@
   <div class="page-head">
     <div>
       <h1>標籤套印</h1>
-      <p>郵寄標籤、核銷計畫封面、通知公告、資料夾側標、白板磁貼、提醒與簽名標籤。選版型 → 像表格一樣填內容 → 直接 A4 列印，內容自動存雲端。</p>
+      <p>郵寄標籤、核銷計畫封面、通知公告、資料夾側標、白板磁貼、提醒與簽名標籤。可直接使用內建版型列印，也可<b>上傳自己的 Word 標籤檔（.docx）</b>照原檔排版套印、不跑版且隨時可修改。</p>
     </div>
     <div class="status" id="status">連線中…</div>
   </div>
@@ -184,8 +203,29 @@
     </div>
   </div>
 
+  <div class="panel word-tpl-panel" id="wordTplPanel">
+    <h2>📘 我的 Word 標籤範本（照原始檔案排版・不跑版・隨時可修改） <span class="hint">把你原本的 Word 標籤／信封／封面／側標貼上變數後上傳，即可 100% 照原檔格式套印</span></h2>
+    <div class="word-tpl-status" id="wordTplStatus">
+      <div id="wordTplInfo">讀取這組標籤的自訂 Word 範本中...</div>
+      <div class="row-flex">
+        <input type="file" id="wordTplFileInput" accept=".docx" style="display:none" onchange="onUploadLabelWordTpl(this.files[0]); this.value='';">
+        <button type="button" class="btn word-pri" id="btnWordPrint" style="display:none" onclick="doWordTemplatePrint()">📘 依我的 Word 範本套印下載 (.docx)</button>
+        <button type="button" class="btn" onclick="document.getElementById('wordTplFileInput').click()" id="btnWordUpload">📤 上傳 Word 標籤範本 (.docx)</button>
+        <button type="button" class="btn" id="btnWordDownload" style="display:none" onclick="downloadLabelWordTpl()">⬇ 下載目前範本修改</button>
+        <button type="button" class="btn danger" id="btnWordDelete" style="display:none" onclick="deleteLabelWordTpl()">刪除範本</button>
+      </div>
+    </div>
+    <details class="more">
+      <summary style="color:#0369a1;font-weight:700;">🏷️ 點此展開「這組標籤可用變數」（點一下複製，貼進你自己的 Word 檔第 1 格或各格裡即可）</summary>
+      <div class="word-tpl-chips" id="wordTplVarChips"></div>
+      <p class="note" style="margin:6px 0 0 0;">
+        💡 <b>超簡單做法：</b>打開你原本排好的 Word 標籤檔 → 如果一頁有 2 格或 6 格表格，只要把變數貼在<b>第 1 格</b>（其餘格留空）或每格都貼好 → 存檔後按上方「📤 上傳 Word 標籤範本」。套印時系統會自動照你的勾選與張數依序填入每一格、超過一頁自動換頁、空餘格自動清空，<b>字型、行距、框線與邊界 100% 跟原檔一模一樣</b>！
+      </p>
+    </details>
+  </div>
+
   <div class="panel">
-    <h2>版型 <span class="hint">單位：公釐（mm）。套用市售標籤紙時，依包裝上的格數與尺寸修改</span></h2>
+    <h2>版型 <span class="hint">單位：公釐（mm）。使用下方「網頁直接列印」時可調尺寸；若改用上方「我的 Word 標籤範本」則完全以你的 Word 檔為準</span></h2>
     <div class="layout-wrap"><table class="layout" id="layoutTable"></table></div>
   </div>
 
@@ -216,7 +256,8 @@
       <span class="count" id="countInfo"></span>
       <label class="note">從第 <input type="number" id="startAt" value="1" min="1" style="width:4em" onchange="renderPreview()"> 格開始印（用剩的標籤紙）</label>
       <label class="note">預覽大小 <select id="zoom" onchange="renderPreview()"><option value="0.35">小</option><option value="0.5" selected>中</option><option value="0.75">大</option></select></label>
-      <button class="btn primary" onclick="doPrint()">列印</button>
+      <button class="btn word-pri" id="btnPreviewWordPrint" style="display:none" onclick="doWordTemplatePrint()">📘 依我的 Word 範本下載 (.docx)</button>
+      <button class="btn primary" onclick="doPrint()">🖨️ 網頁直接列印</button>
     </div>
     <div class="preview" id="preview"></div>
     <p class="note">列印時請在列印視窗選「縮放：實際大小（100%）」、「邊界：無」，並取消「頁首及頁尾」，尺寸才會準確。印出來整體偏移時，到下方「寄件人與印表機校正」調整。</p>
@@ -482,6 +523,7 @@
     cur = s ? clone(s) : null;
     $('startAt').value = 1;
     renderSetTable(); renderLayout(); renderTools(); renderRows(); renderPreview();
+    renderWordTplPanel();
   }
 
   async function saveAsNew() {
@@ -912,6 +954,211 @@
     $('mapTable').innerHTML = '<tr><th>上傳的原始檔</th><th>本頁版型</th><th>說明</th></tr>' +
       FILE_MAP.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('');
   }
+
+  /* ================= 十一、自訂 Word 標籤範本（原檔不跑版・隨時可修改） ================= */
+  let curWordTpl = null;
+
+  function labelVarsForKind(kind) {
+    if (KINDS[kind] && KINDS[kind].mail) {
+      return [
+        ['郵遞區號', '{{郵遞區號}}'], ['收件地址', '{{收件地址}}'], ['收件單位', '{{收件單位}}'],
+        ['承辦人', '{{承辦人}}'], ['稱謂', '{{稱謂}}'], ['收件人全稱', '{{收件人全稱}}'],
+        ['電話', '{{電話}}'], ['寄件人郵遞區號', '{{寄件人郵遞區號}}'],
+        ['寄件人地址', '{{寄件人地址}}'], ['寄件單位', '{{寄件單位}}'], ['寄件人電話', '{{寄件人電話}}']
+      ];
+    }
+    if (kind === 'cover') {
+      return [
+        ['年度', '{{年度}}'], ['計畫名稱', '{{計畫名稱}}'], ['份別', '{{份別}}'],
+        ['期別', '{{期別}}'], ['封面抬頭1', '{{封面抬頭1}}'], ['封面抬頭2', '{{封面抬頭2}}']
+      ];
+    }
+    if (kind === 'spine') {
+      return [
+        ['上方編號', '{{上方編號}}'], ['名稱', '{{名稱}}'], ['下方備註', '{{下方備註}}']
+      ];
+    }
+    return [['內容', '{{內容}}']];
+  }
+
+  function mapLabelItemForWord(r) {
+    const S = settings || DEFAULT_SETTINGS;
+    if (KINDS[cur.kind] && KINDS[cur.kind].mail) {
+      const fullWho = [r.person, r.title].filter(Boolean).join(' ');
+      return {
+        郵遞區號: r.zip || '',
+        收件地址: r.addr || '',
+        收件單位: r.unit || '',
+        承辦人: r.person || '',
+        稱謂: r.title || '',
+        收件人全稱: fullWho ? (fullWho + ' 收') : (r.unit ? r.unit + ' 收' : ''),
+        電話: r.tel || '',
+        寄件人郵遞區號: S.sZip || '',
+        寄件人地址: S.sAddr || '',
+        寄件單位: S.sOrg || '',
+        寄件人電話: S.sTel || ''
+      };
+    }
+    if (cur.kind === 'cover') {
+      return {
+        年度: r.year || '',
+        計畫名稱: r.plan || '',
+        份別: r.copy || '',
+        期別: r.period || '',
+        封面抬頭1: S.coverL1 || '',
+        封面抬頭2: S.coverL2 || ''
+      };
+    }
+    if (cur.kind === 'spine') {
+      return {
+        上方編號: r.top || '',
+        名稱: r.name || '',
+        下方備註: r.bottom || ''
+      };
+    }
+    return { 內容: r.t || '' };
+  }
+
+  async function renderWordTplPanel() {
+    if (!cur) return;
+    const chipsBox = $('wordTplVarChips');
+    const vars = labelVarsForKind(cur.kind);
+    chipsBox.innerHTML = vars.map(([lbl, code]) =>
+      `<button type="button" class="word-tpl-chip" data-copy="${esc(code)}">${esc(lbl)} <code>${esc(code)}</code></button>`
+    ).join('');
+    chipsBox.querySelectorAll('[data-copy]').forEach(btn => {
+      btn.onclick = () => {
+        const code = btn.getAttribute('data-copy');
+        if (window.LZ_PRINT) window.LZ_PRINT.copyText(code, `已複製變數 ${code}，請貼進你的 Word 標籤檔`);
+      };
+    });
+
+    const info = $('wordTplInfo');
+    const statusBox = $('wordTplStatus');
+    const btnPrint = $('btnWordPrint');
+    const btnPvPrint = $('btnPreviewWordPrint');
+    const btnDl = $('btnWordDownload');
+    const btnDel = $('btnWordDelete');
+    const btnUp = $('btnWordUpload');
+
+    if (!window.LZ_PRINT) {
+      info.textContent = '套印模組載入中...';
+      return;
+    }
+
+    const key = 'label_' + cur.id;
+    const list = await window.LZ_PRINT.loadTemplatesForKey(key, window.LZ_PRINT.CAT_LABEL);
+    curWordTpl = list[0] || null;
+
+    if (curWordTpl) {
+      statusBox.classList.add('has');
+      const upd = curWordTpl.updated_at ? String(curWordTpl.updated_at).slice(0, 10) : '';
+      info.innerHTML = `✅ 已綁定你的專屬 Word 範本：<b>${esc(curWordTpl.file_name || '標籤範本.docx')}</b>${upd ? `（更新：${esc(upd)}）` : ''}`;
+      btnPrint.style.display = 'inline-block';
+      btnPvPrint.style.display = 'inline-block';
+      btnDl.style.display = 'inline-block';
+      btnDel.style.display = 'inline-block';
+      btnUp.textContent = '📤 更換新版 Word 範本';
+    } else {
+      statusBox.classList.remove('has');
+      info.innerHTML = '目前尚未上傳這組標籤的 Word 範本（仍可使用下方內建網頁列印，或上傳你自己的 Word 檔照原格式套印）。';
+      btnPrint.style.display = 'none';
+      btnPvPrint.style.display = 'none';
+      btnDl.style.display = 'none';
+      btnDel.style.display = 'none';
+      btnUp.textContent = '📤 上傳 Word 標籤範本 (.docx)';
+    }
+  }
+
+  window.onUploadLabelWordTpl = async function (file) {
+    if (!file || !cur || !window.LZ_PRINT) return;
+    if (!/\.docx$/i.test(file.name)) {
+      window.LZ_PRINT.toast('請上傳新版 Word 檔案（.docx）；舊版 .doc 請先在 Word 另存為 .docx', true);
+      return;
+    }
+    try {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      // 驗證是合法 .docx 並檢查是否已有 {{變數}}
+      const zip = await JSZip.loadAsync(bytes);
+      const docFile = zip.file('word/document.xml');
+      if (!docFile) throw new Error('這不是有效的 Word（.docx）檔案');
+      const xmlText = await docFile.async('string');
+      const hasVars = xmlText.includes('{{');
+      if (!hasVars) {
+        const proceed = confirm(
+          '提醒：系統在這份 Word 檔中還沒看到像 {{收件單位}} 或 {{名稱}} 這樣的變數。\n' +
+          '如果還沒放變數，套印時內容不會自動替換喔！\n\n' +
+          '建議先點「展開這組標籤可用變數」複製並貼進 Word 檔後再上傳。\n' +
+          '仍要先把這份檔案存成範本嗎？'
+        );
+        if (!proceed) return;
+      }
+
+      // 轉 base64 存入雲端（同一標籤組保留最新一份）
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      }
+      const b64 = btoa(bin);
+      const key = 'label_' + cur.id;
+      const rec = {
+        id: curWordTpl ? curWordTpl.id : (crypto.randomUUID ? crypto.randomUUID() : 'lbl_' + Date.now()),
+        file_name: file.name,
+        file_type: 'docx',
+        file_base64: b64,
+        data_source: { key, set_id: cur.id, set_name: cur.name, kind: cur.kind, tpl_title: cur.name + '（自訂 Word）', is_default: true },
+        mappings: [],
+        sort_order: 0
+      };
+      const where = await window.LZ_PRINT.saveTemplateRec(key, rec, true, window.LZ_PRINT.CAT_LABEL);
+      await renderWordTplPanel();
+      window.LZ_PRINT.toast(where === 'cloud'
+        ? `✅ 已將「${file.name}」設為這組標籤的雲端 Word 範本！`
+        : `✅ 已將「${file.name}」暫存於本機，可直接套印下載！`);
+    } catch (e) {
+      window.LZ_PRINT.toast('上傳範本失敗：' + (e.message || e), true);
+    }
+  };
+
+  window.downloadLabelWordTpl = function () {
+    if (!curWordTpl || !window.LZ_PRINT) return;
+    window.LZ_PRINT.downloadBlob(
+      window.LZ_PRINT.b64ToBytes(curWordTpl.file_base64),
+      curWordTpl.file_name || `${window.LZ_PRINT.safeName(cur.name)}_範本.docx`,
+      window.LZ_PRINT.mimeOf('docx')
+    );
+  };
+
+  window.deleteLabelWordTpl = async function () {
+    if (!curWordTpl || !cur || !window.LZ_PRINT) return;
+    if (!confirm(`確定刪除「${curWordTpl.file_name}」這份自訂 Word 標籤範本嗎？`)) return;
+    await window.LZ_PRINT.deleteTemplateById('label_' + cur.id, curWordTpl.id, window.LZ_PRINT.CAT_LABEL);
+    curWordTpl = null;
+    await renderWordTplPanel();
+    window.LZ_PRINT.toast('已刪除自訂 Word 標籤範本');
+  };
+
+  window.doWordTemplatePrint = async function () {
+    if (!cur || !curWordTpl || !window.LZ_PRINT) return;
+    const labels = expandLabels();
+    if (!labels.length) {
+      alert('沒有要套印的標籤：請在下方內容表格勾選「印」並確認張數大於 0。');
+      return;
+    }
+    try {
+      const startAt = Math.max(1, parseInt($('startAt').value, 10) || 1);
+      const items = labels.map(mapLabelItemForWord);
+      const out = await window.LZ_PRINT.fillDocxLabels(curWordTpl.file_base64, items, startAt);
+      const n = new Date();
+      const stamp = `${n.getFullYear() - 1911}${String(n.getMonth() + 1).padStart(2, '0')}${String(n.getDate()).padStart(2, '0')}`;
+      window.LZ_PRINT.downloadBlob(out, `${window.LZ_PRINT.safeName(cur.name)}_套印_${stamp}.docx`, window.LZ_PRINT.mimeOf('docx'));
+      window.LZ_PRINT.toast(`✅ 已依你的原始 Word 範本產生 ${items.length} 張標籤並下載！`);
+    } catch (e) {
+      console.error(e);
+      window.LZ_PRINT.toast('Word 標籤套印失敗：' + (e.message || e), true);
+    }
+  };
 
   /* ================= 啟動 ================= */
   async function init() {

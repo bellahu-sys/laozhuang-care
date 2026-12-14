@@ -2,1451 +2,490 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="UTF-8">
+  <meta name="lz-file" content="報表套印設定.html">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>報表套印設定 ｜ 老庄社區照顧關懷據點</title>
+  <title>報表套印設定（各分頁套印總管） ｜ 老庄社區照顧關懷據點</title>
   <script src="config.js"></script>
   <script src="cloud-store.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="print.js" defer></script>
   <style>
-    :root { --primary: #2c5e4f; --bg: #f1f5f9; --text: #1e293b; --border: #cbd5e1; }
-    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
+    :root {
+      --primary: #2c5e4f;
+      --blue: #0284c7;
+      --blue-dark: #0369a1;
+      --bg: #e7edf2;
+      --surface: #ffffff;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", "微軟正黑體", "PingFang TC", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.55; }
 
-    .container { max-width: 1220px; margin: 24px auto 60px auto; padding: 0 16px; }
-    .hero-card { background: #fff; border-radius: 12px; padding: 20px 24px; border: 1px solid var(--border); border-left: 6px solid #0284c7; box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 18px; }
-    .hero-title { margin: 0; font-size: 1.35rem; color: #0369a1; }
-    .hero-sub { margin: 6px 0 12px 0; font-size: 0.92rem; color: #475569; line-height: 1.6; }
-    .hero-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .status-line { font-size: 0.86rem; font-weight: bold; color: #0f766e; margin-top: 10px; min-height: 1.2em; }
-    .status-line.err { color: #dc2626; }
-    .warn-box { margin-top: 10px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; border-radius: 8px; padding: 9px 12px; font-size: 0.86rem; line-height: 1.6; display: none; }
+    .container { max-width: 1320px; margin: 20px auto 54px auto; padding: 0 18px; }
 
-    .btn { padding: 8px 15px; border-radius: 6px; border: 1px solid transparent; font-weight: bold; font-size: 0.9rem; cursor: pointer; }
-    .btn-primary { background: #0284c7; color: #fff; }
-    .btn-primary:hover { background: #0369a1; }
-    .btn-outline { background: #fff; color: #334155; border-color: #cbd5e1; }
-    .btn-outline:hover { background: #f1f5f9; }
-    .btn-danger { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
-    .btn-sm { padding: 5px 11px; font-size: 0.82rem; }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    /* 上方導引卡片 */
+    .hero-card {
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 22px 26px;
+      border: 1px solid #d5dfe8;
+      border-top: 5px solid var(--blue);
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.07);
+      margin-bottom: 18px;
+    }
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .hero-title { margin: 0; font-size: 1.45rem; color: var(--blue-dark); }
+    .hero-sub { margin: 8px 0 0 0; font-size: 0.94rem; color: #475569; max-width: 860px; }
+    .hero-stats { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .stat-pill {
+      background: #e0f2fe;
+      color: var(--blue-dark);
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      border: 1px solid #bae6fd;
+    }
+    .stat-pill.green { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
 
-    .quick-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-    .jump-pill { text-decoration: none; font-size: 0.88rem; font-weight: bold; padding: 6px 12px; border-radius: 999px; border: 1px solid transparent; }
+    .howto-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .howto-step {
+      background: #f8fafc;
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.88rem;
+      color: #334155;
+    }
+    .howto-step b { display: block; color: var(--blue-dark); font-size: 0.94rem; margin-bottom: 4px; }
 
-    .section-block { border-radius: 12px; padding: 18px 20px 20px 20px; margin-bottom: 20px; border: 1px solid var(--s-border); background: var(--s-bg); border-left: 6px solid var(--s-main); }
-    .section-title { margin: 0 0 12px 0; font-size: 1.12rem; color: var(--s-dark); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .section-tag { font-size: 0.74rem; padding: 2px 9px; border-radius: 999px; background: #fff; border: 1px solid var(--s-border); color: var(--s-main); font-weight: bold; }
-    .sec-personnel { --s-main:#0d9488; --s-dark:#0f766e; --s-bg:#f0fdfa; --s-border:#99f6e4; }
-    .sec-admin { --s-main:#b45309; --s-dark:#92400e; --s-bg:#fffbeb; --s-border:#fde68a; }
-    .sec-course { --s-main:#4338ca; --s-dark:#3730a3; --s-bg:#eef2ff; --s-border:#c7d2fe; }
-    .sec-print { --s-main:#0284c7; --s-dark:#0369a1; --s-bg:#f0f9ff; --s-border:#bae6fd; }
-    .sec-reimburse { --s-main:#be123c; --s-dark:#9f1239; --s-bg:#fff1f2; --s-border:#fecdd3; }
-    .jump-personnel { background:#ccfbf1; color:#0f766e; border-color:#99f6e4; }
-    .jump-admin { background:#fef3c7; color:#92400e; border-color:#fde68a; }
-    .jump-course { background:#e0e7ff; color:#3730a3; border-color:#c7d2fe; }
-    .jump-print { background:#e0f2fe; color:#0369a1; border-color:#bae6fd; }
-    .jump-reimburse { background:#ffe4e6; color:#9f1239; border-color:#fecdd3; }
+    /* 快速分區篩選 */
+    .filter-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .jump-pills { display: flex; flex-wrap: wrap; gap: 7px; }
+    .jump-pill {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      color: #334155;
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.15s;
+    }
+    .jump-pill:hover { border-color: var(--blue); color: var(--blue-dark); }
+    .jump-pill.active { background: var(--blue); color: #fff; border-color: var(--blue); }
 
-    .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
-    .tpl-card { background: #fff; border: 1px solid var(--s-border); border-radius: 10px; padding: 14px 15px; display: flex; flex-direction: column; gap: 6px; }
-    .tpl-name { font-weight: bold; font-size: 1.02rem; color: var(--s-dark); }
-    .tpl-meta { font-size: 0.8rem; color: #64748b; line-height: 1.6; word-break: break-all; }
-    .tpl-badge { display: inline-block; font-size: 0.72rem; padding: 1px 8px; border-radius: 999px; background: var(--s-bg); color: var(--s-dark); border: 1px solid var(--s-border); font-weight: bold; margin-right: 4px; }
-    .tpl-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-    .empty-hint { font-size: 0.88rem; color: #64748b; padding: 10px 2px; }
+    /* 分區外框 */
+    .section-block {
+      border-radius: 14px;
+      padding: 18px 20px 20px 20px;
+      margin-bottom: 18px;
+      border: 1px solid var(--s-border);
+      background: var(--s-bg);
+      border-left: 6px solid var(--s-main);
+    }
+    .sec-personnel { --s-main:#0d9488; --s-dark:#0f766e; --s-bg:#f2fbf9; --s-border:#b2e5dc; }
+    .sec-admin     { --s-main:#b45309; --s-dark:#92400e; --s-bg:#fffcf2; --s-border:#f6df9c; }
+    .sec-course    { --s-main:#3b5f80; --s-dark:#284763; --s-bg:#f3f7fb; --s-border:#c5d6e6; }
+    .sec-print     { --s-main:#7b6f98; --s-dark:#574d73; --s-bg:#f7f5fb; --s-border:#d7d0e6; }
+    .sec-reimburse { --s-main:#be123c; --s-dark:#9f1239; --s-bg:#fff5f7; --s-border:#f8ccd6; }
 
-    .overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 2000; display: none; align-items: flex-start; justify-content: center; padding: 28px 14px; overflow-y: auto; }
-    .modal { background: #fff; border-radius: 12px; width: min(1020px, 100%); box-shadow: 0 20px 50px rgba(0,0,0,0.35); }
-    .modal-head { padding: 14px 20px; border-bottom: 1px solid #e2e8f0; font-weight: bold; font-size: 1.08rem; display: flex; justify-content: space-between; align-items: center; }
-    .modal-body { padding: 16px 20px; }
-    .modal-foot { padding: 12px 20px; border-top: 1px solid #e2e8f0; display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
-    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 16px; margin-bottom: 14px; }
-    .form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 0.86rem; font-weight: bold; color: #334155; }
-    input[type="text"], select, textarea { padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; background: #fff; }
-    .file-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 0.86rem; color: #475569; }
-    .sub-title { font-weight: bold; font-size: 0.95rem; margin: 14px 0 6px 0; color: #0369a1; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .map-wrap { max-height: 46vh; overflow: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
-    table.map-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-    table.map-table th { background: #f1f5f9; padding: 7px 8px; text-align: left; position: sticky; top: 0; z-index: 1; border-bottom: 1px solid #cbd5e1; }
-    table.map-table td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
-    table.map-table tr.mapped td { background: #f0fdf4; }
-    .ph-preview { font-family: Consolas, monospace; font-size: 0.8rem; color: #0f766e; word-break: break-all; }
-    .loc-note { font-size: 0.76rem; color: #94a3b8; }
-    .tip { font-size: 0.82rem; color: #64748b; line-height: 1.6; }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .section-head h2 { margin: 0; font-size: 1.12rem; color: var(--s-dark); display: flex; align-items: center; gap: 8px; }
+    .section-tag {
+      font-size: 0.76rem;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid var(--s-border);
+      color: var(--s-main);
+      font-weight: 700;
+    }
 
-    .rec-list { max-height: 46vh; overflow: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
-    table.rec-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
-    table.rec-table th { background: #f1f5f9; padding: 7px 8px; text-align: left; position: sticky; top: 0; border-bottom: 1px solid #cbd5e1; }
-    table.rec-table td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; }
-    table.rec-table tr:hover td { background: #f8fafc; }
+    /* 各分頁卡片 */
+    .page-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 12px;
+    }
+    .page-card {
+      background: #fff;
+      border: 1px solid var(--s-border);
+      border-radius: 11px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .page-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .page-name { font-size: 1.03rem; font-weight: 700; color: var(--s-dark); }
+    .page-desc { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+    .go-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 11px;
+      border-radius: 7px;
+      background: var(--s-main);
+      color: #fff;
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 700;
+      white-space: nowrap;
+      flex: none;
+    }
+    .go-link:hover { filter: brightness(0.92); }
 
-    .tbl-inner { padding: 8px 12px; }
-    #toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 3000; background: #0f766e; color: #fff; padding: 10px 18px; border-radius: 8px; font-weight: bold; font-size: 0.9rem; box-shadow: 0 6px 20px rgba(0,0,0,0.3); display: none; max-width: 90vw; }
-    #toast.err { background: #dc2626; }
+    .tpl-list { display: flex; flex-direction: column; gap: 6px; }
+    .tpl-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid var(--border-soft);
+    }
+    .tpl-row.is-def { background: #f0f9ff; border-color: #bae6fd; }
+    .tpl-info { min-width: 0; flex: 1; }
+    .tpl-title { font-weight: 700; font-size: 0.89rem; color: #0f172a; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .tpl-sub { font-size: 0.76rem; color: var(--muted); margin-top: 2px; word-break: break-all; }
+    .badge-type { font-size: 0.72rem; padding: 1px 7px; border-radius: 999px; background: #e2e8f0; color: #334155; font-weight: 700; }
+    .badge-type.word { background: #dbeafe; color: #1d4ed8; }
+    .badge-type.excel { background: #dcfce7; color: #15803d; }
+    .badge-star { font-size: 0.72rem; padding: 1px 7px; border-radius: 999px; background: #fef3c7; color: #92400e; font-weight: 700; }
 
-    .step { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: bold; font-size: 1.02rem; color: #0369a1; margin: 22px 0 8px 0; }
-    .step.first { margin-top: 0; }
-    .step-num { display: inline-flex; width: 24px; height: 24px; border-radius: 50%; background: #0284c7; color: #fff; align-items: center; justify-content: center; font-size: 0.85rem; flex: none; }
-    .step-note { font-weight: normal; font-size: 0.82rem; color: #64748b; }
-    .step-right { margin-left: auto; display: flex; gap: 6px; }
-    .src-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .src-chip { padding: 7px 14px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-size: 0.92rem; font-weight: bold; color: #334155; }
-    .src-chip:hover { background: #f0f9ff; border-color: #7dd3fc; }
-    .src-chip.active { background: #0284c7; color: #fff; border-color: #0284c7; }
-    .rec-tag { margin-left: 6px; font-size: 0.72rem; padding: 1px 7px; border-radius: 999px; background: #fef3c7; color: #92400e; }
-    .other-tables { margin-top: 10px; font-size: 0.86rem; color: #64748b; }
-    .other-tables > summary { cursor: pointer; }
-    .src-detail { margin-top: 12px; border: 1px solid #bae6fd; background: #f0f9ff; border-radius: 10px; padding: 12px 14px; }
-    .src-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-    .field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 30vh; overflow: auto; }
-    .field-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px 10px; }
-    .fname { font-weight: bold; font-size: 0.9rem; }
-    .fsample { font-size: 0.78rem; color: #64748b; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .rename-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 12px; max-height: 34vh; overflow: auto; }
-    .rename-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 0.78rem; color: #64748b; }
-    .pv { color: #0f766e; font-weight: bold; word-break: break-all; }
-    select.mini { padding: 3px 5px; font-size: 0.8rem; max-width: 170px; }
-    table.map-table td select.field-sel { width: 100%; }
+    .tpl-btns { display: flex; gap: 4px; flex: none; flex-wrap: wrap; }
+    .btn {
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: #334155;
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #f1f5f9; border-color: var(--blue); color: var(--blue-dark); }
+    .btn-xs { padding: 3px 8px; font-size: 0.76rem; border-radius: 5px; }
+    .btn-danger:hover { border-color: #dc2626; color: #dc2626; background: #fef2f2; }
+
+    .empty-tpl {
+      font-size: 0.84rem;
+      color: var(--muted);
+      background: #fafafa;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+    }
+
+    .status-bar { font-size: 0.85rem; color: #0f766e; font-weight: 700; margin-top: 10px; }
+    .status-bar.err { color: #dc2626; }
   </style>
   <script src="nav.js" defer></script>
 </head>
 <body>
 
 <script>
-  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
-    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+  if (typeof STATION_PASSCODE !== 'undefined' &&
+      sessionStorage.getItem('care_auth') !== 'true' &&
+      localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('🔒 請輸入老庄據點系統通行密碼：');
     if (pwd === STATION_PASSCODE) {
       sessionStorage.setItem('care_auth', 'true');
       localStorage.setItem('care_auth', 'true');
     } else {
-      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">⛔ 密碼錯誤，無法存取系統</h2>';
     }
   }
 </script>
 
 <div class="container">
   <div class="hero-card">
-    <h1 class="hero-title">報表套印設定</h1>
-    <p class="hero-sub">
-      上傳 Word（.docx）或 Excel（.xlsx）表格，系統會自動找出「姓名」「出生日期」這類文字，幫你比對成資料庫欄位並加入套印變數。你只要檢查一遍、按儲存，之後就能直接套印。
-    </p>
-    <div class="hero-actions">
-      <button type="button" class="btn btn-primary" onclick="newTpl('print')">上傳表格，新增套印功能</button>
+    <div class="hero-top">
+      <div>
+        <h1 class="hero-title">報表套印總管</h1>
+        <p class="hero-sub">
+          現在不用再從一堆英文資料表慢慢找了！<b>直接到你想套印的那個資料分頁點「📄 套印」按鈕</b>，上傳自己手上的 Word 或 Excel 就能對應欄位並設為預設範本（100% 保留原檔格式不跑版）。這一頁幫你集中總覽與管理全站所有分頁的範本。
+        </p>
+      </div>
+      <div class="hero-stats">
+        <span class="stat-pill" id="pageCountPill">支援 0 個常用分頁</span>
+        <span class="stat-pill green" id="tplCountPill">已設定 0 份範本</span>
+        <button type="button" class="btn" onclick="loadAll()">🔄 重新整理</button>
+      </div>
     </div>
-    <div class="status-line" id="statusLine">準備中...</div>
-    <div class="warn-box" id="warnBox"></div>
+
+    <div class="howto-grid">
+      <div class="howto-step">
+        <b>① 到資料分頁點「📄 套印」</b>
+        例如想印長輩資料，就到「個案資料管理」直接點右上角「📄 套印」；想印核銷表，就到該核銷頁點「📄 套印」。
+      </div>
+      <div class="howto-step">
+        <b>② 上傳自己的 Word／Excel 並設為預設</b>
+        系統會自動比對該頁中文欄位，也可一鍵複製變數貼進原檔。同一頁可存多份範本，隨時可下載微調後重新上傳。
+      </div>
+      <div class="howto-step">
+        <b>③ 一鍵套印（支援一人一頁合併 Word）</b>
+        保留原檔字型、框線與邊界不跑版；勾選多位長輩或員工時，可直接合併成「1 份一人一頁的 Word 檔」一次列印！
+      </div>
+    </div>
+    <div class="status-bar" id="statusBar">讀取雲端套印範本中...</div>
   </div>
 
-  <div class="quick-jump" id="quickJump"></div>
-  <div id="sections"></div>
-</div>
-
-<!-- 新增／編輯套印功能 -->
-<div class="overlay" id="wizOverlay">
-  <div class="modal">
-    <div class="modal-head"><span id="wizTitle">新增套印功能</span><button type="button" class="btn btn-outline btn-sm" onclick="closeWizard()">關閉</button></div>
-    <div class="modal-body">
-
-      <div class="step first"><span class="step-num">1</span>上傳 Word 或 Excel 表格</div>
-      <div class="file-line">
-        <input type="file" id="wizFile" accept=".docx,.xlsx" onchange="onWizFile(this.files[0])">
-      </div>
-      <div class="tip" id="wizFileInfo" style="margin-top:6px;">尚未選擇檔案</div>
-      <div class="form-grid" style="margin-top:12px;">
-        <label>功能名稱
-          <input type="text" id="wizName" placeholder="例如：個案基本資料表">
-        </label>
-        <label>放在哪個分類
-          <select id="wizCategory"></select>
-        </label>
-      </div>
-
-      <div class="step"><span class="step-num">2</span>資料從哪裡來？<span class="step-note">點選一個，下面會列出可以使用的欄位</span>
-        <span class="step-right"><button type="button" class="btn btn-outline btn-sm" onclick="reloadSchema(true).then(() => { renderSrcPicker(); showTable(); })">重新讀取</button></span>
-      </div>
-      <div id="srcPicker"></div>
-      <div id="srcDetail"></div>
-
-      <div class="step"><span class="step-num">3</span>檢查對應<span class="step-note">每一行是文件裡的一個位置，選擇要填入哪個欄位</span>
-        <span class="step-right">
-          <button type="button" class="btn btn-outline btn-sm" onclick="autoMatchAll(false)">重新自動比對</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="clearAllMap()">全部清除</button>
-        </span>
-      </div>
-      <div class="map-wrap"><table class="map-table"><thead><tr>
-        <th style="width:28%;">文件中的文字</th>
-        <th style="width:32%;">填入的欄位</th>
-        <th style="width:22%;">填入後的樣子</th>
-        <th>位置／格式</th>
-      </tr></thead><tbody id="mapBody"><tr><td colspan="4" class="empty-hint">請先選擇檔案</td></tr></tbody></table></div>
-      <div class="tip" style="margin-top:6px;">沒有選欄位的項目不會被改動。「填入後的樣子」是用資料表的第一筆資料試算的。</div>
+  <div class="filter-row">
+    <div class="jump-pills" id="filterPills">
+      <button type="button" class="jump-pill active" onclick="setSectionFilter('all', this)">全部顯示</button>
+      <button type="button" class="jump-pill" onclick="setSectionFilter('personnel', this)">一、人事資料</button>
+      <button type="button" class="jump-pill" onclick="setSectionFilter('admin', this)">二、行政與每日記錄</button>
+      <button type="button" class="jump-pill" onclick="setSectionFilter('course', this)">三、課程安排</button>
+      <button type="button" class="jump-pill" onclick="setSectionFilter('print', this)">四、標籤套印範本</button>
+      <button type="button" class="jump-pill" onclick="setSectionFilter('reimburse', this)">五、核銷管理</button>
     </div>
-    <div class="modal-foot">
-      <span class="tip" id="wizSummary"></span>
-      <button type="button" class="btn btn-outline" onclick="closeWizard()">取消</button>
-      <button type="button" class="btn btn-primary" id="wizSaveBtn" onclick="saveWizard()">儲存</button>
-    </div>
+    <label style="font-size:0.88rem;font-weight:700;color:#334155;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">
+      <input type="checkbox" id="onlyWithTpl" onchange="render()"> 只顯示已有範本的分頁
+    </label>
   </div>
-</div>
 
-<!-- 套印 -->
-<div class="overlay" id="runOverlay">
-  <div class="modal">
-    <div class="modal-head"><span id="runTitle">套印</span><button type="button" class="btn btn-outline btn-sm" onclick="closeRun()">關閉</button></div>
-    <div class="modal-body">
-      <div id="runInfo" class="tip" style="margin-bottom:8px;"></div>
-      <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap;">
-        <input type="text" id="runSearch" placeholder="搜尋..." oninput="renderRunRows()" style="min-width:220px;">
-        <button type="button" class="btn btn-outline btn-sm" onclick="runSelectAll(true)">全選目前清單</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="runSelectAll(false)">全不選</button>
-        <span id="runCount" class="tip"></span>
-      </div>
-      <div class="rec-list"><table class="rec-table"><thead id="runHead"></thead><tbody id="runBody"></tbody></table></div>
-    </div>
-    <div class="modal-foot">
-      <span class="tip">選一筆會下載單一檔案；選多筆會把每筆各產生一個檔案，打包成 .zip 下載。</span>
-      <button type="button" class="btn btn-outline" onclick="closeRun()">取消</button>
-      <button type="button" class="btn btn-primary" id="runGoBtn" onclick="runGenerate()">產生並下載</button>
-    </div>
-  </div>
+  <div id="sectionsHost"></div>
 </div>
-
-<div id="toast"></div>
 
 <script>
-// =====================================================================
-// 基本設定
-// =====================================================================
-const CATEGORIES = [
-  { key: 'personnel', title: '一、人事資料', tag: '翡翠綠專區', cls: 'sec-personnel', jump: 'jump-personnel' },
-  { key: 'admin', title: '二、行政與每日記錄', tag: '琥珀橘專區', cls: 'sec-admin', jump: 'jump-admin' },
-  { key: 'course', title: '三、課程安排', tag: '靛紫藍專區', cls: 'sec-course', jump: 'jump-course' },
-  { key: 'print', title: '四、報表套印', tag: '天青藍專區', cls: 'sec-print', jump: 'jump-print' },
-  { key: 'reimburse', title: '五、核銷管理', tag: '玫瑰酒紅專區', cls: 'sec-reimburse', jump: 'jump-reimburse' }
-];
-const TEMPLATE_TABLE = 'print_templates';
-const LOCAL_TPL_KEY = 'laozhuang_print_templates_v1';
-const LOCAL_LAB_KEY = 'laozhuang_print_labels_v1';
-const LABELS_ID = '00000000-0000-4000-8000-0000000000a1';
-const LABELS_CATEGORY = '_labels';
-const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-const S_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-const XML_NS = 'http://www.w3.org/XML/1998/namespace';
-const XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const SECTIONS = [
+    {
+      key: 'personnel', title: '一、人事資料', tag: '翡翠綠專區', cls: 'sec-personnel',
+      pages: [
+        { key: 'cases', name: '個案資料管理', file: '個案資料管理.html', desc: '支援單筆長輩表單、多筆合併一人一頁 Word、以及整批名冊清冊套印。' },
+        { key: 'instructors', name: '講師資料', file: '講師資料.html', desc: '可套印講師名冊、聘書、個資表或聯絡清單。' },
+        { key: 'temp_staff', name: '臨時人員資料', file: '臨時人員資料.html', desc: '可套印廚房主廚與助手等臨時人員名冊與基本資料表。' },
+        { key: 'volunteers', name: '志工資料管理', file: '志工資料管理.html', desc: '可套印志工名冊、志願服務相關表單。' },
+        { key: 'contacts', name: '聯絡電話', file: '聯絡電話.html', desc: '可套印承辦人員與聯絡電話通訊錄、單筆聯絡卡。' }
+      ]
+    },
+    {
+      key: 'admin', title: '二、行政與每日記錄', tag: '琥珀橘專區', cls: 'sec-admin',
+      pages: [
+        { key: 'official-docs', name: '公文編號記錄', file: '公文編號記錄.html', desc: '直接套印各年度公文登記清冊 Word／Excel。' }
+      ]
+    },
+    {
+      key: 'course', title: '三、課程安排', tag: '靛紫藍專區', cls: 'sec-course',
+      pages: [
+        { key: 'course-activity-sheet', name: '課程活動表', file: '課程活動表.html', desc: '直接將排好的週一至週五課程表套印進自己的公版 Word／Excel。' }
+      ]
+    },
+    {
+      key: 'print', title: '四、標籤套印（自訂 Word 標籤範本）', tag: '丁香紫專區', cls: 'sec-print',
+      pages: [
+        { key: '__labels__', name: '標籤套印（郵寄／信封／封面／側標）', file: '標籤套印.html', desc: '上傳自己的 Word 標籤檔，依原檔版面套印郵寄標籤、核銷封面、資料夾側標，不跑版且隨時可修改。' }
+      ]
+    },
+    {
+      key: 'reimburse', title: '五、核銷管理', tag: '玫瑰酒紅專區', cls: 'sec-reimburse',
+      pages: [
+        { key: 'care-assessment', extraKeys: ['care-by-item', 'care-by-month', 'care-single-month'], name: '關懷每季核銷統計', file: '關懷每季核銷統計.html', desc: '含執行概況考核表、項目支出總額、月份支出明細表等核銷表格套印。' },
+        { key: 'care-annual-assessment', name: '年度執行概況考核表', file: '年度執行概況考核表.html', desc: '全年度累計執行概況考核表套印。' },
+        { key: 'care-biz-expense', name: '每月業務費記錄', file: '每月業務費記錄.html', desc: '關懷每月業務費明細與總計套印。' },
+        { key: 'staff-payroll', name: '專職人員薪資記錄', file: '專職人員薪資記錄.html', desc: '專職人員每月薪資與勞健保明細套印。' },
+        { key: 'temp-staff-hours', name: '臨時人員時數記錄', file: '臨時人員時數記錄.html', desc: '主廚與助手出勤時數與實領金額明細套印。' },
+        { key: 'ltc-delay-funding', name: '長照與延緩核銷統計', file: '長照與延緩核銷統計.html', desc: '長照與延緩補助經費收支明細表套印。' },
+        { key: 'ltc-voucher', name: '長照講師核銷記錄', file: '長照講師核銷記錄.html', desc: '長照支出憑證明細表套印。' },
+        { key: 'delay-materials', name: '延緩核銷材料費', file: '延緩核銷材料費.html', desc: '延緩各期材料費收據明細套印。' },
+        { key: 'delay-voucher', name: '延緩核銷統計', file: '延緩核銷統計.html', desc: '延緩支出憑證明細表套印。' }
+      ]
+    }
+  ];
 
-const SYS_FIELDS = [
-  { col: 'today_roc_cn', label: '今天日期（民國年月日）' },
-  { col: 'today_roc_slash', label: '今天日期（民國斜線）' },
-  { col: 'today_ad', label: '今天日期（西元）' },
-  { col: 'roc_year', label: '今年（民國）' },
-  { col: 'month', label: '本月' },
-  { col: 'day', label: '今天幾號' }
-];
-const FORMATS = [
-  { v: 'raw', label: '原樣' },
-  { v: 'roc_cn', label: '民國 115年1月5日' },
-  { v: 'roc_slash', label: '民國 115/01/05' },
-  { v: 'roc_year', label: '只取民國年' },
-  { v: 'thousands', label: '千分位數字' }
-];
-const DATE_FMTS = ['raw', 'roc_cn', 'roc_slash', 'roc_year'];
-const NUM_FMTS = ['raw', 'thousands'];
-const KIND_LABEL = { right: '填在右側空白格', below: '填在下方空白格', append: '接在文字後面', blank: '取代底線' };
-const TECH_COLS = /^(id|created_at|updated_at|sort_order)$/i;
+  let allTemplates = [];
+  let activeSection = 'all';
 
-// 自動比對用的同義詞（欄位英文名 → 文件上可能出現的中文）
-const DEFAULT_ALIASES = {
-  name: '姓名', full_name: '姓名', case_name: '姓名', gender: '性別', sex: '性別',
-  birthday: '出生日期,生日,出生年月日', birth_date: '出生日期,生日,出生年月日', birth: '出生日期,生日',
-  phone: '電話,聯絡電話', tel: '電話,聯絡電話', mobile: '手機,行動電話', cell_phone: '手機,行動電話',
-  address: '地址,住址,居住地址', id_number: '身分證字號,身分證', id_no: '身分證字號,身分證', national_id: '身分證字號,身分證',
-  email: '電子信箱,Email,信箱', note: '備註', remark: '備註', remarks: '備註', title: '職稱', job_title: '職稱',
-  emergency_contact: '緊急聯絡人', emergency_phone: '緊急聯絡電話', education: '教育程度,學歷',
-  start_date: '開始日期,起始日期,到職日期', end_date: '結束日期', course_date: '日期,上課日期', course_name: '課程名稱,課程',
-  instructor_name: '講師,授課講師,講師姓名', time_slot: '時間,上課時間', staff_number: '編號,員工編號',
-  contact_name: '聯絡人,姓名', unit_name: '單位,單位名稱'
-};
-
-// 資料表中文名稱
-const TABLE_ZH_MAP = {
-  instructors: '講師資料',
-  course_schedules: '年度排課行事曆',
-  instructor_reimburse_claims: '講師鐘點費核銷明細',
-  instructor_reimburse_rate_configs: '講師鐘點費基準設定',
-  ltc_voucher_details: '長照支出憑證明細',
-  food_receipt_items: '食材費收據明細',
-  delay_reimburse_checklists: '延緩核銷檢核表',
-  program_reimburse_checklists: '各計畫核銷檢核表',
-  ltc_delay_funding_records: '長照與延緩經費收支',
-  instructor_fee_records: '講師鐘點費記錄',
-  instructor_plan_rate_configs: '講師計畫鐘點費設定',
-  delay_material_items: '延緩核銷材料費',
-  cases: '個案基本資料',
-  case_service_status: '個案服務狀態',
-  volunteers: '志工資料',
-  temp_staff: '臨時人員資料',
-  petty_cash: '零用金清點記錄',
-  daily_menus: '每日菜單記錄',
-  daily_work_checklists: '每日工作檢核表',
-  official_docs: '公文編號記錄',
-  business_contacts: '聯絡電話',
-  course_activity_sheets: '課程活動表',
-  phone_checkins: '電話問安記錄',
-  phone_checkin_presets: '電話問安已有記錄名單'
-};
-
-// 欄位中文名稱
-const COL_ZH_MAP = {
-  id: '編號', seq_no: '序號',
-  roc_year: '民國年度', month: '月份', day: '日', term: '期別',
-  program_key: '計畫類別', program_type: '計畫類型', period_key: '季別／期別', col_key: '欄位代碼',
-  instructor_name: '講師姓名', course_name: '課程名稱', course_date: '上課日期', time_slot: '上課時段',
-  plan_type: '計畫別', plan_name: '計畫名稱', staff_number: '員工編號',
-  name: '姓名', gender: '性別', birthday: '出生日期', phone: '聯絡電話', mobile: '手機', fax: '傳真', email: '電子信箱',
-  address: '居住地址', id_number: '身分證字號', status: '服務狀態', hire_type: '聘用類別', pay_mode: '計費方式',
-  unit_name: '單位名稱', contact_name: '聯絡人', description: '說明',
-  rate: '鐘點單價', hours: '時數', days: '天數', sessions: '堂數', amount: '金額', total_amt: '合計金額',
-  self_amt: '自籌金額', grant_amt: '補助金額', total_price: '總價', unit_price: '單價', qty: '數量', unit: '單位',
-  receipt_date: '收據日期', item_name: '品名', summary: '摘要', voucher_no: '支出憑證編號', category: '類別',
-  remark: '備註', note: '備註', important_notes: '重要事項說明', items: '項目明細', payload: '資料內容',
-  sort_order: '排序', created_at: '建立時間', updated_at: '更新時間'
-};
-// 沒有明確對照時，用英文單字拆開組合（全部認得才採用）
-const COL_TOKEN_ZH = {
-  name: '名稱', unit: '單位', contact: '聯絡', phone: '電話', mobile: '手機', fax: '傳真', email: '電子信箱', address: '地址',
-  date: '日期', time: '時間', case: '個案', instructor: '講師', course: '課程', amount: '金額', total: '合計', hours: '時數',
-  note: '備註', remark: '備註', status: '狀態', type: '類型', title: '職稱', no: '編號', number: '編號', id: '編號',
-  year: '年', month: '月', day: '日', start: '開始', end: '結束', birth: '出生', gender: '性別', age: '年齡',
-  result: '結果', reason: '原因', content: '內容', item: '項目', price: '單價', plan: '計畫', self: '自籌', grant: '補助',
-  receipt: '收據', voucher: '憑證', summary: '摘要', count: '數量', qty: '數量', code: '代碼', key: '代碼', sort: '排序',
-  order: '順序', created: '建立', updated: '更新', staff: '人員', volunteer: '志工', checkin: '問安', call: '電話',
-  hire: '聘用', pay: '給付', rate: '單價', fee: '費用', cost: '費用', location: '地點', place: '地點', memo: '備註'
-};
-
-let supabaseClient = null;
-let templates = [];
-let cloudOk = false;
-let schema = { tables: [], source: 'none' };   // tables: [{name, columns:[{name,type}]}]
-let labels = { tables: {}, cols: {} };         // 使用者自己改的中文名稱
-let tableCache = {};                           // { 資料表: {count, rows, samples, err} }
-let wiz = null;      // 套印功能編輯狀態
-let runState = null; // 套印狀態
-
-// =====================================================================
-// 共用小工具
-// =====================================================================
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-function setStatus(msg, isErr) {
-  const el = $('statusLine');
-  if (el) { el.textContent = msg; el.classList.toggle('err', !!isErr); }
-}
-let toastTimer = null;
-function toast(msg, isErr) {
-  const el = $('toast');
-  el.textContent = msg; el.classList.toggle('err', !!isErr); el.style.display = 'block';
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.style.display = 'none'; }, isErr ? 9000 : 4000);
-  setStatus(msg, isErr);
-}
-function ensureClient() {
-  if (supabaseClient) return supabaseClient;
-  if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_ANON_KEY === 'undefined' || !SUPABASE_URL || !SUPABASE_ANON_KEY) return null;
-  if (!window.supabase || typeof window.supabase.createClient !== 'function') return null;
-  try { supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); } catch (e) { supabaseClient = null; }
-  return supabaseClient;
-}
-function uuid() {
-  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
-}
-function normLabel(s) { return String(s || '').replace(/[：:\s　（）()]/g, '').toLowerCase(); }
-
-// =====================================================================
-// 中文名稱：資料表與欄位一律顯示中文
-// =====================================================================
-function loadLabelsLocal() {
-  try { const o = JSON.parse(localStorage.getItem(LOCAL_LAB_KEY) || '{}'); labels = { tables: o.tables || {}, cols: o.cols || {} }; } catch (e) {}
-}
-async function saveLabels() {
-  try { localStorage.setItem(LOCAL_LAB_KEY, JSON.stringify(labels)); } catch (e) {}
-  const client = ensureClient();
-  if (cloudOk && client) {
-    const rec = { id: LABELS_ID, category: LABELS_CATEGORY, name: '中文名稱設定', file_name: '', file_type: '', file_base64: '', data_source: labels, mappings: [], sort_order: -1, updated_at: new Date().toISOString() };
-    const { error } = await client.from(TEMPLATE_TABLE).upsert([rec], { onConflict: 'id' });
-    if (error) throw error;
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   }
-}
-function pageLabel(name) {
-  const m = tableModules(name);
-  return m.length ? m.slice().sort((a, b) => a.length - b.length)[0] : '';
-}
-function defaultTableName(name) { return TABLE_ZH_MAP[name] || pageLabel(name) || ''; }
-function tableName(name) { return labels.tables[name] || defaultTableName(name); }
-function tableTitle(name) { return tableName(name) || name; }
-function isNamedTable(name) { return !!tableName(name); }
-function composeCol(k) {
-  const parts = String(k || '').split('_').filter(Boolean);
-  if (!parts.length) return '';
-  const zh = parts.map(p => COL_TOKEN_ZH[p]);
-  return zh.every(Boolean) ? zh.join('') : '';
-}
-function colBase(table, col) {
-  const k = String(col || '').toLowerCase();
-  return labels.cols[`${table}.${col}`] || COL_ZH_MAP[k] || composeCol(k) || '';
-}
-function tableCols(name) {
-  const t = schema.tables.find(x => x.name === name);
-  let cols = t ? t.columns : [];
-  if (!cols.length && tableCache[name] && tableCache[name].rows.length) cols = Object.keys(tableCache[name].rows[0]).map(c => ({ name: c, type: '' }));
-  return cols;
-}
-function orderedCols(name) {
-  const cols = tableCols(name).slice();
-  return cols.filter(c => !TECH_COLS.test(c.name)).concat(cols.filter(c => TECH_COLS.test(c.name)));
-}
-// 同一個資料表裡中文名稱重複時，後面的加上（2）（3）
-function colLabels(table) {
-  const seen = {}, out = {};
-  orderedCols(table).forEach(c => {
-    const base = colBase(table, c.name) || c.name;
-    seen[base] = (seen[base] || 0) + 1;
-    out[c.name] = seen[base] > 1 ? `${base}（${seen[base]}）` : base;
-  });
-  return out;
-}
-function colName(table, col) { return colLabels(table)[col] || colBase(table, col) || col; }
-function synonyms(col) { return (DEFAULT_ALIASES[String(col).toLowerCase()] || '').split(/[,，、]/).map(s => s.trim()).filter(Boolean); }
 
-// =====================================================================
-// 資料表偵測
-// =====================================================================
-async function reloadSchema(showMsg) {
-  setStatus('正在讀取資料表...');
-  const tables = new Map();
-  let source = 'none';
-  const client = ensureClient();
-  if (typeof SUPABASE_URL !== 'undefined' && SUPABASE_URL) {
+  function setStatus(msg, err) {
+    const el = document.getElementById('statusBar');
+    el.textContent = msg;
+    el.classList.toggle('err', !!err);
+  }
+
+  function setSectionFilter(sec, btn) {
+    activeSection = sec;
+    document.querySelectorAll('#filterPills .jump-pill').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    render();
+  }
+
+  function matchTemplatesForPage(page) {
+    if (page.key === '__labels__') {
+      return allTemplates.filter(t => t.category === 'label_docx');
+    }
+    const keys = [page.key].concat(page.extraKeys || []);
+    return allTemplates.filter(t => t.category === 'page_table' && keys.includes(t.name));
+  }
+
+  async function loadAll() {
+    setStatus('正在讀取雲端已儲存的套印範本...');
     try {
-      const r = await fetch(`${SUPABASE_URL}/rest/v1/`, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` } });
-      if (r.ok) {
-        const j = await r.json();
-        const defs = j.definitions || (j.components && j.components.schemas) || null;
-        if (defs) {
-          Object.keys(defs).forEach(name => {
-            const props = defs[name].properties || {};
-            tables.set(name, Object.keys(props).map(c => ({ name: c, type: props[c].type || props[c].format || '' })));
-          });
-          if (tables.size) source = 'openapi';
-        }
-      }
-    } catch (e) {}
-  }
-  tableUsage = await scanSystemPages(!!showMsg);
-  const wanted = new Set([...Object.keys(tableUsage), ...Object.keys(TABLE_ZH_MAP)]);
-  if (client) {
-    const missing = [...wanted].filter(n => !tables.has(n));
-    await Promise.all(missing.map(async name => {
-      try {
-        const { data, error } = await client.from(name).select('*').limit(1);
-        if (!error && Array.isArray(data)) tables.set(name, data.length ? Object.keys(data[0]).map(c => ({ name: c, type: '' })) : []);
-      } catch (e) {}
-    }));
-    if (source === 'none' && tables.size) source = 'sample';
-  }
-  tables.delete(TEMPLATE_TABLE);
-  schema = { source, tables: [...tables.entries()].map(([name, columns]) => ({ name, columns })) };
-  tableCache = {};
-  const warn = $('warnBox');
-  if (schema.tables.length === 0) {
-    warn.style.display = 'block';
-    warn.textContent = '讀不到任何資料表。請確認 config.js 已設定好 Supabase 連線。';
-  } else if (!cloudOk) {
-    warn.style.display = 'block';
-    warn.innerHTML = '尚未建立 <b>print_templates</b> 資料表，目前套印功能只暫存在這台電腦的瀏覽器。請按 <button type="button" class="btn btn-outline btn-sm" onclick="copySql()">複製建表 SQL</button>，到 Supabase 的 SQL Editor 貼上執行一次，之後設定就會存到雲端（換電腦也在）。';
-  } else {
-    warn.style.display = 'none';
-  }
-  setStatus(`已讀到 ${schema.tables.length} 個資料表；已設定 ${templates.length} 個套印功能`);
-}
-
-
-// =====================================================================
-// 系統頁面掃描：找出各頁面用到的資料表，用頁面名稱當作資料表的中文名稱
-// =====================================================================
-let tableUsage = {};   // { 資料表: [{href, label}] }
-const USAGE_CACHE_KEY = 'laozhuang_print_usage_v1';
-async function scanSystemPages(force) {
-  if (!force) {
-    try { const c = JSON.parse(sessionStorage.getItem(USAGE_CACHE_KEY) || 'null'); if (c && c.usage) return c.usage; } catch (e) {}
-  }
-  const seen = new Map();
-  document.querySelectorAll('nav a[href]').forEach(a => {
-    const href = a.getAttribute('href') || '';
-    if (!/\.html$/i.test(href) || /^(index|報表套印設定)\.html$/i.test(href)) return;
-    if (!seen.has(href)) seen.set(href, (a.textContent || '').trim());
-  });
-  const usage = {};
-  const queue = [...seen.entries()];
-  const re = /\.from\(\s*['"`]([A-Za-z0-9_]+)['"`]\s*\)/g;
-  async function worker() {
-    while (queue.length) {
-      const [href, label] = queue.shift();
-      try {
-        const r = await fetch(href, { cache: 'no-store' });
-        if (!r.ok) continue;
-        const txt = await r.text();
-        const names = new Set();
-        let m;
-        re.lastIndex = 0;
-        while ((m = re.exec(txt))) names.add(m[1]);
-        names.forEach(n => { (usage[n] = usage[n] || []).push({ href, label }); });
-      } catch (e) {}
+      allTemplates = window.LZ_PRINT ? await window.LZ_PRINT.listAllCloudTemplates() : [];
+      const totalPages = SECTIONS.reduce((s, sec) => s + sec.pages.length, 0);
+      document.getElementById('pageCountPill').textContent = `支援 ${totalPages} 個常用分頁`;
+      document.getElementById('tplCountPill').textContent = `已設定 ${allTemplates.length} 份範本`;
+      setStatus(allTemplates.length
+        ? `已同步雲端資料：目前全站共有 ${allTemplates.length} 份套印範本。`
+        : '目前還沒有上傳任何範本——請點任一個分頁的「前往此頁套印 →」，進頁面後按「📄 套印」即可上傳自己的 Word／Excel！');
+      render();
+    } catch (e) {
+      setStatus('讀取套印範本失敗：' + (e.message || e), true);
     }
   }
-  await Promise.all([worker(), worker(), worker(), worker()]);
-  try { sessionStorage.setItem(USAGE_CACHE_KEY, JSON.stringify({ usage })); } catch (e) {}
-  return usage;
-}
-function tableModules(name) { return [...new Set((tableUsage[name] || []).map(u => u.label))]; }
 
-// =====================================================================
-// 讀取資料表內容（欄位例子、筆數）
-// =====================================================================
-async function loadTableInfo(name) {
-  if (tableCache[name]) return tableCache[name];
-  const info = { count: '?', rows: [], samples: {}, err: '' };
-  const client = ensureClient();
-  if (client) {
-    try {
-      const c = await client.from(name).select('*', { count: 'exact', head: true });
-      if (!c.error && c.count !== null && c.count !== undefined) info.count = c.count;
-    } catch (e) {}
-    try {
-      const { data, error } = await client.from(name).select('*').limit(30);
-      if (error) info.err = error.message || String(error);
-      else info.rows = data || [];
-    } catch (e) { info.err = e.message || String(e); }
-  }
-  info.rows.forEach(r => Object.keys(r).forEach(k => {
-    const v = r[k];
-    if ((info.samples[k] === undefined || info.samples[k] === '') && v !== null && v !== undefined && v !== '') {
-      info.samples[k] = typeof v === 'object' ? JSON.stringify(v) : String(v);
-    }
-  }));
-  tableCache[name] = info;
-  return info;
-}
-function sampleShort(s) { s = String(s ?? ''); return s.length > 20 ? s.slice(0, 20) + '…' : s; }
-function sampleOf(field) {
-  if (!field || !wiz || !wiz.table) return '';
-  const dot = field.indexOf('.');
-  if (dot < 0 || field.slice(0, dot) !== wiz.table) return '';
-  const info = tableCache[wiz.table];
-  return info ? (info.samples[field.slice(dot + 1)] ?? '') : '';
-}
-function defaultFmtFor(field) {
-  if (!field || field.startsWith('sys.')) return 'raw';
-  return /^\d{4}-\d{2}-\d{2}/.test(sampleOf(field)) ? 'roc_cn' : 'raw';
-}
-function fmtGroup(it) {
-  if (!it.field || it.field.startsWith('sys.')) return '';
-  const s = sampleOf(it.field);
-  const col = it.field.split('.').slice(1).join('.');
-  if (/^\d{4}-\d{2}-\d{2}/.test(s) || ['roc_cn', 'roc_slash', 'roc_year'].includes(it.fmt)) return 'date';
-  if (/amt|amount|price|total|fee|cost|salary|pay/i.test(col) || it.fmt === 'thousands') return 'num';
-  return '';
-}
-function previewFor(it) {
-  if (!it.field) return '';
-  if (it.field.startsWith('sys.')) return formatValue(sysValue(it.field.slice(4)), it.fmt || 'raw');
-  const s = sampleOf(it.field);
-  return s === '' ? '' : formatValue(s, it.fmt || 'raw');
-}
+  function renderTplRow(t) {
+    const P = window.LZ_PRINT;
+    const title = P ? P.tplDisplayTitle(t) : (t.file_name || t.name);
+    const isDef = P ? P.tplIsDefault(t) : false;
+    const isExcel = t.file_type === 'xlsx';
+    const upd = t.updated_at ? String(t.updated_at).slice(0, 10) : '';
+    const subLabel = t.category === 'label_docx' && t.data_source && t.data_source.set_name
+      ? `標籤組：${t.data_source.set_name}｜` : '';
 
-// ---- 依文件內的文字，推薦資料表 ----
-function scoreTables() {
-  const lab = wiz.items.map(i => normLabel(i.label)).filter(Boolean);
-  const nameText = normLabel(`${$('wizName').value} ${wiz.fileName || ''}`.replace(/\.(docx|xlsx)/i, ''));
-  return schema.tables.map(t => {
-    const groups = t.columns.filter(c => !TECH_COLS.test(c.name)).map(c => [colBase(t.name, c.name), ...synonyms(c.name)].map(normLabel).filter(x => x.length >= 2));
-    let match = 0;
-    lab.forEach(l => { if (l.length >= 2 && groups.some(ns => ns.some(x => x === l || l.includes(x) || x.includes(l)))) match++; });
-    const ctx = tableName(t.name);
-    const grams = new Set();
-    for (let i = 0; i < nameText.length - 1; i++) { const g = nameText.slice(i, i + 2); if (ctx.includes(g)) grams.add(g); }
-    const bonus = Math.min(4, grams.size);
-    return { name: t.name, match, bonus, score: match * 2 + bonus };
-  }).filter(s => s.score > 0).sort((a, b) => b.score - a.score).slice(0, 3);
-}
-
-// ---- 欄位下拉選單（只有中文） ----
-function fieldOptionsHtml(selected) {
-  let html = '<option value="">（不使用）</option>';
-  let found = false;
-  if (wiz.table) {
-    const L = colLabels(wiz.table);
-    html += `<optgroup label="${esc(tableTitle(wiz.table))}的欄位">` + orderedCols(wiz.table).map(c => {
-      const v = `${wiz.table}.${c.name}`;
-      if (v === selected) found = true;
-      return `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(L[c.name])}</option>`;
-    }).join('') + '</optgroup>';
-  }
-  html += '<optgroup label="系統日期">' + SYS_FIELDS.map(f => {
-    const v = `sys.${f.col}`;
-    if (v === selected) found = true;
-    return `<option value="${v}" ${v === selected ? 'selected' : ''}>${esc(f.label)}</option>`;
-  }).join('') + '</optgroup>';
-  if (selected && !found) {
-    const dot = selected.indexOf('.');
-    const t = dot > 0 ? selected.slice(0, dot) : '';
-    const label = t && schema.tables.some(x => x.name === t) ? `${tableTitle(t)}：${colName(t, selected.slice(dot + 1))}` : selected;
-    html += `<option value="${esc(selected)}" selected>${esc(label)}（其他資料表）</option>`;
-  }
-  return html;
-}
-
-// =====================================================================
-// 套印功能儲存（雲端 print_templates；尚未建表時暫存本機）
-// =====================================================================
-async function loadTemplates() {
-  const client = ensureClient();
-  cloudOk = false;
-  let rows = null;
-  if (client) {
-    try {
-      const { data, error } = await client.from(TEMPLATE_TABLE).select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: true });
-      if (!error && Array.isArray(data)) { rows = data; cloudOk = true; }
-    } catch (e) {}
-  }
-  if (!rows) { try { rows = JSON.parse(localStorage.getItem(LOCAL_TPL_KEY) || '[]'); } catch (e) { rows = []; } }
-  const lab = rows.find(r => r.category === LABELS_CATEGORY);
-  if (lab && lab.data_source) labels = { tables: lab.data_source.tables || {}, cols: lab.data_source.cols || {} };
-  templates = rows.filter(r => r.category !== LABELS_CATEGORY);
-}
-async function persistTemplate(rec) {
-  const client = ensureClient();
-  if (cloudOk && client) {
-    const { error } = await client.from(TEMPLATE_TABLE).upsert([rec], { onConflict: 'id' });
-    if (error) throw error;
-    return;
-  }
-  const arr = templates.filter(t => t.id !== rec.id).concat([rec]);
-  try { localStorage.setItem(LOCAL_TPL_KEY, JSON.stringify(arr)); } catch (e) { throw new Error('瀏覽器暫存空間不足，請先建立 print_templates 資料表'); }
-}
-async function removeTemplate(id) {
-  const client = ensureClient();
-  if (cloudOk && client) {
-    const { error } = await client.from(TEMPLATE_TABLE).delete().eq('id', id);
-    if (error) throw error;
-  } else {
-    try { localStorage.setItem(LOCAL_TPL_KEY, JSON.stringify(templates.filter(t => t.id !== id))); } catch (e) {}
-  }
-}
-
-function copySql() {
-  const sql = `create table if not exists public.print_templates (
-  id uuid primary key default gen_random_uuid(),
-  category text not null,
-  name text not null,
-  file_name text,
-  file_type text,
-  file_base64 text,
-  data_source jsonb default '{}'::jsonb,
-  mappings jsonb default '[]'::jsonb,
-  sort_order int default 0,
-  created_at timestamptz default now(),
-  updated_at timestamptz default now()
-);
-
-alter table public.print_templates enable row level security;
-drop policy if exists "print_templates_all" on public.print_templates;
-create policy "print_templates_all" on public.print_templates for all using (true) with check (true);
-
-notify pgrst, 'reload schema';`;
-  navigator.clipboard.writeText(sql).then(() => toast('已複製建表 SQL，請貼到 Supabase 的 SQL Editor 執行')).catch(() => toast('無法自動複製，請到頁面原始碼複製 SQL', true));
-}
-
-// =====================================================================
-// 畫面：依首頁分類分區
-// =====================================================================
-function renderSections() {
-  $('quickJump').innerHTML = CATEGORIES.map(c => `<a class="jump-pill ${c.jump}" href="#sec-${c.key}">${c.title}</a>`).join('');
-  $('sections').innerHTML = CATEGORIES.map(c => {
-    const list = templates.filter(t => t.category === c.key);
-    const cards = list.map(t => {
-      const table = (t.data_source && t.data_source.table) || '';
-      const nVars = (t.mappings || []).filter(m => m.field).length;
-      return `
-        <div class="tpl-card">
-          <div class="tpl-name">${esc(t.name)}</div>
-          <div class="tpl-meta">
-            <span class="tpl-badge">${t.file_type === 'xlsx' ? 'Excel' : 'Word'}</span>
-            <span class="tpl-badge">${table ? '資料來源：' + esc(tableTitle(table)) : '不使用資料表'}</span><br>
-            來源檔：${esc(t.file_name || '')}<br>
-            已加入 ${nVars} 個變數${t.updated_at ? '｜更新：' + esc(String(t.updated_at).slice(0, 10)) : ''}
-          </div>
-          <div class="tpl-actions">
-            <button type="button" class="btn btn-primary btn-sm" onclick="openRun('${t.id}')">套印／匯出</button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="editTpl('${t.id}')">編輯</button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="downloadSource('${t.id}')">下載來源檔</button>
-            <button type="button" class="btn btn-danger btn-sm" onclick="deleteTpl('${t.id}')">刪除</button>
-          </div>
-        </div>`;
-    }).join('');
     return `
-      <div class="section-block ${c.cls}" id="sec-${c.key}">
-        <h2 class="section-title">
-          <span>${c.title} <span class="section-tag">${c.tag}</span></span>
-          <button type="button" class="btn btn-primary btn-sm" onclick="newTpl('${c.key}')">＋ 新增套印功能</button>
-        </h2>
-        ${list.length ? `<div class="card-grid">${cards}</div>` : '<div class="empty-hint">這個分類還沒有套印功能，按右上角「新增套印功能」上傳 Word 或 Excel 表格。</div>'}
+      <div class="tpl-row ${isDef ? 'is-def' : ''}">
+        <div class="tpl-info">
+          <div class="tpl-title">
+            <span class="badge-type ${isExcel ? 'excel' : 'word'}">${isExcel ? 'Excel' : 'Word'}</span>
+            <span>${esc(title)}</span>
+            ${isDef ? '<span class="badge-star">⭐ 預設</span>' : ''}
+          </div>
+          <div class="tpl-sub">${esc(subLabel)}原檔：${esc(t.file_name || '')}${upd ? '｜更新：' + esc(upd) : ''}</div>
+        </div>
+        <div class="tpl-btns">
+          ${(!isDef && t.category === 'page_table') ? `<button type="button" class="btn btn-xs" onclick="makeDefault('${esc(t.name)}','${esc(t.id)}')">設預設</button>` : ''}
+          <button type="button" class="btn btn-xs" onclick="downloadTpl('${esc(t.id)}')">下載原檔</button>
+          <button type="button" class="btn btn-xs btn-danger" onclick="removeTpl('${esc(t.name)}','${esc(t.id)}','${esc(t.category)}','${esc(title)}')">刪除</button>
+        </div>
       </div>`;
-  }).join('');
-}
-
-
-// =====================================================================
-// Word / Excel 引擎
-// =====================================================================
-function parseXml(str) { return new DOMParser().parseFromString(str, 'application/xml'); }
-function serializeXml(doc) {
-  const s = new XMLSerializer().serializeToString(doc);
-  return /^\s*<\?xml/.test(s) ? s : XML_DECL + s;
-}
-function kids(el, name) { return Array.from(el.childNodes).filter(n => n.nodeType === 1 && n.localName === name); }
-
-// ---------- docx ----------
-function wText(el) { return Array.from(el.getElementsByTagNameNS(W_NS, 't')).map(t => t.textContent).join(''); }
-function wFirstRPr(p) {
-  const r = Array.from(p.getElementsByTagNameNS(W_NS, 'r'))[0];
-  return r ? (kids(r, 'rPr')[0] || null) : null;
-}
-function wInsideTc(p) { let n = p.parentNode; while (n && n.nodeType === 1) { if (n.localName === 'tc') return n; n = n.parentNode; } return null; }
-function wCellFirstP(tc) {
-  let p = kids(tc, 'p')[0];
-  if (!p) { p = tc.ownerDocument.createElementNS(W_NS, 'w:p'); tc.appendChild(p); }
-  return p;
-}
-function wMkRun(doc, text, rPr) {
-  const r = doc.createElementNS(W_NS, 'w:r');
-  if (rPr) r.appendChild(rPr.cloneNode(true));
-  const t = doc.createElementNS(W_NS, 'w:t');
-  t.setAttributeNS(XML_NS, 'xml:space', 'preserve');
-  t.textContent = text;
-  r.appendChild(t);
-  return r;
-}
-function wSetParagraphText(p, text) {
-  const doc = p.ownerDocument;
-  const runs = Array.from(p.childNodes).filter(n => n.nodeType === 1 && n.localName === 'r');
-  let first = runs.find(r => r.getElementsByTagNameNS(W_NS, 't').length > 0);
-  if (!first) { first = wMkRun(doc, '', null); p.appendChild(first); }
-  runs.forEach(r => { if (r !== first) Array.from(r.getElementsByTagNameNS(W_NS, 't')).forEach(t => { t.textContent = ''; }); });
-  Array.from(first.childNodes).forEach(n => { if (n.nodeType === 1 && (n.localName === 't' || n.localName === 'br')) first.removeChild(n); });
-  String(text).split('\n').forEach((part, i) => {
-    if (i > 0) first.appendChild(doc.createElementNS(W_NS, 'w:br'));
-    const t = doc.createElementNS(W_NS, 'w:t');
-    t.setAttributeNS(XML_NS, 'xml:space', 'preserve');
-    t.textContent = part;
-    first.appendChild(t);
-  });
-}
-function wTokenContext(p, tc, txt, idx) {
-  if (tc) {
-    const prev = tc.previousSibling && tc.previousSibling.nodeType === 1 ? tc.previousSibling : null;
-    let cur = prev; while (cur && cur.nodeType !== 1) cur = cur.previousSibling;
-    const t = cur ? wText(cur).trim() : '';
-    if (t) return t;
   }
-  return txt.slice(0, idx).replace(/[：:\s]+$/, '').trim();
-}
-const TOKEN_RE = /\{\{([^{}]+)\}\}/g;
-function looksLikeLabel(t) {
-  if (!t || t.length > 40) return false;
-  if (/^[\d\s.,\-/:：()（）]+$/.test(t)) return false;
-  return true;
-}
-function analyzeDocxDoc(doc) {
-  const items = [];
-  let seq = 0;
-  const paras = Array.from(doc.getElementsByTagNameNS(W_NS, 'p'));
-  paras.forEach((p, pi) => {
-    const txt = wText(p);
-    const tc = wInsideTc(p);
-    let m, occ = 0;
-    const re = new RegExp(TOKEN_RE.source, 'g');
-    while ((m = re.exec(txt))) {
-      items.push({ id: 'i' + (seq++), type: 'token', pIdx: pi, occ: occ++, token: m[1].trim(), label: wTokenContext(p, tc, txt, m.index), loc: '已有變數' });
-    }
-    if (!/\{\{/.test(txt)) {
-      const bi = txt.search(/[_＿]{2,}/);
-      if (bi > 0) {
-        const label = txt.slice(0, bi).replace(/[：:\s]+$/, '').trim();
-        if (looksLikeLabel(label)) items.push({ id: 'i' + (seq++), type: 'slot', kind: 'blank', kinds: ['blank', 'append'], pIdx: pi, label, loc: '文字後面的底線' });
-      } else if (!tc && /[：:]\s*$/.test(txt) && looksLikeLabel(txt.trim().replace(/[：:]\s*$/, ''))) {
-        items.push({ id: 'i' + (seq++), type: 'slot', kind: 'append', kinds: ['append'], pIdx: pi, label: txt.trim(), loc: '段落' });
-      }
-    }
-  });
-  const tbls = Array.from(doc.getElementsByTagNameNS(W_NS, 'tbl'));
-  tbls.forEach((tbl, ti) => {
-    const rows = kids(tbl, 'tr');
-    rows.forEach((tr, ri) => {
-      const cells = kids(tr, 'tc');
-      cells.forEach((tc, ci) => {
-        const txt = wText(tc).trim();
-        if (!txt || /\{\{/.test(txt) || !looksLikeLabel(txt)) return;
-        if (/[_＿]{2,}/.test(txt)) return;
-        const kinds = [];
-        const next = cells[ci + 1];
-        if (next && wText(next).trim() === '') kinds.push('right');
-        const nextRow = rows[ri + 1];
-        const below = nextRow ? kids(nextRow, 'tc')[ci] : null;
-        if (below && wText(below).trim() === '') kinds.push('below');
-        if (/[：:]\s*$/.test(txt)) kinds.push('append');
-        if (!kinds.length) return;
-        items.push({ id: 'i' + (seq++), type: 'slot', kind: kinds[0], kinds, tIdx: ti, rIdx: ri, cIdx: ci, label: txt, loc: `表格${ti + 1}・第${ri + 1}列` });
+
+  function render() {
+    const onlyWith = document.getElementById('onlyWithTpl').checked;
+    const matchedIds = new Set();
+    let html = '';
+
+    SECTIONS.forEach(sec => {
+      if (activeSection !== 'all' && activeSection !== sec.key) return;
+      const cards = [];
+      sec.pages.forEach(pg => {
+        const list = matchTemplatesForPage(pg);
+        list.forEach(t => matchedIds.add(t.id));
+        if (onlyWith && !list.length) return;
+        cards.push(`
+          <div class="page-card">
+            <div class="page-card-top">
+              <div>
+                <div class="page-name">${esc(pg.name)}</div>
+                <div class="page-desc">${esc(pg.desc)}</div>
+              </div>
+              <a class="go-link" href="${encodeURI(pg.file)}">前往此頁套印 →</a>
+            </div>
+            <div class="tpl-list">
+              ${list.length
+                ? list.map(renderTplRow).join('')
+                : '<div class="empty-tpl">此分頁尚未上傳範本（點右上角前往該頁，按「📄 套印」即可上傳 Word／Excel）。</div>'}
+            </div>
+          </div>`);
       });
+      if (!cards.length) return;
+      html += `
+        <div class="section-block ${sec.cls}">
+          <div class="section-head">
+            <h2>${esc(sec.title)} <span class="section-tag">${esc(sec.tag)}</span></h2>
+          </div>
+          <div class="page-grid">${cards.join('')}</div>
+        </div>`;
     });
-  });
-  return items;
-}
-function makeToken(field, fmt) { return `{{${field}${fmt && fmt !== 'raw' ? '|' + fmt : ''}}}`; }
-function applyDocxDoc(doc, items) {
-  const paras = Array.from(doc.getElementsByTagNameNS(W_NS, 'p'));
-  const tbls = Array.from(doc.getElementsByTagNameNS(W_NS, 'tbl'));
-  const tokenItems = items.filter(i => i.type === 'token').sort((a, b) => a.pIdx - b.pIdx || b.occ - a.occ);
-  items.filter(i => i.type === 'slot' && i.field).forEach(it => {
-    const tok = makeToken(it.field, it.fmt);
-    if (it.kind === 'blank') {
-      const p = paras[it.pIdx]; wSetParagraphText(p, wText(p).replace(/[_＿]{2,}/, tok));
-    } else if (it.pIdx !== undefined && it.tIdx === undefined) {
-      const p = paras[it.pIdx]; p.appendChild(wMkRun(doc, tok, wFirstRPr(p)));
-    } else {
-      const rows = kids(tbls[it.tIdx], 'tr');
-      const cells = kids(rows[it.rIdx], 'tc');
-      const labelTc = cells[it.cIdx];
-      const rPr = wFirstRPr(wCellFirstP(labelTc));
-      if (it.kind === 'right' && cells[it.cIdx + 1]) wCellFirstP(cells[it.cIdx + 1]).appendChild(wMkRun(doc, tok, rPr));
-      else if (it.kind === 'below' && rows[it.rIdx + 1] && kids(rows[it.rIdx + 1], 'tc')[it.cIdx]) wCellFirstP(kids(rows[it.rIdx + 1], 'tc')[it.cIdx]).appendChild(wMkRun(doc, tok, rPr));
-      else { const ps = kids(labelTc, 'p'); const lp = ps[ps.length - 1] || wCellFirstP(labelTc); lp.appendChild(wMkRun(doc, tok, rPr)); }
+
+    // 若以前在舊版「報表套印設定」有存過其他獨立範本，也保留顯示讓使用者可下載或整理
+    const legacy = allTemplates.filter(t => !matchedIds.has(t.id));
+    if (legacy.length && activeSection === 'all') {
+      html += `
+        <div class="section-block sec-print">
+          <div class="section-head">
+            <h2>其他已儲存的舊版範本 <span class="section-tag">相容保留</span></h2>
+          </div>
+          <div class="tpl-list">${legacy.map(renderTplRow).join('')}</div>
+        </div>`;
     }
-  });
-  tokenItems.forEach(it => {
-    const p = paras[it.pIdx];
-    const newTok = it.field ? makeToken(it.field, it.fmt) : '';
-    let n = -1;
-    const text = wText(p).replace(new RegExp(TOKEN_RE.source, 'g'), m => { n++; return n === it.occ ? newTok : m; });
-    wSetParagraphText(p, text);
-  });
-}
 
-// ---------- xlsx ----------
-function colNum(letters) { let n = 0; for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64); return n; }
-function colLetter(n) { let s = ''; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; }
-function parseRef(ref) { const m = /^([A-Z]+)(\d+)$/.exec(ref); return m ? { c: colNum(m[1]), r: parseInt(m[2], 10) } : null; }
-async function xlsxModel(zip) {
-  const wb = parseXml(await zip.file('xl/workbook.xml').async('string'));
-  const relXml = zip.file('xl/_rels/workbook.xml.rels');
-  const relMap = {};
-  if (relXml) {
-    Array.from(parseXml(await relXml.async('string')).getElementsByTagName('Relationship')).forEach(r => {
-      let t = r.getAttribute('Target') || '';
-      t = t.replace(/^\//, '').replace(/^xl\//, '');
-      relMap[r.getAttribute('Id')] = 'xl/' + t;
-    });
+    document.getElementById('sectionsHost').innerHTML = html ||
+      '<div class="hero-card" style="text-align:center;color:#64748b;">目前篩選條件下沒有已設定範本的分頁，請取消勾選「只顯示已有範本的分頁」即可查看所有支援套印的分頁。</div>';
   }
-  const sheets = Array.from(wb.getElementsByTagName('sheet')).map(s => ({ name: s.getAttribute('name'), path: relMap[s.getAttribute('r:id')] })).filter(s => s.path && zip.file(s.path));
-  const ss = [];
-  const ssFile = zip.file('xl/sharedStrings.xml');
-  if (ssFile) {
-    Array.from(parseXml(await ssFile.async('string')).getElementsByTagNameNS(S_NS, 'si')).forEach(si => {
-      ss.push(Array.from(si.getElementsByTagNameNS(S_NS, 't')).map(t => t.textContent).join(''));
-    });
-  }
-  return { sheets, ss };
-}
-function xCellText(c, ss) {
-  const t = c.getAttribute('t');
-  const v = kids(c, 'v')[0];
-  if (t === 's') return v ? (ss[parseInt(v.textContent, 10)] || '') : '';
-  if (t === 'inlineStr') return Array.from(c.getElementsByTagNameNS(S_NS, 't')).map(x => x.textContent).join('');
-  return v ? v.textContent : '';
-}
-function xHasContent(c, ss) { return !!c && (xCellText(c, ss) !== '' || kids(c, 'f').length > 0); }
-function xGrid(doc) {
-  const map = new Map();
-  const sd = doc.getElementsByTagNameNS(S_NS, 'sheetData')[0];
-  if (sd) kids(sd, 'row').forEach(row => kids(row, 'c').forEach(c => { const p = parseRef(c.getAttribute('r')); if (p) map.set(`${p.r},${p.c}`, c); }));
-  return map;
-}
-function xMerges(doc) {
-  return Array.from(doc.getElementsByTagNameNS(S_NS, 'mergeCell')).map(m => {
-    const [a, b] = (m.getAttribute('ref') || '').split(':');
-    const p1 = parseRef(a), p2 = parseRef(b || a);
-    return p1 && p2 ? { r1: p1.r, c1: p1.c, r2: p2.r, c2: p2.c } : null;
-  }).filter(Boolean);
-}
-function xSetCell(doc, ref, text) {
-  const p = parseRef(ref);
-  const sd = doc.getElementsByTagNameNS(S_NS, 'sheetData')[0];
-  let row = kids(sd, 'row').find(r => parseInt(r.getAttribute('r'), 10) === p.r);
-  if (!row) {
-    row = doc.createElementNS(S_NS, 'row');
-    row.setAttribute('r', String(p.r));
-    const after = kids(sd, 'row').find(r => parseInt(r.getAttribute('r'), 10) > p.r);
-    if (after) sd.insertBefore(row, after); else sd.appendChild(row);
-  }
-  let cell = kids(row, 'c').find(c => c.getAttribute('r') === ref);
-  if (!cell) {
-    cell = doc.createElementNS(S_NS, 'c');
-    cell.setAttribute('r', ref);
-    const after = kids(row, 'c').find(c => { const q = parseRef(c.getAttribute('r')); return q && q.c > p.c; });
-    if (after) row.insertBefore(cell, after); else row.appendChild(cell);
-  }
-  while (cell.firstChild) cell.removeChild(cell.firstChild);
-  cell.setAttribute('t', 'inlineStr');
-  const is = doc.createElementNS(S_NS, 'is');
-  const t = doc.createElementNS(S_NS, 't');
-  t.setAttributeNS(XML_NS, 'xml:space', 'preserve');
-  t.textContent = text;
-  is.appendChild(t);
-  cell.appendChild(is);
-}
-function analyzeXlsxSheet(doc, ss, sheetIdx, sheetName) {
-  const items = [];
-  let seq = 0;
-  const grid = xGrid(doc);
-  const merges = xMerges(doc);
-  const cells = Array.from(grid.values()).sort((a, b) => { const p = parseRef(a.getAttribute('r')), q = parseRef(b.getAttribute('r')); return p.r - q.r || p.c - q.c; });
-  cells.forEach(c => {
-    const ref = c.getAttribute('r');
-    const p = parseRef(ref);
-    const txt = xCellText(c, ss);
-    if (!txt) return;
-    if (c.getAttribute('t') && c.getAttribute('t') !== 's' && c.getAttribute('t') !== 'inlineStr' && c.getAttribute('t') !== 'str') return;
-    const loc = `${sheetName}!${ref}`;
-    let m, occ = 0;
-    const re = new RegExp(TOKEN_RE.source, 'g');
-    let hadToken = false;
-    while ((m = re.exec(txt))) {
-      hadToken = true;
-      let label = '';
-      const left = grid.get(`${p.r},${p.c - 1}`);
-      if (left) label = xCellText(left, ss).trim();
-      items.push({ id: `s${sheetIdx}_${seq++}`, type: 'token', sheet: sheetIdx, ref, occ: occ++, token: m[1].trim(), label, loc: `${loc}｜已有變數` });
-    }
-    if (hadToken || !looksLikeLabel(txt.trim())) return;
-    const mg = merges.find(x => x.r1 === p.r && x.c1 === p.c);
-    const endC = mg ? mg.c2 : p.c, endR = mg ? mg.r2 : p.r;
-    const kinds = [];
-    const rightRef = `${colLetter(endC + 1)}${p.r}`;
-    const belowRef = `${colLetter(p.c)}${endR + 1}`;
-    if (!xHasContent(grid.get(`${p.r},${endC + 1}`), ss)) kinds.push('right');
-    if (!xHasContent(grid.get(`${endR + 1},${p.c}`), ss)) kinds.push('below');
-    if (/[：:]\s*$/.test(txt)) kinds.push('append');
-    if (!kinds.length) return;
-    items.push({ id: `s${sheetIdx}_${seq++}`, type: 'slot', kind: kinds[0], kinds, sheet: sheetIdx, ref, rightRef, belowRef, label: txt.trim(), loc });
-  });
-  return items;
-}
-function applyXlsxSheet(doc, ss, items) {
-  items.filter(i => i.type === 'slot' && i.field).forEach(it => {
-    const tok = makeToken(it.field, it.fmt);
-    if (it.kind === 'right') xSetCell(doc, it.rightRef, tok);
-    else if (it.kind === 'below') xSetCell(doc, it.belowRef, tok);
-    else { const c = xGrid(doc).get(`${parseRef(it.ref).r},${parseRef(it.ref).c}`); xSetCell(doc, it.ref, (c ? xCellText(c, ss) : it.label) + tok); }
-  });
-  items.filter(i => i.type === 'token').sort((a, b) => a.ref.localeCompare(b.ref) || b.occ - a.occ).forEach(it => {
-    const p = parseRef(it.ref);
-    const c = xGrid(doc).get(`${p.r},${p.c}`);
-    if (!c) return;
-    const newTok = it.field ? makeToken(it.field, it.fmt) : '';
-    let n = -1;
-    const text = xCellText(c, ss).replace(new RegExp(TOKEN_RE.source, 'g'), m => { n++; return n === it.occ ? newTok : m; });
-    xSetCell(doc, it.ref, text);
-  });
-}
 
-// ---------- 分析／套用／填入 ----------
-function detectType(name) { return /\.xlsx$/i.test(name) ? 'xlsx' : /\.docx$/i.test(name) ? 'docx' : ''; }
-async function analyzeBytes(bytes, type) {
-  const zip = await JSZip.loadAsync(bytes);
-  let items = [];
-  if (type === 'docx') {
-    const f = zip.file('word/document.xml');
-    if (!f) throw new Error('這不是有效的 Word（.docx）檔案');
-    items = analyzeDocxDoc(parseXml(await f.async('string')));
-  } else {
-    if (!zip.file('xl/workbook.xml')) throw new Error('這不是有效的 Excel（.xlsx）檔案');
-    const model = await xlsxModel(zip);
-    for (let i = 0; i < model.sheets.length; i++) {
-      const doc = parseXml(await zip.file(model.sheets[i].path).async('string'));
-      items = items.concat(analyzeXlsxSheet(doc, model.ss, i, model.sheets[i].name));
-    }
-  }
-  return items;
-}
-async function buildTemplateBase64(bytes, type, items) {
-  const zip = await JSZip.loadAsync(bytes);
-  if (type === 'docx') {
-    const path = 'word/document.xml';
-    const doc = parseXml(await zip.file(path).async('string'));
-    applyDocxDoc(doc, items);
-    zip.file(path, serializeXml(doc));
-  } else {
-    const model = await xlsxModel(zip);
-    for (let i = 0; i < model.sheets.length; i++) {
-      const sub = items.filter(it => it.sheet === i);
-      if (!sub.length) continue;
-      const doc = parseXml(await zip.file(model.sheets[i].path).async('string'));
-      applyXlsxSheet(doc, model.ss, sub);
-      zip.file(model.sheets[i].path, serializeXml(doc));
-    }
-  }
-  return zip.generateAsync({ type: 'base64', compression: 'DEFLATE' });
-}
+  window.downloadTpl = function (id) {
+    const t = allTemplates.find(x => x.id === id);
+    if (!t || !window.LZ_PRINT) return;
+    window.LZ_PRINT.downloadBlob(
+      window.LZ_PRINT.b64ToBytes(t.file_base64),
+      t.file_name || `${window.LZ_PRINT.safeName(window.LZ_PRINT.tplDisplayTitle(t))}.${t.file_type}`,
+      window.LZ_PRINT.mimeOf(t.file_type)
+    );
+  };
 
-function fmtDateParts(v) {
-  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(v));
-  return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
-}
-function formatValue(v, fmt) {
-  if (v === null || v === undefined) return '';
-  let s = (typeof v === 'object') ? JSON.stringify(v) : String(v);
-  if (fmt === 'roc_slash' || fmt === 'roc_cn' || fmt === 'roc_year') {
-    const d = fmtDateParts(s);
-    if (!d) return s;
-    if (fmt === 'roc_year') return String(d.y - 1911);
-    if (fmt === 'roc_slash') return `${d.y - 1911}/${String(d.m).padStart(2, '0')}/${String(d.d).padStart(2, '0')}`;
-    return `${d.y - 1911}年${d.m}月${d.d}日`;
-  }
-  if (fmt === 'thousands') { const n = Number(s); return Number.isFinite(n) ? n.toLocaleString('en-US') : s; }
-  return s;
-}
-function sysValue(col) {
-  const n = new Date();
-  const y = n.getFullYear(), m = n.getMonth() + 1, d = n.getDate();
-  const p2 = x => String(x).padStart(2, '0');
-  return ({
-    today_roc_cn: `${y - 1911}年${m}月${d}日`, today_roc_slash: `${y - 1911}/${p2(m)}/${p2(d)}`,
-    roc_year: String(y - 1911), month: String(m), day: String(d), today_ad: `${y}-${p2(m)}-${p2(d)}`
-  })[col] ?? '';
-}
-function resolveToken(tok, rec) {
-  const [pathRaw, fmtRaw] = tok.split('|');
-  const path = pathRaw.trim();
-  const fmt = (fmtRaw || 'raw').trim();
-  if (path.startsWith('sys.')) return formatValue(sysValue(path.slice(4)), fmt);
-  const col = path.includes('.') ? path.split('.').slice(1).join('.') : path;
-  if (!rec) return '';
-  let v = rec[col];
-  if (v === undefined) { const k = Object.keys(rec).find(x => x.toLowerCase() === col.toLowerCase()); v = k ? rec[k] : ''; }
-  return formatValue(v, fmt);
-}
-async function fillTemplate(base64, type, rec) {
-  const zip = await JSZip.loadAsync(base64, { base64: true });
-  const sub = text => text.replace(new RegExp(TOKEN_RE.source, 'g'), (m, t) => resolveToken(t, rec));
-  if (type === 'docx') {
-    const parts = Object.keys(zip.files).filter(n => /^word\/(document|header\d*|footer\d*)\.xml$/.test(n));
-    for (const path of parts) {
-      const doc = parseXml(await zip.file(path).async('string'));
-      Array.from(doc.getElementsByTagNameNS(W_NS, 'p')).forEach(p => {
-        const txt = wText(p);
-        if (txt.includes('{{')) wSetParagraphText(p, sub(txt));
-      });
-      zip.file(path, serializeXml(doc));
-    }
-  } else {
-    const model = await xlsxModel(zip);
-    for (const sh of model.sheets) {
-      const doc = parseXml(await zip.file(sh.path).async('string'));
-      xGrid(doc).forEach(c => {
-        const txt = xCellText(c, model.ss);
-        if (txt.includes('{{')) xSetCell(doc, c.getAttribute('r'), sub(txt));
-      });
-      zip.file(sh.path, serializeXml(doc));
-    }
-  }
-  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-}
-function b64ToBytes(b64) { const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
-function downloadBlob(data, name, mime) {
-  const blob = new Blob([data], { type: mime });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name;
-  document.body.appendChild(a); a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-}
-function mimeOf(type) { return type === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'; }
-function safeName(s) { return String(s || '').replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 60) || '檔案'; }
+  window.makeDefault = async function (key, id) {
+    if (!window.LZ_PRINT) return;
+    await window.LZ_PRINT.setDefaultTemplate(key, id, window.LZ_PRINT.CAT_PAGE);
+    window.LZ_PRINT.toast('已更新預設套印範本');
+    await loadAll();
+  };
 
-// =====================================================================
-// 新增／編輯套印功能
-// =====================================================================
-function newTpl(category) {
-  wiz = { id: null, category: category || 'print', name: '', table: '', fileName: '', fileType: '', bytes: null, items: [], memory: [], editNames: false, autoPicked: false };
-  openWizardUi('新增套印功能');
-}
-function openWizardUi(title) {
-  $('wizTitle').textContent = title;
-  $('wizCategory').innerHTML = CATEGORIES.map(c => `<option value="${c.key}" ${c.key === wiz.category ? 'selected' : ''}>${c.title}</option>`).join('');
-  $('wizName').value = wiz.name || '';
-  $('wizFile').value = '';
-  renderWizFileInfo();
-  renderSrcPicker();
-  showTable();
-  renderMapTable();
-  $('wizOverlay').style.display = 'flex';
-}
-function renderWizFileInfo() {
-  $('wizFileInfo').textContent = wiz.fileName
-    ? `目前檔案：${wiz.fileName}（${wiz.fileType === 'xlsx' ? 'Excel' : 'Word'}）。表格改版時，直接再選一個新檔案，系統會依文字自動帶回原本的對應。`
-    : '支援 .docx、.xlsx（舊版 .doc、.xls 請先在 Word／Excel 另存成新格式）。';
-}
-async function loadTplIntoWiz(t) {
-  wiz = { id: t.id, category: t.category, name: t.name, table: (t.data_source && t.data_source.table) || '', fileName: t.file_name, fileType: t.file_type, bytes: b64ToBytes(t.file_base64), items: [], memory: t.mappings || [], createdAt: t.created_at, sort: t.sort_order || 0, editNames: false, autoPicked: false };
-  wiz.items = await analyzeBytes(wiz.bytes, wiz.fileType);
-  prefillTokenFields();
-  applyMemory();
-}
-async function editTpl(id) {
-  const t = templates.find(x => x.id === id);
-  if (!t) return;
-  try { await loadTplIntoWiz(t); openWizardUi('編輯：' + t.name); } catch (e) { toast('讀取來源檔失敗：' + (e.message || e), true); }
-}
-async function deleteTpl(id) {
-  const t = templates.find(x => x.id === id);
-  if (!t || !confirm(`確定要刪除套印功能「${t.name}」嗎？（來源檔也會一併刪除）`)) return;
-  try { await removeTemplate(id); templates = templates.filter(x => x.id !== id); renderSections(); toast('已刪除'); } catch (e) { toast('刪除失敗：' + (e.message || e), true); }
-}
-function downloadSource(id) {
-  const t = templates.find(x => x.id === id);
-  if (!t) return;
-  downloadBlob(b64ToBytes(t.file_base64), t.file_name || `${safeName(t.name)}.${t.file_type}`, mimeOf(t.file_type));
-}
-function closeWizard() { $('wizOverlay').style.display = 'none'; wiz = null; }
+  window.removeTpl = async function (key, id, category, title) {
+    if (!confirm(`確定要刪除範本「${title}」嗎？`)) return;
+    if (!window.LZ_PRINT) return;
+    await window.LZ_PRINT.deleteTemplateById(key, id, category);
+    window.LZ_PRINT.toast('已刪除範本');
+    await loadAll();
+  };
 
-function prefillTokenFields() {
-  wiz.items.filter(i => i.type === 'token').forEach(it => {
-    const [path, fmt] = it.token.split('|');
-    it.field = path.trim();
-    it.fmt = (fmt || 'raw').trim();
-  });
-}
-function applyMemory() {
-  const used = new Set();
-  const mem = wiz.memory || [];
-  wiz.items.forEach(it => {
-    if (it.field) return;
-    const idx = mem.findIndex((m, i) => !used.has(i) && m.label === it.label && m.field);
-    if (idx < 0) return;
-    used.add(idx);
-    it.field = mem[idx].field;
-    it.fmt = mem[idx].fmt || 'raw';
-    if (it.type === 'slot' && mem[idx].kind && it.kinds.includes(mem[idx].kind)) it.kind = mem[idx].kind;
-  });
-}
-
-async function onWizFile(file) {
-  if (!file || !wiz) return;
-  const type = detectType(file.name);
-  if (!type) { toast('請選擇 .docx 或 .xlsx 檔案（舊版 .doc／.xls 請先另存新格式）', true); return; }
-  try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const items = await analyzeBytes(bytes, type);
-    if (!wiz) return;
-    wiz.bytes = bytes; wiz.fileName = file.name; wiz.fileType = type; wiz.items = items;
-    prefillTokenFields();
-    applyMemory();
-    if (!$('wizName').value.trim()) $('wizName').value = file.name.replace(/\.[^.]+$/, '');
-    if (!wiz.table) {
-      const best = scoreTables()[0];
-      if (best) { wiz.table = best.name; wiz.autoPicked = true; }
-    }
-    renderWizFileInfo();
-    renderSrcPicker();
-    await showTable();
-    if (!wiz) return;
-    autoMatchAll(true);
-    const mapped = wiz.items.filter(i => i.field).length;
-    toast(`已讀取「${file.name}」：找到 ${wiz.items.length} 個項目，已自動對應 ${mapped} 個，請檢查後按儲存`);
-  } catch (e) { toast('讀取檔案失敗：' + (e.message || e), true); }
-}
-
-// ---- 第 2 步：選資料來源 ----
-function renderSrcPicker() {
-  const box = $('srcPicker');
-  if (!wiz) return;
-  if (!schema.tables.length) { box.innerHTML = '<div class="empty-hint">讀不到任何資料表。請確認 config.js 的 Supabase 連線設定，再按右上角「重新讀取」。</div>'; return; }
-  const rec = wiz.items.length ? scoreTables() : [];
-  const top = rec.length ? rec[0].name : '';
-  const rank = new Map(rec.map((s, i) => [s.name, i]));
-  const sorter = (a, b) => (rank.has(a.name) ? rank.get(a.name) : 99) - (rank.has(b.name) ? rank.get(b.name) : 99) || tableTitle(a.name).localeCompare(tableTitle(b.name), 'zh-Hant');
-  const named = schema.tables.filter(t => isNamedTable(t.name)).sort(sorter);
-  const other = schema.tables.filter(t => !isNamedTable(t.name)).sort(sorter);
-  const chip = t => `<button type="button" class="src-chip ${t.name === wiz.table ? 'active' : ''}" onclick="pickTable('${esc(t.name)}')">${esc(tableTitle(t.name))}${t.name === top ? '<span class="rec-tag">推薦</span>' : ''}</button>`;
-  box.innerHTML = `<div class="src-chips"><button type="button" class="src-chip ${!wiz.table ? 'active' : ''}" onclick="pickTable('')">不使用資料表</button>${named.map(chip).join('')}</div>`
-    + (other.length ? `<details class="other-tables" ${other.some(t => t.name === wiz.table) ? 'open' : ''}><summary>其他資料表（${other.length} 個，還沒有中文名稱）</summary><div class="src-chips" style="margin-top:8px;">${other.map(chip).join('')}</div></details>` : '');
-}
-async function pickTable(name) {
-  if (!wiz) return;
-  wiz.table = name; wiz.autoPicked = false; wiz.editNames = false;
-  wiz.items.forEach(it => { if (it.field && !it.field.startsWith('sys.') && it.type === 'slot') it.field = ''; });
-  renderSrcPicker();
-  await showTable();
-  if (wiz) autoMatchAll(true);
-}
-async function showTable() {
-  if (!wiz) return;
-  const name = wiz.table;
-  if (!name) { renderSrcDetail(); renderMapTable(); return; }
-  $('srcDetail').innerHTML = '<div class="src-detail tip">讀取資料表內容中...</div>';
-  await loadTableInfo(name);
-  if (!wiz || wiz.table !== name) return;
-  renderSrcDetail();
-  renderMapTable();
-}
-function renderSrcDetail() {
-  const box = $('srcDetail');
-  if (!wiz) return;
-  const name = wiz.table;
-  if (!name) { box.innerHTML = '<div class="src-detail tip">不使用資料表時，只能填入「今天日期」這類系統資料。</div>'; return; }
-  const info = tableCache[name] || { count: '?', samples: {}, err: '' };
-  const L = colLabels(name);
-  const cols = orderedCols(name);
-  const guess = wiz.autoPicked ? '<div class="tip" style="margin-bottom:8px; color:#b45309;">系統依文件內容猜測資料來源是這個資料表。不對的話，請改點上面其他的。</div>' : '';
-  const head = `<div class="src-head"><b style="font-size:1.02rem; color:#0369a1;">${esc(tableTitle(name))}</b><span class="tip">共 ${esc(info.count)} 筆資料・${cols.length} 個欄位可以使用</span><button type="button" class="btn btn-outline btn-sm" style="margin-left:auto;" onclick="toggleEditNames()">${wiz.editNames ? '取消修改' : '修改中文名稱'}</button></div>`;
-  const err = info.err ? `<div class="tip" style="color:#dc2626; margin-bottom:6px;">讀取內容失敗：${esc(info.err)}</div>` : '';
-  let body;
-  if (wiz.editNames) {
-    body = `<div class="rename-grid"><label>資料表名稱<input type="text" id="rnTable" value="${esc(tableName(name))}" placeholder="請輸入中文名稱"></label>`
-      + cols.map(c => `<label>欄位（資料例：${esc(sampleShort(info.samples[c.name]) || '無資料')}）<input type="text" data-rn="${esc(c.name)}" value="${esc(L[c.name] === c.name ? '' : L[c.name])}" placeholder="請輸入中文名稱"></label>`).join('')
-      + '</div><div style="margin-top:10px;"><button type="button" class="btn btn-primary btn-sm" onclick="saveNames()">儲存名稱</button></div>';
-  } else {
-    body = `<div class="field-grid">${cols.map(c => `<div class="field-box"><div class="fname">${esc(L[c.name])}</div><div class="fsample">${esc(sampleShort(info.samples[c.name])) || '（沒有資料）'}</div></div>`).join('')}</div>`;
-  }
-  box.innerHTML = `<div class="src-detail">${guess}${head}${err}${body}</div>`;
-}
-function toggleEditNames() { wiz.editNames = !wiz.editNames; renderSrcDetail(); }
-async function saveNames() {
-  const name = wiz.table;
-  const L = colLabels(name);
-  const tv = $('rnTable').value.trim();
-  if (tv && tv !== defaultTableName(name)) labels.tables[name] = tv; else delete labels.tables[name];
-  document.querySelectorAll('#srcDetail [data-rn]').forEach(inp => {
-    const col = inp.getAttribute('data-rn');
-    const v = inp.value.trim();
-    const key = `${name}.${col}`;
-    if (!v) { delete labels.cols[key]; return; }
-    if (v !== L[col]) labels.cols[key] = v;
-  });
-  try { await saveLabels(); wiz.editNames = false; toast('已儲存中文名稱'); }
-  catch (e) { toast('儲存名稱失敗：' + (e.message || e), true); }
-  renderSrcPicker(); renderSrcDetail(); renderMapTable(); renderSections();
-}
-
-// ---- 第 3 步：檢查對應 ----
-function renderMapTable() {
-  if (!wiz) return;
-  const body = $('mapBody');
-  const wrap = body.closest('.map-wrap');
-  const st = wrap ? wrap.scrollTop : 0;
-  if (!wiz.items.length) { body.innerHTML = '<tr><td colspan="4" class="empty-hint">請先選擇檔案</td></tr>'; updateWizSummary(); return; }
-  body.innerHTML = wiz.items.map((it, i) => {
-    const kindSel = it.type === 'slot' && it.kinds.length > 1
-      ? `<div class="loc-note">填入位置</div><select class="mini" onchange="setItem(${i}, 'kind', this.value)">${it.kinds.map(k => `<option value="${k}" ${k === it.kind ? 'selected' : ''}>${KIND_LABEL[k]}</option>`).join('')}</select>` : '';
-    const g = fmtGroup(it);
-    const fmtSel = g
-      ? `<div class="loc-note">格式</div><select class="mini" onchange="setItem(${i}, 'fmt', this.value)">${FORMATS.filter(f => (g === 'date' ? DATE_FMTS : NUM_FMTS).includes(f.v)).map(f => `<option value="${f.v}" ${f.v === (it.fmt || 'raw') ? 'selected' : ''}>${f.label}</option>`).join('')}</select>` : '';
-    const pv = previewFor(it);
-    return `
-      <tr class="${it.field ? 'mapped' : ''}">
-        <td><b>${esc(it.label || '（沒有文字）')}</b><div class="loc-note">${esc(it.loc || '')}</div></td>
-        <td><select class="field-sel" onchange="setItem(${i}, 'field', this.value)">${fieldOptionsHtml(it.field || '')}</select></td>
-        <td class="pv">${esc(sampleShort(pv))}</td>
-        <td>${kindSel}${fmtSel}</td>
-      </tr>`;
-  }).join('');
-  if (wrap) wrap.scrollTop = st;
-  updateWizSummary();
-}
-function setItem(i, key, val) {
-  const it = wiz.items[i];
-  it[key] = val;
-  if (key === 'field') it.fmt = defaultFmtFor(val);
-  renderMapTable();
-}
-function updateWizSummary() {
-  const n = wiz.items.filter(i => i.field).length;
-  const rm = wiz.items.filter(i => i.type === 'token' && !i.field).length;
-  $('wizSummary').textContent = wiz.items.length ? `共 ${wiz.items.length} 個項目，已對應 ${n} 個${rm ? `，將移除 ${rm} 個舊變數` : ''}` : '';
-}
-function autoMatchAll(silent) {
-  if (!wiz || !wiz.items.length) return;
-  const cands = [];
-  if (wiz.table) tableCols(wiz.table).forEach(c => {
-    if (TECH_COLS.test(c.name)) return;
-    const zh = [colBase(wiz.table, c.name), ...synonyms(c.name)].map(normLabel).filter(Boolean);
-    cands.push({ field: `${wiz.table}.${c.name}`, exact: [normLabel(c.name), ...zh], fuzzy: zh.filter(n => n.length >= 2) });
-  });
-  SYS_FIELDS.forEach(f => cands.push({ field: `sys.${f.col}`, exact: f.col === 'today_roc_cn' ? ['今天日期', '填表日期', '日期'].map(normLabel) : [], fuzzy: [] }));
-  let hit = 0;
-  wiz.items.forEach(it => {
-    if (it.type !== 'slot' || it.field) return;
-    const lab = normLabel(it.label);
-    if (!lab) return;
-    const exacts = cands.filter(c => c.exact.includes(lab));
-    let best = exacts.find(c => sampleOf(c.field) !== '') || exacts[0];
-    if (!best) { let bl = 0; cands.forEach(c => c.fuzzy.forEach(n => { if (lab.includes(n) && n.length > bl) { best = c; bl = n.length; } })); }
-    if (!best && lab.length >= 2) { let bs = 99; cands.forEach(c => c.fuzzy.forEach(n => { if (n.includes(lab) && n.length < bs) { best = c; bs = n.length; } })); }
-    if (best) { it.field = best.field; it.fmt = defaultFmtFor(best.field); hit++; }
-  });
-  renderMapTable();
-  if (!silent) toast(hit ? `已自動比對 ${hit} 個欄位，請檢查後再儲存` : '沒有比對到新的欄位，請手動選擇', !hit);
-}
-function clearAllMap() {
-  if (!wiz || !wiz.items.length) return;
-  if (!confirm('確定要清除全部欄位對應嗎？（文件裡已有的變數也會被移除）')) return;
-  wiz.items.forEach(it => { it.field = ''; });
-  renderMapTable();
-}
-async function saveWizard() {
-  let name = $('wizName').value.trim();
-  const category = $('wizCategory').value;
-  if (!wiz.bytes) { toast('請先選擇 Word 或 Excel 檔案', true); return; }
-  if (!name) name = (wiz.fileName || '套印功能').replace(/\.[^.]+$/, '');
-  const btn = $('wizSaveBtn');
-  btn.disabled = true;
-  try {
-    const base64 = await buildTemplateBase64(wiz.bytes, wiz.fileType, wiz.items);
-    const memNew = wiz.items.filter(i => i.field && i.label).map(i => ({ label: i.label, kind: i.kind || '', field: i.field, fmt: i.fmt || 'raw' }));
-    const seen = new Set(memNew.map(m => m.label + '|' + m.field));
-    const memOld = (wiz.memory || []).filter(m => m.field && !seen.has(m.label + '|' + m.field) && !memNew.some(n => n.label === m.label));
-    const rec = {
-      id: wiz.id || uuid(), category, name,
-      file_name: wiz.fileName, file_type: wiz.fileType, file_base64: base64,
-      data_source: { table: wiz.table || '' },
-      mappings: memNew.concat(memOld).slice(0, 300),
-      sort_order: wiz.sort || templates.filter(t => t.category === category).length,
-      updated_at: new Date().toISOString()
-    };
-    if (wiz.createdAt) rec.created_at = wiz.createdAt;
-    await persistTemplate(rec);
-    const idx = templates.findIndex(t => t.id === rec.id);
-    if (idx >= 0) templates[idx] = { ...templates[idx], ...rec }; else templates.push(rec);
-    renderSections();
-    closeWizard();
-    toast(`已儲存「${name}」，加好變數的檔案已設為來源檔`);
-  } catch (e) {
-    toast('儲存失敗：' + (e.message || e), true);
-  } finally { btn.disabled = false; }
-}
-
-
-// =====================================================================
-// 套印／匯出
-// =====================================================================
-async function openRun(id) {
-  const t = templates.find(x => x.id === id);
-  if (!t) return;
-  const table = (t.data_source && t.data_source.table) || '';
-  runState = { tpl: t, table, rows: [], selected: new Set(), cols: [] };
-  document.getElementById('runTitle').textContent = `套印／匯出：${t.name}`;
-  document.getElementById('runSearch').value = '';
-  document.getElementById('runOverlay').style.display = 'flex';
-  if (!table) {
-    document.getElementById('runInfo').textContent = '這個功能不使用資料表，直接按「產生並下載」即可（只會填入系統變數，例如今天日期）。';
-    document.getElementById('runHead').innerHTML = '';
-    document.getElementById('runBody').innerHTML = '';
-    document.getElementById('runCount').textContent = '';
-    return;
-  }
-  document.getElementById('runInfo').textContent = `資料來源：${tableTitle(table)}。勾選要套印的資料列。`;
-  document.getElementById('runBody').innerHTML = '<tr><td class="empty-hint">讀取資料中...</td></tr>';
-  const client = ensureClient();
-  if (!client) { document.getElementById('runBody').innerHTML = '<tr><td class="empty-hint">尚未連線資料庫</td></tr>'; return; }
-  try {
-    const { data, error } = await client.from(table).select('*').limit(2000);
-    if (error) throw error;
-    runState.rows = data || [];
-    const keys = runState.rows.length ? Object.keys(runState.rows[0]) : [];
-    const pref = keys.filter(k => /姓名|名稱|課程|講師/.test(colName(table, k)) || /name|title/i.test(k));
-    const rest = keys.filter(k => !/^(id|created_at|updated_at)$/i.test(k) && !pref.includes(k));
-    runState.cols = pref.concat(rest).slice(0, 5);
-    renderRunRows();
-  } catch (e) { document.getElementById('runBody').innerHTML = `<tr><td class="empty-hint" style="color:#dc2626;">讀取失敗：${esc(e.message || e)}</td></tr>`; }
-}
-function closeRun() { document.getElementById('runOverlay').style.display = 'none'; runState = null; }
-function runFiltered() {
-  const q = document.getElementById('runSearch').value.trim().toLowerCase();
-  if (!q) return runState.rows.map((r, i) => i);
-  return runState.rows.map((r, i) => i).filter(i => Object.values(runState.rows[i]).some(v => String(v ?? '').toLowerCase().includes(q)));
-}
-function renderRunRows() {
-  if (!runState || !runState.table) return;
-  const idxs = runFiltered();
-  document.getElementById('runHead').innerHTML = '<tr><th style="width:36px;"></th>' + runState.cols.map(c => `<th>${esc(colName(runState.table, c))}</th>`).join('') + '</tr>';
-  document.getElementById('runBody').innerHTML = idxs.length ? idxs.map(i => {
-    const r = runState.rows[i];
-    return `<tr><td><input type="checkbox" ${runState.selected.has(i) ? 'checked' : ''} onchange="runToggle(${i}, this.checked)"></td>${runState.cols.map(c => `<td>${esc(r[c] ?? '')}</td>`).join('')}</tr>`;
-  }).join('') : '<tr><td class="empty-hint" colspan="9">沒有符合的資料</td></tr>';
-  document.getElementById('runCount').textContent = `共 ${runState.rows.length} 筆，已勾選 ${runState.selected.size} 筆`;
-}
-function runToggle(i, on) { if (on) runState.selected.add(i); else runState.selected.delete(i); renderRunRows(); }
-function runSelectAll(on) { runFiltered().forEach(i => { if (on) runState.selected.add(i); else runState.selected.delete(i); }); renderRunRows(); }
-function recLabel(rec) {
-  const keys = Object.keys(rec);
-  const k = keys.find(x => /name|姓名|title/i.test(x)) || keys.find(x => !/^(id|created_at|updated_at)$/i.test(x));
-  return k ? safeName(rec[k]) : '資料';
-}
-async function runGenerate() {
-  const t = runState.tpl;
-  const btn = document.getElementById('runGoBtn');
-  btn.disabled = true;
-  try {
-    const ext = t.file_type;
-    if (!runState.table) {
-      const out = await fillTemplate(t.file_base64, ext, null);
-      downloadBlob(out, `${safeName(t.name)}.${ext}`, mimeOf(ext));
-      toast('已產生並下載');
-      return;
-    }
-    const picks = [...runState.selected].sort((a, b) => a - b).map(i => runState.rows[i]);
-    if (!picks.length) { toast('請先勾選要套印的資料列', true); return; }
-    if (picks.length === 1) {
-      const out = await fillTemplate(t.file_base64, ext, picks[0]);
-      downloadBlob(out, `${safeName(t.name)}_${recLabel(picks[0])}.${ext}`, mimeOf(ext));
-    } else {
-      const zip = new JSZip();
-      const used = {};
-      for (const rec of picks) {
-        const out = await fillTemplate(t.file_base64, ext, rec);
-        let base = `${safeName(t.name)}_${recLabel(rec)}`;
-        used[base] = (used[base] || 0) + 1;
-        if (used[base] > 1) base += `_${used[base]}`;
-        zip.file(`${base}.${ext}`, out);
-      }
-      const zbytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-      downloadBlob(zbytes, `${safeName(t.name)}_${picks.length}份.zip`, 'application/zip');
-    }
-    toast(`已產生 ${picks.length} 份並下載`);
-  } catch (e) { toast('產生失敗：' + (e.message || e), true); }
-  finally { btn.disabled = false; }
-}
-
-// =====================================================================
-// 初始化
-// =====================================================================
-(async function init() {
-  loadLabelsLocal();
-  ensureClient();
-  await loadTemplates();
-  renderSections();
-  await reloadSchema(false);
-  renderSections();
-})();
+  window.addEventListener('DOMContentLoaded', loadAll);
 </script>
 </body>
 </html>

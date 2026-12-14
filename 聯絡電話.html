@@ -87,6 +87,7 @@
 
   </style>
   <script src="nav.js" defer></script>
+  <script src="print.js" defer></script>
 </head>
 <body>
 
@@ -443,6 +444,49 @@
   }
 
   loadContacts();
+
+  window.addEventListener('DOMContentLoaded', function () {
+    if (!window.LZ_PRINT) return;
+    const mapRow = c => ({
+      id: c.id,
+      類別: c.category || '',
+      單位: c.unit_name || '',
+      聯絡人: c.contact_name || '',
+      說明: c.description || '',
+      電話: c.phone || '',
+      手機: c.mobile || '',
+      傳真: c.fax || '',
+      電子信箱: c.email || '',
+      地址: c.address || '',
+      備註: c.remark || ''
+    });
+    LZ_PRINT.page({
+      key: 'contacts',
+      title: '聯絡電話',
+      section: 'personnel',
+      pageFile: '聯絡電話.html',
+      mount: '.filter-bar',
+      fields: [
+        { col: '類別', label: '類別' },
+        { col: '單位', label: '單位', aliases: ['單位名稱', '收件單位', '機關'] },
+        { col: '聯絡人', label: '聯絡人', aliases: ['承辦人', '姓名'] },
+        { col: '說明', label: '說明', aliases: ['業務說明'] },
+        { col: '電話', label: '電話', aliases: ['聯絡電話', '室內電話'] },
+        { col: '手機', label: '手機', aliases: ['行動電話'] },
+        { col: '傳真', label: '傳真號碼', aliases: ['傳真'] },
+        { col: '電子信箱', label: '電子信箱', aliases: ['Email'] },
+        { col: '地址', label: '地址', aliases: ['住址', '收件地址'] },
+        { col: '備註', label: '備註' }
+      ],
+      getRows: () => (filteredContacts.length ? filteredContacts : allContacts).map(mapRow),
+      getRecord: () => {
+        if (document.getElementById('viewBook').style.display !== 'none' && filteredContacts[bookIndex]) {
+          return mapRow(filteredContacts[bookIndex]);
+        }
+        return null;
+      }
+    });
+  });
 </script>
 </body>
 </html>
