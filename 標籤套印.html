@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="標籤套印.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#7b6f98">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="app-icon-192.png">
+  <script src="pwa.js" data-lz-pwa="1"></script>
+  <title>標籤套印</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet">
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="pages.js"></script>
+  <script src="nav.js" defer></script>
+  <style>
+    :root {
+      --bg: #e4e1eb; --paper: #eeecf3; --card: #f6f5f9;
+      --line: #d3cee0; --line-soft: #e2deea;
+      --ink: #2b2638; --ink-soft: #51496a; --muted: #857d99;
+      --cream: #f5f1fb;
+      --main: #7b6f98; --dark: #574d73; --main-bg: #f3f1f7; --badge-bg: #e9e5f1;
+      --warn: #b0646e; --warn-bg: #f9eff0;
+      --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+      --sans: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+    .container { max-width: 1400px; margin: 20px auto 40px auto; padding: 0 20px; }
+
+    .page-head {
+      background: var(--main); color: var(--cream); border-radius: 18px; padding: 20px 26px; margin-bottom: 14px;
+      display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px;
+      box-shadow: 0 10px 26px rgba(87,77,115,0.18);
+    }
+    .page-head h1 { margin: 0; font-family: var(--serif); font-size: 1.6rem; letter-spacing: 0.12em; }
+    .page-head p { margin: 6px 0 0 0; font-size: 0.9rem; color: #e2dcef; }
+    .status { font-size: 0.82rem; color: #e2dcef; white-space: nowrap; }
+    .status.err { color: #ffd9dd; font-weight: 700; }
+
+    .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+    .panel h2 { margin: 0 0 8px 0; font-size: 1rem; color: var(--dark); letter-spacing: 0.06em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .panel h2 .hint { font-weight: 400; font-size: 0.8rem; color: var(--muted); letter-spacing: 0; }
+
+    .cats { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cat {
+      padding: 7px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--card);
+      font: 500 0.92rem var(--sans); color: var(--ink-soft); cursor: pointer;
+    }
+    .cat.on { background: var(--main); border-color: var(--main); color: #fff; }
+
+    .btn {
+      padding: 6px 14px; border-radius: 999px; font: 500 0.86rem var(--sans);
+      border: 1px solid var(--line); background: var(--card); color: var(--ink-soft); cursor: pointer; white-space: nowrap;
+    }
+    .btn:hover { border-color: var(--main); color: var(--dark); }
+    .btn.primary { background: var(--main); border-color: var(--main); color: #fff; }
+    .btn.primary:hover { background: var(--dark); }
+    .btn.danger:hover { border-color: var(--warn); color: var(--warn); }
+    .btn.sm { padding: 3px 10px; font-size: 0.8rem; }
+    .row-flex { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    table.grid { width: 100%; border-collapse: collapse; background: var(--card); font-size: 0.9rem; }
+    table.grid th, table.grid td { border: 1px solid var(--line); padding: 4px 6px; vertical-align: middle; }
+    table.grid th { background: var(--badge-bg); color: var(--dark); font-weight: 500; white-space: nowrap; font-size: 0.84rem; }
+    table.grid tr.sel td { background: #ebe6f5; }
+    table.grid tr.click { cursor: pointer; }
+    table.grid tr.click:hover td { background: #f0edf6; }
+    table.grid input[type=text], table.grid input[type=number], table.grid textarea, table.grid select {
+      width: 100%; border: 1px solid transparent; background: transparent; font: inherit; color: var(--ink); padding: 3px 4px; border-radius: 4px;
+    }
+    table.grid input:focus, table.grid textarea:focus, table.grid select:focus { outline: none; border-color: var(--main); background: #fff; }
+    table.grid textarea { resize: vertical; min-height: 2.1em; line-height: 1.35; }
+    table.grid td.c { text-align: center; white-space: nowrap; }
+    table.grid td.off { opacity: 0.45; }
+    .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.76rem; background: var(--badge-bg); color: var(--dark); }
+    .tag.mod { background: #f2e8d8; color: #7a5a33; }
+    .tag.own { background: #e3ede6; color: #3f5e4f; }
+
+    table.layout { border-collapse: collapse; background: var(--card); font-size: 0.86rem; }
+    table.layout th, table.layout td { border: 1px solid var(--line); padding: 3px 5px; text-align: center; }
+    table.layout th { background: var(--badge-bg); color: var(--dark); font-weight: 500; white-space: nowrap; }
+    table.layout input, table.layout select { width: 4.6em; font: inherit; border: 1px solid transparent; background: transparent; text-align: center; padding: 2px; }
+    table.layout select { width: auto; }
+    table.layout input:focus, table.layout select:focus { outline: none; border-color: var(--main); background: #fff; }
+    .layout-wrap { overflow-x: auto; }
+
+    details.more summary { cursor: pointer; color: var(--dark); font-size: 0.9rem; padding: 2px 0; }
+    .tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; padding: 8px 10px; background: var(--main-bg); border: 1px dashed var(--line); border-radius: 10px; font-size: 0.86rem; }
+    .tools input, .tools select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+    .tools .lbl { color: var(--muted); }
+    .note { font-size: 0.82rem; color: var(--muted); line-height: 1.6; }
+    .warnbox { display: none; background: var(--warn-bg); border: 1px solid #ecd4d7; color: #86434d; border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 0.88rem; }
+
+    .count { font-size: 0.9rem; color: var(--dark); }
+    .preview { background: #cfcad9; border-radius: 12px; padding: 14px; display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; min-height: 120px; }
+    .holder { position: relative; overflow: hidden; box-shadow: 0 4px 14px rgba(40,30,60,0.22); background: #fff; }
+    .holder .sheet { transform-origin: 0 0; position: absolute; left: 0; top: 0; }
+    .pg-no { font-size: 0.78rem; color: var(--ink-soft); margin-top: 4px; text-align: center; }
+
+    /* ===== 紙張與標籤（以實際 mm 排版） ===== */
+    .sheet { position: relative; background: #fff; overflow: hidden; color: #000; }
+    .lb { position: absolute; overflow: hidden; line-height: 1.25; color: #000; }
+    .lb.b-cut { outline: 0.2mm dashed #999; outline-offset: -0.1mm; }
+    .lb.b-line { outline: 0.25mm solid #333; outline-offset: -0.12mm; }
+    .lb.skip { background: repeating-linear-gradient(45deg, #f3f1f7, #f3f1f7 2mm, #e6e2ee 2mm, #e6e2ee 4mm); }
+    .lb .in { position: absolute; inset: 1.5mm; display: flex; overflow: hidden; }
+    .lb.bold { font-weight: 700; }
+    /* 一般文字 */
+    .t-h { flex-direction: column; justify-content: center; }
+    .t-h.a-center { align-items: center; text-align: center; }
+    .t-h.a-left { align-items: flex-start; text-align: left; }
+    .t-v { writing-mode: vertical-rl; text-orientation: upright; flex-direction: column; justify-content: center; align-items: center; }
+    .t-v.a-left { align-items: flex-start; }
+    .ln { white-space: pre; }
+    /* 郵寄：直式 */
+    .mv { writing-mode: vertical-rl; text-orientation: upright; flex-direction: column; justify-content: space-between; padding: 2mm 1mm; }
+    .mv .ra { font-size: 0.55em; letter-spacing: 0.04em; }
+    .mv .ru { font-weight: 700; letter-spacing: 0.12em; align-self: center; text-align: center; }
+    .mv .sd { font-size: 0.42em; text-align: end; }
+    /* 郵寄：小標籤 */
+    .ms { flex-direction: column; justify-content: space-between; }
+    .ms .sd { font-size: 0.5em; line-height: 1.3; }
+    .ms .rc { margin-left: 22%; line-height: 1.35; }
+    .ms .rc .u { font-weight: 700; font-size: 1.1em; letter-spacing: 0.06em; }
+    .ms .rc .s { font-size: 0.72em; }
+    /* 郵寄：大字橫式 */
+    .mb { flex-direction: column; justify-content: center; padding-left: 4mm; }
+    .mb .a { font-size: 0.72em; margin-bottom: 0.25em; }
+    .mb .p { font-weight: 700; margin: 0.15em 0 0.5em 1.2em; letter-spacing: 0.1em; }
+    .mb .sd { font-size: 0.48em; align-self: flex-end; text-align: center; margin-top: 0.4em; }
+    /* 封面 */
+    .cv { flex-direction: column; align-items: center; justify-content: space-evenly; text-align: center; }
+    .cv .o { font-size: 0.86em; letter-spacing: 0.04em; }
+    .cv .bx { border: 0.5mm solid #000; padding: 0.04em 0.18em; }
+    .cv .pd { font-size: 0.4em; }
+    /* 資料夾側標 */
+    .sp { flex-direction: column; align-items: center; }
+    .lb .band { position: absolute; left: 0; right: 0; height: 6mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .sp .top { margin-top: 0.2em; font-size: 0.8em; text-align: center; white-space: pre; line-height: 1.15; }
+    .sp .nm { flex: 1 1 auto; min-height: 0; writing-mode: vertical-rl; text-orientation: upright; display: block; text-align: center; align-self: center; letter-spacing: 0.08em; margin: 0.3em 0; overflow: hidden; }
+    .sp .bt { font-size: 0.6em; text-align: center; white-space: pre; margin-bottom: 0.2em; }
+
+    #printHost { display: none; }
+    @media print {
+      body.lz-printing > *:not(#printHost) { display: none !important; }
+      body.lz-printing #printHost { display: block; }
+      body.lz-printing { background: #fff; margin: 0; }
+      #printHost .sheet { page-break-after: always; break-after: page; }
+      #printHost .sheet:last-child { page-break-after: auto; break-after: auto; }
+      #printHost .lb.skip { background: none; }
+      #printHost .lb.skip * { display: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="page-head">
+    <div>
+      <h1>標籤套印</h1>
+      <p>郵寄標籤、核銷計畫封面、通知公告、資料夾側標、白板磁貼、提醒與簽名標籤。選版型 → 像表格一樣填內容 → 直接 A4 列印，內容自動存雲端。</p>
+    </div>
+    <div class="status" id="status">連線中…</div>
+  </div>
+
+  <div class="warnbox" id="setupBox"></div>
+
+  <div class="panel">
+    <div class="cats" id="cats"></div>
+  </div>
+
+  <div class="panel">
+    <h2>標籤組 <span class="hint">點一列開始編輯；「預設」是依上傳的原始檔整理的版型，修改後會自動存成雲端版本</span></h2>
+    <table class="grid" id="setTable"></table>
+    <div class="row-flex" style="margin-top:8px">
+      <button class="btn" onclick="saveAsNew()">另存成新標籤組</button>
+      <button class="btn" onclick="renameSet()">改名</button>
+      <button class="btn danger" id="btnReset" onclick="resetOrDelete()">還原預設</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>版型 <span class="hint">單位：公釐（mm）。套用市售標籤紙時，依包裝上的格數與尺寸修改</span></h2>
+    <div class="layout-wrap"><table class="layout" id="layoutTable"></table></div>
+  </div>
+
+  <div class="panel">
+    <h2>內容 <span class="hint" id="contentHint"></span></h2>
+    <div class="tools" id="tools"></div>
+    <table class="grid" id="rowTable"></table>
+    <div class="row-flex" style="margin-top:8px">
+      <button class="btn" onclick="addRow()">＋ 新增一列</button>
+      <button class="btn" onclick="openPaste()">從 Excel 貼上</button>
+      <button class="btn" onclick="setAllOn(true)">全部勾選</button>
+      <button class="btn" onclick="setAllOn(false)">全部取消</button>
+    </div>
+    <div id="pasteBox" style="display:none;margin-top:8px">
+      <div class="note" id="pasteHint"></div>
+      <textarea id="pasteArea" style="width:100%;height:120px;font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px"></textarea>
+      <div class="row-flex" style="margin-top:6px">
+        <button class="btn primary" onclick="doPaste(false)">加在後面</button>
+        <button class="btn" onclick="doPaste(true)">取代全部內容</button>
+        <button class="btn" onclick="document.getElementById('pasteBox').style.display='none'">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>預覽與列印</h2>
+    <div class="row-flex" style="margin-bottom:10px">
+      <span class="count" id="countInfo"></span>
+      <label class="note">從第 <input type="number" id="startAt" value="1" min="1" style="width:4em" onchange="renderPreview()"> 格開始印（用剩的標籤紙）</label>
+      <label class="note">預覽大小 <select id="zoom" onchange="renderPreview()"><option value="0.35">小</option><option value="0.5" selected>中</option><option value="0.75">大</option></select></label>
+      <button class="btn primary" onclick="doPrint()">列印</button>
+    </div>
+    <div class="preview" id="preview"></div>
+    <p class="note">列印時請在列印視窗選「縮放：實際大小（100%）」、「邊界：無」，並取消「頁首及頁尾」，尺寸才會準確。印出來整體偏移時，到下方「寄件人與印表機校正」調整。</p>
+  </div>
+
+  <div class="panel">
+    <details class="more">
+      <summary>寄件人、封面抬頭與印表機校正（全部標籤共用）</summary>
+      <table class="grid" id="settingsTable" style="margin-top:8px"></table>
+    </details>
+  </div>
+
+  <div class="panel">
+    <details class="more">
+      <summary>上傳檔案整理對照（原始檔 → 本頁版型）</summary>
+      <table class="grid" id="mapTable" style="margin-top:8px"></table>
+    </details>
+  </div>
+</div>
+<div id="printHost"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= 一、共用資料 ================= */
+  const TABLE = 'daily_work_checklists';      // 沿用既有資料表，不用另外建表
+  const SCOPE = 'label_print';                // roc_year = 0、scope_type = label_print、scope_key = 標籤組代號
+  const SETTINGS_KEY = '_settings';
+
+  const CATS = [
+    { key: 'mail', name: '郵寄標籤' },
+    { key: 'cover', name: '核銷計畫封面' },
+    { key: 'notice', name: '廚房通知與公告' },
+    { key: 'folder', name: '資料夾側標' },
+    { key: 'board', name: '白板與行事曆' },
+    { key: 'remind', name: '提醒與簽名' },
+  ];
+
+  const PAPERS = {
+    A4P: { name: 'A4 直式', w: 210, h: 297 },
+    A4L: { name: 'A4 橫式', w: 297, h: 210 },
+    ENV: { name: '中式信封 10.5×24.3', w: 105, h: 243 },
+  };
+  const FONTS = [
+    ['jh', '微軟正黑體', '"Microsoft JhengHei","Noto Sans TC",sans-serif'],
+    ['kai', '標楷體', '"DFKai-SB","BiauKai","標楷體","KaiTi",serif'],
+    ['ming', '新細明體', '"PMingLiU","MingLiU","Noto Serif TC",serif'],
+    ['li', '文鼎粗隸', '"文鼎粗隸","AR LiShu Heavy","DFKai-SB","標楷體",serif'],
+    ['blk', 'Arial Black（數字）', '"Arial Black","Arial",sans-serif'],
+  ];
+  const FONT_CSS = Object.fromEntries(FONTS.map(f => [f[0], f[2]]));
+
+  // 各種標籤的欄位：[代號, 欄名, 輸入方式(ta=多行, i=一般, s=短, xs=很短)]
+  const KINDS = {
+    text: { name: '文字標籤', fields: [['t', '標籤內容（可按 Enter 換行）', 'ta']] },
+    mailV: { name: '郵寄・直式', mail: true },
+    mailS: { name: '郵寄・小標籤', mail: true },
+    mailBig: { name: '郵寄・大字橫式', mail: true },
+    cover: { name: '封面', fields: [['year', '年度', 'xs'], ['plan', '計畫名稱', 'i'], ['copy', '份別', 's'], ['period', '期別／月份', 's']] },
+    spine: { name: '資料夾側標', fields: [['top', '上方編號（可換行）', 'ta'], ['name', '名稱（直書）', 'i'], ['bottom', '下方備註', 's']] },
+  };
+  const MAIL_FIELDS = [['zip', '郵遞區號', 'xs'], ['addr', '收件地址', 'i'], ['unit', '收件單位', 'i'], ['person', '承辦人', 's'], ['title', '稱謂', 'xs'], ['tel', '電話', 's']];
+  function fieldsOf(kind) { return KINDS[kind].mail ? MAIL_FIELDS : KINDS[kind].fields; }
+
+  // 常用收件人（整理自上傳的郵寄標籤檔）
+  const RECIPIENTS = [
+    { tag: '長照・延緩核銷（陳瑩軒）', zip: '360', addr: '苗栗市府前路1號', unit: '苗栗縣政府長期照護處', person: '陳瑩軒', title: '小姐', tel: '037-558320' },
+    { tag: '關懷核銷（溫沛晴）', zip: '36046', addr: '苗栗市府前路1號', unit: '苗栗縣政府社會處', person: '溫沛晴', title: '小姐', tel: '037-558290' },
+    { tag: '志工課程成果報告（徐樑奇）', zip: '36046', addr: '苗栗市府前路1號', unit: '苗栗縣政府社會處', person: '徐樑奇', title: '', tel: '037-321808' },
+    { tag: '志工保險（吳聲杰）', zip: '360', addr: '苗栗市府前路1號（老人及身障福利科）', unit: '苗栗縣政府社會處', person: '吳聲杰', title: '', tel: '' },
+    { tag: '志工保險（詹采碧）', zip: '36046', addr: '苗栗縣苗栗市府前路1號', unit: '苗栗縣政府社會處', person: '詹采碧', title: '小姐', tel: '' },
+    { tag: '伯公核銷（陳琬瑜）', zip: '360', addr: '苗栗市自治路50號', unit: '苗栗縣政府文化觀光局', person: '陳琬瑜', title: '小姐', tel: '037-352961#317' },
+  ];
+  const DEFAULT_SETTINGS = {
+    sZip: '369', sAddr: '苗栗縣卓蘭鎮老庄里信義路15號', sOrg: '老庄社區發展協會', sTel: '(04)25895602',
+    coverL1: '苗栗縣卓蘭鎮', coverL2: '老庄社區發展協會', offX: 0, offY: 0,
+  };
+
+  function L(paper, cols, rows, w, h, mt, ml, gx, gy, more) {
+    return Object.assign({ paper, cols, rows, w, h, mt, ml, gx, gy, dir: 'h', font: 'jh', size: 20, size2: 0, align: 'center', border: 'cut', band: '', bold: false }, more || {});
+  }
+  function R(o, n, on) { return Object.assign({ on: on !== false, n: n == null ? 1 : n }, o); }
+  function texts(arr, n) { return arr.map((t, i) => R({ t }, n, true)); }
+  const recRows = (n) => RECIPIENTS.map((r, i) => R({ zip: r.zip, addr: r.addr, unit: r.unit, person: r.person, title: r.title, tel: r.tel }, n, i === 0));
+
+  /* ===== 預設標籤組（依上傳的原始檔整理） ===== */
+  const PRESETS = [
+    // 郵寄
+    { id: 'mail_v', cat: 'mail', kind: 'mailV', name: '直式大標籤（A4 橫，一頁 2 張，貼大信封）', src: '00／01-1／02／04 郵寄標籤_核銷文件、核銷補件、課程成果報告、志工保險',
+      layout: L('A4L', 2, 1, 136, 182, 14, 10, 5, 0, { size: 34, font: 'jh', bold: false, border: 'cut' }), rows: recRows(2) },
+    { id: 'mail_s', cat: 'mail', kind: 'mailS', name: '小標籤（A4 橫，一頁 6 張）', src: '02／03／04 小標籤（伯公、關懷核銷、志工）',
+      layout: L('A4L', 2, 3, 133, 52, 15, 12.7, 6, 13, { size: 16, font: 'ming', border: 'cut' }), rows: recRows(6) },
+    { id: 'mail_big', cat: 'mail', kind: 'mailBig', name: '大字橫式（A4 直，一頁 2 張）', src: '伯公核銷-陳琬瑜、志工保險-詹采碧、(舊)郵寄標籤_長照+延緩',
+      layout: L('A4P', 1, 2, 190, 136, 10, 10, 0, 5, { size: 40, font: 'kai', border: 'cut' }), rows: recRows(2) },
+    { id: 'mail_env', cat: 'mail', kind: 'mailV', name: '直接印信封（中式信封 10.5×24.3 公分）', src: '02-1 伯公-文化觀光局_直接印信封',
+      layout: L('ENV', 1, 1, 95, 233, 5, 5, 0, 0, { size: 26, font: 'kai', border: 'none' }), rows: RECIPIENTS.map((r, i) => R({ zip: r.zip, addr: r.addr, unit: r.unit, person: r.person, title: r.title, tel: r.tel }, 1, i === 5)) },
+    // 封面
+    { id: 'cover_plan', cat: 'cover', kind: 'cover', name: '核銷計畫封面（A4 直，一份一頁）', src: '核銷計畫封面_關懷／長照／延緩／多元／伯公',
+      layout: L('A4P', 1, 1, 190, 270, 12, 10, 0, 0, { size: 60, font: 'li', border: 'none' }),
+      rows: [['關懷據點計畫', '9月'], ['長照計畫', '7-9月'], ['延緩計畫', '第1期'], ['多元創新計畫', ''], ['伯公照顧站計畫', '']]
+        .flatMap(([p, d], i) => ['社區自留', '社區核銷'].map(c => R({ year: '115', plan: p, copy: c, period: d }, 1, i === 0))) },
+    // 通知公告
+    { id: 'notice_kitchen', cat: 'notice', kind: 'text', name: '廚房通知（A4 直，一頁 10 張）', src: '廚房通知用標籤：暫停供餐、煮稀飯、中元節停餐、據點集合',
+      layout: L('A4P', 2, 5, 96, 54, 12, 9, 0, 0, { size: 30, bold: true }),
+      rows: [R({ t: '10/16(五)\n廚房暫停供餐' }, 10, true), R({ t: '8/27(四)\n中元節停餐' }, 10, false), R({ t: '9/3(四)\n8:40據點集合\n參觀鎮公所' }, 10, false), R({ t: '6/11(四)\n煮稀飯' }, 10, false)] },
+    { id: 'notice_bento', cat: 'notice', kind: 'text', name: '便當備註（A4 直，一頁 21 張）', src: '公告標籤：便當只吃豬肉',
+      layout: L('A4P', 3, 7, 56, 38, 15, 21, 0, 0, { size: 14 }), rows: [R({ t: '（姓名）\n主食肉類都不要！\n只要配菜（有雞肉也不要）\n謝謝^^' }, 21, true)] },
+    { id: 'notice_cash', cat: 'notice', kind: 'text', name: '餐費點收（A4 直，一頁 24 張）', src: '廚房通知用標籤：餐費點收標籤',
+      layout: L('A4P', 3, 8, 64.8, 33.6, 8, 8, 0, 0, { size: 10, align: 'left', border: 'line' }),
+      rows: [R({ t: '日期：\n實收：　　　　元，50　　　個\n1000　　　張，10　　　個\n500　　　 張，5　　　 個\n100　　　 張，1　　　 個' }, 24, true)] },
+    { id: 'notice_big_p', cat: 'notice', kind: 'text', name: '單張大字公告（A4 直）', src: '公告標籤：光復節補假停課',
+      layout: L('A4P', 1, 1, 190, 270, 14, 10, 0, 0, { size: 90, bold: true, border: 'none' }), rows: [R({ t: '10/26\n(一)\n光復節\n補假停課' }, 1, true)] },
+    { id: 'notice_big_l', cat: 'notice', kind: 'text', name: '橫式大字公告（A4 橫，一頁 2 張）', src: '公告標籤：出入口請勿停車、故障請勿使用',
+      layout: L('A4L', 2, 1, 136, 182, 14, 10, 5, 0, { size: 80, bold: true, dir: 'v' }), rows: [R({ t: '出入口請勿停車\n感謝您～' }, 2, true), R({ t: '故　障\n請勿使用' }, 2, false)] },
+    // 資料夾側標
+    { id: 'folder_case', cat: 'folder', kind: 'spine', name: '個案資料夾側標（一頁 9 張，可從個案帶入）', src: '個案資料夾標籤1150622、資料夾標籤_據點（個案2.2_女／男）',
+      layout: L('A4P', 9, 1, 21.5, 275, 11, 8, 0, 0, { size: 30, font: 'kai', band: '#f4a6c6', border: 'line' }), rows: [R({ top: '01\n鄰', name: '（姓名）', bottom: '' }, 1, true)] },
+    { id: 'folder_station', cat: 'folder', kind: 'spine', name: '據點資料夾側標（大，一頁 5 張）', src: '資料夾標籤_據點：評鑑資料夾、大資料夾、公文、人事+單位、教育訓練、記錄類、郵寄',
+      layout: L('A4P', 5, 1, 38, 265, 16, 10, 0, 0, { size: 34, band: '', border: 'line' }),
+      rows: [R({ top: '', name: '郵寄標籤', bottom: '' }), R({ top: '', name: '空白表格', bottom: '' }), R({ top: '1-3\n月', name: '流水帳', bottom: '' }), R({ top: 'A1', name: '業務計畫擬定與執行', bottom: '' }, 1, false), R({ top: '', name: '教育訓練資料', bottom: '' }, 1, false)] },
+    { id: 'folder_small', cat: 'folder', kind: 'spine', name: '人事資料夾側標（小，一頁 9 張）', src: '資料夾標籤_據點：人事資料夾(小)、登記表(小)',
+      layout: L('A4P', 9, 1, 21.5, 200, 10, 8, 0, 0, { size: 20, band: '', border: 'line' }),
+      rows: [R({ top: '001', name: '（姓名）', bottom: '卓蘭區' }), R({ top: '', name: '出車登記表', bottom: '' }, 1, false), R({ top: '', name: '物資領取登記', bottom: '' }, 1, false)] },
+    // 白板與行事曆
+    { id: 'board_big', cat: 'board', kind: 'text', name: '白板大字磁貼・直書（一頁 6 張）', src: '行事曆標籤_白板：美食、客文、延緩失能、休假、空白課程',
+      layout: L('A4P', 3, 2, 60, 135, 12, 15, 0, 3, { size: 60, dir: 'v', bold: true }), rows: texts(['客家美食', '客家文化', '延緩失能', '休假'], 6).map((r, i) => (r.on = i === 0, r)) },
+    { id: 'board_teacher', cat: 'board', kind: 'text', name: '白板講師名・直書（一頁 6 張，可從講師帶入）', src: '行事曆標籤_白板：講師、仲慧',
+      layout: L('A4P', 3, 2, 60, 135, 12, 15, 0, 3, { size: 72, dir: 'v', bold: true }), rows: texts(['熙鈴', '國堂', '美續', '牡蓮', '仲慧'], 1) },
+    { id: 'board_month', cat: 'board', kind: 'text', name: '白板年月數字（一頁 15 張）', src: '行事曆標籤_白板：年月',
+      layout: L('A4P', 3, 5, 62, 52, 10, 12, 0, 3, { size: 110, font: 'blk' }), rows: texts(['115', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'], 1) },
+    { id: 'board_week', cat: 'board', kind: 'text', name: '白板星期（一頁 20 張）', src: '行事曆標籤_白板：星期',
+      layout: L('A4P', 4, 5, 46, 54, 13, 13, 0, 0, { size: 95, bold: true }), rows: texts(['一', '二', '三', '四', '五', '六', '日'], 2) },
+    { id: 'board_small', cat: 'board', kind: 'text', name: '白板小磁貼（一頁 24 張）', src: '行事曆標籤_白板：多元_小、延緩_小、客家美食_小、老幼同樂',
+      layout: L('A4P', 3, 8, 62, 33, 16, 12, 0, 0, { size: 40, bold: true }), rows: texts(['多元', '延緩', '客家美食', '老幼同樂'], 6) },
+    { id: 'board_paper', cat: 'board', kind: 'text', name: '紙本行事曆小標籤（一頁 180 張，可自動編號）', src: '紙本行事曆標籤：關懷標籤、其它、核銷；資料夾標籤_據點：桌曆課程標籤',
+      layout: L('A4P', 6, 30, 31, 9, 13, 12, 0, 0, { size: 11, border: 'line' }),
+      rows: texts(['延緩1-1', '延緩1-2', '延緩1-3', '多元1-1/2H', '客家美食1/2H', '關懷核銷', '專職人員考核', '漢朝收據', '電訪', '平台課程表'], 1) },
+    // 提醒與簽名
+    { id: 'remind_plan', cat: 'remind', kind: 'text', name: '核銷分類標籤（一頁 15 張）', src: '提醒標籤：核銷標籤',
+      layout: L('A4P', 3, 5, 60, 32, 15, 15, 0, 6, { size: 44, bold: true }), rows: texts(['關懷', '長照', '延緩', '多元', '伯公'], 3) },
+    { id: 'remind_to', cat: 'remind', kind: 'text', name: 'To 人員標籤（一頁 15 張）', src: '提醒標籤：To 人員',
+      layout: L('A4P', 3, 5, 60, 32, 15, 15, 0, 6, { size: 44, bold: true }), rows: texts(['理事長', '淑貞姐', '總幹事'], 3) },
+    { id: 'remind_card', cat: 'remind', kind: 'text', name: '提醒卡（一頁 7 張）', src: '提醒標籤：提醒標籤',
+      layout: L('A4P', 1, 7, 150, 37, 12, 30, 0, 2, { size: 22, align: 'left', border: 'line' }),
+      rows: [R({ t: '延緩課程\n★確認平台出席率有登錄\n★講師簽到及領據簽名' }), R({ t: '客家美食\n★提前通知講師、淑貞姐\n★要簽2張簽到表（伯公、關懷）\n★講師簽到及領據簽名' }), R({ t: '老幼同樂\n★記得提前通知E學園、講師、淑貞姐\n★講師簽到及領據簽名' })] },
+    { id: 'remind_sign', cat: 'remind', kind: 'text', name: '個案簽名標籤（不會簽名的長輩，一頁 120 張）', src: '個案簽名標籤：不會簽名的長輩',
+      layout: L('A4P', 6, 20, 31, 13, 18, 12, 0, 0, { size: 20, border: 'line' }), rows: [R({ t: '（姓名）' }, 6, true)] },
+  ];
+
+  const FILE_MAP = [
+    ['郵寄標籤（16 個 Word 檔）', '郵寄標籤：直式大標籤、小標籤、大字橫式、直接印信封', '收件人（陳瑩軒、溫沛晴、徐樑奇、吳聲杰、詹采碧、陳琬瑜）已整理成「常用收件人」；每位承辦不必再各存一個檔'],
+    ['核銷計畫（封面 5 個 Word 檔）', '核銷計畫封面', '一次產生五個計畫 × 社區自留／社區核銷，只要改年度與期別'],
+    ['核銷計畫／黏貼憑證用紙(空白).doc', '（未放入）', '這是空白表單不是標籤，維持用原檔列印；要套印可放到「報表套印設定」'],
+    ['廚房通知用標籤（4 個 Word 檔）', '廚房通知、餐費點收', '日期與內容直接改表格，不必每次另存新檔'],
+    ['公告標籤（Word 4 個）', '便當備註、單張大字公告、橫式大字公告', '「開門方向.txt」是空檔；「馬桶壓桿.pptx」是圖形說明，維持原檔'],
+    ['! 資料夾標籤_據點.xlsx／_BH.xlsx／個案資料夾標籤1150622.xlsx', '個案資料夾側標、據點資料夾側標、人事資料夾側標', '個案側標可依性別從「個案資料管理」帶入鄰別與姓名；印章、電線、公文信標工作表是空白的'],
+    ['! 行事曆標籤_白板.xlsx', '白板大字磁貼、講師名、年月數字、星期、小磁貼', '講師名可從「講師資料」帶入'],
+    ['! 紙本行事曆標籤.xlsx', '紙本行事曆小標籤', '用「自動編號」產生 延緩1-1～1-12、多元1-1～1-12 等'],
+    ['! 提醒標籤.xlsx', '核銷分類標籤、To 人員標籤、提醒卡', ''],
+    ['! 個案簽名標籤.xlsx', '個案簽名標籤', '檔內「核銷(舊)」工作表屬於計畫核銷說明，「6–8月餐費」屬於零用金管理中心，不是標籤'],
+  ];
+
+  /* ================= 二、狀態 ================= */
+  let sb = null;
+  let cloud = {};        // scope_key → 雲端版本的標籤組
+  let settings = Object.assign({}, DEFAULT_SETTINGS);
+  let curCat = 'mail';
+  let curId = 'mail_v';
+  let cur = null;        // 目前編輯中的標籤組（深拷貝）
+  let saveTimer = null;
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const num = (v, d) => { const n = parseFloat(v); return isFinite(n) ? n : d; };
+
+  function allSets() {
+    const list = PRESETS.map(p => cloud[p.id] ? Object.assign({ builtin: true, modified: true, src: p.src }, cloud[p.id]) : Object.assign({ builtin: true }, p));
+    Object.keys(cloud).forEach(k => { if (!PRESETS.some(p => p.id === k)) list.push(Object.assign({ builtin: false }, cloud[k])); });
+    return list;
+  }
+  function findSet(id) { return allSets().find(s => s.id === id); }
+
+  /* ================= 三、雲端 ================= */
+  function getClient() {
+    if (!window.supabase || !window.supabase.createClient) return null;
+    const url = typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : window.SUPABASE_URL;
+    const key = typeof SUPABASE_ANON_KEY !== 'undefined' ? SUPABASE_ANON_KEY : window.SUPABASE_ANON_KEY;
+    if (!url || !key) return null;
+    return window.supabase.createClient(url, key);
+  }
+  function setStatus(t, err) { const s = $('status'); s.textContent = t; s.classList.toggle('err', !!err); }
+
+  async function loadCloud() {
+    sb = getClient();
+    if (!sb) { setStatus('無法連線雲端', true); return; }
+    const { data, error } = await sb.from(TABLE).select('scope_key,note').eq('roc_year', 0).eq('scope_type', SCOPE);
+    if (error) { setStatus('讀取失敗', true); $('setupBox').style.display = 'block'; $('setupBox').textContent = '讀取雲端失敗：' + error.message; return; }
+    (data || []).forEach(r => {
+      try {
+        const v = JSON.parse(r.note || 'null');
+        if (!v) return;
+        if (r.scope_key === SETTINGS_KEY) settings = Object.assign({}, DEFAULT_SETTINGS, v);
+        else cloud[r.scope_key] = v;
+      } catch (e) {}
+    });
+    setStatus('已同步雲端（' + Object.keys(cloud).length + ' 組自訂）');
+  }
+  async function putCloud(key, label, obj) {
+    if (!sb) { setStatus('未連線，尚未存雲端', true); return false; }
+    const row = { roc_year: 0, scope_type: SCOPE, scope_key: key, task_key: 'data', task_label: label, is_done: true, note: JSON.stringify(obj), updated_at: new Date().toISOString() };
+    const { error } = await sb.from(TABLE).upsert(row, { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    if (error) { setStatus('儲存失敗：' + error.message, true); return false; }
+    setStatus('已存雲端 ' + new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }));
+    return true;
+  }
+  async function delCloud(key) {
+    if (!sb) return false;
+    const { error } = await sb.from(TABLE).delete().eq('roc_year', 0).eq('scope_type', SCOPE).eq('scope_key', key);
+    if (error) { setStatus('刪除失敗：' + error.message, true); return false; }
+    return true;
+  }
+  function saveSoon() {
+    setStatus('儲存中…');
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveCurrent, 900);
+  }
+  async function saveCurrent() {
+    if (!cur) return;
+    const obj = { id: cur.id, cat: cur.cat, kind: cur.kind, name: cur.name, layout: cur.layout, rows: cur.rows, src: cur.src || '' };
+    cloud[cur.id] = clone(obj);
+    await putCloud(cur.id, '標籤套印：' + cur.name, obj);
+    renderSetTable();
+  }
+
+  /* ================= 四、畫面：分類與標籤組 ================= */
+  function renderCats() {
+    $('cats').innerHTML = CATS.map(c => `<button class="cat${c.key === curCat ? ' on' : ''}" data-k="${c.key}">${c.name}</button>`).join('');
+    $('cats').querySelectorAll('.cat').forEach(b => b.onclick = () => {
+      curCat = b.dataset.k;
+      const first = allSets().find(s => s.cat === curCat);
+      selectSet(first ? first.id : null);
+      renderCats();
+    });
+  }
+  function perPage(l) { return Math.max(1, (l.cols | 0) * (l.rows | 0)); }
+  function renderSetTable() {
+    const list = allSets().filter(s => s.cat === curCat);
+    let h = '<tr><th>標籤組名稱</th><th>樣式</th><th>紙張</th><th>每頁</th><th>標籤尺寸</th><th>狀態</th></tr>';
+    list.forEach(s => {
+      const st = !s.builtin ? '<span class="tag own">自訂</span>' : s.modified ? '<span class="tag mod">已修改</span>' : '<span class="tag">預設</span>';
+      h += `<tr class="click${s.id === curId ? ' sel' : ''}" data-id="${esc(s.id)}"><td>${esc(s.name)}</td><td class="c">${KINDS[s.kind].name}</td><td class="c">${PAPERS[s.layout.paper].name}</td><td class="c">${perPage(s.layout)} 張</td><td class="c">${s.layout.w} × ${s.layout.h} mm</td><td class="c">${st}</td></tr>`;
+    });
+    $('setTable').innerHTML = h;
+    $('setTable').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => selectSet(tr.dataset.id));
+    const s = findSet(curId);
+    $('btnReset').textContent = s && !s.builtin ? '刪除這組' : '還原預設';
+  }
+  function selectSet(id) {
+    curId = id;
+    const s = id ? findSet(id) : null;
+    cur = s ? clone(s) : null;
+    $('startAt').value = 1;
+    renderSetTable(); renderLayout(); renderTools(); renderRows(); renderPreview();
+  }
+
+  async function saveAsNew() {
+    if (!cur) return;
+    const name = prompt('新標籤組名稱：', cur.name + '（複本）');
+    if (!name) return;
+    const id = 'u_' + Date.now().toString(36);
+    cur = Object.assign(clone(cur), { id, name, builtin: false, modified: false });
+    curId = id;
+    await saveCurrent();
+    selectSet(id);
+  }
+  async function renameSet() {
+    if (!cur) return;
+    const name = prompt('標籤組名稱：', cur.name);
+    if (!name) return;
+    cur.name = name; await saveCurrent(); renderSetTable();
+  }
+  async function resetOrDelete() {
+    if (!cur) return;
+    const s = findSet(cur.id);
+    if (s.builtin && !s.modified) { alert('這組還是預設內容，不需要還原。'); return; }
+    if (!confirm(s.builtin ? '還原成預設內容？目前修改會刪除。' : '刪除這個自訂標籤組？')) return;
+    if (await delCloud(cur.id)) {
+      delete cloud[cur.id];
+      setStatus(s.builtin ? '已還原預設' : '已刪除');
+      const next = s.builtin ? cur.id : (allSets().find(x => x.cat === curCat) || {}).id;
+      selectSet(next);
+    }
+  }
+
+  /* ================= 五、版型表 ================= */
+  function renderLayout() {
+    const t = $('layoutTable');
+    if (!cur) { t.innerHTML = ''; return; }
+    const l = cur.layout;
+    const sel = (k, opts) => `<select data-k="${k}">${opts.map(([v, n]) => `<option value="${v}"${String(l[k]) === String(v) ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+    const inp = (k, step) => `<input type="number" data-k="${k}" value="${esc(l[k])}" step="${step || 1}">`;
+    t.innerHTML = `
+      <tr><th>紙張</th><th>欄數</th><th>列數</th><th>標籤寬</th><th>標籤高</th><th>上邊界</th><th>左邊界</th><th>欄距</th><th>列距</th></tr>
+      <tr><td>${sel('paper', Object.entries(PAPERS).map(([k, p]) => [k, p.name]))}</td>
+          <td>${inp('cols')}</td><td>${inp('rows')}</td><td>${inp('w', 0.1)}</td><td>${inp('h', 0.1)}</td>
+          <td>${inp('mt', 0.1)}</td><td>${inp('ml', 0.1)}</td><td>${inp('gx', 0.1)}</td><td>${inp('gy', 0.1)}</td></tr>
+      <tr><th>字型</th><th>字級(pt)</th><th>第一行字級</th><th>粗體</th><th>文字方向</th><th>對齊</th><th>框線</th><th>${cur.kind === 'spine' ? '色帶' : ''}</th><th></th></tr>
+      <tr><td>${sel('font', FONTS.map(f => [f[0], f[1]]))}</td><td>${inp('size')}</td><td>${inp('size2')}</td>
+          <td>${sel('bold', [['false', '否'], ['true', '是']])}</td>
+          <td>${sel('dir', [['h', '橫書'], ['v', '直書']])}</td>
+          <td>${sel('align', [['center', '置中'], ['left', '靠左']])}</td>
+          <td>${sel('border', [['cut', '虛線（裁切）'], ['line', '實線'], ['none', '無']])}</td>
+          <td>${cur.kind === 'spine' ? `<input type="color" data-k="band" value="${l.band || '#ffffff'}" style="width:3em"> <label class="note"><input type="checkbox" id="bandOff"${l.band ? '' : ' checked'}>無</label>` : ''}</td><td class="note">第一行字級填 0＝與其他行相同；字太多會自動縮小</td></tr>`;
+    t.querySelectorAll('[data-k]').forEach(el => el.onchange = () => {
+      const k = el.dataset.k;
+      if (k === 'paper' || k === 'font' || k === 'dir' || k === 'align' || k === 'border') l[k] = el.value;
+      else if (k === 'bold') l.bold = el.value === 'true';
+      else if (k === 'band') { l.band = el.value; const o = $('bandOff'); if (o) o.checked = false; }
+      else l[k] = num(el.value, 0);
+      if (k === 'paper') fitWarn();
+      saveSoon(); renderPreview(); renderSetTable();
+    });
+    const off = $('bandOff');
+    if (off) off.onchange = () => { l.band = off.checked ? '' : (t.querySelector('[data-k=band]').value); saveSoon(); renderPreview(); };
+    $('contentHint').textContent = '樣式：' + KINDS[cur.kind].name + '；勾「印」的列才會印，「張數」是同一內容要印幾張';
+  }
+  function fitWarn() {
+    const l = cur.layout, p = PAPERS[l.paper];
+    const W = l.ml + l.cols * l.w + (l.cols - 1) * l.gx, H = l.mt + l.rows * l.h + (l.rows - 1) * l.gy;
+    if (W > p.w + 0.5 || H > p.h + 0.5) setStatus('注意：標籤超出紙張範圍（寬 ' + W.toFixed(1) + '／' + p.w + '，高 ' + H.toFixed(1) + '／' + p.h + ' mm）', true);
+  }
+
+  /* ================= 六、內容表 ================= */
+  function renderRows() {
+    const t = $('rowTable');
+    if (!cur) { t.innerHTML = ''; return; }
+    const F = fieldsOf(cur.kind);
+    let h = '<tr><th style="width:3em">印</th>' + F.map(f => `<th>${f[1]}</th>`).join('') + '<th style="width:5em">張數</th><th style="width:7em"></th></tr>';
+    cur.rows.forEach((r, i) => {
+      h += `<tr data-i="${i}"><td class="c"><input type="checkbox" data-f="on"${r.on ? ' checked' : ''}></td>`;
+      F.forEach(([k, , tp]) => {
+        const v = esc(r[k]);
+        const w = tp === 'xs' ? 'style="width:4.5em"' : tp === 's' ? 'style="min-width:7em"' : '';
+        h += `<td class="${r.on ? '' : 'off'}">` + (tp === 'ta' ? `<textarea data-f="${k}" rows="${Math.min(5, Math.max(1, String(r[k] || '').split('\n').length))}">${v}</textarea>` : `<input type="text" data-f="${k}" value="${v}" ${w}>`) + '</td>';
+      });
+      h += `<td><input type="number" min="0" data-f="n" value="${r.n}" style="width:4.5em"></td>
+            <td class="c"><button class="btn sm" data-a="up">↑</button> <button class="btn sm" data-a="dn">↓</button> <button class="btn sm danger" data-a="del">刪</button></td></tr>`;
+    });
+    t.innerHTML = h;
+    t.querySelectorAll('tr[data-i]').forEach(tr => {
+      const i = +tr.dataset.i;
+      tr.querySelectorAll('[data-f]').forEach(el => {
+        const f = el.dataset.f;
+        const ev = el.type === 'checkbox' ? 'change' : 'input';
+        el.addEventListener(ev, () => {
+          if (f === 'on') { cur.rows[i].on = el.checked; tr.querySelectorAll('td:not(.c)').forEach(td => td.classList.toggle('off', !el.checked)); }
+          else if (f === 'n') cur.rows[i].n = Math.max(0, parseInt(el.value, 10) || 0);
+          else cur.rows[i][f] = el.value;
+          saveSoon(); renderPreviewSoon();
+        });
+      });
+      tr.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+        const a = b.dataset.a, rows = cur.rows;
+        if (a === 'del') { if (!confirm('刪除這一列？')) return; rows.splice(i, 1); }
+        if (a === 'up' && i > 0) [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]];
+        if (a === 'dn' && i < rows.length - 1) [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]];
+        saveSoon(); renderRows(); renderPreview();
+      });
+    });
+  }
+  function blankRow() { const o = { on: true, n: 1 }; fieldsOf(cur.kind).forEach(f => o[f[0]] = ''); return o; }
+  window.addRow = function () { if (!cur) return; cur.rows.push(blankRow()); saveSoon(); renderRows(); renderPreview(); };
+  window.setAllOn = function (v) { if (!cur) return; cur.rows.forEach(r => r.on = v); saveSoon(); renderRows(); renderPreview(); };
+  function replaceOrAppend(newRows, askMsg) {
+    if (!newRows.length) { alert('沒有可以帶入的資料。'); return; }
+    const hasReal = cur.rows.some(r => fieldsOf(cur.kind).some(f => String(r[f[0]] || '').trim() && !/^（.*）$/.test(String(r[f[0]]).trim())));
+    if (hasReal && confirm((askMsg || '') + '共 ' + newRows.length + ' 筆。\n按「確定」取代目前內容，按「取消」加在後面。')) cur.rows = newRows;
+    else if (!hasReal) cur.rows = newRows;
+    else cur.rows = cur.rows.concat(newRows);
+    saveSoon(); renderRows(); renderPreview();
+  }
+
+  // Excel 貼上（支援 Excel 儲存格內換行的引號格式）
+  function parseTSV(txt) {
+    const out = []; let row = [], cell = '', q = false;
+    txt = txt.replace(/\r\n?/g, '\n');
+    for (let i = 0; i < txt.length; i++) {
+      const c = txt[i];
+      if (q) { if (c === '"' && txt[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+      else if (c === '"' && cell === '') q = true;
+      else if (c === '\t') { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); out.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); out.push(row); }
+    return out.filter(r => r.some(x => x.trim()));
+  }
+  window.openPaste = function () {
+    if (!cur) return;
+    $('pasteHint').textContent = '在 Excel 選好範圍複製，貼在下面。欄位順序：' + fieldsOf(cur.kind).map(f => f[1]).join('、') + '（最後一欄可放張數）';
+    $('pasteArea').value = ''; $('pasteBox').style.display = 'block'; $('pasteArea').focus();
+  };
+  window.doPaste = function (replace) {
+    const F = fieldsOf(cur.kind);
+    const rows = parseTSV($('pasteArea').value).map(cells => {
+      const o = blankRow();
+      F.forEach((f, j) => o[f[0]] = (cells[j] || '').trim());
+      if (cells.length > F.length && /^\d+$/.test((cells[F.length] || '').trim())) o.n = parseInt(cells[F.length], 10);
+      return o;
+    });
+    if (!rows.length) return;
+    cur.rows = replace ? rows : cur.rows.concat(rows);
+    $('pasteBox').style.display = 'none';
+    saveSoon(); renderRows(); renderPreview();
+  };
+
+  /* ================= 七、帶入資料與小工具 ================= */
+  function renderTools() {
+    const t = $('tools');
+    if (!cur) { t.innerHTML = ''; return; }
+    let h = '';
+    if (KINDS[cur.kind].mail) {
+      h += `<span class="lbl">加入收件人</span><select id="recSel"><option value="">— 常用收件人 —</option>${RECIPIENTS.map((r, i) => `<option value="r${i}">${esc(r.tag)}</option>`).join('')}</select>
+            <button class="btn sm" onclick="addRecipient()">加入</button>
+            <button class="btn sm" onclick="loadContacts()">從「聯絡電話」讀取更多收件人</button>`;
+    }
+    if (cur.kind === 'cover') {
+      h += `<span class="lbl">快速產生</span> 年度 <input id="cvYear" style="width:4em" value="${esc((cur.rows[0] || {}).year || rocYear())}">
+            期別／月份 <input id="cvPeriod" style="width:7em" placeholder="例：10-12月">
+            <label><input type="checkbox" id="cvKeep" checked>社區自留</label><label><input type="checkbox" id="cvSend" checked>社區核銷</label>
+            <button class="btn sm" onclick="genCovers()">產生五個計畫</button>
+            <button class="btn sm" onclick="setYearAll()">只改全部年度</button>`;
+    }
+    if (cur.kind === 'spine' || cur.kind === 'text') {
+      h += `<span class="lbl">帶入</span><select id="impGender"><option value="">服務中個案（全部）</option><option value="女">服務中個案（女）</option><option value="男">服務中個案（男）</option></select>
+            <button class="btn sm" onclick="importCases()">帶入個案</button>
+            <button class="btn sm" onclick="importInstructors()">帶入講師</button>`;
+    }
+    if (cur.kind === 'text') {
+      h += `<span class="lbl" style="margin-left:8px">自動編號</span><input id="sqPre" style="width:6em" placeholder="延緩1-"> 從 <input id="sqFrom" type="number" value="1" style="width:4em"> 到 <input id="sqTo" type="number" value="12" style="width:4em">
+            第 1 張加註 <input id="sqSuf" style="width:5em" placeholder="/2H（可空）"> <button class="btn sm" onclick="genSeq()">產生</button>
+            <button class="btn sm" onclick="fillPage()">填滿一頁</button>`;
+    }
+    t.innerHTML = h;
+    t.style.display = h ? 'flex' : 'none';
+  }
+  function rocYear() { return String(new Date().getFullYear() - 1911); }
+  let contactsLoaded = false;
+  window.addRecipient = function () {
+    const v = $('recSel').value; if (!v) return;
+    let r = null;
+    if (v[0] === 'r') r = RECIPIENTS[+v.slice(1)];
+    else r = (window.__lzContacts || [])[+v.slice(1)];
+    if (!r) return;
+    cur.rows.push({ on: true, n: perPage(cur.layout), zip: r.zip, addr: r.addr, unit: r.unit, person: r.person, title: r.title || '', tel: r.tel || '' });
+    saveSoon(); renderRows(); renderPreview();
+  };
+  window.loadContacts = async function () {
+    if (!sb) return alert('尚未連線雲端');
+    const { data, error } = await sb.from('business_contacts').select('*');
+    if (error) return alert('讀取聯絡電話失敗：' + error.message);
+    const list = (data || []).filter(c => c.address || c.unit_name).map(c => {
+      const a = String(c.address || '').trim(); const m = a.match(/^(\d{3,6})\s*(.*)$/);
+      return { tag: [c.unit_name, c.contact_name].filter(Boolean).join(' '), zip: m ? m[1] : '', addr: m ? m[2] : a, unit: c.unit_name || '', person: c.contact_name || '', title: '', tel: c.phone || c.mobile || '' };
+    });
+    window.__lzContacts = list;
+    const sel = $('recSel');
+    sel.querySelectorAll('option[data-c]').forEach(o => o.remove());
+    list.forEach((c, i) => { const o = document.createElement('option'); o.value = 'c' + i; o.dataset.c = 1; o.textContent = '聯絡電話：' + c.tag; sel.appendChild(o); });
+    contactsLoaded = true;
+    setStatus('已讀取聯絡電話 ' + list.length + ' 筆，請在下拉選單選擇');
+  };
+  window.genCovers = function () {
+    const y = $('cvYear').value.trim() || rocYear(), pd = $('cvPeriod').value.trim();
+    const copies = [$('cvKeep').checked ? '社區自留' : null, $('cvSend').checked ? '社區核銷' : null].filter(Boolean);
+    const plans = ['關懷據點計畫', '長照計畫', '延緩計畫', '多元創新計畫', '伯公照顧站計畫'];
+    const rows = plans.flatMap(p => copies.map(c => ({ on: true, n: 1, year: y, plan: p, copy: c, period: pd })));
+    cur.rows = rows; saveSoon(); renderRows(); renderPreview();
+    setStatus('已產生 ' + rows.length + ' 張封面，不需要的計畫取消勾選即可');
+  };
+  window.setYearAll = function () { const y = $('cvYear').value.trim(); if (!y) return; cur.rows.forEach(r => r.year = y); saveSoon(); renderRows(); renderPreview(); };
+  window.genSeq = function () {
+    const pre = $('sqPre').value, suf = $('sqSuf').value, a = parseInt($('sqFrom').value, 10), b = parseInt($('sqTo').value, 10);
+    if (!isFinite(a) || !isFinite(b) || b < a || b - a > 500) return alert('請輸入正確的起訖數字');
+    const rows = []; for (let i = a; i <= b; i++) rows.push({ on: true, n: 1, t: pre + i + (i === a ? suf : '') });
+    cur.rows = cur.rows.filter(r => String(r.t || '').trim()).concat(rows);
+    saveSoon(); renderRows(); renderPreview();
+  };
+  window.fillPage = function () {
+    const on = cur.rows.filter(r => r.on);
+    if (!on.length) return alert('請先勾選要印的列');
+    const room = perPage(cur.layout) - (Math.max(1, parseInt($('startAt').value, 10) || 1) - 1);
+    const each = Math.floor(room / on.length), extra = room % on.length;
+    on.forEach((r, i) => r.n = each + (i < extra ? 1 : 0));
+    saveSoon(); renderRows(); renderPreview();
+  };
+  window.importCases = async function () {
+    if (!sb) return alert('尚未連線雲端');
+    const g = $('impGender').value;
+    const [cr, sr] = await Promise.all([
+      sb.from('cases').select('*'),
+      sb.from('case_service_status').select('*').order('effective_date', { ascending: false }).order('id', { ascending: false }),
+    ]);
+    if (cr.error) return alert('讀取個案失敗：' + cr.error.message);
+    const st = {};
+    (sr.data || []).forEach(r => { if (!(r.case_id in st)) st[r.case_id] = r.status || ''; });
+    const list = (cr.data || []).filter(c => {
+      const s = st[c.id] || '服務中';
+      return !/結案|暫停/.test(s) && (!g || c.gender === g) && String(c.name || '').trim();
+    }).sort((a, b) => (parseInt(a.neighborhood, 10) || 999) - (parseInt(b.neighborhood, 10) || 999) || String(a.name).localeCompare(String(b.name), 'zh-Hant'));
+    const rows = list.map(c => {
+      const nb = String(c.neighborhood || '').replace(/鄰/g, '').trim();
+      return cur.kind === 'spine'
+        ? { on: true, n: 1, top: nb ? (nb.padStart(2, '0') + '\n鄰') : '', name: c.name, bottom: '' }
+        : { on: true, n: 1, t: c.name };
+    });
+    replaceOrAppend(rows, '找到服務中個案' + (g ? '（' + g + '）' : '') + '，');
+  };
+  window.importInstructors = async function () {
+    if (!sb) return alert('尚未連線雲端');
+    const { data, error } = await sb.from('instructors').select('*');
+    if (error) return alert('讀取講師失敗：' + error.message);
+    const list = (data || []).filter(r => r.name && !/離職|停/.test(r.status || ''));
+    const short = cur.id === 'board_teacher' && confirm('白板只印名字（去掉姓氏，例如「熙鈴」）？\n按「取消」印全名。');
+    const rows = list.map(r => {
+      const nm = String(r.name).trim(), v = short && nm.length >= 3 ? nm.slice(1) : nm;
+      return cur.kind === 'spine' ? { on: true, n: 1, top: '', name: v, bottom: '' } : { on: true, n: 1, t: v };
+    });
+    replaceOrAppend(rows, '找到講師，');
+  };
+
+  /* ================= 八、排版與預覽 ================= */
+  function expandLabels() {
+    const out = [];
+    cur.rows.forEach(r => { if (r.on) for (let i = 0; i < (r.n | 0); i++) out.push(r); });
+    return out;
+  }
+  function spaced(s) { return String(s || '').split('').join(' '); }
+  function lines(s) { return String(s || '').split('\n'); }
+  function labelInner(r) {
+    const l = cur.layout, S = settings;
+    if (cur.kind === 'text') {
+      const ls = lines(r.t);
+      const cls = (l.dir === 'v' ? 't-v' : 't-h') + ' a-' + l.align;
+      return `<div class="in ${cls}">` + ls.map((x, i) => `<div class="ln"${i === 0 && l.size2 > 0 ? ` style="font-size:${(l.size2 / l.size).toFixed(3)}em"` : ''}>${esc(x) || '&nbsp;'}</div>`).join('') + '</div>';
+    }
+    if (cur.kind === 'mailV') {
+      const who = [r.person ? r.person + (r.title ? '　' + r.title : '') : '', r.tel].filter(Boolean).join('　');
+      return `<div class="in mv">
+        <div class="ra">${esc(r.zip)}　${esc(r.addr)}${who ? '<br>' + esc(who) : ''}</div>
+        <div class="ru">${esc(r.unit)}　收</div>
+        <div class="sd">${esc(S.sZip)}　${esc(S.sAddr)}<br>${esc(S.sOrg)}　${esc(S.sTel)}</div></div>`;
+    }
+    if (cur.kind === 'mailS') {
+      return `<div class="in ms">
+        <div class="sd">${esc(S.sZip)}<br>${esc(S.sAddr)}<br>${esc(S.sOrg)}<br>${esc(S.sTel)}</div>
+        <div class="rc">${esc(r.zip)}<br>${esc(r.addr)}<br><span class="u">${esc(r.unit)}　收</span><br><span class="s">${esc([r.person, r.title].filter(Boolean).join(' '))}${r.tel ? '　' + esc(r.tel) : ''}</span></div></div>`;
+    }
+    if (cur.kind === 'mailBig') {
+      const p = r.person ? `${esc(spaced(r.person))}　${esc(r.title)}　收` : `${esc(r.unit)}　收`;
+      return `<div class="in mb">
+        <div class="a">${esc(r.zip)}　${esc(r.addr)}</div>
+        ${r.person ? `<div class="a">${esc(r.unit)}</div>` : ''}
+        <div class="p">${p}</div>
+        ${r.tel ? `<div class="a" style="font-size:.5em">${esc(r.tel)}</div>` : ''}
+        <div class="sd">${esc(S.sZip)}${esc(S.sAddr)}<br>（${esc(S.sOrg)}）</div></div>`;
+    }
+    if (cur.kind === 'cover') {
+      return `<div class="in cv">
+        <div><div class="o">${esc(S.coverL1)}</div><div class="o">${esc(S.coverL2)}</div></div>
+        <div class="bx">${esc(r.year)}年度</div>
+        <div>${esc(r.plan)}</div>
+        ${r.copy ? `<div class="bx">${esc(r.copy)}</div>` : ''}
+        ${r.period ? `<div class="pd">${esc(r.period)}</div>` : '<div class="pd">&nbsp;</div>'}</div>`;
+    }
+    if (cur.kind === 'spine') {
+      const band = l.band ? `<div class="band" style="top:0;background:${esc(l.band)}"></div><div class="band" style="bottom:0;background:${esc(l.band)}"></div>` : '';
+      const pad = l.band ? 'style="inset:7.5mm 1mm"' : 'style="inset:2mm 1mm"';
+      return band + `<div class="in sp" ${pad}>
+        ${r.top ? `<div class="top">${esc(r.top)}</div>` : ''}
+        <div class="nm">${esc(r.name)}</div>
+        ${r.bottom ? `<div class="bt">${esc(r.bottom)}</div>` : ''}</div>`;
+    }
+    return '';
+  }
+  function buildSheets() {
+    const l = cur.layout, P = PAPERS[l.paper], per = perPage(l);
+    const skip = Math.min(per - 1, Math.max(0, (parseInt($('startAt').value, 10) || 1) - 1));
+    const labels = expandLabels();
+    const cells = Array(skip).fill(null).concat(labels);
+    const pages = Math.max(1, Math.ceil(cells.length / per));
+    const ox = num(settings.offX, 0), oy = num(settings.offY, 0);
+    const font = FONT_CSS[l.font] || FONT_CSS.jh;
+    const sheets = [];
+    for (let p = 0; p < pages; p++) {
+      const sh = document.createElement('div');
+      sh.className = 'sheet';
+      sh.style.cssText = `width:${P.w}mm;height:${P.h}mm;font-family:${font}`;
+      let h = '';
+      for (let k = 0; k < per; k++) {
+        const idx = p * per + k;
+        if (idx >= cells.length) break;
+        const c = k % l.cols, rr = Math.floor(k / l.cols);
+        const x = l.ml + c * (l.w + l.gx) + ox, y = l.mt + rr * (l.h + l.gy) + oy;
+        const r = cells[idx];
+        const cls = 'lb' + (l.border === 'cut' ? ' b-cut' : l.border === 'line' ? ' b-line' : '') + (l.bold ? ' bold' : '') + (r ? '' : ' skip');
+        h += `<div class="${cls}" data-size="${l.size}" style="left:${x}mm;top:${y}mm;width:${l.w}mm;height:${l.h}mm;font-size:${l.size}pt">${r ? labelInner(r) : ''}</div>`;
+      }
+      sh.innerHTML = h;
+      sheets.push(sh);
+    }
+    return { sheets, count: labels.length, pages };
+  }
+  // 字太多放不下時自動縮小（只縮，不放大）
+  function overflowing(el) { return el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1; }
+  function fitLabels(root) {
+    root.querySelectorAll('.lb').forEach(lb => {
+      const inner = lb.querySelector('.in'); if (!inner) return;
+      const nm = lb.querySelector('.nm');
+      let size = parseFloat(lb.dataset.size) || 12, guard = 0;
+      while ((overflowing(inner) || (nm && overflowing(nm))) && size > 5 && guard++ < 40) {
+        size *= 0.93; lb.style.fontSize = size.toFixed(2) + 'pt';
+      }
+    });
+  }
+  let pvTimer = null;
+  function renderPreviewSoon() { clearTimeout(pvTimer); pvTimer = setTimeout(renderPreview, 250); }
+  function renderPreview() {
+    const pv = $('preview');
+    pv.innerHTML = '';
+    if (!cur) { $('countInfo').textContent = ''; return; }
+    const { sheets, count, pages } = buildSheets();
+    const z = parseFloat($('zoom').value) || 0.5;
+    const P = PAPERS[cur.layout.paper];
+    const MAXP = 12;
+    sheets.slice(0, MAXP).forEach((sh, i) => {
+      const wrap = document.createElement('div');
+      const holder = document.createElement('div');
+      holder.className = 'holder';
+      holder.style.width = `calc(${P.w}mm * ${z})`; holder.style.height = `calc(${P.h}mm * ${z})`;
+      sh.style.transform = `scale(${z})`;
+      holder.appendChild(sh); wrap.appendChild(holder);
+      const no = document.createElement('div'); no.className = 'pg-no'; no.textContent = '第 ' + (i + 1) + ' 頁'; wrap.appendChild(no);
+      pv.appendChild(wrap);
+    });
+    fitLabels(pv);
+    $('countInfo').textContent = `共 ${count} 張，${pages} 頁（每頁 ${perPage(cur.layout)} 張）` + (pages > MAXP ? `；預覽只顯示前 ${MAXP} 頁，列印會全部印出` : '');
+  }
+
+  /* ================= 九、列印 ================= */
+  window.doPrint = function () {
+    if (!cur) return;
+    const { sheets, count } = buildSheets();
+    if (!count) return alert('沒有要印的標籤：請勾選「印」並確認張數。');
+    const P = PAPERS[cur.layout.paper];
+    const host = $('printHost');
+    host.innerHTML = '';
+    sheets.forEach(s => host.appendChild(s));
+    let st = $('lzPageStyle');
+    if (!st) { st = document.createElement('style'); st.id = 'lzPageStyle'; document.head.appendChild(st); }
+    st.textContent = `@page { size: ${P.w}mm ${P.h}mm; margin: 0; }`;
+    host.style.display = 'block';
+    host.style.position = 'absolute'; host.style.left = '-10000px'; host.style.top = '0';
+    fitLabels(host);
+    host.style.cssText = '';
+    document.body.classList.add('lz-printing');
+    const done = () => { document.body.classList.remove('lz-printing'); host.innerHTML = ''; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => { window.print(); setTimeout(done, 500); }, 50);
+  };
+
+  /* ================= 十、共用設定與對照表 ================= */
+  function renderSettings() {
+    const F = [
+      ['sZip', '寄件人郵遞區號'], ['sAddr', '寄件人地址'], ['sOrg', '寄件單位'], ['sTel', '寄件人電話'],
+      ['coverL1', '封面抬頭第 1 行'], ['coverL2', '封面抬頭第 2 行'],
+      ['offX', '印表機校正：往右移（mm，負數往左）'], ['offY', '印表機校正：往下移（mm，負數往上）'],
+    ];
+    $('settingsTable').innerHTML = '<tr><th style="width:16em">項目</th><th>內容</th></tr>' +
+      F.map(([k, n]) => `<tr><td>${n}</td><td><input type="${/^off/.test(k) ? 'number' : 'text'}" step="0.5" data-s="${k}" value="${esc(settings[k])}"></td></tr>`).join('');
+    let t = null;
+    $('settingsTable').querySelectorAll('[data-s]').forEach(el => el.oninput = () => {
+      const k = el.dataset.s;
+      settings[k] = /^off/.test(k) ? num(el.value, 0) : el.value;
+      renderPreviewSoon();
+      setStatus('儲存中…');
+      clearTimeout(t); t = setTimeout(() => putCloud(SETTINGS_KEY, '標籤套印：共用設定', settings), 900);
+    });
+  }
+  function renderMap() {
+    $('mapTable').innerHTML = '<tr><th>上傳的原始檔</th><th>本頁版型</th><th>說明</th></tr>' +
+      FILE_MAP.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('');
+  }
+
+  /* ================= 啟動 ================= */
+  async function init() {
+    renderCats(); renderMap();
+    await loadCloud();
+    renderSettings();
+    selectSet(curId);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => renderPreview());
+  }
+  window.saveAsNew = saveAsNew; window.renameSet = renameSet; window.resetOrDelete = resetOrDelete; window.renderPreview = () => renderPreview();
+  document.addEventListener('DOMContentLoaded', init);
+})();
+</script>
+</body>
+</html>

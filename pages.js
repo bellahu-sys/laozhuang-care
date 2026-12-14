@@ -61,6 +61,7 @@ window.LZ_REGISTRY = {
     printHealth: { file: '健康管理表套印.html', name: '健康管理表套印', desc: '批次套印服務中長輩健康管理表單（自動排除暫停／結案，一人一頁合併 Word 檔）。', badge: '人事報表套印' },
     printSignin: { file: '月報表套印中心.html', name: '月報表套印中心', desc: '設定上班日並一鍵套印 01 個案簽到表、02 專職出勤、03 志工值班、04 臨時人員、05 授課時數記錄表（Word / PDF / 直接列印）。', badge: '月報表與課程套印' },
     oftenList: { file: '常來名冊報表.html', name: '常來名冊報表', desc: '管理常來據點名單，一鍵產生常來健促點名表、常來生日名單（依月份統計）與常來關懷名冊並直接列印。', badge: '常來名單 ＋ 多格式列印', hot: true },
+    labelPrint: { file: '標籤套印.html', name: '標籤套印', desc: '郵寄標籤、核銷計畫封面、廚房通知與公告、資料夾側標、白板磁貼、提醒與簽名標籤：選好版型，像表格一樣輸入，或從個案、講師、聯絡電話帶入，直接 A4 列印；可自訂格數尺寸與印表機校正，內容即時存雲端。', badge: '標籤 ＋ 封面 ＋ 側標', hot: true },
     careQuarter: { file: '關懷每季核銷統計.html', name: '關懷每季核銷統計', desc: '自動產生關懷計畫《執行概況考核表》與《支出憑證明細表》，一鍵複製貼上 Word 核銷文件。', badge: '關懷核銷表格輸出', hot: true, js: ['print.js'] },
     careAnnual: { file: '年度執行概況考核表.html', name: '年度執行概況考核表', desc: '把關懷每季核銷統計各期（每季或單月）存好或定稿的考核表數字累計成全年度《執行概況考核表》，自動算繳回經費、國字大寫，一鍵複製貼上 Word 或直接列印。', badge: '年度累計考核表', hot: true, js: ['print.js'] },
     ltcStats: { file: '長照講師核銷記錄.html', name: '長照講師核銷記錄', desc: '彙整長照食材費與講師鐘點費，產出《接受衛生福利部補助經費支出憑證明細表》一鍵複製貼上 Word。', badge: '長照憑證明細表', js: ['print.js'] },
@@ -145,6 +146,7 @@ window.LZ_REGISTRY = {
           'printHealth',
           'printSignin',
           'oftenList',
+          'labelPrint',
         ] },
         { key: 'personnel', title: '人事', navHide: true, items: [
           { page: 'printCase', desc: '勾選或全選長輩，一鍵產生一人一頁 Word 檔、1 份合併 PDF 或直接網頁 A4 列印。', badge: 'Word / PDF / 直接列印', hot: true },
@@ -159,6 +161,7 @@ window.LZ_REGISTRY = {
           { page: 'pettyCash', desc: '將每日餐費收支明細與現鈔硬幣盤點表合併為單頁 A4 並排列印。', badge: '單頁 A4 結算列印' },
           { page: 'dailyCheck', desc: '檢視與列印每日及每月固定行政工作檢核狀態。', badge: '行政檢核表', hot: false },
           { page: 'property', desc: '列印財產標籤（區間編號自動拆成一件一張）與年底核銷附件「財產清單」。', badge: '財產標籤 ＋ 財產清單' },
+          { page: 'labelPrint', desc: '郵寄標籤、核銷計畫封面、廚房通知、資料夾側標、白板磁貼與提醒標籤直接列印。', badge: '各式標籤列印' },
         ] },
         { key: 'course', title: '課程', navHide: true, items: [
           { page: 'printSignin', desc: '依每月排課自動產生 01 個案課程出席簽到表（一堂一頁）與 05 授課時數記錄表（Word / PDF / 直接列印）。', badge: '01 簽到表 ＋ 05 授課時數', hot: true },
