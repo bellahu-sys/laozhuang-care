@@ -412,7 +412,7 @@
     if (viewGroup) {
       var quick = el('div', 'lz-quick');
       var sel = el('select', 'lz-sel');
-      sel.title = '切換其他分區的快速切換列';
+      sel.title = '切換到其他分區的第 1 個分頁';
       QUICK.forEach(function (g) {
         var o = el('option', '', g.label + '快速切換');
         o.value = g.key;
@@ -452,7 +452,25 @@
       renderPills(viewGroup);
       sel.addEventListener('change', function () {
         for (var i = 0; i < QUICK.length; i++) {
-          if (QUICK[i].key === sel.value) { viewGroup = QUICK[i]; renderPills(QUICK[i]); }
+          if (QUICK[i].key === sel.value) {
+            var g = QUICK[i];
+            store('lz_nav_group', g.key);
+            if (g.zones && g.zones.length) store('lz_nav_zone', g.zones[0]);
+            var first = g.items && g.items[0] && g.items[0][0];
+            if (first && first !== CUR) {
+              location.href = first;
+              return;
+            }
+            viewGroup = g;
+            renderPills(g);
+            return;
+          }
+        }
+      });
+      window.addEventListener('pageshow', function () {
+        if (viewGroup && sel.value !== viewGroup.key) {
+          sel.value = viewGroup.key;
+          renderPills(viewGroup);
         }
       });
       root.appendChild(quick);
