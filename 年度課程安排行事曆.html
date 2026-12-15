@@ -719,6 +719,18 @@
     .reason-chip:hover { background: #f1f5f9; }
     .modal-change-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #cbd5e1; }
     .modal-change-info { width: 100%; font-size: 0.84rem; font-weight: bold; color: #334155; }
+    /* 固定顯示年份、上課時間異動通知個案 */
+    .pin-year-label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; background: #fbf5e8; border: 1px solid #e6d2ac; padding: 3px 9px; border-radius: 8px; font-size: 0.82rem; font-weight: bold; color: #6e4e22; white-space: nowrap; }
+    .pin-year-label input { width: 15px; height: 15px; margin: 0; cursor: pointer; }
+    .chip-notify { display: inline-block; font-size: 0.7rem; font-weight: bold; padding: 0 5px; border-radius: 3px; background: #be185d; color: #fff; margin-top: 2px; }
+    .chip-notify.is-done { background: #e2e8f0; color: #64748b; }
+    .notify-box { margin-top: 10px; padding: 8px 10px; border: 1px solid #fbcfe8; background: #fdf2f8; border-radius: 6px; }
+    .notify-check { display: flex !important; align-items: center; gap: 6px; font-weight: bold; color: #9d174d; cursor: pointer; margin: 0 !important; }
+    .notify-check input { width: 16px; height: 16px; margin: 0; }
+    .notify-row { font-size: 0.84rem; color: #334155; margin: 6px 0; }
+    .notify-row input[type=number] { width: 56px !important; display: inline-block; padding: 2px 4px !important; }
+    #modalNotifyMsg { width: 100%; box-sizing: border-box; font-size: 0.88rem; }
+    .notify-state { font-size: 0.8rem; color: #64748b; margin-left: 6px; }
     .btn-swap { background: #fff7ed; color: #c2410c; border: 1px solid #fdba74; }
     .btn-swap:hover { background: #ffedd5; }
     @media print { #swapBar { display: none !important; } .course-chip.is-swap-src { box-shadow: none; } }
@@ -942,6 +954,9 @@
             <option value="116">116 年 (2027)</option>
             <option value="117">117 年 (2028)</option>
           </select>
+          <label class="pin-year-label no-print" title="勾選後，下次開啟或重新整理頁面仍停在目前選定的年度與月份（換電腦也一樣）；取消勾選則恢復顯示今天所在的年度">
+            <input type="checkbox" id="pinYearChk" onchange="onPinYearChange()"> 固定顯示目前選定年份
+          </label>
         </div>
         <div class="month-tabs" id="monthTabs"></div>
         <details class="tool-more no-print" id="outMore">
@@ -1093,16 +1108,26 @@
     <div class="form-row-2 form-group" id="modalTimeGroup">
       <div>
         <label id="modalTimeLabel">核銷時間（主視覺）</label>
-        <input type="text" id="modalReimburseTime" value="09:00-11:00">
+        <input type="text" id="modalReimburseTime" value="09:00-11:00" oninput="onModalTimeInput()">
       </div>
       <div id="modalActualGroup">
         <label>實際上課時間</label>
-        <input type="text" id="modalActualTime" placeholder="選填">
+        <input type="text" id="modalActualTime" placeholder="選填" oninput="onModalTimeInput()">
       </div>
     </div>
     <div class="form-group" id="modalInstructorGroup">
       <label>授課講師</label>
       <input type="text" id="modalInstructor" list="instructorDatalist" placeholder="選填">
+    </div>
+    <div class="notify-box" id="modalNotifyGroup" style="display:none;">
+      <label class="notify-check"><input type="checkbox" id="modalNotifyChk" onchange="onNotifyChkChange()"> 上課時間異動，要提前通知個案（會跳出提醒）</label>
+      <div id="modalNotifyBody" style="display:none;">
+        <div class="notify-row">上課前 <input type="number" id="modalNotifyLead" min="1" max="30" value="7"> 天起跳出提醒，按「已通知個案」才會消失</div>
+        <label style="font-size:0.84rem;">通知內容（可修改，提醒視窗可一鍵複製）</label>
+        <textarea id="modalNotifyMsg" rows="3" oninput="notifyMsgEdited = true"></textarea>
+        <button type="button" class="link-btn" onclick="fillNotifyMsg(true)">依目前時間重新產生</button>
+        <span class="notify-state" id="modalNotifyState"></span>
+      </div>
     </div>
     <div class="modal-change-box" id="modalChangeBox" style="display:none;"></div>
     <div class="modal-actions">
@@ -1254,7 +1279,8 @@
     'lz_reminder_blocks_v2': '提醒積木',
     'lz_course_favs_v1': '常用課程',
     'lz_care_weekday_config_v1': '週一至週五固定關懷課',
-    'lz_flag_care_fixed': '待指派講師標示設定'
+    'lz_flag_care_fixed': '待指派講師標示設定',
+    'lz_calendar_pin_year': '固定顯示年份'
   };
   // 第一次同步時，把這台電腦原有的清單和雲端合併（依名稱或代號去重，不會蓋掉別台電腦的資料）
   const CLOUD_MERGE_ID = {
@@ -1580,6 +1606,15 @@
     // 設定一律以雲端為準（第一次會把這台電腦原有的資料合併上傳）
     await loadCloudSettings();
     applySettingsFromCache();
+    // 「固定顯示目前選定年份」：沒有由提醒視窗指定年度時，回到上次固定的年度與月份
+    const pin = getPinYear();
+    if (pin && !qRoc && [...ySel.options].some(o => o.value === String(pin.year))) {
+      ySel.value = String(pin.year);
+      currentRocYear = pin.year;
+      if (pin.month >= 1 && pin.month <= 12) currentMonth = pin.month;
+    }
+    const pinChk = document.getElementById('pinYearChk');
+    if (pinChk) pinChk.checked = !!pin;
     renderPlanSelectOptions();
     renderCourseFavs();
 
@@ -2957,8 +2992,40 @@
     currentRocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
     currentMonth = 1; // 切換年度預排課時，預設一律從 1 月開始顯示
     planOpenState = {};
+    if (isPinYearOn()) setPinYear({ year: currentRocYear, month: currentMonth });
     if (officeBar) officeBar.refresh();
     await loadYearCourses();
+  }
+
+  // ===== 固定顯示目前選定年份（存雲端，換電腦也一樣） =====
+  const PIN_YEAR_KEY = 'lz_calendar_pin_year';
+  function getPinYear() {
+    try {
+      const v = JSON.parse(localStorage.getItem(PIN_YEAR_KEY) || 'null');
+      return v && parseInt(v.year, 10) ? { year: parseInt(v.year, 10), month: parseInt(v.month, 10) || 0 } : null;
+    } catch (e) { return null; }
+  }
+  function setPinYear(obj) { cloudSet(PIN_YEAR_KEY, JSON.stringify(obj || {})); }
+  function isPinYearOn() { const chk = document.getElementById('pinYearChk'); return !!(chk && chk.checked); }
+  async function onPinYearChange() {
+    if (isPinYearOn()) {
+      setPinYear({ year: currentRocYear, month: currentMonth });
+      setStatus(`已固定顯示 ${currentRocYear} 年度，下次開啟會停在 ${currentRocYear} 年 ${currentMonth} 月`);
+      return;
+    }
+    setPinYear(null);
+    const now = new Date();
+    const rocNow = now.getFullYear() - 1911;
+    const ySel = document.getElementById('rocYearSelect');
+    if ([...ySel.options].some(o => o.value === String(rocNow)) && currentRocYear !== rocNow) {
+      ySel.value = String(rocNow);
+      currentRocYear = rocNow;
+      currentMonth = now.getMonth() + 1;
+      planOpenState = {};
+      if (officeBar) officeBar.refresh();
+      await loadYearCourses();
+    }
+    setStatus(`已取消固定年度，恢復顯示今天所在的 ${rocNow} 年度`);
   }
 
   async function loadYearCourses() {
@@ -2978,6 +3045,7 @@
     }
     yearCourses = data || [];
     await loadCourseChanges();
+    await loadCaseNotices();
     const cancelN = yearCourses.filter(isCancelled).length;
     setStatus(`已同步 ${currentRocYear} 年度雲端課表（共 ${yearCourses.length} 堂${cancelN ? `，其中停課 ${cancelN} 堂` : ''}）`);
     renderPlanSelectOptions();
@@ -3149,6 +3217,7 @@
 
   function switchMonth(m) {
     currentMonth = m;
+    if (isPinYearOn()) setPinYear({ year: currentRocYear, month: m });
     recurringItems = [];
     memoItems = [];
     renderRecurringStrip();
@@ -3247,6 +3316,9 @@
               ${c.actual_time_slot ? `<div class="chip-actual-time">實際：${escapeHtml(c.actual_time_slot)}</div>` : ''}
               ${c.instructor_name ? `<div class="chip-instructor">${escapeHtml(c.instructor_name)}</div>` : (needsInstructor(c) ? `<div class="chip-no-instructor">待指派講師</div>` : '')}
               ${changeLine(c)}
+              ${!cancelled && caseNotices[String(c.id)] ? (caseNotices[String(c.id)].done
+                ? `<div class="chip-notify is-done" title="上課時間異動，已通知個案">已通知個案</div>`
+                : `<div class="chip-notify" title="上課時間異動，上課前 ${caseNotices[String(c.id)].lead || 7} 天起跳出提醒">待通知個案</div>`) : ''}
             </div>
           `;
         }).join('');
@@ -3683,6 +3755,7 @@
     document.getElementById('modalInstructor').value = '';
     document.getElementById('modalDeleteBtn').style.display = 'none';
     renderModalChangeBox(null);
+    setupNotifyBox(null);
     onModalPlanTypeChange();
     document.getElementById('courseModal').classList.add('open');
   }
@@ -3706,6 +3779,7 @@
     document.getElementById('modalDeleteBtn').textContent = isReminder ? '刪除此提醒' : '刪除此堂';
     document.getElementById('modalDeleteBtn').style.display = 'inline-block';
     renderModalChangeBox(c);
+    setupNotifyBox(isReminder || isCancelled(c) ? null : c);
     onModalPlanTypeChange();
     document.getElementById('courseModal').classList.add('open');
   }
@@ -3752,6 +3826,10 @@
     if (id) {
       const { error } = await csUpdate(payload, id);
       if (error) { alert('更新失敗：' + error.message); return; }
+      if (!isReminder && editing && !isCancelled(editing)) {
+        const nErr = await saveCaseNotice(editing, courseDate, courseName);
+        if (nErr) alert('課程已儲存，但「通知個案」提醒沒有存到雲端：' + (nErr.message || nErr));
+      }
     } else {
       const { error } = await csInsert([payload]);
       if (error) { alert('新增失敗：' + error.message); return; }
@@ -3761,6 +3839,113 @@
     await loadYearCourses();
   }
 
+  // =========================================================================
+  // 上課時間異動，提前通知個案（例如講師改 8:30 提早上課）
+  // 存在 daily_work_checklists：roc_year = 年度, scope_type = 'case_notify', scope_key = 課程 id, task_key = 'notice'
+  // 提醒中心（reminders.js）會在上課前 N 天起跳出，按「已通知個案」後 is_done = true
+  // =========================================================================
+  const NOTIFY_SCOPE = 'case_notify';
+  let caseNotices = {};           // { 課程id: { lead, msg, time, date, course, done } }
+  let notifyOrigTime = '';        // 開啟彈窗時的上課時間（判斷有沒有改時間）
+  let notifyBaseTime = '';        // 平常的上課時間（關懷固定課表），用來判斷提早或延後
+  let notifyMsgEdited = false;
+  async function loadCaseNotices() {
+    caseNotices = {};
+    try {
+      const { data, error } = await supabaseClient.from('daily_work_checklists')
+        .select('scope_key,is_done,note').eq('roc_year', currentRocYear).eq('scope_type', NOTIFY_SCOPE);
+      if (error) return;
+      (data || []).forEach(r => {
+        try { caseNotices[String(r.scope_key)] = Object.assign(JSON.parse(r.note || '{}'), { done: !!r.is_done }); } catch (e) {}
+      });
+    } catch (e) {}
+  }
+  function startOfSlot(s) {
+    const m = String(s || '').match(/(\d{1,2})[:：](\d{2})/);
+    return m ? `${pad2(parseInt(m[1], 10))}:${m[2]}` : '';
+  }
+  function modalClassTime() {
+    return document.getElementById('modalActualTime').value.trim() || document.getElementById('modalReimburseTime').value.trim();
+  }
+  function setupNotifyBox(c) {
+    const grp = document.getElementById('modalNotifyGroup');
+    notifyMsgEdited = false;
+    if (!c) { grp.style.display = 'none'; return; }
+    const n = caseNotices[String(c.id)] || null;
+    notifyOrigTime = startOfSlot(c.actual_time_slot || c.time_slot);
+    notifyBaseTime = '';
+    if ((c.plan_type || '關懷') === '關懷') {
+      try {
+        const p = c.course_date.split('-').map(Number);
+        const day = getCareWeekdayConfig(currentRocYear)[new Date(p[0], p[1] - 1, p[2]).getDay()];
+        if (day) notifyBaseTime = startOfSlot(day.actual_time_slot || day.time_slot);
+      } catch (e) {}
+    }
+    grp.style.display = 'block';
+    document.getElementById('modalNotifyChk').checked = !!n;
+    document.getElementById('modalNotifyLead').value = (n && n.lead) || 7;
+    document.getElementById('modalNotifyMsg').value = (n && n.msg) || '';
+    if (n) notifyMsgEdited = true;
+    document.getElementById('modalNotifyState').textContent = n
+      ? (n.done ? '已通知個案（改了通知內容會再提醒一次）' : '尚未通知個案')
+      : '';
+    document.getElementById('modalNotifyBody').style.display = n ? 'block' : 'none';
+  }
+  function fillNotifyMsg(force) {
+    if (notifyMsgEdited && !force) return;
+    const date = document.getElementById('modalDateIso').value;
+    const cat = document.getElementById('modalCourseName').value.trim();
+    const topic = document.getElementById('modalCourseTopic').value.trim();
+    const start = startOfSlot(modalClassTime());
+    const base = notifyBaseTime || notifyOrigTime;
+    const how = !start ? '上課時間有異動' : !base || base === start ? `改為 ${start} 開始上課`
+      : start < base ? `提早到 ${start} 開始上課（平常 ${base}）` : `延後到 ${start} 開始上課（平常 ${base}）`;
+    document.getElementById('modalNotifyMsg').value =
+      `【上課時間異動】${fmtMDW(date)}${topic || cat}課程${how}，請長輩${start && base && start < base ? '提早' : '準時'}到據點，謝謝！`;
+    notifyMsgEdited = false;
+  }
+  function onNotifyChkChange() {
+    const on = document.getElementById('modalNotifyChk').checked;
+    document.getElementById('modalNotifyBody').style.display = on ? 'block' : 'none';
+    if (on && !document.getElementById('modalNotifyMsg').value.trim()) fillNotifyMsg(true);
+  }
+  // 修改上課時間時，自動勾選「通知個案」並產生通知內容
+  function onModalTimeInput() {
+    if (document.getElementById('modalNotifyGroup').style.display === 'none') return;
+    const chk = document.getElementById('modalNotifyChk');
+    const start = startOfSlot(modalClassTime());
+    if (!chk.checked && start && start !== notifyOrigTime) {
+      chk.checked = true;
+      onNotifyChkChange();
+    }
+    if (chk.checked) fillNotifyMsg(false);
+  }
+  async function saveCaseNotice(c, courseDate, courseName) {
+    const key = String(c.id);
+    const old = caseNotices[key] || null;
+    const on = document.getElementById('modalNotifyChk').checked;
+    if (!on) return old ? removeCaseNotice(key) : null;
+    const msg = document.getElementById('modalNotifyMsg').value.trim() || (fillNotifyMsg(true), document.getElementById('modalNotifyMsg').value.trim());
+    const lead = Math.max(1, Math.min(30, parseInt(document.getElementById('modalNotifyLead').value, 10) || 7));
+    const obj = { lead, msg, time: modalClassTime(), date: courseDate, course: courseName };
+    const done = !!(old && old.done && old.msg === msg && old.date === courseDate);
+    const { error } = await supabaseClient.from('daily_work_checklists').upsert([{
+      roc_year: currentRocYear, scope_type: NOTIFY_SCOPE, scope_key: key, task_key: 'notice',
+      task_label: ('通知個案：' + courseDate + ' ' + String(courseName || '').replace('｜', ' ')).slice(0, 200),
+      is_done: done, note: JSON.stringify(obj), updated_at: new Date().toISOString()
+    }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    if (error) return error;
+    if (window.LZ_REMIND && typeof window.LZ_REMIND.refresh === 'function') { try { window.LZ_REMIND.refresh(); } catch (e) {} }
+    return null;
+  }
+  async function removeCaseNotice(id) {
+    try {
+      const { error } = await supabaseClient.from('daily_work_checklists').delete()
+        .eq('roc_year', currentRocYear).eq('scope_type', NOTIFY_SCOPE).eq('scope_key', String(id));
+      return error || null;
+    } catch (e) { return e; }
+  }
+
   async function deleteSingleCourse() {
     const id = document.getElementById('modalCourseId').value;
     if (!id) return;
@@ -3768,6 +3953,7 @@
     const { error } = await supabaseClient.from('course_schedules').delete().eq('id', id);
     if (error) { alert('刪除失敗：' + error.message); return; }
     await removeChanges([id]);
+    await removeCaseNotice(id);
     closeModal();
     await loadYearCourses();
   }

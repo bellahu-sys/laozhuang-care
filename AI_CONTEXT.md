@@ -7,7 +7,7 @@
 1. **舊資料完全相容**：不可改名或刪除既有的 Supabase 資料表與欄位、`daily_work_checklists` 的 `scope_type`／`scope_key` 值、瀏覽器 localStorage 的儲存名稱。要加欄位只能「新增」，並讓程式在欄位不存在時也不會壞。
 2. **純前端、零編譯、同層部署**：所有 `.html`、`.js` 放在根目錄同一層，不引入需要 npm／打包工具的套件；外部程式庫只用 CDN（jsdelivr、cdnjs、unpkg）。
 3. **頁面清單只改 `pages.js`**：首頁卡片、導覽列下拉選單、快速切換列都從 `pages.js`（`window.LZ_REGISTRY`）產生。新增、刪除或改名頁面時改 `pages.js`，不必改 `nav.js`。頁面名稱一律等於檔名（不含 `.html`），不另取別名。新增共用 `.js` 時，同時補進 `pages.js` 的 `scripts` 清單。
-4. **改 `reminders.js` 要更新版本號**：`nav.js` 裡的 `REMIND_SRC = 'reminders.js?v=…'` 要改新（目前 `20261212b`），否則手機與瀏覽器會沿用舊版。改了 `sw.js` 快取清單（`CORE`）內的核心檔，要把 `sw.js` 的 `VERSION` 改一個數字，手機 App 才會清掉舊快取。
+4. **改 `reminders.js` 要更新版本號**：`nav.js` 裡的 `REMIND_SRC = 'reminders.js?v=…'` 要改新（目前 `20261216a`），否則手機與瀏覽器會沿用舊版。改了 `sw.js` 快取清單（`CORE`）內的核心檔，要把 `sw.js` 的 `VERSION` 改一個數字，手機 App 才會清掉舊快取。
 5. **金鑰只放 `config.js`**：Supabase 網址與 publishable key 只在 `config.js`。絕對不可把 service_role key 或任何私密金鑰寫進任何檔案（這是公開儲存庫）。
 5-1. **每張資料表都要開保護**：新增資料表時，頁面附的建表 SQL 一律寫 `ENABLE ROW LEVEL SECURITY` 加 `lz_admin_all` 規則（`TO authenticated USING (is_app_admin())`），**絕對不可寫 `DISABLE ROW LEVEL SECURITY` 或 `GRANT … TO anon`**，否則沒登入的人也能讀寫。
 6. **個資不進儲存庫**：這是公開儲存庫，不可 commit 真實的長輩、講師、志工資料、匯出的 Excel 或備份檔。範例資料一律用假名。
