@@ -89,6 +89,7 @@ window.LZ_REGISTRY = {
     planGuide: { file: '計畫核銷說明.html', name: '計畫核銷說明', desc: '整理關懷、長照、延緩、多元、伯公等各計畫的申請方式、核定金額、核銷送件份數、注意事項與承辦聯絡方式，可直接修改並存雲端，方便交接。', badge: '各計畫核銷說明＋交接', hot: true },
     reimburseNotes: { inHub: true, file: '核銷注意事項.html', name: '核銷注意事項', desc: '核銷時想到要注意的事先隨手記下，不分類；像 Excel 表格直接打字，停下來就自動存雲端，可複製貼到 Excel／Word，整理好後再分類。', badge: '核銷筆記 ＋ 自動儲存', hot: true },
     sysSettings: { file: '系統設定.html', name: '系統設定', desc: '安裝 App（電腦／手機）、打包下載與資料庫備份等系統相關設定，集中在這一頁。', badge: '安裝 App ＋ 備份', hot: true },
+    aiLog: { file: 'AI交接紀錄.html', name: 'AI交接紀錄', desc: 'Claude、Antigravity 等 AI 輪流修改本系統的進度表與交接鐵律，直接讀取 GitHub 上的交接檔，AI 每次收工更新後自動顯示最新版。', badge: '最新進度 ＋ 交接鐵律' },
     handover: { file: '交接打包.html', name: '交接打包', desc: '填寫交接單，一鍵把系統程式檔、全部雲端資料（JSON＋Excel 總表）與本機設定打包成 .zip 下載到本地端；可設定雲端每天自動快照與定時下載備份到這台電腦。', badge: '交接打包 ＋ 定時備份', hot: true },
   },
 
@@ -226,6 +227,7 @@ window.LZ_REGISTRY = {
         { key: 'main', title: '', items: [
           'sysSettings',
           'handover',
+          'aiLog',
         ] },
       ]
     },

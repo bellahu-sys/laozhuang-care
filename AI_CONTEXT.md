@@ -52,3 +52,5 @@
 2. 改過的 `.html` 確認 UTF-8、CRLF 換行、檔名沒變。
 3. 有新增／改名頁面 → `pages.js` 已更新。有改 `reminders.js` → `nav.js` 的 `REMIND_SRC` 版本號已更新；有改核心檔 → `sw.js` 的 `VERSION` 已更新。
 4. commit、push 到新分支、開 Pull Request，並在 `老庄據點系統_共用改版指南.md` 補一列。
+
+> 網頁上的「AI交接紀錄.html」會直接讀取 GitHub 上的 `AGENTS.md`、`AI_CONTEXT.md` 與共用改版指南來顯示；改版紀錄表的欄位名稱請維持不變，新紀錄一律加在表格最後一列。
