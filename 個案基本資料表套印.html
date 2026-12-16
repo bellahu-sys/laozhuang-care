@@ -10,6 +10,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/pizzip@3.1.4/dist/pizzip.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="print.js?v=20261216b"></script>
   <style>
     :root { --primary: #2c5e4f; --bg: #f1f5f9; --border: #cbd5e1; --text: #1e293b; }
     * { box-sizing: border-box; }
@@ -205,10 +206,8 @@
   <div class="template-bar">
     <div>
       <strong>📎 Word 範本狀態：</strong>
-      <span id="templateStatus" style="color: #64748b; font-size: 0.9rem;">正在檢查雲端範本檔...</span>
-    </div>
-    <div>
-      <input type="file" id="templateFile" accept=".docx" style="font-size: 0.85rem;">
+      <span id="templateStatus" style="color: #64748b; font-size: 0.9rem;">Word、PDF、直接列印都照這份範本的版面產生</span>
+      <div id="ffCaseForm"></div>
     </div>
   </div>
 
@@ -286,20 +285,24 @@
   let selectedIds = new Set();
   let cachedTemplateBuffer = null;
 
-  async function tryAutoLoadTemplate() {
-    const statusEl = document.getElementById('templateStatus');
-    if (window.location.protocol.startsWith('http')) {
-      try {
-        const res = await fetch('個案基本資料表_套印範本.docx');
-        if (res.ok) {
-          cachedTemplateBuffer = await res.arrayBuffer();
-          statusEl.style.color = '#166534';
-          statusEl.textContent = '✅ 已自動載入雲端「個案基本資料表_套印範本.docx」';
-          return;
-        }
-      } catch (e) {}
-    }
-    statusEl.textContent = '若要下載 Word 檔，請在右側選擇「個案基本資料表_套印範本.docx」（下載 PDF 與直接列印免選範本）';
+  // 範本：有上傳就用您上傳的（存雲端 print_templates，name = case_basic_form），沒有就用系統公版
+  function tryAutoLoadTemplate() {
+    if (!window.LZ_PRINT || !window.LZ_PRINT.fixedForm) return;
+    window.LZ_PRINT.fixedForm({
+      key: 'case_basic_form',
+      title: '個案基本資料表',
+      defaultFile: '個案基本資料表_套印範本.docx',
+      pageFile: '個案基本資料表套印.html',
+      mount: 'ffCaseForm',
+      hint: '表格改版時上傳新檔即可；新檔要保留原本的 {{變數}}（可先按「下載目前範本」看變數放在哪裡）。'
+    });
+  }
+
+  async function getCaseTemplate() {
+    if (window.LZ_PRINT && window.LZ_PRINT.formBuffer) return window.LZ_PRINT.formBuffer('case_basic_form');
+    const res = await fetch('個案基本資料表_套印範本.docx');
+    if (!res.ok) throw new Error('找不到個案基本資料表範本');
+    return res.arrayBuffer();
   }
 
   async function loadCases() {
@@ -632,7 +635,7 @@
   // =====================================================================
   // 功能 1：直接網頁列印
   // =====================================================================
-  function printDirect(isAll) {
+  function printDirectHtml(isAll) {
     const targetCases = isAll ? allCases : allCases.filter(c => selectedIds.has(c.id));
     if (targetCases.length === 0) {
       alert('請至少勾選一位要列印的個案！');
@@ -650,7 +653,7 @@
   // =====================================================================
   // 功能 2：下載成 1 份合併的 PDF 檔案 (.pdf)
   // =====================================================================
-  async function exportPDF(isAll) {
+  async function exportPDFHtml(isAll) {
     if (typeof html2pdf === 'undefined') {
       alert('❌ PDF 轉換元件尚未載入完成，請確認網路連線並按 F5 重新整理！');
       return;
@@ -825,7 +828,7 @@
     };
   }
 
-  function processWordAndDownload(arrayBuffer, targetCases) {
+  async function processWordAndDownload(arrayBuffer, targetCases, mode) {
     try {
       const zip = new PizZip(arrayBuffer);
       let originalXml = zip.file("word/document.xml").asText();
@@ -870,6 +873,11 @@
         mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       });
 
+      if (mode === 'print' || mode === 'pdf') {
+        await window.LZ_PRINT.printDocx(out, { mode, filename: `批次列印_個案基本資料表(${targetCases.length}人).pdf` });
+        return;
+      }
+
       const url = URL.createObjectURL(out);
       const a = document.createElement('a');
       a.href = url;
@@ -883,7 +891,7 @@
     }
   }
 
-  function exportWord(isAll) {
+  async function exportWord(isAll, mode) {
     if (typeof PizZip === 'undefined') {
       alert('❌ 網頁套印元件尚未載入完成，請確認網路連線並按 F5 重新整理！');
       return;
@@ -891,26 +899,30 @@
 
     const targetCases = isAll ? allCases : allCases.filter(c => selectedIds.has(c.id));
     if (targetCases.length === 0) {
-      alert('請至少勾選一位要匯出成 Word 的個案！');
+      alert('請至少勾選一位要輸出的個案！');
       return;
     }
 
-    if (isAll && !confirm(`確定要一次將全部 ${targetCases.length} 位長輩匯出成一份 Word 檔（一人一頁）嗎？`)) {
+    if (isAll && !confirm(`確定要一次輸出全部 ${targetCases.length} 位長輩（一人一頁）嗎？`)) {
       return;
     }
 
-    const fileInput = document.getElementById('templateFile');
-    if (fileInput.files.length > 0) {
-      const reader = new FileReader();
-      reader.onload = function(event) {
-        processWordAndDownload(event.target.result, targetCases);
-      };
-      reader.readAsArrayBuffer(fileInput.files[0]);
-    } else if (cachedTemplateBuffer) {
-      processWordAndDownload(cachedTemplateBuffer, targetCases);
-    } else {
-      alert('請先在上方「Word 範本狀態」右側選擇「個案基本資料表_套印範本.docx」檔案！');
+    try {
+      const buf = await getCaseTemplate();
+      await processWordAndDownload(buf, targetCases, mode);
+    } catch (err) {
+      alert(err.message);
     }
+  }
+
+  // 直接列印／PDF：照 Word 範本原樣排版（print.js 沒載入時才用舊版網頁表格）
+  function printDirect(isAll) {
+    if (window.LZ_PRINT && window.LZ_PRINT.printDocx) return exportWord(isAll, 'print');
+    return printDirectHtml(isAll);
+  }
+  function exportPDF(isAll) {
+    if (window.LZ_PRINT && window.LZ_PRINT.printDocx) return exportWord(isAll, 'pdf');
+    return exportPDFHtml(isAll);
   }
 
   tryAutoLoadTemplate();

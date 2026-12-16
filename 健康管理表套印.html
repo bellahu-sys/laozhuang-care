@@ -8,6 +8,7 @@
   <script src="cloud-store.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/pizzip@3.1.4/dist/pizzip.js"></script>
+  <script src="print.js?v=20261216b"></script>
   <style>
     :root { --primary: #2c5e4f; --bg: #f1f5f9; --border: #cbd5e1; --text: #1e293b; }
     * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
@@ -46,11 +47,9 @@
   <h1>據點長輩健康管理表｜Word 批次套印（一人一頁）</h1>
 
   <div class="step-box">
-    <div class="step-title">步驟 1：確認 Word 範本檔（健康管理表_套印範本.docx）</div>
-    <input type="file" id="templateFile" accept=".docx">
-    <div id="templateStatus" style="color: #64748b;">
-      提示：若您是在自己電腦直接點開 HTML，請手動選取 <code>健康管理表_套印範本.docx</code>；若已放進網站資料夾並上架，系統將自動載入！
-    </div>
+    <div class="step-title">步驟 1：確認 Word 範本檔（上傳後存雲端並設為預設，換電腦也一樣）</div>
+    <div id="templateStatus" style="color: #64748b;"></div>
+    <div id="ffHealthForm"></div>
   </div>
 
   <div class="step-box">
@@ -88,6 +87,10 @@
   <button type="button" class="btn-generate" onclick="generateWord()">
     產生並下載 Word 檔案（已選 <span id="selectedCount">0</span> 人）
   </button>
+  <div style="display:flex; gap:10px; margin-top:10px; flex-wrap:wrap;">
+    <button type="button" class="btn-secondary" onclick="generateWord('print')">直接列印（照 Word 範本版面）</button>
+    <button type="button" class="btn-secondary" onclick="generateWord('pdf')">下載 1 份 PDF</button>
+  </div>
 </div>
 
 <script>
@@ -110,31 +113,30 @@
   let selectedIds = new Set();
   let cachedTemplateBuffer = null;
 
-  document.getElementById('templateFile').addEventListener('change', async function (e) {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    try {
-      cachedTemplateBuffer = await file.arrayBuffer();
-      const statusEl = document.getElementById('templateStatus');
-      statusEl.style.color = '#166534';
-      statusEl.textContent = `已選取範本檔：「${file.name}」，可勾選名單產生 Word！`;
-    } catch (err) {
-      alert('讀取範本檔失敗：' + err.message);
-    }
-  });
+  // 範本：有上傳就用您上傳的（存雲端 print_templates，name = health_form），沒有就用系統公版
+  function tryAutoLoadTemplate() {
+    if (!window.LZ_PRINT || !window.LZ_PRINT.fixedForm) return;
+    window.LZ_PRINT.fixedForm({
+      key: 'health_form',
+      title: '健康管理表',
+      defaultFile: '健康管理表_套印範本.docx',
+      pageFile: '健康管理表套印.html',
+      mount: 'ffHealthForm',
+      hint: '表格改版時上傳新檔即可；新檔要保留原本的 {{變數}}（可先按「下載目前範本」看變數放在哪裡）。',
+      onChange: () => { cachedTemplateBuffer = null; }
+    });
+  }
 
-  async function tryAutoLoadTemplate() {
-    if (window.location.protocol.startsWith('http')) {
-      try {
-        const res = await fetch(encodeURI('健康管理表_套印範本.docx') + '?v=' + Date.now(), { cache: 'no-store' });
-        if (res.ok) {
-          cachedTemplateBuffer = await res.arrayBuffer();
-          const statusEl = document.getElementById('templateStatus');
-          statusEl.style.color = '#166534';
-          statusEl.textContent = '已自動從雲端載入「健康管理表_套印範本.docx」，可直接勾選名單產生 Word！';
-        }
-      } catch (e) {}
+  async function ensureHealthTemplate() {
+    if (cachedTemplateBuffer) return cachedTemplateBuffer;
+    if (window.LZ_PRINT && window.LZ_PRINT.formBuffer) {
+      cachedTemplateBuffer = await window.LZ_PRINT.formBuffer('health_form');
+    } else {
+      const res = await fetch(encodeURI('健康管理表_套印範本.docx') + '?v=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) throw new Error('找不到健康管理表範本');
+      cachedTemplateBuffer = await res.arrayBuffer();
     }
+    return cachedTemplateBuffer;
   }
 
   async function loadCases() {
@@ -320,9 +322,11 @@
     };
   }
 
-  function generateWord() {
-    if (!cachedTemplateBuffer) {
-      alert('請先在步驟 1 選取或確認「健康管理表_套印範本.docx」！');
+  async function generateWord(mode) {
+    try {
+      await ensureHealthTemplate();
+    } catch (err) {
+      alert(err.message);
       return;
     }
 
@@ -383,6 +387,10 @@
       });
 
       const count = targets.length;
+      if (mode === 'print' || mode === 'pdf') {
+        await window.LZ_PRINT.printDocx(blob, { mode, filename: `據點長輩健康管理表_批次套印_${count}人.pdf` });
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
