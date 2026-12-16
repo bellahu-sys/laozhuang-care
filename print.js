@@ -2436,6 +2436,33 @@
     return { buffer: () => formBuffer(cfg.key), refresh: () => renderFixedForm(cfg.key) };
   }
 
+  /* 多頁合併成一份 Word：不用「分頁符號段落」硬接，避免表格把最後一個空段落擠到下一頁而多出空白頁
+   * pages：每一頁 <w:body> 裡的內容（不含 sectPr）。回傳接好的 body 內容。 */
+  function joinDocxPages(pages) {
+    const TAIL = /(<w:p(?:\s[^>]*)?\/>|<w:p(?:\s[^>]*)?>(?:(?!<w:p[\s>\/])[\s\S])*?<\/w:p>)\s*$/;
+    const isEmptyP = x => !/<w:t[\s>]|<w:drawing|<w:pict|<w:object|<w:sectPr|<w:fldSimple|<w:instrText/.test(x);
+    const tinyPPr = '<w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr>';
+    const tinyBreak = '<w:p>' + tinyPPr + '<w:r><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr><w:br w:type="page"/></w:r></w:p>';
+    const stripTail = body => {
+      let b = String(body || '').replace(/\s+$/, '');
+      for (let guard = 0; guard < 20; guard++) {
+        const m = b.match(TAIL);
+        if (!m || !isEmptyP(m[1])) break;
+        b = b.slice(0, m.index).replace(/\s+$/, '');
+      }
+      return b;
+    };
+    let xml = '';
+    pages.map(stripTail).forEach((b, i) => {
+      // 換頁用一個高度幾乎為 0 的分頁段落（網頁列印元件也認得）
+      if (i > 0) xml += tinyBreak;
+      xml += b;
+    });
+    // Word 文件最後一定要有一個段落；表格結尾時補一個幾乎沒有高度的空段落
+    if (!/<\/w:p>\s*$|<w:p(?:\s[^>]*)?\/>\s*$/.test(xml)) xml += '<w:p>' + tinyPPr + '</w:p>';
+    return xml;
+  }
+
   async function ensureDocxPreview() {
     await ensureJSZip();
     await loadScriptOnce('https://cdn.jsdelivr.net/npm/docx-preview@0.3.7/dist/docx-preview.min.js',
@@ -2571,6 +2598,7 @@
     formBuffer,
     printDocx,
     renderDocxPages,
+    joinDocxPages,
     _fill: fillTemplate,
     _analyze: analyzeTemplate,
     _build: buildTemplate,
