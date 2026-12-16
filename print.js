@@ -2453,6 +2453,44 @@
     });
     return Array.from(container.querySelectorAll('section.lzpdoc'));
   }
+  // 每一頁固定成 Word 的紙張大小；內容若因字型差異稍微超出，就整頁等比例縮小，避免多跑出空白頁
+  function fitDocxPages(pages) {
+    const toPt = v => {
+      const n = parseFloat(v);
+      if (!n) return 0;
+      if (/pt$/.test(v)) return n;
+      if (/px$/.test(v)) return n * 72 / 96;
+      if (/mm$/.test(v)) return n * 72 / 25.4;
+      if (/cm$/.test(v)) return n * 72 / 2.54;
+      if (/in$/.test(v)) return n * 72;
+      return n * 72 / 96;
+    };
+    const first = pages[0];
+    const wPt = toPt(first.style.width) || first.offsetWidth * 72 / 96;
+    const hPt = toPt(first.style.minHeight) || first.offsetHeight * 72 / 96;
+    pages.forEach(sec => {
+      sec.style.boxSizing = 'border-box';
+      sec.style.width = wPt + 'pt';
+      sec.style.minHeight = '0';
+      sec.style.height = (hPt - 1) + 'pt';
+      sec.style.overflow = 'hidden';
+      const art = sec.querySelector(':scope > article') || sec;
+      art.style.zoom = '';
+      // 最後一個空段落（Word 表格後面必有的那一段）不算版面
+      const avail = sec.clientHeight;
+      const need = sec.scrollHeight;
+      if (need > avail + 1 && art !== sec) {
+        const cs = getComputedStyle(sec);
+        const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+        const other = need - pad - art.offsetHeight;
+        const room = avail - pad - other;
+        const z = Math.max(0.6, Math.min(1, room / art.offsetHeight));
+        art.style.zoom = String(Math.floor(z * 1000) / 1000);
+      }
+    });
+    return { wmm: wPt * 25.4 / 72, hmm: hPt * 25.4 / 72 };
+  }
+
   async function printDocx(blob, opt) {
     const o = Object.assign({ mode: 'print', filename: '套印.pdf' }, opt || {});
     let host = document.getElementById('lzp-docx-print');
@@ -2463,11 +2501,11 @@
     }
     const pages = await renderDocxPages(blob, host);
     if (!pages.length) throw new Error('Word 檔內容是空的，無法列印');
+    const size = fitDocxPages(pages);
     if (o.mode === 'pdf') {
       await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',
         () => typeof window.html2pdf !== 'undefined');
-      const first = pages[0];
-      const wmm = first.offsetWidth * 25.4 / 96, hmm = first.offsetHeight * 25.4 / 96;
+      const wmm = size.wmm, hmm = size.hmm;
       host.classList.add('lzp-pdfing');
       try {
         await window.html2pdf().set({
@@ -2484,7 +2522,7 @@
       return;
     }
     // 紙張大小照 Word 原檔（A4 直式／橫式都可以）
-    const pw = Math.round(pages[0].offsetWidth * 25.4 / 96), ph = Math.round(pages[0].offsetHeight * 25.4 / 96);
+    const pw = size.wmm.toFixed(1), ph = size.hmm.toFixed(1);
     let ps = document.getElementById('lzp-docx-page');
     if (!ps) { ps = document.createElement('style'); ps.id = 'lzp-docx-page'; document.head.appendChild(ps); }
     ps.textContent = `@media print{@page{size:${pw}mm ${ph}mm;margin:0}}`;
