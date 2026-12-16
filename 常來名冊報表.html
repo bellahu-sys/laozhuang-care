@@ -8,6 +8,7 @@
   <script src="cloud-store.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="print.js?v=20261216b"></script>
   <style>
     :root { --primary: #2c5e4f; --primary-dark: #1e4237; --bg: #f1f5f9; --border: #cbd5e1; --text: #1e293b; }
     * { box-sizing: border-box; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
@@ -120,7 +121,7 @@
         <h1>常來個案名冊與多格式列印報表</h1>
         <p class="sub-note">依常來據點名單自動產生《常來健促名單（三欄點名表）》、《常來生日名單（依月份統計）》及《常來關懷名冊》，並可隨時調整常來勾選標記。</p>
       </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <div id="rosterPrintBar" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <button type="button" class="btn btn-blue" onclick="copyCurrentSheet()">一鍵複製表格（貼上 Excel）</button>
         <button type="button" class="btn btn-green" onclick="exportCurrentSheetExcel()">匯出 Excel (.xlsx)</button>
         <button type="button" class="btn btn-gray" onclick="window.print()">直接列印</button>
@@ -554,6 +555,45 @@
   }
 
   initData();
+
+  // 套印：用自己的 Word／Excel 名冊範本（明細列自動往下長），範本存 print_templates（name = regular_roster）
+  window.addEventListener('DOMContentLoaded', function () {
+    if (!window.LZ_PRINT) return;
+    LZ_PRINT.page({
+      key: 'regular_roster',
+      title: '常來名冊報表',
+      section: 'print',
+      pageFile: '常來名冊報表.html',
+      mount: '#rosterPrintBar',
+      fields: [
+        { col: '序號', label: '序號' },
+        { col: '編號', label: '編號', aliases: ['鄰號', '鄰-號', '個案編號'] },
+        { col: '姓名', label: '姓名', aliases: ['長輩姓名', '個案姓名'] },
+        { col: '性別', label: '性別' },
+        { col: '出生日期', label: '出生日期', aliases: ['生日'] },
+        { col: '電話', label: '電話', aliases: ['聯絡電話', '手機'] },
+        { col: '地址', label: '地址', aliases: ['住址'] },
+        { col: '常來健促', label: '常來健促', aliases: ['健促'] },
+        { col: '常來關懷', label: '常來關懷', aliases: ['關懷'] }
+      ],
+      getRows: () => allCases.filter(c => {
+        const st = latestStatusMap[c.id] || '服務中';
+        if (st.startsWith('已結案')) return false;
+        return c.is_regular || hasTag(c, '常來健促') || hasTag(c, '常來關懷');
+      }).map((c, i) => ({
+        id: c.id || i,
+        序號: i + 1,
+        編號: getLinHao(c),
+        姓名: c.name || '',
+        性別: c.gender || '',
+        出生日期: c.birth_date || '',
+        電話: c.phone || c.mobile || '',
+        地址: c.address || '',
+        常來健促: hasTag(c, '常來健促') ? 'v' : '',
+        常來關懷: (hasTag(c, '常來關懷') || c.is_regular) ? 'v' : ''
+      }))
+    });
+  });
 </script>
 </body>
 </html>

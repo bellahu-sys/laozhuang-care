@@ -1568,6 +1568,25 @@
 
   /* ======================= 八、Ragic 式介面：按鈕、多範本選單、上傳精靈、變數小幫手 ======================= */
   const CSS = `
+.lzp-ff{border:1px dashed #94a3b8;border-radius:8px;padding:8px 11px;background:#f8fafc;margin-top:6px;font-size:.86rem;color:#334155;line-height:1.55}
+.lzp-ff-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.lzp-ff-btn{border:1px solid #94a3b8;background:#fff;color:#334155;border-radius:6px;padding:4px 10px;font-size:.83rem;cursor:pointer;font-family:inherit}
+.lzp-ff-btn.main{border-color:#0284c7;background:#0284c7;color:#fff;font-weight:700}
+.lzp-ff-btn:hover{filter:brightness(.95)}
+.lzp-ff-hint{margin-top:4px;color:#64748b;font-size:.8rem}
+.lzp-ff-msg{margin-top:4px;color:#166534;font-weight:700;font-size:.82rem}
+#lzp-docx-print{position:fixed;left:-99999px;top:0;background:#fff}
+#lzp-docx-print.lzp-pdfing{left:0;opacity:.01;z-index:-1;pointer-events:none}
+#lzp-docx-print.lzp-pdfing section.lzpdoc{min-height:0!important;overflow:hidden}
+#lzp-docx-print section.lzpdoc{box-shadow:none!important;margin:0!important}
+@media print{
+  body.lzp-docx-printing>*:not(#lzp-docx-print){display:none!important}
+  body.lzp-docx-printing{background:#fff!important;margin:0!important;padding:0!important}
+  body.lzp-docx-printing #lzp-docx-print{position:static!important;left:auto!important}
+  body.lzp-docx-printing #lzp-docx-print section.lzpdoc{page-break-after:always;break-after:page;min-height:0!important;overflow:hidden}
+  body.lzp-docx-printing #lzp-docx-print section.lzpdoc:last-of-type{page-break-after:auto;break-after:auto}
+  @page{margin:0}
+}
 .lzp-wrap{display:inline-block;position:relative;margin:2px 0;vertical-align:middle}
 .lzp-btn{display:inline-flex;align-items:center;gap:5px;border:1.5px solid #0284c7;background:#fff;color:#0369a1;border-radius:7px;padding:7px 13px;font-size:.9rem;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;transition:all .15s}
 .lzp-btn:hover{background:#e0f2fe}
@@ -2292,6 +2311,193 @@
     }
   }
 
+  /* ======================= 九、固定公版表單（報表套印各分頁共用） =======================
+   * 給「月報表套印中心、個案基本資料表套印、健康管理表套印」這類一頁有固定 Word 公版的分頁使用：
+   *   LZ_PRINT.fixedForm({ key, title, defaultFile, mount, hint, check })
+   *     - 在 mount 元素畫出「目前使用哪個範本＋上傳我的原始 Word 檔／下載目前範本／改回系統公版」
+   *     - 上傳的檔案存雲端 print_templates（category = page_table、name = key），自動設為預設，換電腦也一樣
+   *     - 報表套印總管會一起列出，可在那裡下載、刪除或切換預設
+   *   LZ_PRINT.formBuffer(key)：取得目前預設範本（有上傳用上傳的，沒有就用網站上的系統公版）
+   *   LZ_PRINT.printDocx(blob, { mode: 'print' | 'pdf', filename })：照 Word 原檔版面直接列印或另存 PDF
+   */
+  const fixedForms = {};
+  function bytesToB64(u8) {
+    let s = '';
+    const CH = 0x8000;
+    for (let i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+    return btoa(s);
+  }
+  function loadScriptOnce(src, test) {
+    if (test()) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => res();
+      s.onerror = () => rej(new Error('無法載入列印元件，請檢查網路連線'));
+      document.head.appendChild(s);
+    });
+  }
+  async function fixedFormActive(key) {
+    const list = await loadTemplatesForKey(key, CAT_PAGE);
+    return list.find(tplIsDefault) || null;
+  }
+  async function formBuffer(key) {
+    const f = fixedForms[key] || {};
+    const tpl = await fixedFormActive(key);
+    if (tpl && tpl.file_base64) return b64ToBytes(tpl.file_base64).buffer;
+    if (f.defaultFile && location.protocol.startsWith('http')) {
+      try {
+        const res = await fetch(encodeURI(f.defaultFile) + '?v=' + Date.now(), { cache: 'no-store' });
+        if (res.ok) return await res.arrayBuffer();
+      } catch (e) {}
+    }
+    throw new Error(`還沒有「${f.title || key}」的 Word 範本，請先按「上傳我的原始 Word 檔」。`);
+  }
+  async function renderFixedForm(key) {
+    const f = fixedForms[key];
+    if (!f || !f.mountEl) return;
+    const box = f.mountEl;
+    box.classList.add('lzp-ff');
+    box.innerHTML = '<span class="lzp-ff-status">讀取範本中…</span>';
+    let tpl = null;
+    try { tpl = await fixedFormActive(key); } catch (e) {}
+    const status = tpl
+      ? `目前使用：<b>您上傳的「${esc(tpl.file_name || f.title)}」</b>（${esc(fmtTime(tpl.updated_at))} 上傳，已設為預設）`
+      : (f.defaultFile ? `目前使用：系統公版「${esc(f.defaultFile)}」` : '<b style="color:#b45309">尚未上傳範本</b>');
+    box.innerHTML = `
+      <div class="lzp-ff-status">${status}</div>
+      <div class="lzp-ff-btns">
+        <button type="button" class="lzp-ff-btn main" data-ff="up">上傳我的原始 Word 檔（設為預設）</button>
+        <button type="button" class="lzp-ff-btn" data-ff="down">下載目前範本</button>
+        ${tpl && f.defaultFile ? '<button type="button" class="lzp-ff-btn" data-ff="reset">改回系統公版</button>' : ''}
+      </div>
+      ${f.hint ? `<div class="lzp-ff-hint">${f.hint}</div>` : ''}
+      ${f.lastMsg ? `<div class="lzp-ff-msg">${f.lastMsg}</div>` : ''}`;
+    box.querySelector('[data-ff=up]').onclick = () => {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.docx';
+      inp.onchange = () => { if (inp.files && inp.files[0]) uploadFixedForm(key, inp.files[0]); };
+      inp.click();
+    };
+    box.querySelector('[data-ff=down]').onclick = async () => {
+      try {
+        const buf = await formBuffer(key);
+        downloadBlob(new Uint8Array(buf), (tpl && tpl.file_name) || f.defaultFile || (safeName(f.title) + '.docx'), mimeOf('docx'));
+      } catch (e) { alert(e.message); }
+    };
+    const rb = box.querySelector('[data-ff=reset]');
+    if (rb) rb.onclick = async () => {
+      if (!confirm(`要改回系統公版「${f.defaultFile}」嗎？\n（您上傳的檔案不會刪除，之後可在「報表套印總管」再設回預設）`)) return;
+      await setDefaultTemplate(key, '__none__', CAT_PAGE);
+      f.lastMsg = '';
+      toast('已改回系統公版');
+      renderFixedForm(key);
+      if (typeof f.onChange === 'function') f.onChange();
+    };
+  }
+  async function uploadFixedForm(key, file) {
+    const f = fixedForms[key];
+    if (!/\.docx$/i.test(file.name)) { alert('請選擇 Word 的 .docx 檔（舊版 .doc 請先用 Word「另存新檔」成 .docx）'); return; }
+    try {
+      const buf = await file.arrayBuffer();
+      let msg = '';
+      if (typeof f.check === 'function') msg = (await f.check(buf)) || '';
+      const rec = {
+        id: uuid(),
+        file_name: file.name,
+        file_type: 'docx',
+        file_base64: bytesToB64(new Uint8Array(buf)),
+        data_source: {
+          key,
+          title: f.title,
+          page_file: f.pageFile || decodeURIComponent(location.pathname.split('/').pop() || ''),
+          page_section: 'print',
+          tpl_title: f.title,
+          fixed_form: true,
+          mode: 'fixed'
+        },
+        mappings: [],
+        sort_order: 0
+      };
+      const where = await saveTemplateRec(key, rec, true, CAT_PAGE);
+      f.lastMsg = msg;
+      toast(where === 'cloud' ? `已上傳並設為「${f.title}」預設範本` : '雲端暫時無法連線，已先存在這台電腦', where !== 'cloud');
+      renderFixedForm(key);
+      if (typeof f.onChange === 'function') f.onChange();
+    } catch (e) {
+      alert('上傳失敗：' + e.message);
+    }
+  }
+  function fixedForm(cfg) {
+    if (!cfg || !cfg.key) return;
+    injectCss();
+    const f = fixedForms[cfg.key] = Object.assign(fixedForms[cfg.key] || {}, cfg);
+    f.mountEl = typeof cfg.mount === 'string' ? document.getElementById(cfg.mount) : cfg.mount;
+    renderFixedForm(cfg.key);
+    return { buffer: () => formBuffer(cfg.key), refresh: () => renderFixedForm(cfg.key) };
+  }
+
+  async function ensureDocxPreview() {
+    await ensureJSZip();
+    await loadScriptOnce('https://cdn.jsdelivr.net/npm/docx-preview@0.3.7/dist/docx-preview.min.js',
+      () => !!(window.docx && window.docx.renderAsync));
+  }
+  async function renderDocxPages(blob, container) {
+    await ensureDocxPreview();
+    container.innerHTML = '';
+    await window.docx.renderAsync(blob, container, null, {
+      className: 'lzpdoc', inWrapper: false, ignoreWidth: false, ignoreHeight: false,
+      breakPages: true, ignoreLastRenderedPageBreak: true, renderHeaders: true, renderFooters: true,
+      useBase64URL: true, experimental: true
+    });
+    return Array.from(container.querySelectorAll('section.lzpdoc'));
+  }
+  async function printDocx(blob, opt) {
+    const o = Object.assign({ mode: 'print', filename: '套印.pdf' }, opt || {});
+    let host = document.getElementById('lzp-docx-print');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'lzp-docx-print';
+      document.body.appendChild(host);
+    }
+    const pages = await renderDocxPages(blob, host);
+    if (!pages.length) throw new Error('Word 檔內容是空的，無法列印');
+    if (o.mode === 'pdf') {
+      await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',
+        () => typeof window.html2pdf !== 'undefined');
+      const first = pages[0];
+      const wmm = first.offsetWidth * 25.4 / 96, hmm = first.offsetHeight * 25.4 / 96;
+      host.classList.add('lzp-pdfing');
+      try {
+        await window.html2pdf().set({
+          margin: 0, filename: o.filename,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, logging: false },
+          jsPDF: { unit: 'mm', format: [wmm, hmm], orientation: wmm > hmm ? 'landscape' : 'portrait' },
+          pagebreak: { mode: ['css'], after: 'section.lzpdoc' }
+        }).from(host).save();
+      } finally {
+        host.classList.remove('lzp-pdfing');
+        host.innerHTML = '';
+      }
+      return;
+    }
+    // 紙張大小照 Word 原檔（A4 直式／橫式都可以）
+    const pw = Math.round(pages[0].offsetWidth * 25.4 / 96), ph = Math.round(pages[0].offsetHeight * 25.4 / 96);
+    let ps = document.getElementById('lzp-docx-page');
+    if (!ps) { ps = document.createElement('style'); ps.id = 'lzp-docx-page'; document.head.appendChild(ps); }
+    ps.textContent = `@media print{@page{size:${pw}mm ${ph}mm;margin:0}}`;
+    document.body.classList.add('lzp-docx-printing');
+    const done = () => {
+      document.body.classList.remove('lzp-docx-printing');
+      host.innerHTML = '';
+      window.removeEventListener('afterprint', done);
+    };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => window.print(), 200);
+  }
+
   window.LZ_PRINT = {
     __v2: true,
     table: register,
@@ -2319,6 +2525,10 @@
     toast,
     CAT_PAGE,
     CAT_LABEL,
+    fixedForm,
+    formBuffer,
+    printDocx,
+    renderDocxPages,
     _fill: fillTemplate,
     _analyze: analyzeTemplate,
     _build: buildTemplate,
