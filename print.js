@@ -1576,8 +1576,6 @@
 .lzp-ff-hint{margin-top:4px;color:#64748b;font-size:.8rem}
 .lzp-ff-msg{margin-top:4px;color:#166534;font-weight:700;font-size:.82rem}
 #lzp-docx-print{position:fixed;left:-99999px;top:0;background:#fff}
-#lzp-docx-print.lzp-pdfing{left:0;opacity:.01;z-index:-1;pointer-events:none}
-#lzp-docx-print.lzp-pdfing section.lzpdoc{min-height:0!important;overflow:hidden}
 #lzp-docx-print section.lzpdoc{box-shadow:none!important;margin:0!important}
 @media print{
   body.lzp-docx-printing>*:not(#lzp-docx-print){display:none!important}
@@ -2506,17 +2504,23 @@
       await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',
         () => typeof window.html2pdf !== 'undefined');
       const wmm = size.wmm, hmm = size.hmm;
-      host.classList.add('lzp-pdfing');
+      // 一頁一頁轉成圖再放進 PDF（直接轉整個隱藏區塊會因為它在畫面外而變成空白）
+      const opts = {
+        margin: 0, filename: o.filename,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff' },
+        jsPDF: { unit: 'mm', format: [wmm, hmm], orientation: wmm > hmm ? 'landscape' : 'portrait' },
+        pagebreak: { mode: [] }
+      };
+      pages.forEach(sec => { sec.style.boxShadow = 'none'; sec.style.margin = '0'; sec.style.background = '#fff'; });
       try {
-        await window.html2pdf().set({
-          margin: 0, filename: o.filename,
-          image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true, logging: false },
-          jsPDF: { unit: 'mm', format: [wmm, hmm], orientation: wmm > hmm ? 'landscape' : 'portrait' },
-          pagebreak: { mode: ['css'], after: 'section.lzpdoc' }
-        }).from(host).save();
+        let worker = window.html2pdf().set(opts).from(pages[0]).toPdf();
+        pages.slice(1).forEach(sec => {
+          worker = worker.get('pdf').then(pdf => { pdf.addPage([wmm, hmm], wmm > hmm ? 'landscape' : 'portrait'); })
+            .from(sec).toContainer().toCanvas().toPdf();
+        });
+        await worker.save();
       } finally {
-        host.classList.remove('lzp-pdfing');
         host.innerHTML = '';
       }
       return;
