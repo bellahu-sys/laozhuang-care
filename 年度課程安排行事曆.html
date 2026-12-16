@@ -724,6 +724,11 @@
     .pin-year-label input { width: 15px; height: 15px; margin: 0; cursor: pointer; }
     .chip-notify { display: inline-block; font-size: 0.7rem; font-weight: bold; padding: 0 5px; border-radius: 3px; background: #be185d; color: #fff; margin-top: 2px; }
     .chip-notify.is-done { background: #e2e8f0; color: #64748b; }
+    .chip-cremind { display: inline-block; font-size: 0.7rem; font-weight: bold; padding: 0 5px; border-radius: 3px; background: #b45309; color: #fff; margin-top: 2px; margin-right: 3px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
+    .chip-cremind.is-done { background: #e2e8f0; color: #64748b; }
+    .cremind-box { margin-top: 10px; padding: 8px 10px; border: 1px solid #fcd34d; background: #fffbeb; border-radius: 6px; }
+    .cremind-box .notify-check { color: #92400e; }
+    #modalCRemindMsg { width: 100%; box-sizing: border-box; font-size: 0.88rem; }
     .notify-box { margin-top: 10px; padding: 8px 10px; border: 1px solid #fbcfe8; background: #fdf2f8; border-radius: 6px; }
     .notify-check { display: flex !important; align-items: center; gap: 6px; font-weight: bold; color: #9d174d; cursor: pointer; margin: 0 !important; }
     .notify-check input { width: 16px; height: 16px; margin: 0; }
@@ -1118,6 +1123,15 @@
     <div class="form-group" id="modalInstructorGroup">
       <label>授課講師</label>
       <input type="text" id="modalInstructor" list="instructorDatalist" placeholder="選填">
+    </div>
+    <div class="cremind-box" id="modalCRemindGroup" style="display:none;">
+      <label class="notify-check"><input type="checkbox" id="modalCRemindChk" onchange="onCRemindChkChange()"> 這堂課有事要提醒（老師交代要帶的東西、當天活動、集合等）</label>
+      <div id="modalCRemindBody" style="display:none;">
+        <label style="font-size:0.84rem; margin-top:6px;">提醒內容</label>
+        <textarea id="modalCRemindMsg" rows="3" placeholder="例：請長輩帶一個寶特瓶來做環保 DIY／當天 9:00 在據點門口集合搭車"></textarea>
+        <div class="notify-row">上課前 <input type="number" id="modalCRemindLead" min="0" max="30" value="3"> 天起跳出提醒（0 = 當天才提醒），按「已處理」才會消失
+          <span class="notify-state" id="modalCRemindState"></span></div>
+      </div>
     </div>
     <div class="notify-box" id="modalNotifyGroup" style="display:none;">
       <label class="notify-check"><input type="checkbox" id="modalNotifyChk" onchange="onNotifyChkChange()"> 上課時間異動，要提前通知個案（會跳出提醒）</label>
@@ -3319,6 +3333,7 @@
               ${!cancelled && caseNotices[String(c.id)] ? (caseNotices[String(c.id)].done
                 ? `<div class="chip-notify is-done" title="上課時間異動，已通知個案">已通知個案</div>`
                 : `<div class="chip-notify" title="上課時間異動，上課前 ${caseNotices[String(c.id)].lead || 7} 天起跳出提醒">待通知個案</div>`) : ''}
+              ${!cancelled && courseReminds[String(c.id)] ? `<div class="chip-cremind ${courseReminds[String(c.id)].done ? 'is-done' : ''}" title="${escAttrCR(courseReminds[String(c.id)].msg || '')}">提醒：${escHtmlCR(courseReminds[String(c.id)].msg || '')}</div>` : ''}
             </div>
           `;
         }).join('');
@@ -3756,6 +3771,7 @@
     document.getElementById('modalDeleteBtn').style.display = 'none';
     renderModalChangeBox(null);
     setupNotifyBox(null);
+    setupCRemindBox(null);
     onModalPlanTypeChange();
     document.getElementById('courseModal').classList.add('open');
   }
@@ -3780,6 +3796,7 @@
     document.getElementById('modalDeleteBtn').style.display = 'inline-block';
     renderModalChangeBox(c);
     setupNotifyBox(isReminder || isCancelled(c) ? null : c);
+    setupCRemindBox(isReminder || isCancelled(c) ? null : c);
     onModalPlanTypeChange();
     document.getElementById('courseModal').classList.add('open');
   }
@@ -3829,6 +3846,8 @@
       if (!isReminder && editing && !isCancelled(editing)) {
         const nErr = await saveCaseNotice(editing, courseDate, courseName);
         if (nErr) alert('課程已儲存，但「通知個案」提醒沒有存到雲端：' + (nErr.message || nErr));
+        const rErr = await saveCourseRemind(editing, courseDate, courseName);
+        if (rErr) alert('課程已儲存，但「課程提醒」沒有存到雲端：' + (rErr.message || rErr));
       }
     } else {
       const { error } = await csInsert([payload]);
@@ -3851,14 +3870,69 @@
   let notifyMsgEdited = false;
   async function loadCaseNotices() {
     caseNotices = {};
+    courseReminds = {};
     try {
       const { data, error } = await supabaseClient.from('daily_work_checklists')
-        .select('scope_key,is_done,note').eq('roc_year', currentRocYear).eq('scope_type', NOTIFY_SCOPE);
+        .select('scope_type,scope_key,is_done,note').eq('roc_year', currentRocYear).in('scope_type', [NOTIFY_SCOPE, CREMIND_SCOPE]);
       if (error) return;
       (data || []).forEach(r => {
-        try { caseNotices[String(r.scope_key)] = Object.assign(JSON.parse(r.note || '{}'), { done: !!r.is_done }); } catch (e) {}
+        const target = r.scope_type === CREMIND_SCOPE ? courseReminds : caseNotices;
+        try { target[String(r.scope_key)] = Object.assign(JSON.parse(r.note || '{}'), { done: !!r.is_done }); } catch (e) {}
       });
     } catch (e) {}
+  }
+
+  // =========================================================================
+  // 課程提醒（老師交代要帶的東西、當天活動、集合等）
+  // 存在 daily_work_checklists：roc_year = 年度, scope_type = 'course_remind', scope_key = 課程 id, task_key = 'remind'
+  // 提醒中心（reminders.js）上課前 N 天起跳出，按「已處理」後 is_done = true
+  // =========================================================================
+  const CREMIND_SCOPE = 'course_remind';
+  let courseReminds = {};         // { 課程id: { lead, msg, date, course, done } }
+  function escHtmlCR(s) { return String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+  function escAttrCR(s) { return escHtmlCR(s).replace(/\n/g, '&#10;'); }
+  function setupCRemindBox(c) {
+    const grp = document.getElementById('modalCRemindGroup');
+    if (!c) { grp.style.display = 'none'; return; }
+    const n = courseReminds[String(c.id)] || null;
+    grp.style.display = 'block';
+    document.getElementById('modalCRemindChk').checked = !!n;
+    document.getElementById('modalCRemindMsg').value = (n && n.msg) || '';
+    const lead = n ? parseInt(n.lead, 10) : NaN;
+    document.getElementById('modalCRemindLead').value = isNaN(lead) ? 3 : lead;
+    document.getElementById('modalCRemindState').textContent = n ? (n.done ? '（已處理；改了內容會再提醒一次）' : '（尚未處理）') : '';
+    document.getElementById('modalCRemindBody').style.display = n ? 'block' : 'none';
+  }
+  function onCRemindChkChange() {
+    const on = document.getElementById('modalCRemindChk').checked;
+    document.getElementById('modalCRemindBody').style.display = on ? 'block' : 'none';
+    if (on) document.getElementById('modalCRemindMsg').focus();
+  }
+  async function saveCourseRemind(c, courseDate, courseName) {
+    const key = String(c.id);
+    const old = courseReminds[key] || null;
+    const on = document.getElementById('modalCRemindChk').checked;
+    const msg = document.getElementById('modalCRemindMsg').value.trim();
+    if (!on || !msg) return old ? removeCourseRemind(key) : null;
+    let lead = parseInt(document.getElementById('modalCRemindLead').value, 10);
+    lead = isNaN(lead) ? 3 : Math.max(0, Math.min(30, lead));
+    const obj = { lead, msg, date: courseDate, course: courseName };
+    const done = !!(old && old.done && old.msg === msg && old.date === courseDate);
+    const { error } = await supabaseClient.from('daily_work_checklists').upsert([{
+      roc_year: currentRocYear, scope_type: CREMIND_SCOPE, scope_key: key, task_key: 'remind',
+      task_label: ('課程提醒：' + courseDate + ' ' + String(courseName || '').replace('｜', ' ')).slice(0, 200),
+      is_done: done, note: JSON.stringify(obj), updated_at: new Date().toISOString()
+    }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    if (error) return error;
+    if (window.LZ_REMIND && typeof window.LZ_REMIND.refresh === 'function') { try { window.LZ_REMIND.refresh(); } catch (e) {} }
+    return null;
+  }
+  async function removeCourseRemind(id) {
+    try {
+      const { error } = await supabaseClient.from('daily_work_checklists').delete()
+        .eq('roc_year', currentRocYear).eq('scope_type', CREMIND_SCOPE).eq('scope_key', String(id));
+      return error || null;
+    } catch (e) { return e; }
   }
   function startOfSlot(s) {
     const m = String(s || '').match(/(\d{1,2})[:：](\d{2})/);
@@ -3954,6 +4028,7 @@
     if (error) { alert('刪除失敗：' + error.message); return; }
     await removeChanges([id]);
     await removeCaseNotice(id);
+    await removeCourseRemind(id);
     closeModal();
     await loadYearCourses();
   }
