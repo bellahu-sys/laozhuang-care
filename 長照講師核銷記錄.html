@@ -776,7 +776,7 @@
       while (true) {
         const { data, error } = await supabaseClient
           .from('course_schedules')
-          .select('course_date, plan_type, course_name, instructor_name')
+          .select('id, course_date, plan_type, course_name, instructor_name')
           .gte('course_date', `${adYear}-${mm}-01`)
           .lte('course_date', `${adYear}-${mm}-${String(lastDay).padStart(2, '0')}`)
           .order('course_date', { ascending: true })
@@ -787,11 +787,19 @@
         if (!data || data.length < step) break;
         from += step;
       }
+      // 行事曆「講師安排」：代課／照服員帶課、鐘點費是否算入薪資、是否列入核銷（daily_work_checklists, scope_type = 'course_teacher'）
+      const teacherFlags = {};
+      try {
+        const { data: tfRows } = await supabaseClient.from('daily_work_checklists').select('scope_key,note').eq('roc_year', adYear - 1911).eq('scope_type', 'course_teacher');
+        (tfRows || []).forEach(x => { try { teacherFlags[String(x.scope_key)] = JSON.parse(x.note || '{}') || {}; } catch (e) {} });
+      } catch (e) {}
+      const teacherSkip = (id) => { const f = teacherFlags[String(id)]; return !!f && (f.mode === 'none' || f.reimburse === false); };
       const daySets = {};
       all.forEach(r => {
         if (!r.course_date) return;
         const pType = String(r.plan_type || '').trim();
         if (pType === '提醒') return;
+        if (teacherSkip(r.id)) return; // 行事曆設定「不列入核銷」或照服員帶課
         const isLtcPlan = pType.includes('長照');
         const isCarePlan = pType === '關懷';
         if (!isLtcPlan && !isCarePlan) return;
