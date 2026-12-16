@@ -34,7 +34,17 @@
     .toolbar {
       display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
       margin-bottom: 14px; background: #f8fafc; padding: 12px; border-radius: 6px; border: 1px solid var(--border);
+      position: sticky; top: var(--lz-nav-h, 0px); z-index: 60; box-shadow: 0 4px 12px rgba(15,23,42,.08);
     }
+    .month-now {
+      font-size: 1.05rem; font-weight: 800; color: #9a3412; background: #ffedd5;
+      border: 1px solid #fdba74; border-radius: 6px; padding: 5px 12px; margin-left: auto;
+    }
+    .readonly-note {
+      background: #f0f9ff; border: 1px solid #bae6fd; color: #075985; border-radius: 6px;
+      padding: 10px 14px; margin-bottom: 12px; line-height: 1.6;
+    }
+    .readonly-note a { color: #0369a1; font-weight: 700; }
     select, input[type="text"] {
       padding: 7px 10px; border: 1px solid var(--border); border-radius: 4px; font-size: 0.94rem;
     }
@@ -170,28 +180,25 @@
 
   <div class="toolbar">
     <label><strong>選擇民國年：</strong>
-      <select id="rocYearSelect" onchange="loadMonthData()">
-        <option value="115" selected>115 年 (2026)</option>
-        <option value="116">116 年 (2027)</option>
-        <option value="117">117 年 (2028)</option>
-      </select>
+      <select id="rocYearSelect" onchange="onMonthChanged()"></select>
     </label>
     <label><strong>選擇月份：</strong>
-      <select id="monthSelect" onchange="loadMonthData()">
+      <select id="monthSelect" onchange="onMonthChanged()">
         <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option>
         <option value="4">4 月</option><option value="5">5 月</option><option value="6">6 月</option>
         <option value="7">7 月</option><option value="8">8 月</option><option value="9">9 月</option>
-        <option value="10">10 月</option><option value="11" selected>11 月</option><option value="12">12 月</option>
+        <option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
       </select>
     </label>
     <button class="btn btn-sec" onclick="generateDefaultWeekdays()">重設為預設週一至週五</button>
     <button class="btn btn-primary" onclick="saveCalendarToDB()">儲存本月上班日設定</button>
     <span id="calStatusText" style="font-weight:bold; color:#166534;"></span>
+    <span class="month-now" id="monthNowBadge">目前套印：— 年 — 月</span>
   </div>
 
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('tabCalendar', this)">1. 本月上班日設定（排除國定假日）</button>
-    <button class="tab-btn" onclick="switchTab('tabCourses', this)">2. 年度排課月曆與課程排程（01 個案簽到表用）</button>
+    <button class="tab-btn" onclick="switchTab('tabCourses', this)">2. 本月課程（照年度課程安排行事曆，01 個案簽到表用）</button>
     <button class="tab-btn" onclick="switchTab('tabWordExport', this)">3. 核銷文件一鍵套印（預設免選檔直接列印 / PDF / Word）</button>
   </div>
 
@@ -213,47 +220,16 @@
 
   <!-- 分頁 2：年度排課月曆與課程快速排程 -->
   <div id="tabCourses" class="tab-panel">
-    <div class="weekly-rule-box no-print">
-      <div class="weekly-rule-title">快速排課工具：設定「每週固定課程」，一鍵產生整月排程（之後可直接在下方月曆點選單日穿插其他計畫課程）</div>
-      <div class="weekly-grid">
-        <div class="wk-card">
-          <label>每週一固定課程</label>
-          <input type="text" id="wkCourse_1" list="coursePresets" placeholder="無固定課可留空">
-          <input type="text" id="wkInst_1" list="instructorPresets" placeholder="講師（選填）">
-        </div>
-        <div class="wk-card">
-          <label>每週二固定課程</label>
-          <input type="text" id="wkCourse_2" list="coursePresets" placeholder="無固定課可留空">
-          <input type="text" id="wkInst_2" list="instructorPresets" placeholder="講師（選填）">
-        </div>
-        <div class="wk-card">
-          <label>每週三固定課程</label>
-          <input type="text" id="wkCourse_3" list="coursePresets" placeholder="無固定課可留空">
-          <input type="text" id="wkInst_3" list="instructorPresets" placeholder="講師（選填）">
-        </div>
-        <div class="wk-card">
-          <label>每週四固定課程</label>
-          <input type="text" id="wkCourse_4" list="coursePresets" placeholder="無固定課可留空">
-          <input type="text" id="wkInst_4" list="instructorPresets" placeholder="講師（選填）">
-        </div>
-        <div class="wk-card">
-          <label>每週五固定課程</label>
-          <input type="text" id="wkCourse_5" list="coursePresets" placeholder="無固定課可留空">
-          <input type="text" id="wkInst_5" list="instructorPresets" placeholder="講師（選填）">
-        </div>
-      </div>
-      <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-        <button class="btn btn-primary" onclick="applyWeeklyTemplateToMonth()">一鍵套用固定課表至本月上班日</button>
-        <button class="btn btn-sec" onclick="saveWeeklyDefaults()">記住這組每週固定課表（供下個月沿用）</button>
-        <span style="font-size:0.85rem; color:#475569;">提示：套用後若某天有穿插其他計畫課程，直接點下方月曆該日期格子即可新增或替換！</span>
-      </div>
+    <div class="readonly-note no-print">
+      這裡只<strong>顯示</strong>「年度課程安排行事曆」已排好的本月課程，套印「01 個案簽到表」就照下面這份清單，一堂一頁。
+      課程要新增、修改或停課，請到 <a href="年度課程安排行事曆.html">年度課程安排行事曆</a> 修改，回來按 F5 重新整理就會更新。
+      （行事曆上的「提醒」事項與「停課」不會列入。）
     </div>
 
     <div class="cal-header-bar">
       <div class="cal-title" id="visualCalTitle">115 年 11 月 課程排程月曆</div>
       <div class="cal-legend">
-        <span><i class="legend-dot" style="background:#dcfce7; border:1px solid #16a34a;"></i>常態/固定課程</span>
-        <span><i class="legend-dot" style="background:#fef3c7; border:1px solid #d97706;"></i>穿插/其他計畫課程</span>
+        <span><i class="legend-dot" style="background:#dcfce7; border:1px solid #16a34a;"></i>本月課程</span>
         <span><i class="legend-dot" style="background:#fee2e2; border:1px solid #fca5a5;"></i>國定假日/休假</span>
         <button class="btn btn-sec no-print" style="padding:5px 12px; font-size:0.85rem;" onclick="window.print()">列印本月排課月曆</button>
       </div>
@@ -276,16 +252,16 @@
 
     <div style="margin-top:20px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <strong>本月已排定課程明細（共 <span id="courseListTotal">0</span> 堂，套印「01 個案簽到表」時將依此順序一堂一頁產生）：</strong>
-        <button class="btn btn-del no-print" onclick="clearAllMonthCourses()">清空本月全部課程</button>
+        <strong>本月課程明細（共 <span id="courseListTotal">0</span> 堂，套印「01 個案簽到表」時依此順序一堂一頁產生）：</strong>
       </div>
       <table class="data-table">
         <thead>
           <tr>
-            <th style="width:145px;">上課日期</th>
+            <th style="width:120px;">上課日期</th>
+            <th style="width:70px;">星期</th>
+            <th style="width:150px;">計畫</th>
             <th>課程（活動）名稱</th>
             <th style="width:150px;">授課講師</th>
-            <th style="width:130px; text-align:center;">操作</th>
           </tr>
         </thead>
         <tbody id="courseTableBody"></tbody>
@@ -764,6 +740,7 @@
   }
 
   function loadWeeklyDefaults() {
+    if (!document.getElementById('wkCourse_1')) return;
     try {
       const saved = JSON.parse(localStorage.getItem('laozhuang_weekly_courses') || '{}');
       for (let d = 1; d <= 5; d++) {
@@ -991,10 +968,6 @@
     });
 
     const weeklyFixedNames = new Set();
-    for (let d = 1; d <= 5; d++) {
-      const v = document.getElementById(`wkCourse_${d}`).value.trim();
-      if (v) weeklyFixedNames.add(v);
-    }
 
     let html = '';
     let cellCounter = 0;
@@ -1023,13 +996,13 @@
 
         const dayCourses = coursesByDate[isoDate] || [];
         const pillsHtml = dayCourses.map((c, idx) => {
-          const isExtra = idx > 0 || (weeklyFixedNames.size > 0 && !weeklyFixedNames.has(c.course_name));
+          const isExtra = false;
           const instTag = c.instructor_name ? `<small>講師：${c.instructor_name}</small>` : '';
           return `<span class="course-pill ${isExtra ? 'extra-plan' : ''}">${c.course_name}${instTag}</span>`;
         }).join('');
 
         html += `
-          <td class="${cellClass}" onclick="openDayModal('${isoDate}')">
+          <td class="${cellClass}">
             <div class="cell-top">
               <span class="day-num">${dayNum}</span>
               ${holidayText ? `<span class="holiday-badge">${holidayText}</span>` : ''}
@@ -1106,21 +1079,21 @@
   function renderCourseTable() {
     const tbody = document.getElementById('courseTableBody');
     if (currentCourses.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#64748b;">本月尚未建立課程排程（可使用上方「一鍵套用固定課表」或直接點擊月曆日期排課）</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#64748b;">年度課程安排行事曆這個月還沒有排課</td></tr>';
       return;
     }
     tbody.innerHTML = currentCourses.map(c => {
       const parts = c.course_date.split('-');
       const rocStr = `${parseInt(parts[0], 10) - 1911}/${parts[1]}/${parts[2]}`;
+      const dow = WEEKDAYS[new Date(+parts[0], +parts[1] - 1, +parts[2]).getDay()];
+      const plan = [c.plan_type, c.plan_name].filter(Boolean).join('｜');
       return `
         <tr>
           <td><strong>${rocStr}</strong></td>
-          <td>${c.course_name}</td>
-          <td>${c.instructor_name || ''}</td>
-          <td style="text-align:center;">
-            <button class="btn btn-sec" style="padding:4px 8px; font-size:0.82rem;" onclick="openDayModal('${c.course_date}')">編輯/穿插</button>
-            <button class="btn btn-del" onclick="deleteCourse(${c.id})">刪除</button>
-          </td>
+          <td>${dow}</td>
+          <td>${escapeXml(plan)}</td>
+          <td>${escapeXml(c.course_name || '')}</td>
+          <td>${escapeXml(c.instructor_name || '')}</td>
         </tr>
       `;
     }).join('');
@@ -1153,7 +1126,7 @@
   async function exportF01(mode) {
     try {
       if (currentCourses.length === 0) {
-        alert('本月尚未新增任何課程排程，請先至「2. 年度排課月曆與課程排程」建立課程！');
+        alert('年度課程安排行事曆這個月還沒有排課，請先到「年度課程安排行事曆」排課！');
         return;
       }
       const buf = await getTemplateBuffer('f01');
@@ -1308,7 +1281,7 @@
     const workdays = currentDays.filter(d => d.is_workday);
 
     if (formKey === 'f01') {
-      if (currentCourses.length === 0) throw new Error('本月尚未新增任何課程排程，請先至「2. 年度排課月曆與課程排程」建立課程！');
+      if (currentCourses.length === 0) throw new Error('年度課程安排行事曆這個月還沒有排課，請先到「年度課程安排行事曆」排課！');
       const pagesHtml = currentCourses.map(c => {
         const p = c.course_date.split('-');
         const rocDateStr = `${parseInt(p[0], 10) - 1911}/${p[1]}/${p[2]}`;
@@ -1573,6 +1546,40 @@
     }
   }
 
+  // 年月：預設今天的月份；同一個瀏覽器分頁內換頁再回來，保留剛剛選的月份
+  const MONTH_KEY = 'lz_monthly_print_month';
+  function initMonthSelectors() {
+    const now = new Date();
+    const nowRoc = now.getFullYear() - 1911;
+    let roc = nowRoc, month = now.getMonth() + 1;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(MONTH_KEY) || 'null');
+      if (saved && saved.roc && saved.month) { roc = saved.roc; month = saved.month; }
+    } catch (e) {}
+    const ySel = document.getElementById('rocYearSelect');
+    const years = [];
+    for (let y = Math.min(115, nowRoc - 1); y <= nowRoc + 2; y++) years.push(y);
+    if (!years.includes(roc)) years.push(roc);
+    years.sort((a, b) => a - b);
+    ySel.innerHTML = years.map(y => `<option value="${y}">${y} 年 (${y + 1911})</option>`).join('');
+    ySel.value = String(roc);
+    document.getElementById('monthSelect').value = String(month);
+    updateMonthBadge();
+  }
+  function updateMonthBadge() {
+    const roc = document.getElementById('rocYearSelect').value;
+    const month = document.getElementById('monthSelect').value;
+    document.getElementById('monthNowBadge').textContent = `目前套印：${roc} 年 ${month} 月`;
+  }
+  function onMonthChanged() {
+    const roc = parseInt(document.getElementById('rocYearSelect').value, 10);
+    const month = parseInt(document.getElementById('monthSelect').value, 10);
+    try { sessionStorage.setItem(MONTH_KEY, JSON.stringify({ roc, month })); } catch (e) {}
+    updateMonthBadge();
+    loadMonthData();
+  }
+
+  initMonthSelectors();
   loadWeeklyDefaults();
   autoLoadTemplates();
   loadStaffAndInstructors();
