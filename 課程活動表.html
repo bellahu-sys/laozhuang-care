@@ -151,6 +151,10 @@
     .cal-sync .cs-btns { margin-left: auto; display: flex; gap: 6px; }
     .cal-sync:empty { display: none; }
 
+    th.print-chk-col, td.print-chk-col { width: 46px; text-align: center; background: #f8fafc; font-size: 0.8rem; color: #475569; }
+    td.print-chk-col input { width: 18px; height: 18px; cursor: pointer; }
+    tr.row-print-off td:not(.time-col):not(.print-chk-col) { opacity: 0.4; background: #f1f5f9; }
+
     @media print {
       @page { size: A4 portrait; margin: 10mm 12mm; }
       .no-print { display: none !important; }
@@ -250,6 +254,7 @@
               <th style="width:17.4%;">週三</th>
               <th style="width:17.4%;">週四</th>
               <th style="width:17.4%;">週五</th>
+              <th class="print-chk-col no-print" title="取消勾選的列，直接列印時不會印出">列印</th>
             </tr>
           </thead>
           <tbody id="activityTableBody"></tbody>
@@ -298,6 +303,10 @@
   function escapeAttr(s) {
     return String(s || '').replace(/"/g, '&quot;');
   }
+
+  // 列印（按鈕或 Ctrl+P）前改用列印版表格，印完恢復
+  window.addEventListener('beforeprint', () => renderTable(true));
+  window.addEventListener('afterprint', () => renderTable());
 
   function autoResizeAll() {
     document.querySelectorAll('textarea.cell-ta').forEach(ta => {
@@ -577,17 +586,42 @@
     }
   }
 
-  function renderTable() {
+  // 每列可勾選是否列印（存在 rows_data 的 print_hide，不改資料表）
+  function onRowPrintToggle(rowId, checked) {
+    const r = sheetRows.find(x => x.id === rowId);
+    if (!r) return;
+    r.print_hide = !checked;
+    renderTable();
+    setStatus('已變更列印設定，記得按「儲存至資料庫」保存');
+  }
+
+  // 列印用的列：拿掉不印的列；被拿掉的列若帶著時段文字，改由同時段下一個要印的列帶
+  function buildPrintRows() {
+    const out = [];
+    let groupLabel = '';
+    let groupShown = false;
+    sheetRows.forEach(r => {
+      const t = String(r.time_label || '').trim();
+      if (t) { groupLabel = r.time_label; groupShown = false; }
+      if (r.print_hide) return;
+      out.push(Object.assign({}, r, { time_label: groupShown ? '' : groupLabel }));
+      groupShown = true;
+    });
+    return out;
+  }
+
+  function renderTable(forPrint = false) {
     const tbody = document.getElementById('activityTableBody');
     if (!tbody) return;
+    const rowsToShow = forPrint ? buildPrintRows() : sheetRows;
 
     const timeRowspanMap = new Map();
-    for (let i = 0; i < sheetRows.length; i++) {
-      const t = String(sheetRows[i].time_label || '').trim();
+    for (let i = 0; i < rowsToShow.length; i++) {
+      const t = String(rowsToShow[i].time_label || '').trim();
       if (!t) continue;
       let span = 1;
-      for (let j = i + 1; j < sheetRows.length; j++) {
-        const nextT = String(sheetRows[j].time_label || '').trim();
+      for (let j = i + 1; j < rowsToShow.length; j++) {
+        const nextT = String(rowsToShow[j].time_label || '').trim();
         if (!nextT) span++;
         else break;
       }
@@ -601,7 +635,9 @@
 
     const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri'];
 
-    tbody.innerHTML = sheetRows.map((r, idx) => {
+    tbody.innerHTML = rowsToShow.map((r, idx) => {
+      const chkTd = `<td class="print-chk-col no-print"><input type="checkbox" ${r.print_hide ? '' : 'checked'} title="勾選＝列印時印出這一列" onchange="onRowPrintToggle('${r.id}', this.checked)"></td>`;
+      const trCls = r.print_hide ? ' class="row-print-off"' : '';
       let timeTdHtml = '';
       if (!skipTimeIndices.has(idx)) {
         const info = timeRowspanMap.get(idx);
@@ -618,11 +654,12 @@
 
       if (hasMerged || allColsEmpty) {
         return `
-          <tr>
+          <tr${trCls}>
             ${timeTdHtml}
             <td colspan="5" class="merged-row-cell">
               <textarea rows="1" class="cell-ta" placeholder="輸入全天／跨欄活動說明（如：課程預備、長輩量血壓、額溫）" oninput="autoResizeAll(); onMergedTextChange('${r.id}', this.value)">${escapeAttr(r.merged_text || '')}</textarea>
             </td>
+            ${chkTd}
           </tr>
         `;
       }
@@ -637,9 +674,10 @@
       }).join('');
 
       return `
-        <tr>
+        <tr${trCls}>
           ${timeTdHtml}
           ${colsHtml}
+          ${chkTd}
         </tr>
       `;
     }).join('');
