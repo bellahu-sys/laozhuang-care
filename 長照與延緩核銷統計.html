@@ -68,6 +68,7 @@
     .btn-outline { background: #fff; color: #1e293b; border: 1px solid #cbd5e1; }
     .btn-outline:hover { background: #e2e8f0; }
     .btn-sm { padding: 5px 10px; font-size: 0.83rem; }
+    .btn:disabled { opacity: 0.35; cursor: default; }
 
     .official-sheet-wrap { overflow-x: auto; }
     table.official-table {
@@ -454,7 +455,14 @@
     if (field === 'periodTitle' || field === 'sourceLabel') {
       target[field] = String(rawVal ?? '');
     } else if (field === 'order') {
-      target.order = Math.max(1, parseInt(rawVal, 10) || 1);
+      // 把這一列搬到指定的位置，其他列自動往前／往後挪，再重新編號
+      const list = [...state.stages].sort((a, b) => (Number(a.order) - Number(b.order)));
+      const from = list.indexOf(target);
+      let to = (parseInt(rawVal, 10) || 1) - 1;
+      to = Math.max(0, Math.min(list.length - 1, to));
+      list.splice(from, 1);
+      list.splice(to, 0, target);
+      list.forEach((s, i) => { s.order = i + 1; });
     } else {
       target[field] = parseNumVal(rawVal);
     }
@@ -682,7 +690,7 @@
             <th style="width:140px;">累計業務費</th>
             <th style="width:140px;">累計延緩費</th>
             <th style="width:140px;">剩餘總額</th>
-            <th class="no-print" style="width:90px;">操作</th>
+            <th class="no-print" style="width:190px;">操作</th>
           </tr>
         </thead>
       `;
@@ -707,6 +715,8 @@
             <td class="num-col" style="color:#b45309; font-weight:bold;">${fmt(st.cumDelay)}</td>
             <td class="num-col" style="font-weight:bold;">${fmt(st.remTotal)}</td>
             <td class="td-center no-print">
+              <button type="button" class="btn btn-outline btn-sm ov-move-btn" data-sid="${sid}" data-dir="-1" ${st.order <= 1 ? 'disabled' : ''}>上移</button>
+              <button type="button" class="btn btn-outline btn-sm ov-move-btn" data-sid="${sid}" data-dir="1" ${st.order >= computedList.length ? 'disabled' : ''}>下移</button>
               <button type="button" class="btn btn-gray btn-sm ov-del-btn" data-sid="${sid}">刪除</button>
             </td>
           </tr>
@@ -721,7 +731,6 @@
         });
       });
       ovTbl.querySelectorAll('.ov-order-inp').forEach(inp => {
-        inp.addEventListener('input', (e) => updateStageStateOnly(e.target.dataset.sid, 'order', e.target.value));
         inp.addEventListener('change', (e) => onStageFieldChange(e.target.dataset.sid, 'order', e.target.value, true));
       });
       ovTbl.querySelectorAll('.ov-title-inp').forEach(inp => {
@@ -735,6 +744,15 @@
       ovTbl.querySelectorAll('.ov-del-inp').forEach(inp => {
         inp.addEventListener('input', (e) => updateStageStateOnly(e.target.dataset.sid, 'curDelay', e.target.value));
         inp.addEventListener('change', (e) => onStageFieldChange(e.target.dataset.sid, 'curDelay', e.target.value, true));
+      });
+      ovTbl.querySelectorAll('.ov-move-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const b = e.currentTarget;
+          const row = computedList.find(x => String(x.id) === String(b.dataset.sid));
+          if (!row) return;
+          onStageFieldChange(b.dataset.sid, 'order', row.order + parseInt(b.dataset.dir, 10), true);
+        });
       });
       ovTbl.querySelectorAll('.ov-del-btn').forEach(btn => {
         btn.addEventListener('click', (e) => { e.stopPropagation(); deleteFundingStage(e.target.dataset.sid); });
