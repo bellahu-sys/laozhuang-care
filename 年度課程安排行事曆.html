@@ -1187,7 +1187,7 @@
       <label class="notify-check"><input type="checkbox" id="modalSeriesChk"> <span id="modalSeriesLabel">同系列其他堂一起修改</span></label>
       <div class="notify-row">範圍：<select id="modalSeriesScope" onchange="updateSeriesHint()"><option value="after">這堂之後的</option><option value="all">全年度全部</option></select>
         <span id="modalSeriesHint"></span></div>
-      <div class="notify-row" style="color:#64748b; margin-bottom:0;">只套用這次有改的欄位：核銷時間、實際上課時間、講師、講師安排、課程主題、子計畫</div>
+      <div class="notify-row" style="color:#64748b; margin-bottom:0;">只套用這次有改的欄位：課程分類、課程主題、核銷時間、實際上課時間、講師、講師安排、子計畫（分類或主題最後的堂次數字會自動換成各堂自己的堂次）</div>
     </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-danger" id="modalDeleteBtn" style="margin-right:auto;" onclick="deleteSingleCourse()">刪除此堂</button>
@@ -4093,14 +4093,31 @@
     ['time_slot', 'actual_time_slot', 'instructor_name', 'plan_name'].forEach(k => {
       if (String(orig[k] || '') !== String(payload[k] || '')) changed[k] = payload[k] || null;
     });
-    const topicChanged = parseCourseNameParts(orig.course_name).topic !== newTopic;
+    const origParts = parseCourseNameParts(orig.course_name);
+    const newCat = parseCourseNameParts(payload.course_name).category;
+    const topicChanged = origParts.topic !== newTopic;
+    const catChanged = origParts.category !== newCat;
     const teacherChanged = !!teacherNew && JSON.stringify(normTeacher(teacherOld)) !== JSON.stringify(normTeacher(teacherNew));
-    if (!Object.keys(changed).length && !topicChanged && !teacherChanged) return '這次沒有修改可套用到同系列的欄位，只儲存了這一堂';
+    if (!Object.keys(changed).length && !topicChanged && !catChanged && !teacherChanged) return '這次沒有修改可套用到同系列的欄位，只儲存了這一堂';
     const targets = seriesSiblings(orig, document.getElementById('modalSeriesScope').value);
+    // 堂次：課程分類最後的「-數字」。這一堂是第幾堂，用來把分類／主題裡的堂次換成各堂自己的堂次
+    const numOf = cat => { const m = String(cat || '').match(/-(\d+)$/); return m ? m[1] : ''; };
+    const origNum = numOf(origParts.category);
+    const withNum = (text, n) => {
+      if (!origNum || !n) return text;
+      const re = new RegExp('-' + origNum + '$');
+      return re.test(text) ? text.replace(re, '-' + n) : text;
+    };
     let ok = 0, fail = 0;
     for (const s of targets) {
       const p = Object.assign({}, changed);
-      if (topicChanged) p.course_name = formatFullCourseName(parseCourseNameParts(s.course_name).category, newTopic);
+      if (topicChanged || catChanged) {
+        const sp = parseCourseNameParts(s.course_name);
+        const n = numOf(sp.category);
+        const cat = catChanged ? withNum(newCat, n) : sp.category;
+        const top = topicChanged ? withNum(newTopic, n) : sp.topic;
+        p.course_name = formatFullCourseName(cat, top);
+      }
       if (teacherChanged && teacherNew.mode === 'none') p.instructor_name = null;
       let err = null;
       if (Object.keys(p).length) { const { error } = await csUpdate(p, s.id); err = error; }
