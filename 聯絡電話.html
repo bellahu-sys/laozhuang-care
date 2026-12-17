@@ -139,7 +139,7 @@
             <th style="width:155px;">電話／手機</th>
             <th style="width:180px;">說明</th>
             <th>地址／備註</th>
-            <th style="width:70px;">操作</th>
+            <th style="width:120px;">操作</th>
           </tr>
         </thead>
         <tbody id="tableBody">
@@ -166,7 +166,7 @@
 
   <div id="viewAdd" style="display:none;">
     <div class="add-form-box">
-      <h3 style="margin:0 0 14px 0; color:var(--primary); border-bottom:1px solid var(--border); padding-bottom:6px;">新增聯絡電話</h3>
+      <h3 id="formTitle" style="margin:0 0 14px 0; color:var(--primary); border-bottom:1px solid var(--border); padding-bottom:6px;">新增聯絡電話</h3>
       <form id="addContactForm" onsubmit="submitNewContact(event)">
         <div class="form-grid-2">
           <div class="form-group">
@@ -214,8 +214,8 @@
           <textarea id="addRemark" placeholder="選填，如送件方式、公文寄送地址或注意事項"></textarea>
         </div>
         <div style="display:flex; gap:8px; justify-content:flex-end;">
-          <button type="button" class="btn btn-outline" onclick="switchView('list')">返回總表</button>
-          <button type="submit" class="btn btn-primary">儲存聯絡電話</button>
+          <button type="button" class="btn btn-outline" onclick="cancelEdit()">返回總表</button>
+          <button type="submit" class="btn btn-primary" id="formSubmitBtn">儲存聯絡電話</button>
         </div>
       </form>
     </div>
@@ -226,6 +226,7 @@
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   let allContacts = [];
   let filteredContacts = [];
+  let editingId = null; // 正在修改的聯絡電話 id（null = 新增）
   let bookIndex = 0;
 
   function setStatus(msg, isErr = false) {
@@ -246,6 +247,11 @@
     document.getElementById('viewList').style.display = (mode === 'list') ? 'block' : 'none';
     document.getElementById('viewBook').style.display = (mode === 'book') ? 'block' : 'none';
     document.getElementById('viewAdd').style.display = (mode === 'add') ? 'block' : 'none';
+    if (mode !== 'add' && editingId !== null) resetContactForm();
+    if (mode === 'add' && editingId === null) {
+      document.getElementById('formTitle').textContent = '新增聯絡電話';
+      document.getElementById('formSubmitBtn').textContent = '儲存聯絡電話';
+    }
 
     if (mode === 'book') {
       renderBookView();
@@ -321,6 +327,7 @@
           <td><div class="pre-wrap-text">${escapeHtml(c.description || '')}</div></td>
           <td><div class="pre-wrap-text">${escapeHtml(addrRemark)}</div></td>
           <td style="text-align:center;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="editContact(${c.id})">修改</button>
             <button type="button" class="btn btn-danger btn-sm" onclick="deleteContact(${c.id})">刪除</button>
           </td>
         </tr>
@@ -400,12 +407,65 @@
           <div class="book-field-label">備註</div>
           <div class="book-field-val">${escapeHtml(c.remark || '')}</div>
         </div>
+        <div class="book-full" style="text-align:right;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="editContact(${c.id})">修改這筆</button>
+        </div>
       </div>
     `;
   }
 
+  const FORM_FIELDS = [
+    ['addCategory', 'category'], ['addUnit', 'unit_name'], ['addContactName', 'contact_name'],
+    ['addDescription', 'description'], ['addPhone', 'phone'], ['addMobile', 'mobile'],
+    ['addFax', 'fax'], ['addEmail', 'email'], ['addAddress', 'address'], ['addRemark', 'remark']
+  ];
+
+  function resetContactForm() {
+    editingId = null;
+    document.getElementById('addContactForm').reset();
+    document.getElementById('formTitle').textContent = '新增聯絡電話';
+    document.getElementById('formSubmitBtn').textContent = '儲存聯絡電話';
+  }
+
+  function cancelEdit() {
+    resetContactForm();
+    switchView('list');
+  }
+
+  function editContact(id) {
+    const c = allContacts.find(x => String(x.id) === String(id));
+    if (!c) return;
+    FORM_FIELDS.forEach(([elId, key]) => {
+      const el = document.getElementById(elId);
+      if (key === 'category') { if (c.category) el.value = c.category; }
+      else el.value = c[key] || '';
+    });
+    editingId = c.id;
+    document.getElementById('formTitle').textContent = `修改聯絡電話：${c.contact_name || c.unit_name || ''}`;
+    document.getElementById('formSubmitBtn').textContent = '儲存修改';
+    switchView('add');
+    document.getElementById('viewAdd').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   async function submitNewContact(ev) {
     ev.preventDefault();
+    if (editingId !== null) {
+      const upd = {};
+      FORM_FIELDS.forEach(([elId, key]) => {
+        const v = document.getElementById(elId).value;
+        upd[key] = key === 'category' ? v : (v.trim() || null);
+      });
+      const { error: upErr } = await supabaseClient.from('business_contacts').update(upd).eq('id', editingId);
+      if (upErr) {
+        alert('修改失敗：' + upErr.message);
+        return;
+      }
+      resetContactForm();
+      await loadContacts();
+      switchView('list');
+      setStatus('已儲存修改');
+      return;
+    }
     const payload = {
       seq_no: allContacts.length + 1,
       category: document.getElementById('addCategory').value,

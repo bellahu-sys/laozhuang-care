@@ -69,6 +69,9 @@
     .btn-outline:hover { background: #e2e8f0; }
     .btn-sm { padding: 5px 10px; font-size: 0.83rem; }
     .btn:disabled { opacity: 0.35; cursor: default; }
+    input.sheet-cell-input:disabled { background: transparent; border-color: transparent; color: #334155; cursor: not-allowed; }
+    .locked-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; background: #dcfce7; color: #166534; font-weight: bold; font-size: 0.82rem; border: 1px solid #86efac; }
+    #fundingPinCard { position: sticky; top: calc(var(--lz-nav-h, 90px) + 6px); z-index: 60; box-shadow: 0 6px 16px rgba(0,0,0,0.08); }
 
     .official-sheet-wrap { overflow-x: auto; }
     table.official-table {
@@ -181,7 +184,7 @@
   </div>
 
   <div id="viewFunding">
-    <div class="card no-print">
+    <div class="card no-print" id="fundingPinCard">
       <h2>
         <span>一、年度共用核定額度與核銷順序設定</span>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -424,7 +427,7 @@
     }
 
     sel.innerHTML = computedList.map(st =>
-      `<option value="${escapeAttr(st.id)}" ${String(st.id) === String(state.activeStageId) ? 'selected' : ''}>第${st.order}次：${escapeHtml(st.periodTitle || '核銷階段')}</option>`
+      `<option value="${escapeAttr(st.id)}" ${String(st.id) === String(state.activeStageId) ? 'selected' : ''}>第${st.order}次：${escapeHtml(st.periodTitle || '核銷階段')}${st.locked ? '（已核銷）' : ''}</option>`
     ).join('');
   }
 
@@ -452,6 +455,7 @@
     const state = ensureYearFundingData(yr);
     const target = state.stages.find(s => String(s.id) === String(stageId));
     if (!target) return;
+    if (target.locked) return false; // 已核銷鎖定的列不可修改
     if (field === 'periodTitle' || field === 'sourceLabel') {
       target[field] = String(rawVal ?? '');
     } else if (field === 'order') {
@@ -460,8 +464,14 @@
       const from = list.indexOf(target);
       let to = (parseInt(rawVal, 10) || 1) - 1;
       to = Math.max(0, Math.min(list.length - 1, to));
+      const before = list.map(s => s.id);
       list.splice(from, 1);
       list.splice(to, 0, target);
+      // 已核銷（鎖定）的列位置不能被擠動，否則它的累計金額會改變
+      if (list.some((s, i) => s.locked && before[i] !== s.id)) {
+        alert('已核銷（鎖定）的階段順序不能變動，請移到已核銷階段之後。');
+        return false;
+      }
       list.forEach((s, i) => { s.order = i + 1; });
     } else {
       target[field] = parseNumVal(rawVal);
@@ -489,8 +499,25 @@
     return null;
   }
 
+  async function toggleStageLock(stageId) {
+    const state = ensureYearFundingData(getYear());
+    const target = state.stages.find(s => String(s.id) === String(stageId));
+    if (!target) return;
+    const name = target.periodTitle || '這個階段';
+    if (target.locked) {
+      if (!confirm(`確定要解鎖「${name}」嗎？解鎖後可以修改金額、順序與刪除。`)) return;
+      target.locked = false;
+    } else {
+      if (!confirm(`確定「${name}」已核銷完成並鎖定嗎？鎖定後不能修改、移動或刪除，需要時可再解鎖。`)) return;
+      target.locked = true;
+    }
+    saveFundingLocalCache();
+    renderQuarterTables();
+    await saveFundingToDatabase(true);
+  }
+
   async function onStageFieldChange(stageId, field, rawVal, shouldReRender = true) {
-    updateStageStateOnly(stageId, field, rawVal);
+    if (updateStageStateOnly(stageId, field, rawVal) === false) { renderQuarterTables(); return; }
     if (field === 'periodTitle') {
       const state = ensureYearFundingData(getYear());
       const target = state.stages.find(s => String(s.id) === String(stageId));
@@ -596,6 +623,11 @@
       alert('至少需保留 1 個送核銷階段');
       return;
     }
+    const delTarget = state.stages.find(s => String(s.id) === String(stageId));
+    if (delTarget && delTarget.locked) {
+      alert('這個階段已核銷（鎖定），要先解鎖才能刪除。');
+      return;
+    }
     if (!confirm('確定要刪除此送核銷階段嗎？後續階段的累計金額會自動重新計算。')) return;
     state.stages = state.stages.filter(s => String(s.id) !== String(stageId));
     if (String(state.activeStageId) === String(stageId)) {
@@ -657,7 +689,7 @@
     };
 
     document.getElementById('officialSheetHeading').textContent =
-      `${yr}年度 補助經費收支明細表（${periodTitleVal || '第' + (activeRow ? activeRow.order : 1) + '次核銷'}）`;
+      `${yr}年度 補助經費收支明細表（${periodTitleVal || '第' + (activeRow ? activeRow.order : 1) + '次核銷'}）${activeRow && activeRow.locked ? '　已核銷' : ''}`;
 
     document.getElementById('fundingOfficialBody').innerHTML = `
       <tr>
@@ -705,6 +737,9 @@
     if (cBizInp) cBizInp.addEventListener('change', (e) => onStageFieldChange(stageIdAttr, 'curBiz', e.target.value, true));
     const cDelInp = document.getElementById('offCurDelayInp');
     if (cDelInp) cDelInp.addEventListener('change', (e) => onStageFieldChange(stageIdAttr, 'curDelay', e.target.value, true));
+    if (activeRow && activeRow.locked) {
+      [pTitleInp, cBizInp, cDelInp].forEach(el => { if (el) { el.disabled = true; el.title = '已核銷鎖定，請在下方總覽按「解鎖」才能修改'; } });
+    }
     const offBudgetInps = document.querySelectorAll('.off-budget-inp');
     offBudgetInps.forEach(inp => {
       inp.addEventListener('change', () => onSheetBudgetChange(offBudgetInps[0].value, offBudgetInps[1].value));
@@ -722,34 +757,42 @@
             <th style="width:140px;">累計業務費</th>
             <th style="width:140px;">累計延緩費</th>
             <th style="width:140px;">剩餘總額</th>
-            <th class="no-print" style="width:190px;">操作</th>
+            <th class="no-print" style="width:200px;">操作</th>
           </tr>
         </thead>
       `;
       const rows = computedList.map(st => {
         const isAct = activeRow && String(st.id) === String(activeRow.id);
         const sid = escapeAttr(st.id);
+        const lk = st.locked ? 'disabled' : '';
         return `
-          <tr class="ov-stage-row" data-sid="${sid}" style="${isAct ? 'background:#fef9c3;' : ''}">
+          <tr class="ov-stage-row" data-sid="${sid}" style="${isAct ? 'background:#fef9c3;' : (st.locked ? 'background:#f0fdf4;' : '')}">
             <td class="td-center">
-              <input type="number" class="sheet-cell-input ov-order-inp" data-sid="${sid}" style="text-align:center; width:56px;" min="1" value="${st.order}">
+              <input type="number" class="sheet-cell-input ov-order-inp" data-sid="${sid}" style="text-align:center; width:56px;" min="1" value="${st.order}" ${lk}>
             </td>
             <td>
-              <input type="text" class="sheet-cell-input ov-title-inp" data-sid="${sid}" style="text-align:left; font-weight:bold;" value="${escapeAttr(st.periodTitle)}">
+              <input type="text" class="sheet-cell-input ov-title-inp" data-sid="${sid}" style="text-align:left; font-weight:bold;" value="${escapeAttr(st.periodTitle)}" ${lk}>
             </td>
             <td class="num-col">
-              <input type="text" class="sheet-cell-input ov-biz-inp" data-sid="${sid}" value="${fmt(st.curBiz)}">
+              <input type="text" class="sheet-cell-input ov-biz-inp" data-sid="${sid}" value="${fmt(st.curBiz)}" ${lk}>
             </td>
             <td class="num-col">
-              <input type="text" class="sheet-cell-input ov-del-inp" data-sid="${sid}" value="${fmt(st.curDelay)}">
+              <input type="text" class="sheet-cell-input ov-del-inp" data-sid="${sid}" value="${fmt(st.curDelay)}" ${lk}>
             </td>
             <td class="num-col" style="color:#b91c1c; font-weight:bold;">${fmt(st.cumBiz)}</td>
             <td class="num-col" style="color:#b45309; font-weight:bold;">${fmt(st.cumDelay)}</td>
             <td class="num-col" style="font-weight:bold;">${fmt(st.remTotal)}</td>
             <td class="td-center no-print">
+              ${st.locked ? `
+              <span class="locked-tag">已核銷</span>
+              <button type="button" class="btn btn-outline btn-sm ov-lock-btn" data-sid="${sid}">解鎖</button>
+              ` : `
               <button type="button" class="btn btn-outline btn-sm ov-move-btn" data-sid="${sid}" data-dir="-1" ${st.order <= 1 ? 'disabled' : ''}>上移</button>
               <button type="button" class="btn btn-outline btn-sm ov-move-btn" data-sid="${sid}" data-dir="1" ${st.order >= computedList.length ? 'disabled' : ''}>下移</button>
+              <br>
+              <button type="button" class="btn btn-primary btn-sm ov-lock-btn" data-sid="${sid}">鎖定已核銷</button>
               <button type="button" class="btn btn-gray btn-sm ov-del-btn" data-sid="${sid}">刪除</button>
+              `}
             </td>
           </tr>
         `;
@@ -776,6 +819,9 @@
       ovTbl.querySelectorAll('.ov-del-inp').forEach(inp => {
         inp.addEventListener('input', (e) => updateStageStateOnly(e.target.dataset.sid, 'curDelay', e.target.value));
         inp.addEventListener('change', (e) => onStageFieldChange(e.target.dataset.sid, 'curDelay', e.target.value, true));
+      });
+      ovTbl.querySelectorAll('.ov-lock-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => { e.stopPropagation(); toggleStageLock(e.currentTarget.dataset.sid); });
       });
       ovTbl.querySelectorAll('.ov-move-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
