@@ -225,6 +225,9 @@
       <label class="print-time-opt" title="取消勾選：直接列印時不印上午的上課時間列">
         <input type="checkbox" id="printTimeRowChk" onchange="onPrintTimeToggle(this.checked)"> 列印含上課時間
       </label>
+      <label class="print-time-opt" title="取消勾選：在行事曆設為「代課老師」且有填原講師的堂次，本表改寫原講師（各月份分開設定）">
+        <input type="checkbox" id="showSubChk" onchange="onShowSubToggle(this.checked)"> 顯示代課老師
+      </label>
       <span id="dbStatus"></span>
       <div style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap;">
         <button type="button" class="btn btn-blue btn-sm" onclick="importFromCalendar()" title="依行事曆本月實際排的關懷課（長照核銷），帶入分類、主題、講師、核銷時間；帶入後仍可手動修改，會自動存到雲端">從行事曆帶入</button>
@@ -619,6 +622,22 @@
     const chk = document.getElementById('printTimeRowChk');
     if (chk) chk.checked = !sheetRows.some(r => isTimeRow(r) && r.print_hide);
   }
+  // 「顯示代課老師」：存在 rows_data 講師列（r_0930_c）的 hide_sub，各月份分開，不改資料表
+  function isHideSub() {
+    const r = sheetRows.find(x => x.id === 'r_0930_c');
+    return !!(r && r.hide_sub);
+  }
+  function syncShowSubChk() {
+    const chk = document.getElementById('showSubChk');
+    if (chk) chk.checked = !isHideSub();
+  }
+  function onShowSubToggle(checked) {
+    const r = sheetRows.find(x => x.id === 'r_0930_c');
+    if (!r) { alert('找不到上午課程的講師列，請先按「套用預設」或「從行事曆帶入」。'); syncShowSubChk(); return; }
+    r.hide_sub = !checked;
+    scheduleSave();
+    importFromCalendar();   // 依新設定重新帶入（會先跳出確認）；按取消則保留原內容，上方會提示和行事曆不一致
+  }
   function onPrintTimeToggle(checked) {
     sheetRows.forEach(r => { if (isTimeRow(r)) r.print_hide = !checked; });
     renderTable();
@@ -710,6 +729,7 @@
     }).join('');
 
     syncPrintTimeChk();
+    syncShowSubChk();
     autoResizeAll();
   }
 
@@ -745,12 +765,19 @@
     const ad = currentYear + 1911;
     const from = `${ad}-${pad2(currentMonth)}-01`;
     const to = `${ad}-${pad2(currentMonth)}-${pad2(new Date(ad, currentMonth, 0).getDate())}`;
-    const [cs, ch, th] = await Promise.all([
+    const hideSub = isHideSub();
+    const [cs, ch, th, tf] = await Promise.all([
       supabaseClient.from('course_schedules').select('id,course_date,plan_type,course_name,time_slot,actual_time_slot,instructor_name')
         .gte('course_date', from).lte('course_date', to).neq('plan_type', '提醒').order('course_date'),
       supabaseClient.from('daily_work_checklists').select('scope_key,note').eq('roc_year', currentYear).eq('scope_type', 'course_change'),
-      supabaseClient.from('course_theme_store').select('data').eq('store_key', 'main').maybeSingle()
+      supabaseClient.from('course_theme_store').select('data').eq('store_key', 'main').maybeSingle(),
+      // 行事曆「講師安排」（代課老師、原講師）
+      supabaseClient.from('daily_work_checklists').select('scope_key,note').eq('roc_year', currentYear).eq('scope_type', 'course_teacher')
     ]);
+    const subOrig = {};   // 課程id -> 原講師（只在不顯示代課老師時使用）
+    if (hideSub) (tf.data || []).forEach(r => {
+      try { const f = JSON.parse(r.note || '{}') || {}; if (f.mode === 'sub' && String(f.orig || '').trim()) subOrig[String(r.scope_key)] = String(f.orig).trim(); } catch (e) {}
+    });
     if (cs.error) throw cs.error;
     const changes = {};
     (ch.data || []).forEach(r => { try { changes[String(r.scope_key)] = JSON.parse(r.note || '{}'); } catch (e) {} });
@@ -785,7 +812,7 @@
         return;
       }
       careTotal++;
-      const v = { name: themeOfName(c.course_name), inst: String(c.instructor_name || '').trim(), time: String(c.time_slot || '').trim() };
+      const v = { name: themeOfName(c.course_name), inst: subOrig[String(c.id)] || String(c.instructor_name || '').trim(), time: String(c.time_slot || '').trim() };
       const key = v.name + '|' + v.inst + '|' + v.time;
       const list = days[d] = days[d] || [];
       let hit = list.find(x => x.key === key);
