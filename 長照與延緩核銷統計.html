@@ -426,8 +426,9 @@
       state.activeStageId = computedList[computedList.length - 1].id;
     }
 
+    // 已核銷（鎖定）的階段在下拉選單中變灰、不能選；要查看請點下方總覽那一列
     sel.innerHTML = computedList.map(st =>
-      `<option value="${escapeAttr(st.id)}" ${String(st.id) === String(state.activeStageId) ? 'selected' : ''}>第${st.order}次：${escapeHtml(st.periodTitle || '核銷階段')}${st.locked ? '（已核銷）' : ''}</option>`
+      `<option value="${escapeAttr(st.id)}" ${String(st.id) === String(state.activeStageId) ? 'selected' : ''} ${st.locked ? 'disabled style="color:#94a3b8;"' : ''}>第${st.order}次：${escapeHtml(st.periodTitle || '核銷階段')}${st.locked ? '（已核銷・鎖定）' : ''}</option>`
     ).join('');
   }
 
@@ -897,9 +898,19 @@
     }
   }
 
+  // 開啟頁面或換年度時，若目前選到的是已核銷階段，改選第一個尚未核銷的階段
+  function pickFirstUnlockedStage(yr) {
+    const state = ensureYearFundingData(yr);
+    const cur = state.stages.find(s => String(s.id) === String(state.activeStageId));
+    if (cur && !cur.locked) return;
+    const next = [...state.stages].sort((a, b) => (Number(a.order) - Number(b.order))).find(s => !s.locked);
+    if (next) state.activeStageId = next.id;
+  }
+
   async function onYearChange() {
     const yr = getYear();
     await loadFundingFromDatabase(yr);
+    pickFirstUnlockedStage(yr);
     renderQuarterTables();
   }
 
@@ -926,6 +937,7 @@
     ensureYearFundingData(yr);
     renderQuarterTables();
     await loadFundingFromDatabase(yr);
+    pickFirstUnlockedStage(yr);
     renderQuarterTables();
   })();
 </script>
