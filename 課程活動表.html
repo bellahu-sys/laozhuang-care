@@ -227,11 +227,11 @@
       </label>
       <span id="dbStatus"></span>
       <div style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-blue btn-sm" onclick="importFromCalendar()" title="依行事曆本月實際排的關懷課（長照核銷），帶入分類、主題、講師、核銷時間；帶入後仍可手動修改，按「儲存至資料庫」才會存">從行事曆帶入</button>
+        <button type="button" class="btn btn-blue btn-sm" onclick="importFromCalendar()" title="依行事曆本月實際排的關懷課（長照核銷），帶入分類、主題、講師、核銷時間；帶入後仍可手動修改，會自動存到雲端">從行事曆帶入</button>
         <button type="button" class="btn btn-indigo btn-sm" onclick="addActivityRow()">＋ 新增時段列</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="resetDefaultTemplate()">套用預設</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="loadFromDatabase()">重新載入</button>
-        <button type="button" class="btn btn-primary btn-sm" onclick="saveToDatabase()">儲存至資料庫</button>
+        <span id="printBtnSlot"></span>
         <button type="button" class="btn btn-blue btn-sm" onclick="window.print()">直接列印</button>
       </div>
     </div>
@@ -242,7 +242,7 @@
       <div class="sheet-title-banner" id="sheetTitleBanner">115年10月老庄社區關懷據點課程活動表</div>
 
       <div class="table-wrap">
-        <table class="act-table" data-print="course-activity-sheet" data-print-title="課程活動表">
+        <table class="act-table">
           <thead>
             <tr>
               <th style="width:13%;">時間</th>
@@ -280,6 +280,23 @@
   let currentMonth = 10;
   let sheetRows = [];
   let courseNotes = '';
+  let loadOk = false;      // 讀取成功才允許自動存檔，避免讀取失敗時用預設值蓋掉雲端資料
+  let saveTimer = null;
+
+  // 任何修改後 1 秒自動存到雲端（不用再按儲存）
+  function scheduleSave() {
+    if (!loadOk) return;
+    clearTimeout(saveTimer);
+    setStatus('有修改，準備自動存檔…');
+    saveTimer = setTimeout(() => { saveTimer = null; saveToDatabase(true); }, 1000);
+  }
+  async function flushSave() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    await saveToDatabase(true);
+  }
+  window.addEventListener('beforeunload', () => { if (saveTimer) saveToDatabase(true); });
 
   const DEFAULT_COURSE_NOTES = [
     '肌力課程：課程內容主要是帶領長輩運動，增加肌力訓練。',
@@ -436,6 +453,7 @@
     currentYear = parseInt(document.getElementById('yearSelect').value, 10) || 115;
     currentMonth = parseInt(document.getElementById('monthSelect').value, 10) || 10;
     updateBannerTitle();
+    loadOk = false;
     setStatus('正在從資料庫讀取課程活動表...');
 
     if (!supabaseClient) {
@@ -479,8 +497,9 @@
       } else {
         sheetRows = createDefaultRows();
         courseNotes = DEFAULT_COURSE_NOTES;
-        setStatus(`${currentYear}年${currentMonth}月 尚未存檔，已載入預設版面`);
+        setStatus(`${currentYear}年${currentMonth}月 尚未存檔，已載入預設版面（修改後會自動存到雲端）`);
       }
+      loadOk = true;
       renderTable();
       renderNotesTextarea();
       checkCalendarDiff();
@@ -494,6 +513,7 @@
   }
 
   async function onYearMonthChange() {
+    await flushSave();
     await loadFromDatabase();
   }
 
@@ -505,6 +525,7 @@
       cols: { mon: '', tue: '', wed: '', thu: '', fri: '' }
     });
     renderTable();
+    scheduleSave();
   }
 
   function appendCourseNoteLine() {
@@ -514,12 +535,14 @@
     const line = `${cName.trim()}：${cDesc.trim()}`;
     courseNotes = courseNotes ? `${courseNotes.replace(/\s+$/, '')}\n${line}` : line;
     renderNotesTextarea();
+    scheduleSave();
     const notesEl = document.getElementById('courseNotesTextarea');
     if (notesEl) notesEl.focus();
   }
 
   function onCourseNotesChange(val) {
     courseNotes = val;
+    scheduleSave();
   }
 
   function resetDefaultTemplate() {
@@ -528,17 +551,19 @@
     courseNotes = DEFAULT_COURSE_NOTES;
     renderTable();
     renderNotesTextarea();
-    setStatus('已恢復預設課表版面與課程說明，請按「儲存至資料庫」寫入雲端');
+    scheduleSave();
   }
 
   function onTimeChange(rowId, val) {
     const r = sheetRows.find(x => x.id === rowId);
     if (r) r.time_label = val;
+    scheduleSave();
   }
 
   function onMergedTextChange(rowId, val) {
     const r = sheetRows.find(x => x.id === rowId);
     if (r) r.merged_text = val;
+    scheduleSave();
   }
 
   function onColTextChange(rowId, colKey, val) {
@@ -547,14 +572,15 @@
       if (!r.cols) r.cols = { mon: '', tue: '', wed: '', thu: '', fri: '' };
       r.cols[colKey] = val;
     }
+    scheduleSave();
   }
 
-  async function saveToDatabase() {
+  async function saveToDatabase(silent = false) {
     if (!supabaseClient) {
-      alert('尚未連線至 Supabase 資料庫，請確認 config.js 設定。');
+      if (!silent) alert('尚未連線至 Supabase 資料庫，請確認 config.js 設定。');
       return;
     }
-    setStatus('正在儲存課程活動表與課程說明至資料庫...');
+    setStatus('正在存到雲端…');
     try {
       const payloadData = {
         rows: sheetRows,
@@ -570,15 +596,15 @@
         }, { onConflict: 'roc_year,month' });
 
       if (error) {
-        setStatus('儲存失敗：' + error.message, true);
-        alert('儲存至資料庫失敗：' + error.message);
+        setStatus('自動存檔失敗：' + error.message, true);
+        if (!silent) alert('儲存至資料庫失敗：' + error.message);
         return;
       }
-      setStatus(`已將 ${currentYear}年${currentMonth}月 課程活動表與課程說明儲存至資料庫`);
-      alert(`已將 ${currentYear}年${currentMonth}月 課程活動表與課程說明儲存至資料庫！`);
+      const n = new Date();
+      setStatus(`已自動存到雲端（${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}:${String(n.getSeconds()).padStart(2, '0')}）`);
     } catch (e) {
-      setStatus('儲存發生錯誤：' + e.message, true);
-      alert('儲存發生錯誤：' + e.message);
+      setStatus('自動存檔發生錯誤：' + e.message, true);
+      if (!silent) alert('儲存發生錯誤：' + e.message);
     }
   }
 
@@ -596,7 +622,7 @@
   function onPrintTimeToggle(checked) {
     sheetRows.forEach(r => { if (isTimeRow(r)) r.print_hide = !checked; });
     renderTable();
-    setStatus('已變更列印設定，記得按「儲存至資料庫」保存');
+    scheduleSave();
   }
 
   // 列印用的列：拿掉不印的列；被拿掉的列若帶著時段文字，改由同時段下一個要印的列帶
@@ -911,7 +937,7 @@
       lines.push(`${DAY_TXT[d]}：` + list.map(v => `${v.name}／${instLabel(v.inst)}／${v.time}${list.length > 1 ? '（' + v.dates.map(md).join('、') + '）' : ''}`).join('　＋　'));
     }
     lines.push('', '課程說明會改成（大綱取自課程主題管理）：', ...res.descLines.map(l => l.length > 60 ? l.slice(0, 60) + '…' : l), ...res.notes);
-    if (!confirm(`依行事曆 ${currentYear} 年 ${currentMonth} 月實際排的關懷課，更新上午的分類、主題、講師、核銷時間：\n\n${lines.join('\n')}\n\n原本的課程說明會被取代。帶入後仍可手動修改，按「儲存至資料庫」才會存。要帶入嗎？`)) { setStatus(''); return; }
+    if (!confirm(`依行事曆 ${currentYear} 年 ${currentMonth} 月實際排的關懷課，更新上午的分類、主題、講師、核銷時間：\n\n${lines.join('\n')}\n\n原本的課程說明會被取代。帶入後會自動存到雲端，仍可再手動修改。要帶入嗎？`)) { setStatus(''); return; }
 
     for (let d = 1; d <= 5; d++) {
       const c = res.cells[d];
@@ -926,9 +952,60 @@
     courseNotes = res.fullNotes || stripAutoNotes(courseNotes);
     renderTable();
     renderNotesTextarea();
-    setStatus(`已依行事曆帶入 ${currentMonth} 月課表，確認無誤後請按「儲存至資料庫」`);
+    scheduleSave();
     checkCalendarDiff();
   }
+
+  // ===== 套印（Word 範本）：變數對應 範本/課程活動表_套印範本.docx =====
+  // {{標題}}；表格每一列（不含上課時間列）依序為第1列、第2列…：
+  // {{第N列時段}}、{{第N列內容}}（整列合併）、{{第N列週一}}～{{第N列週五}}；
+  // 課程說明每一項拆成 {{說明N標題}}、{{說明N內容}}（最多 5 項，第 5 項之後併入第 5 項內容）
+  const PRINT_DAYS = [['mon', '週一'], ['tue', '週二'], ['wed', '週三'], ['thu', '週四'], ['fri', '週五']];
+  function buildPrintRecord() {
+    const rec = { 標題: `${currentYear}年${currentMonth}月老庄社區關懷據點課程活動表`, 年度: currentYear, 月份: currentMonth };
+    let n = 0, groupLabel = '', groupShown = false;
+    sheetRows.forEach(r => {
+      const t = String(r.time_label || '').trim();
+      if (t) { groupLabel = t; groupShown = false; }
+      if (isTimeRow(r)) return;
+      n++;
+      rec[`第${n}列時段`] = groupShown ? '' : groupLabel;
+      groupShown = true;
+      const merged = String(r.merged_text || '').trim();
+      rec[`第${n}列內容`] = merged;
+      PRINT_DAYS.forEach(([k, lbl]) => { rec[`第${n}列${lbl}`] = String((r.cols && r.cols[k]) || '').trim() || merged; });
+    });
+    const notes = String(courseNotes || '').split(/\n/).map(x => x.trim()).filter(Boolean);
+    for (let i = 0; i < 5; i++) {
+      const line = notes[i] || '';
+      const m = line.match(/^([^：:]{1,20})[：:]\s*(.*)$/);
+      rec[`說明${i + 1}標題`] = m ? `${m[1]}：` : '';
+      rec[`說明${i + 1}內容`] = m ? m[2] : line;
+    }
+    if (notes.length > 5) rec['說明5內容'] = [rec['說明5內容'], ...notes.slice(5)].join('\n');
+    return rec;
+  }
+  window.addEventListener('DOMContentLoaded', function () {
+    if (!window.LZ_PRINT) return;
+    const fields = [{ col: '標題', label: '標題' }, { col: '年度', label: '年度' }, { col: '月份', label: '月份' }];
+    for (let n = 1; n <= 9; n++) {
+      fields.push({ col: `第${n}列時段`, label: `第${n}列時段` }, { col: `第${n}列內容`, label: `第${n}列內容（整列）` });
+      PRINT_DAYS.forEach(([, lbl]) => fields.push({ col: `第${n}列${lbl}`, label: `第${n}列${lbl}` }));
+    }
+    for (let i = 1; i <= 5; i++) fields.push({ col: `說明${i}標題`, label: `說明${i}標題` }, { col: `說明${i}內容`, label: `說明${i}內容` });
+    LZ_PRINT.table({
+      key: 'course-activity-sheet',
+      title: '課程活動表',
+      mount: '#printBtnSlot',
+      fields: [],
+      recordFields: fields,
+      getRows: () => [],
+      getRecord: buildPrintRecord,
+      sampleUrl: '範本/課程活動表_套印範本.docx',
+      sampleName: '課程活動表_套印範本.docx',
+      hideFieldsHelper: true
+    });
+  });
 
   (async function init() {
     const now = new Date();

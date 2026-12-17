@@ -1824,15 +1824,36 @@
       menu.appendChild(h('div', 'lzp-menu-item', '<span style="font-size:.84rem;color:#64748b;">這頁還沒設定範本，點下方即可上傳 Word／Excel。</span>'));
     }
 
+    // 頁面有提供「已放好變數的範本」時，可先下載，改好版面再上傳
+    if (d.sampleUrl) {
+      const bSample = h('button', 'lzp-menu-act', '⬇️ 下載範本（已放好變數）');
+      bSample.type = 'button';
+      bSample.title = '下載已放好變數的 Word 範本，可直接上傳使用，或先在 Word 調整版面再上傳';
+      bSample.onclick = async () => {
+        closeMenus();
+        try {
+          const res = await fetch(encodeURI(d.sampleUrl), { cache: 'no-cache' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const bytes = new Uint8Array(await res.arrayBuffer());
+          downloadBlob(bytes, d.sampleName || d.sampleUrl.split('/').pop(), mimeOf(detectType(d.sampleUrl) || 'docx'));
+        } catch (e) {
+          toast('下載範本失敗：' + (e.message || e), true);
+        }
+      };
+      menu.appendChild(bSample);
+    }
+
     const bAdd = h('button', 'lzp-menu-act', '➕ 上傳 Word／Excel 新增套印範本');
     bAdd.type = 'button';
     bAdd.onclick = () => { closeMenus(); pickFile(key, null); };
     menu.appendChild(bAdd);
 
-    const bHelper = h('button', 'lzp-menu-act', '🏷️ 查看本頁欄位變數（一鍵複製貼進文件）');
-    bHelper.type = 'button';
-    bHelper.onclick = () => { closeMenus(); openFieldsHelper(key); };
-    menu.appendChild(bHelper);
+    if (!d.hideFieldsHelper) {
+      const bHelper = h('button', 'lzp-menu-act', '🏷️ 查看本頁欄位變數（一鍵複製貼進文件）');
+      bHelper.type = 'button';
+      bHelper.onclick = () => { closeMenus(); openFieldsHelper(key); };
+      menu.appendChild(bHelper);
+    }
   }
 
   function pickFile(key, replaceTpl) {
