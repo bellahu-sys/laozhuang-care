@@ -469,8 +469,36 @@
     saveFundingLocalCache();
   }
 
+  // 依期別名稱推算當次金額：長照季（X-Y月）帶核定業務費 ÷ 4；延緩期別帶前一期延緩金額。都不超過該列之前的剩餘額度。
+  function suggestAmountsForStage(state, stage) {
+    const title = String(stage.periodTitle || '');
+    const sorted = [...state.stages].sort((a, b) => (Number(a.order) - Number(b.order)));
+    const before = sorted.slice(0, sorted.indexOf(stage));
+    const usedBiz = before.reduce((t, s) => t + (Number(s.curBiz) || 0), 0);
+    const usedDelay = before.reduce((t, s) => t + (Number(s.curDelay) || 0), 0);
+    const budgetBiz = Number(state.budgetBiz) || 0;
+    const budgetDelay = Number(state.budgetDelay) || 0;
+    if (title.indexOf('延緩') >= 0) {
+      const prev = [...before].reverse().find(s => (Number(s.curDelay) || 0) > 0);
+      const per = prev ? Number(prev.curDelay) : 0;
+      return { curBiz: 0, curDelay: Math.max(0, Math.min(per, budgetDelay - usedDelay)) };
+    }
+    if (/(\d{1,2})\s*[-~～–]\s*(\d{1,2})\s*月/.test(title)) {
+      return { curBiz: Math.max(0, Math.min(Math.round(budgetBiz / 4), budgetBiz - usedBiz)), curDelay: 0 };
+    }
+    return null;
+  }
+
   async function onStageFieldChange(stageId, field, rawVal, shouldReRender = true) {
     updateStageStateOnly(stageId, field, rawVal);
+    if (field === 'periodTitle') {
+      const state = ensureYearFundingData(getYear());
+      const target = state.stages.find(s => String(s.id) === String(stageId));
+      if (target && !(Number(target.curBiz) || 0) && !(Number(target.curDelay) || 0)) {
+        const sug = suggestAmountsForStage(state, target);
+        if (sug) { target.curBiz = sug.curBiz; target.curDelay = sug.curDelay; saveFundingLocalCache(); }
+      }
+    }
     if (shouldReRender) renderQuarterTables();
     await saveFundingToDatabase(true);
   }
@@ -529,6 +557,10 @@
       curDelay
     };
     state.stages.push(newStage);
+    if (kind === 'delay') {
+      const sug = suggestAmountsForStage(state, newStage);
+      if (sug) newStage.curDelay = sug.curDelay;
+    }
     state.activeStageId = newStage.id;
     saveFundingLocalCache();
     renderQuarterTables();
