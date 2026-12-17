@@ -3034,11 +3034,12 @@
         .eq('course_date', targetIsoDate)
         .eq('plan_type', '關懷');
     }
+    const newName = renumberNameForDate(srcCourse, targetIsoDate);
     const { error } = await csInsert([{
       course_date: targetIsoDate,
       plan_type: srcCourse.plan_type,
       plan_name: srcCourse.plan_name || null,
-      course_name: srcCourse.course_name,
+      course_name: newName,
       time_slot: srcCourse.time_slot || null,
       actual_time_slot: srcCourse.actual_time_slot || null,
       instructor_name: (opts && opts.blankInstructor) ? null : (srcCourse.instructor_name || null)
@@ -3049,7 +3050,30 @@
       return;
     }
     await loadYearCourses();
-    setStatus(`已將「${srcCourse.course_name.replace('｜', ' ')}」複製到 ${targetIsoDate}！`);
+    setStatus(`已將「${srcCourse.course_name.replace('｜', ' ')}」複製到 ${targetIsoDate}！` +
+      (newName !== srcCourse.course_name ? `堂次已自動改為「${newName.replace('｜', ' ')}」` : ''));
+  }
+
+  // 複製有堂次的課（名稱結尾「-數字」）到別天時，依同系列前一堂自動換堂次
+  // 例：12/14「音樂趣味肌力訓練2--11」貼到 12/7，前一堂 11/30 是 --9，就改成 --10
+  function renumberNameForDate(src, targetIsoDate) {
+    try {
+      if (!src || src.plan_type === '提醒') return src.course_name;
+      const p = parseCourseNameParts(src.course_name);
+      const inTopic = /-\d+$/.test(p.topic || '');
+      const inCat = !inTopic && /-\d+$/.test(p.category || '');
+      if (!inTopic && !inCat) return src.course_name;
+      const numOf = x => { const q = parseCourseNameParts(x.course_name); const m = String((inTopic ? q.topic : q.category) || '').match(/-(\d+)$/); return m ? parseInt(m[1], 10) : NaN; };
+      const family = (src.id ? [src].concat(seriesSiblings(src, 'all')) : [src]).filter(x => !isNaN(numOf(x)) && x.course_date !== targetIsoDate);
+      const before = family.filter(x => x.course_date < targetIsoDate).sort((a, b) => a.course_date.localeCompare(b.course_date));
+      const after = family.filter(x => x.course_date > targetIsoDate).sort((a, b) => a.course_date.localeCompare(b.course_date));
+      let n;
+      if (before.length) n = numOf(before[before.length - 1]) + 1;
+      else if (after.length) n = Math.max(1, numOf(after[0]) - 1);
+      else return src.course_name;
+      if (inTopic) return formatFullCourseName(p.category, String(p.topic).replace(/-\d+$/, '-' + n));
+      return formatFullCourseName(String(p.category).replace(/-\d+$/, '-' + n), p.topic);
+    } catch (e) { return src.course_name; }
   }
 
   async function onYearChange() {
