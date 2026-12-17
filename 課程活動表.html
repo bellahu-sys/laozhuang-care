@@ -638,10 +638,21 @@
     scheduleSave();
     importFromCalendar();   // 依新設定重新帶入（會先跳出確認）；按取消則保留原內容，上方會提示和行事曆不一致
   }
-  function onPrintTimeToggle(checked) {
+  async function onPrintTimeToggle(checked) {
     sheetRows.forEach(r => { if (isTimeRow(r)) r.print_hide = !checked; });
     renderTable();
+    // 課程說明裡的「※ 課程異動」自動說明跟著切換：有勾才寫時間（手寫的說明不動）
+    if (supabaseClient) {
+      try {
+        const res = await buildFromCalendar();
+        if (res.total) {
+          courseNotes = [stripAutoNotes(courseNotes), ...res.notes].filter(Boolean).join('\n');
+          renderNotesTextarea();
+        }
+      } catch (e) {}
+    }
     scheduleSave();
+    checkCalendarDiff();
   }
 
   // 列印用的列：拿掉不印的列；被拿掉的列若帶著時段文字，改由同時段下一個要印的列帶
@@ -863,12 +874,24 @@
     }
 
     // 自動說明：課表異動、停課
+    // 「列印含上課時間」沒勾時，課程異動說明不寫時間（只差在時間的日子併在一起）
+    const showTime = !sheetRows.some(r => isTimeRow(r) && r.print_hide);
     const notes = [];
     for (let d = 1; d <= 5; d++) {
-      const list = days[d];
+      let list = days[d];
       if (!list || list.length < 2) continue;
+      if (!showTime) {
+        const merged = [];
+        list.forEach(v => {
+          const hit = merged.find(x => x.name === v.name && x.inst === v.inst);
+          if (hit) hit.dates = [...new Set(hit.dates.concat(v.dates))].sort();
+          else merged.push({ name: v.name, inst: v.inst, time: '', dates: [...v.dates] });
+        });
+        if (merged.length < 2) continue;
+        list = merged;
+      }
       notes.push(`${AUTO_NOTE_MARK} ${currentMonth}月${DAY_TXT[d]}課程異動：` +
-        list.map(v => `${v.dates.map(md).join('、')} 由${instLabel(v.inst)}授課「${v.name}」${v.time ? '（' + v.time + '）' : ''}`).join('；') + '。');
+        list.map(v => `${v.dates.map(md).join('、')} 由${instLabel(v.inst)}授課「${v.name}」${showTime && v.time ? '（' + v.time + '）' : ''}`).join('；') + '。');
     }
     for (let d = 1; d <= 5; d++) {
       const oth = (others[d] || []).filter(o => !(days[d] || []).some(v => v.dates.includes(o.date)));
