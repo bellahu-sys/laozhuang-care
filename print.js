@@ -1583,7 +1583,6 @@
   body.lzp-docx-printing #lzp-docx-print{position:static!important;left:auto!important}
   body.lzp-docx-printing #lzp-docx-print section.lzpdoc{page-break-after:always;break-after:page;min-height:0!important;overflow:hidden}
   body.lzp-docx-printing #lzp-docx-print section.lzpdoc:last-of-type{page-break-after:auto;break-after:auto}
-  @page{margin:0}
 }
 .lzp-wrap{display:inline-block;position:relative;margin:2px 0;vertical-align:middle}
 .lzp-btn{display:inline-flex;align-items:center;gap:5px;border:1.5px solid #0284c7;background:#fff;color:#0369a1;border-radius:7px;padding:7px 13px;font-size:.9rem;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;transition:all .15s}
@@ -2146,7 +2145,9 @@
         const out = await fillTemplate(tpl.file_base64, tpl.file_type, data);
         const n = new Date();
         const stamp = `${n.getFullYear() - 1911}${String(n.getMonth() + 1).padStart(2, '0')}${String(n.getDate()).padStart(2, '0')}`;
-        downloadBlob(out, `${safeName(tplDisplayTitle(tpl))}_${stamp}.${tpl.file_type}`, mimeOf(tpl.file_type));
+        const fname = `${safeName(tplDisplayTitle(tpl))}_${stamp}.${tpl.file_type}`;
+        if (tpl.file_type === 'docx') { showOutputChoice(out, fname, tpl); return; }
+        downloadBlob(out, fname, mimeOf(tpl.file_type));
         toast(`✅ 已套印並下載「${tplDisplayTitle(tpl)}」`);
       } catch (e) {
         console.error(e);
@@ -2157,6 +2158,45 @@
 
     // 資料分頁單筆／批次模式：彈出勾選視窗（支援直接印目前這筆、勾選多筆合併 1 份 Word 一人一頁）
     showRecordsRunModal(d, tpl, data);
+  }
+
+  // Word 套印完成後讓使用者選：照 Word 版面直接列印／下載 Word／另存 PDF
+  function showOutputChoice(bytes, fname, tpl) {
+    const mask = h('div', 'lzp-mask');
+    const modal = h('div', 'lzp-modal');
+    modal.style.maxWidth = '460px';
+    mask.appendChild(modal);
+    const btnCss = 'display:block;width:100%;margin:8px 0;padding:11px 14px;font-size:1rem;font-weight:700;border-radius:8px;cursor:pointer;font-family:inherit;';
+    modal.innerHTML = `
+      <h3><span>✅ 已套印好：${esc(tplDisplayTitle(tpl))}</span><button type="button" data-x="close" style="border:none;background:#e2e8f0;padding:4px 10px;border-radius:6px;cursor:pointer;font-weight:700;">✕</button></h3>
+      <div class="lzp-body">
+        <button type="button" data-out="print" style="${btnCss}border:none;background:#0284c7;color:#fff;">🖨️ 直接列印（照 Word 版面）</button>
+        <button type="button" data-out="docx" style="${btnCss}border:1.5px solid #0284c7;background:#fff;color:#0369a1;">⬇️ 下載 Word 檔</button>
+        <button type="button" data-out="pdf" style="${btnCss}border:1.5px solid #cbd5e1;background:#fff;color:#334155;">📄 另存 PDF</button>
+      </div>`;
+    document.body.appendChild(mask);
+    const close = () => mask.remove();
+    modal.querySelectorAll('[data-x=close]').forEach(b => b.onclick = close);
+    mask.addEventListener('mousedown', e => { if (e.target === mask) close(); });
+    const blob = new Blob([bytes], { type: mimeOf('docx') });
+    modal.querySelectorAll('[data-out]').forEach(b => {
+      b.onclick = async () => {
+        const mode = b.getAttribute('data-out');
+        close();
+        try {
+          if (mode === 'docx') {
+            downloadBlob(bytes, fname, mimeOf('docx'));
+            toast(`✅ 已下載「${fname}」`);
+          } else {
+            toast(mode === 'pdf' ? '正在產生 PDF…' : '正在準備列印…');
+            await printDocx(blob, { mode, filename: fname.replace(/\.docx$/i, '.pdf') });
+          }
+        } catch (e) {
+          console.error(e);
+          toast((mode === 'docx' ? '下載' : mode === 'pdf' ? '另存 PDF' : '列印') + '失敗：' + (e.message || e), true);
+        }
+      };
+    });
   }
 
   function showRecordsRunModal(d, tpl, data) {
@@ -2581,6 +2621,7 @@
     document.body.classList.add('lzp-docx-printing');
     const done = () => {
       document.body.classList.remove('lzp-docx-printing');
+      ps.textContent = '';   // 印完清掉，避免頁面「直接列印」也變成無邊界
       host.innerHTML = '';
       window.removeEventListener('afterprint', done);
     };
