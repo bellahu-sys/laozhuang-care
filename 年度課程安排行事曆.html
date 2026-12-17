@@ -477,6 +477,8 @@
     .chip-topic {
       font-weight: bold; color: #1e293b; margin-top: 2px;
     }
+    .chip-topic.chip-topic-empty { font-weight: normal; color: #94a3b8; font-size: 0.78rem; }
+    @media print { .chip-topic.chip-topic-empty { display: none; } }
     .course-chip.type-多元 { border-left-color: #2563eb; background: #eff6ff; }
     .course-chip.type-伯公 { border-left-color: #d97706; background: #fffbeb; }
     .course-chip.type-樂齡 { border-left-color: #7c3aed; background: #f5f3ff; }
@@ -876,8 +878,8 @@
           <input type="text" id="planNameInput" list="planNameDatalist" placeholder="選填，核銷文件上的子計畫名稱">
         </div>
         <div class="f-row">
-          <label class="f-lbl" for="coursePrefixInput">課程名稱</label>
-          <input type="text" id="coursePrefixInput" value="" placeholder="如：老幼同樂、多元1">
+          <label class="f-lbl" for="coursePrefixInput">課程分類</label>
+          <input type="text" id="coursePrefixInput" value="" placeholder="如：老幼同樂、多元1（核銷合併計算）">
         </div>
         <div class="f-row">
           <label class="f-lbl" for="courseTopicInput">課程主題</label>
@@ -1021,7 +1023,7 @@
               <label class="f-check" style="margin:0;"><input type="checkbox" id="flagCareFixedChk" onchange="onToggleFlagFixedCare(this.checked)"> 連「關懷常態活動」固定課也標示</label>
             </div>
             <div class="tool-row">
-              <div class="tool-label">課程名稱批次處理（填入原名稱；改名時再填新名稱）</div>
+              <div class="tool-label">課程分類批次處理（填入原分類；改名時再填新分類）</div>
               <input type="text" id="clearPrefixInput" placeholder="原名稱如：插花" style="width:125px; padding:6px 8px;">
               <input type="text" id="renameNewPrefixInput" placeholder="新名稱如：藝術插花" style="width:135px; padding:6px 8px;">
               <button type="button" class="btn btn-blue btn-sm" onclick="renameCoursePrefixKeepNum()">一鍵改名</button>
@@ -1525,7 +1527,7 @@
   }
   function saveCourseFav() {
     const f = readCourseForm();
-    if (!f.prefix) { alert('請先填寫課程名稱，再存為常用！'); return; }
+    if (!f.prefix) { alert('請先填寫課程分類，再存為常用！'); return; }
     const def = courseFavLabel(f);
     const name = prompt('常用課程的名稱（會顯示在選單上）：', def);
     if (name === null) return;
@@ -3371,8 +3373,8 @@
                  oncontextmenu="onChipContextMenu(event, ${c.id})"
                  title="${cancelled ? '已停課，不列入核銷與鐘點費。點擊或按右鍵可恢復上課' : swapped ? '調課的課程。點擊編輯，按右鍵可還原調課' : '點擊編輯；按右鍵可調課、停課；按住拖曳到其他日期可複製'}">
               ${cancelled ? '' : `<button type="button" class="chip-copy-btn no-print" onclick="copyCourseToClipboard(event, ${c.id})" title="複製此課程，再到想要的日期按右鍵貼上（也可直接按住卡片拖曳到目標日期）">複製</button>`}
-              <div>${closedHere && !cancelled ? `<span class="chip-closed-badge" title="${escapeHtml(OfficeCal.closedReason(isoDate))}">撞假日</span>` : ''}${cancelled ? '<span class="chip-cancel-badge">停課</span>' : ''}${swapped ? '<span class="chip-swap-badge">調</span>' : ''}<span class="chip-plan-badge">${escapeHtml(showPlan)}</span><span class="chip-title">${escapeHtml(nameParts.category)}</span></div>
-              ${nameParts.topic ? `<div class="chip-topic">${escapeHtml(nameParts.topic)}</div>` : ''}
+              <div>${closedHere && !cancelled ? `<span class="chip-closed-badge" title="${escapeHtml(OfficeCal.closedReason(isoDate))}">撞假日</span>` : ''}${cancelled ? '<span class="chip-cancel-badge">停課</span>' : ''}${swapped ? '<span class="chip-swap-badge">調</span>' : ''}<span class="chip-plan-badge">${escapeHtml(showPlan)}</span><span class="chip-title" title="課程分類">${escapeHtml(nameParts.category)}</span></div>
+              ${nameParts.topic ? `<div class="chip-topic" title="課程主題">${escapeHtml(nameParts.topic)}</div>` : `<div class="chip-topic chip-topic-empty" title="課程主題未填，點卡片可填寫">主題未填</div>`}
               ${c.plan_name ? `<div class="chip-plan-name" title="子計畫：${escapeHtml(c.plan_name)}">${escapeHtml(c.plan_name)}</div>` : ''}
               ${c.time_slot ? `<div class="chip-reimburse-time">${escapeHtml(c.time_slot)}</div>` : ''}
               ${c.actual_time_slot ? `<div class="chip-actual-time">實際：${escapeHtml(c.actual_time_slot)}</div>` : ''}
@@ -3686,7 +3688,7 @@
             <div class="sum-item-btns">
               <button type="button" class="btn-copy-sm primary-copy" onclick="copyGroupDates(${g.globalIdx}, 'short')">複製日期</button>
               <button type="button" class="btn-copy-sm" onclick="copyGroupDates(${g.globalIdx}, 'roc')" title="複製為 115年01月06日 換行格式">民國日期</button>
-              <button type="button" class="btn-copy-sm" onclick="copyGroupDates(${g.globalIdx}, 'full')" title="複製計畫＋課程名稱＋日期">含標題</button>
+              <button type="button" class="btn-copy-sm" onclick="copyGroupDates(${g.globalIdx}, 'full')" title="複製計畫＋課程分類＋日期">含標題</button>
             </div>
           </div>`;
       }).join('');
@@ -4478,9 +4480,9 @@
   async function renameCoursePrefixKeepNum() {
     const oldPrefix = document.getElementById('clearPrefixInput').value.trim();
     const newPrefix = document.getElementById('renameNewPrefixInput').value.trim();
-    if (!oldPrefix) { alert('請先在左側輸入框填寫原本的課程名稱（例如：插花）！'); return; }
-    if (!newPrefix) { alert('請在旁輸入新的課程名稱（例如：藝術插花）！'); return; }
-    if (oldPrefix === newPrefix) { alert('新舊課程名稱相同，無需修改！'); return; }
+    if (!oldPrefix) { alert('請先在左側輸入框填寫原本的課程分類（例如：插花）！'); return; }
+    if (!newPrefix) { alert('請在旁輸入新的課程分類（例如：藝術插花）！'); return; }
+    if (oldPrefix === newPrefix) { alert('新舊課程分類相同，無需修改！'); return; }
 
     const adYear = currentRocYear + 1911;
     const targets = yearCourses.filter(c => {
@@ -4524,12 +4526,12 @@
 
     document.getElementById('renameNewPrefixInput').value = '';
     await loadYearCourses();
-    setStatus(`已將 ${targets.length} 堂課程名稱改為「${newPrefix}」（已保留堂數編號）！`);
+    setStatus(`已將 ${targets.length} 堂課程分類改為「${newPrefix}」（已保留堂數編號）！`);
   }
 
   async function clearByPrefix() {
     const prefix = document.getElementById('clearPrefixInput').value.trim();
-    if (!prefix) { alert('請先在左側輸入框填寫要清除的課程名稱前綴（例如：多元1 或 插花）！'); return; }
+    if (!prefix) { alert('請先在左側輸入框填寫要清除的課程分類（例如：多元1 或 插花）！'); return; }
     if (!confirm(`確定要清除 ${currentRocYear} 年度所有名稱開頭為「${prefix}」的課程嗎？`)) return;
 
     const adYear = currentRocYear + 1911;
