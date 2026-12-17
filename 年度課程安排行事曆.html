@@ -4068,9 +4068,17 @@
   // =========================================================================
   let seriesCourse = null;
   function seriesBaseOf(c) { return parseCourseNameParts(c.course_name).category.replace(/-\d+$/, ''); }
+  // 同系列的判斷鑰匙：課程分類去掉堂次；主題若也帶堂次（如「銀髮太極養生操1--1」）也算一把鑰匙
+  // （延緩常把有堂次的名稱放在主題、分類改成「肌力訓練」這種共用名稱）
+  function seriesKeysOf(c) {
+    const p = parseCourseNameParts(c.course_name);
+    const keys = [p.category.replace(/-\d+$/, '')];
+    if (/-\d+$/.test(p.topic)) keys.push(p.topic.replace(/-\d+$/, ''));
+    return keys.filter(Boolean);
+  }
   function seriesSiblings(c, scope) {
-    const base = seriesBaseOf(c);
-    return yearCourses.filter(x => x.id !== c.id && x.plan_type === c.plan_type && !isCancelled(x) && seriesBaseOf(x) === base &&
+    const mine = seriesKeysOf(c);
+    return yearCourses.filter(x => x.id !== c.id && x.plan_type === c.plan_type && !isCancelled(x) && seriesKeysOf(x).some(k => mine.includes(k)) &&
       (scope !== 'after' || x.course_date > c.course_date || (x.course_date === c.course_date && x.id > c.id)));
   }
   function setupSeriesBox(c) {
@@ -4078,7 +4086,7 @@
     seriesCourse = c;
     document.getElementById('modalSeriesChk').checked = false;
     if (!c || !seriesSiblings(c, 'all').length) { grp.style.display = 'none'; return; }
-    document.getElementById('modalSeriesLabel').textContent = `同系列其他堂一起修改（${c.plan_type}「${seriesBaseOf(c)}」）`;
+    document.getElementById('modalSeriesLabel').textContent = `同系列其他堂一起修改（${c.plan_type}「${seriesKeysOf(c).join('／')}」）`;
     document.getElementById('modalSeriesScope').value = seriesSiblings(c, 'after').length ? 'after' : 'all';
     updateSeriesHint();
     grp.style.display = 'block';
@@ -4098,11 +4106,14 @@
     const topicChanged = origParts.topic !== newTopic;
     const catChanged = origParts.category !== newCat;
     const teacherChanged = !!teacherNew && JSON.stringify(normTeacher(teacherOld)) !== JSON.stringify(normTeacher(teacherNew));
-    if (!Object.keys(changed).length && !topicChanged && !catChanged && !teacherChanged) return '這次沒有修改可套用到同系列的欄位，只儲存了這一堂';
     const targets = seriesSiblings(orig, document.getElementById('modalSeriesScope').value);
-    // 堂次：課程分類最後的「-數字」。這一堂是第幾堂，用來把分類／主題裡的堂次換成各堂自己的堂次
+    // 堂次：課程分類（沒有就看主題）最後的「-數字」，用來把分類／主題裡的堂次換成各堂自己的堂次
     const numOf = cat => { const m = String(cat || '').match(/-(\d+)$/); return m ? m[1] : ''; };
-    const origNum = numOf(origParts.category);
+    const numOfParts = p => numOf(p.category) || numOf(p.topic);
+    const origNum = numOfParts(origParts);
+    // 名稱帶堂次的系列：其他堂的分類／主題名稱跟這堂不一致時也一起對齊（修正之前只改到一堂的情況）
+    const newNumbered = !!origNum && (numOf(newCat) === origNum || numOf(newTopic) === origNum);
+    if (!Object.keys(changed).length && !topicChanged && !catChanged && !teacherChanged && !newNumbered) return '這次沒有修改可套用到同系列的欄位，只儲存了這一堂';
     const withNum = (text, n) => {
       if (!origNum || !n) return text;
       const re = new RegExp('-' + origNum + '$');
@@ -4111,12 +4122,13 @@
     let ok = 0, fail = 0;
     for (const s of targets) {
       const p = Object.assign({}, changed);
-      if (topicChanged || catChanged) {
+      if (topicChanged || catChanged || newNumbered) {
         const sp = parseCourseNameParts(s.course_name);
-        const n = numOf(sp.category);
-        const cat = catChanged ? withNum(newCat, n) : sp.category;
-        const top = topicChanged ? withNum(newTopic, n) : sp.topic;
-        p.course_name = formatFullCourseName(cat, top);
+        const n = numOfParts(sp);
+        const cat = (catChanged || newNumbered) ? withNum(newCat, n) : sp.category;
+        const top = (topicChanged || (newNumbered && numOf(newTopic) === origNum)) ? withNum(newTopic, n) : sp.topic;
+        const nm = formatFullCourseName(cat, top);
+        if (nm !== s.course_name) p.course_name = nm;
       }
       if (teacherChanged && teacherNew.mode === 'none') p.instructor_name = null;
       let err = null;
