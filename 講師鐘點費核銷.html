@@ -681,6 +681,7 @@
         (tfRows || []).forEach(x => { try { teacherFlags[String(x.scope_key)] = JSON.parse(x.note || '{}') || {}; } catch (e) {} });
       } catch (e) {}
       const teacherSkip = (id) => { const f = teacherFlags[String(id)]; return !!f && (f.mode === 'none' || f.reimburse === false); };
+      const teacherCredit = (r) => { const f = teacherFlags[String(r.id)]; if (f && f.mode === 'sub' && f.credit === 'orig' && String(f.orig || '').trim()) r.instructor_name = String(f.orig).trim(); }; // 代課那天算給原講師
       const masterNames = masterInstructors.map(m => m.name);
       const sets = {};
       const delaySets = {};
@@ -692,6 +693,7 @@
         const cName = String(r.course_name || '').trim();
         if (pType === '提醒' || pType === '停課') return; // 停課（颱風、請假）不列入核銷
         if (teacherSkip(r.id)) return; // 行事曆設定「不列入核銷」或照服員帶課
+        teacherCredit(r);
 
         const isDelayPlan = pType.includes('延緩') || cName.includes('延緩');
         const isLtcPlan = pType.includes('長照') && !isDelayPlan;
