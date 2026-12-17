@@ -524,6 +524,7 @@
         (tfRows || []).forEach(x => { try { teacherFlags[String(x.scope_key)] = JSON.parse(x.note || '{}') || {}; } catch (e) {} });
       } catch (e) {}
       const teacherSkip = (id) => { const f = teacherFlags[String(id)]; return !!f && (f.mode === 'none' || f.pay === false); };
+      const teacherCredit = (r) => { const f = teacherFlags[String(r.id)]; if (f && f.mode === 'sub' && f.credit === 'orig' && String(f.orig || '').trim()) r.instructor_name = String(f.orig).trim(); }; // 代課那天算給原講師
       const masterNames = masterInstructors.map(m => m.name);
       const sets = {};
       all.forEach(r => {
@@ -531,6 +532,7 @@
         const pType = String(r.plan_type || '').trim();
         if (pType === '提醒') return;
         if (teacherSkip(r.id)) return; // 行事曆設定「鐘點費不算入薪資」或照服員帶課
+        teacherCredit(r);
         const isLtcPlan = pType.includes('長照');
         const isCarePlan = pType === '關懷';
         if (!isLtcPlan && !isCarePlan) return;

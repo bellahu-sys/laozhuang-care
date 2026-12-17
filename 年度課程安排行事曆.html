@@ -736,6 +736,7 @@
     .teacher-row input[type=text] { width: 140px !important; display: inline-block; padding: 3px 6px !important; }
     .chip-sub-badge { display: inline-block; font-size: 0.68rem; font-weight: bold; padding: 0 4px; border-radius: 3px; background: #0f766e; color: #fff; margin-right: 3px; }
     .chip-noteacher { color: #0f766e !important; font-weight: bold; }
+    .chip-tcredit { display: inline-block; font-size: 0.66rem; font-weight: bold; padding: 0 4px; border-radius: 3px; background: #dbeafe; color: #1d4ed8; margin-left: 3px; }
     .chip-tflag { display: inline-block; font-size: 0.66rem; font-weight: bold; padding: 0 4px; border-radius: 3px; background: #fee2e2; color: #b91c1c; margin-left: 3px; }
     .series-box { margin-top: 10px; padding: 8px 10px; border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 6px; }
     .series-box .notify-check { color: #1d4ed8; }
@@ -1139,7 +1140,7 @@
     </div>
     <div class="form-group" id="modalInstructorGroup">
       <label>授課講師</label>
-      <input type="text" id="modalInstructor" list="instructorDatalist" placeholder="選填">
+      <input type="text" id="modalInstructor" list="instructorDatalist" placeholder="選填" oninput="updateTeacherCreditText()">
     </div>
     <div class="teacher-box" id="modalTeacherGroup" style="display:none;">
       <div class="teacher-modes">
@@ -1148,11 +1149,17 @@
         <label><input type="radio" name="modalTeacherMode" value="sub" onchange="onTeacherModeChange()"> 代課老師</label>
         <label><input type="radio" name="modalTeacherMode" value="none" onchange="onTeacherModeChange()"> 無講師（照服員帶課）</label>
       </div>
-      <div class="teacher-row" id="modalSubOrigRow" style="display:none;">原講師 <input type="text" id="modalSubOrig" list="instructorDatalist" placeholder="被代課的老師"></div>
+      <div class="teacher-row" id="modalSubOrigRow" style="display:none;">原講師 <input type="text" id="modalSubOrig" list="instructorDatalist" placeholder="被代課的老師" oninput="updateTeacherCreditText()"></div>
+      <div class="teacher-row" id="modalCreditRow" style="display:none;">
+        <span class="t-lbl">鐘點費與核銷算給</span>
+        <label><input type="radio" name="modalTeacherCredit" value="sub" onchange="updateTeacherCreditText()"> 代課老師</label>
+        <label><input type="radio" name="modalTeacherCredit" value="orig" onchange="updateTeacherCreditText()"> 原講師</label>
+      </div>
       <div class="teacher-row" id="modalPayRow">
         <label><input type="checkbox" id="modalPayChk" checked> 鐘點費算入薪資</label>
         <label><input type="checkbox" id="modalReimbChk" checked> 列入核銷</label>
       </div>
+      <div class="teacher-row" id="modalCreditWho" style="color:#1d4ed8; font-weight:bold;"></div>
     </div>
     <div class="modal-change-box" id="modalChangeBox" style="display:none;"></div>
     <div class="cremind-box" id="modalCRemindGroup" style="display:none;">
@@ -3953,13 +3960,14 @@
   // 只有「不是原定講師、或有取消勾選」才存一筆；講師鐘點費核銷、長照講師核銷記錄、個人所得稅、講師個人所得稅、講師鐘點費記錄會讀取
   // =========================================================================
   const TEACHER_SCOPE = 'course_teacher';
-  let teacherFlags = {};          // { 課程id: { mode, orig, pay, reimburse } }
+  let teacherFlags = {};          // { 課程id: { mode, orig, credit, pay, reimburse } }；credit = 'orig' 表示代課那天的鐘點費與核銷算給原講師
   let teacherOrigInstructor = '';
   function teacherFlagOf(c) { return c ? (teacherFlags[String(c.id)] || null) : null; }
   function normTeacher(t) {
     t = t || {};
     const mode = t.mode === 'sub' || t.mode === 'none' ? t.mode : 'normal';
-    return { mode, orig: mode === 'sub' ? String(t.orig || '').trim() : '', pay: mode === 'none' ? false : t.pay !== false, reimburse: mode === 'none' ? false : t.reimburse !== false };
+    return { mode, orig: mode === 'sub' ? String(t.orig || '').trim() : '', credit: mode === 'sub' && t.credit === 'orig' ? 'orig' : (mode === 'sub' ? 'sub' : ''),
+      pay: mode === 'none' ? false : t.pay !== false, reimburse: mode === 'none' ? false : t.reimburse !== false };
   }
   function isDefaultTeacher(t) { t = normTeacher(t); return t.mode === 'normal' && t.pay && t.reimburse; }
   function teacherChipHtml(c, cancelled) {
@@ -3968,7 +3976,8 @@
     const flags = tf ? `${tf.pay === false ? '<span class="chip-tflag" title="鐘點費不算入薪資">不計薪</span>' : ''}${tf.reimburse === false ? '<span class="chip-tflag" title="不列入核銷">不核銷</span>' : ''}` : '';
     if (c.instructor_name) {
       const sub = tf && tf.mode === 'sub';
-      return `<div class="chip-instructor" ${sub ? `title="代課${tf.orig ? '（原講師：' + escapeHtml(tf.orig) + '）' : ''}"` : ''}>${sub ? '<span class="chip-sub-badge">代</span>' : ''}${escapeHtml(c.instructor_name)}${flags}</div>`;
+      const toOrig = sub && tf.credit === 'orig' && tf.orig;
+      return `<div class="chip-instructor" ${sub ? `title="代課${tf.orig ? '（原講師：' + escapeHtml(tf.orig) + '）' : ''}${toOrig ? '，鐘點費與核銷算給原講師' : ''}"` : ''}>${sub ? '<span class="chip-sub-badge">代</span>' : ''}${escapeHtml(c.instructor_name)}${toOrig ? `<span class="chip-tcredit">算${escapeHtml(tf.orig)}</span>` : ''}${flags}</div>`;
     }
     return needsInstructor(c) ? `<div class="chip-no-instructor">待指派講師</div>` : (flags ? `<div class="chip-instructor">${flags}</div>` : '');
   }
@@ -3985,6 +3994,7 @@
     teacherOrigInstructor = c.instructor_name || '';
     document.querySelectorAll('input[name="modalTeacherMode"]').forEach(r => { r.checked = (r.value === t.mode); });
     document.getElementById('modalSubOrig').value = t.orig || '';
+    document.querySelectorAll('input[name="modalTeacherCredit"]').forEach(r => { r.checked = (r.value === (t.credit || 'sub')); });
     document.getElementById('modalPayChk').checked = t.mode === 'none' ? true : t.pay;
     document.getElementById('modalReimbChk').checked = t.mode === 'none' ? true : t.reimburse;
     grp.style.display = 'block';
@@ -3994,6 +4004,7 @@
     const mode = getTeacherMode();
     const ins = document.getElementById('modalInstructor');
     document.getElementById('modalSubOrigRow').style.display = mode === 'sub' ? 'flex' : 'none';
+    document.getElementById('modalCreditRow').style.display = mode === 'sub' ? 'flex' : 'none';
     document.getElementById('modalPayRow').style.display = mode === 'none' ? 'none' : 'flex';
     if (mode === 'sub' && !silent) {
       const orig = document.getElementById('modalSubOrig');
@@ -4002,11 +4013,28 @@
     }
     if (mode === 'none') { ins.value = ''; ins.placeholder = '照服員帶課（不需講師）'; ins.disabled = true; }
     else { ins.disabled = false; if (mode !== 'sub') ins.placeholder = '選填'; }
+    updateTeacherCreditText();
+  }
+  function getTeacherCredit() {
+    const r = document.querySelector('input[name="modalTeacherCredit"]:checked');
+    return r ? r.value : 'sub';
+  }
+  // 勾選框旁顯示這堂的鐘點費與核銷算給誰
+  function updateTeacherCreditText() {
+    const el = document.getElementById('modalCreditWho');
+    if (!el) return;
+    if (getTeacherMode() !== 'sub') { el.textContent = ''; el.style.display = 'none'; return; }
+    el.style.display = 'flex';
+    const who = getTeacherCredit() === 'orig'
+      ? (document.getElementById('modalSubOrig').value.trim() || '原講師')
+      : (document.getElementById('modalInstructor').value.trim() || '代課老師');
+    el.textContent = `→ 這堂的鐘點費、核銷都算在「${who}」名下`;
   }
   function readTeacherForm() {
     return normTeacher({
       mode: getTeacherMode(),
       orig: document.getElementById('modalSubOrig').value,
+      credit: getTeacherCredit(),
       pay: document.getElementById('modalPayChk').checked,
       reimburse: document.getElementById('modalReimbChk').checked
     });

@@ -1322,7 +1322,23 @@
             (tfRows || []).forEach(x => { try { teacherFlags[String(x.scope_key)] = JSON.parse(x.note || '{}') || {}; } catch (e) {} });
           } catch (e) {}
           const teacherSkip = (id) => { const f = teacherFlags[String(id)]; return !!f && (f.mode === 'none' || f.pay === false); };
-          cachedYearSchedules = data.filter(c => !teacherSkip(c.id)); // 行事曆設定「鐘點費不算入薪資」或照服員帶課
+          // 代課那天設定「算給原講師」：把那堂改算到原講師名下（原講師在這次查詢的名單裡才會補進來）
+          const creditOrig = (c) => { const f = teacherFlags[String(c.id)]; return f && f.mode === 'sub' && f.credit === 'orig' ? String(f.orig || '').trim() : ''; };
+          const creditIds = Object.keys(teacherFlags).filter(k => { const o = creditOrig({ id: k }); return o && targets.includes(o); }).map(Number).filter(n => !isNaN(n));
+          let extraRows = [];
+          if (creditIds.length) {
+            try {
+              const r2 = await supabaseClient.from('course_schedules').select('*').in('id', creditIds)
+                .gte('course_date', `${adYear}-01-01`).lte('course_date', `${adYear}-12-31`);
+              if (!r2.error) extraRows = r2.data || [];
+            } catch (e) {}
+          }
+          const seenIds = new Set();
+          cachedYearSchedules = data.concat(extraRows)
+            .filter(c => { if (seenIds.has(c.id)) return false; seenIds.add(c.id); return !teacherSkip(c.id); }) // 行事曆設定「鐘點費不算入薪資」或照服員帶課
+            .map(c => { const o = creditOrig(c); return o ? Object.assign({}, c, { instructor_name: o }) : c; })
+            .filter(c => targets.includes(String(c.instructor_name || '').trim()))
+            .sort((a, b) => String(a.course_date).localeCompare(String(b.course_date)));
         }
       } catch (e) {}
     }
