@@ -286,6 +286,22 @@
       background: #fffef7;
     }
 
+    /* 單欄送件清單：備註欄＋「需等期末」標示 */
+    table.mirror-chk-table td.note-cell { width: 30%; line-height: 1.45; color: #334155; }
+    table.mirror-chk-table td.note-cell .mirror-ta { font-size: 0.9rem; }
+    table.mirror-chk-table th.note-th { width: 30%; }
+    tr.wait-row td { background: #fff1d6; }
+    tr.wait-row td.item-cell { box-shadow: inset 4px 0 0 #d97706; }
+    tr.wait-row td.item-cell.is-done, tr.wait-row td.chk-cell.is-done-row, tr.wait-row td.note-cell.is-done-row { background: #f0fdf4; box-shadow: none; }
+    .wait-tag { display: inline-block; font-size: 0.74rem; font-weight: bold; color: #92400e; background: #fde68a; border-radius: 4px; padding: 1px 6px; margin: 2px 0 0 6px; text-decoration: none; }
+    .mv-tools button.mv-wait { color: #92400e; border-color: #fcd34d; background: #fffbeb; }
+    .mv-tools button.mv-wait.on { color: #fff; border-color: #d97706; background: #d97706; }
+    .mirror-legend { font-size: 0.84rem; color: #475569; margin: 0 0 8px 0; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+    .mirror-legend .lg-box { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid #94a3b8; }
+    .hidden-left-bar { font-size: 0.86rem; color: #475569; background: #f8fafc; }
+    .hidden-left-bar button { margin-left: 8px; }
+    @media print { tr.wait-row td { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
     #syncStatus { font-size: 0.86rem; font-weight: bold; color: #0f766e; }
 
     @media print {
@@ -727,8 +743,10 @@
     const grid = document.getElementById('progressGrid');
     if (!grid) return;
     const c = mirrorCounts();
-    const doneAll = c.leftDone + c.rightDone;
-    const totalAll = c.leftTotal + c.rightTotal;
+    const doneAll = c.rightDone;
+    const totalAll = c.rightTotal;
+    const waitItems = visibleItems(MIRROR_RIGHT_STAGE).filter(x => x.waitEnd);
+    const waitDone = waitItems.filter(x => x.checked).length;
     const pct = totalAll > 0 ? Math.round((doneAll / totalAll) * 100) : 0;
     const tLabel = TERM_LABELS[String(currentTerm)] || `第 ${currentTerm} 期`;
     grid.innerHTML = `
@@ -737,13 +755,13 @@
         <div class="stat-val">${currentYear} 年 ${PROGRAM_SHORT}${tLabel}</div>
         <div class="stat-sub">共 5 份：縣府 3 份(含正本1)、社區 1、淑貞 1</div>
       </div>
-      <div class="stat-box teal">
-        <div class="stat-lbl">可先印好影本(暫存於資料夾)</div>
-        <div class="stat-val">${c.leftDone} / ${c.leftTotal} 項</div>
-        <div class="stat-sub">核定函5份、領據、扣繳憑單、時數表、簽到表</div>
+      <div class="stat-box amber">
+        <div class="stat-lbl">需等期末才能處理</div>
+        <div class="stat-val">${waitDone} / ${waitItems.length} 項</div>
+        <div class="stat-sub">其餘 ${totalAll - waitItems.length} 項可提早準備</div>
       </div>
       <div class="stat-box green">
-        <div class="stat-lbl">結束才能列印</div>
+        <div class="stat-lbl">當期送件核銷文件排列順序</div>
         <div class="stat-val">${c.rightDone} / ${c.rightTotal} 項（總計 ${pct}%）</div>
         <div class="stat-sub">依規定順序與頁碼裝訂送件</div>
       </div>
@@ -910,26 +928,71 @@
     };
   }
 
-  function buildItemCells(it, side) {
+  // ===== 單欄送件清單：備註、需等期末標示、原左欄隱藏項目處理 =====
+  function onMirrorNoteChange(itemId, val) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    it.note = String(val ?? '');
+    scheduleAutoSave();
+  }
+
+  function toggleWaitEnd(itemId) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    it.waitEnd = !it.waitEnd;
+    if (!it.waitEnd) delete it.waitEnd;
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function moveHiddenLeftToRight() {
+    const L = visibleItems(MIRROR_LEFT_STAGE);
+    if (!L.length) return;
+    if (!confirm(`把原左欄的 ${L.length} 個項目移到「當期送件」清單最後面嗎？`)) return;
+    L.forEach(it => {
+      it.stage = MIRROR_RIGHT_STAGE;
+      checklistItems = checklistItems.filter(x => x !== it);
+      checklistItems.push(it);
+    });
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function deleteHiddenLeftItems() {
+    const L = visibleItems(MIRROR_LEFT_STAGE);
+    if (!L.length) return;
+    if (!confirm(`確定要刪除原左欄的 ${L.length} 個項目嗎？（只影響目前這一期）`)) return;
+    checklistItems = checklistItems.filter(x => !L.includes(x));
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function buildItemCells(it) {
     const label = itemLabel(it);
     const doneCls = it.checked ? 'is-done' : (it.muted ? 'muted-hint' : '');
+    const rowDone = it.checked ? 'is-done-row' : '';
     const dateHtml = (it.checked && it.doneAt) ? `<div class="done-date">完成於 ${escHtml(it.doneAt)}</div>` : '';
+    const waitTag = it.waitEnd ? '<span class="wait-tag">需等期末</span>' : '';
     const id = escAttr(it.id);
     return `
-      <td class="chk-cell">
+      <td class="chk-cell ${rowDone}">
         <input type="checkbox" ${it.checked ? 'checked' : ''} onchange="onToggleCheck('${id}', this.checked)">
       </td>
       <td class="item-cell ${doneCls}" ondragover="onMirrorDragOver(event, '${id}')" ondrop="onMirrorDrop(event, '${id}')">
         <div class="mirror-cell-flex">
           <textarea class="mirror-ta" rows="1" placeholder="輸入項目名稱" oninput="autoGrow(this)" onchange="onLabelChange('${id}', this.value)">${escHtml(label)}</textarea>
           <div class="mv-tools no-print">
+            <button type="button" class="mv-wait ${it.waitEnd ? 'on' : ''}" title="標示這份文件要等期別結束（時間到）才能處理；再按一次取消" onclick="toggleWaitEnd('${id}')">等期末</button>
             <button type="button" title="上移" onclick="moveMirrorItem('${id}', -1)">上移</button>
             <button type="button" title="下移" onclick="moveMirrorItem('${id}', 1)">下移</button>
-            <span class="mv-drag" draggable="true" ondragstart="onMirrorDragStart(event, '${id}')" title="按住拖曳到想要的位置（同一欄內）">拖曳</span>
+            <span class="mv-drag" draggable="true" ondragstart="onMirrorDragStart(event, '${id}')" title="按住拖曳到想要的位置">拖曳</span>
             <button type="button" class="mv-del" onclick="deleteMirrorItem('${id}')">刪除</button>
           </div>
         </div>
-        ${dateHtml}
+        ${waitTag}${dateHtml}
+      </td>
+      <td class="note-cell ${rowDone}">
+        <textarea class="mirror-ta" rows="1" placeholder="備註" oninput="autoGrow(this)" onchange="onMirrorNoteChange('${id}', this.value)">${escHtml(it.note || '')}</textarea>
       </td>`;
   }
 
@@ -946,34 +1009,42 @@
 
     const L = visibleItems(MIRROR_LEFT_STAGE);
     const R = visibleItems(MIRROR_RIGHT_STAGE);
-    const n = Math.max(L.length, R.length);
-    let bodyHtml = '';
-    for (let i = 0; i < n; i++) {
-      const left = L[i] ? buildItemCells(L[i]) : '<td colspan="2" class="blank-span"></td>';
-      const right = R[i] ? buildItemCells(R[i]) : '<td colspan="2" class="blank-span"></td>';
-      bodyHtml += `<tr>${left}${right}</tr>`;
-    }
-    if (n === 0) bodyHtml = '<tr><td colspan="4" style="text-align:center; color:#64748b; padding:16px;">尚無檢核項目，請在下方新增</td></tr>';
-
-    const addBox = (stage, ph) => `
-      <div class="mirror-add-box">
-        <input type="text" id="mirrorNew_${stage}" placeholder="${ph}" onkeydown="if(event.key==='Enter'){addMirrorItem('${stage}');}">
-        <button type="button" class="btn btn-primary" onclick="addMirrorItem('${stage}')">＋ 新增</button>
-      </div>`;
+    let bodyHtml = R.map(it => `<tr class="${it.waitEnd ? 'wait-row' : ''}">${buildItemCells(it)}</tr>`).join('');
+    if (!R.length) bodyHtml = '<tr><td colspan="3" style="text-align:center; color:#64748b; padding:16px;">尚無檢核項目，請在下方新增</td></tr>';
+    const waitN = R.filter(x => x.waitEnd).length;
+    const hiddenBar = L.length ? `
+        <tr class="no-print"><td colspan="3" class="hidden-left-bar">
+          原「可先印好影本(暫存於資料夾)」欄還有 ${L.length} 個項目已隱藏（資料仍保留）：
+          <button type="button" class="btn btn-outline" onclick="moveHiddenLeftToRight()">移到當期送件清單</button>
+          <button type="button" class="btn btn-outline" onclick="deleteHiddenLeftItems()">不需要，刪除</button>
+        </td></tr>` : '';
 
     tbl.innerHTML = `
+      <caption class="no-print" style="caption-side:top; text-align:left; padding:0 0 8px 0;">
+        <div class="mirror-legend">
+          <span><span class="lg-box" style="background:#fff1d6; border-color:#d97706;"></span>需等期末（時間到）才能處理：${waitN} 項</span>
+          <span><span class="lg-box" style="background:#ffffff;"></span>可提早準備</span>
+          <span><span class="lg-box" style="background:#f0fdf4; border-color:#86efac;"></span>已完成</span>
+          <span style="color:#64748b;">按各列「等期末」可切換標示</span>
+        </div>
+      </caption>
       <thead>
         <tr>
-          <th colspan="2">可先印好影本(暫存於資料夾)</th>
-          <th colspan="2">結束才能列印</th>
+          <th colspan="2">當期送件核銷文件排列順序</th>
+          <th class="note-th">備註</th>
         </tr>
       </thead>
       <tbody>
         ${bodyHtml}
         <tr class="mirror-add-row no-print">
-          <td colspan="2">${addBox(MIRROR_LEFT_STAGE, '新增影本項目...')}</td>
-          <td colspan="2">${addBox(MIRROR_RIGHT_STAGE, '新增核銷文件項目...')}</td>
+          <td colspan="3">
+            <div class="mirror-add-box">
+              <input type="text" id="mirrorNew_${MIRROR_RIGHT_STAGE}" placeholder="新增核銷文件項目..." onkeydown="if(event.key==='Enter'){addMirrorItem('${MIRROR_RIGHT_STAGE}');}">
+              <button type="button" class="btn btn-primary" onclick="addMirrorItem('${MIRROR_RIGHT_STAGE}')">＋ 新增</button>
+            </div>
+          </td>
         </tr>
+        ${hiddenBar}
       </tbody>
     `;
     tbl.querySelectorAll('.mirror-ta').forEach(autoGrow);
