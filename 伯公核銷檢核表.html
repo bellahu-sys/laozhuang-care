@@ -302,6 +302,20 @@
     tr.wait-row td { background: #fff1d6; }
     tr.wait-row td.item-cell { box-shadow: inset 4px 0 0 #d97706; }
     tr.wait-row td.item-cell.is-done, tr.wait-row td.chk-cell.is-done-row, tr.wait-row td.note-cell.is-done-row { background: #f0fdf4; box-shadow: none; }
+    /* 狀態下拉：年底統計（紫）、暫時不使用（淡字＋刪除線） */
+    tr.yearend-row td { background: #f3e8ff; }
+    tr.yearend-row td.item-cell { box-shadow: inset 4px 0 0 #7c3aed; }
+    tr.yearend-row td.item-cell.is-done, tr.yearend-row td.chk-cell.is-done-row, tr.yearend-row td.note-cell.is-done-row { background: #f0fdf4; box-shadow: none; }
+    tr.unused-row td.item-cell .mirror-ta, tr.unused-row td.note-cell .mirror-ta, tr.unused-row td.num-cell { color: #a0aec0; text-decoration: line-through; }
+    .yearend-tag { display: inline-block; font-size: 0.74rem; font-weight: bold; color: #5b21b6; background: #ddd6fe; border-radius: 4px; padding: 1px 6px; margin: 2px 0 0 6px; }
+    .unused-tag { display: inline-block; font-size: 0.74rem; font-weight: bold; color: #64748b; background: #e2e8f0; border-radius: 4px; padding: 1px 6px; margin: 2px 0 0 6px; }
+    .mv-tools select.mv-status { font-size: 0.74rem; padding: 2px 4px; border-radius: 5px; border: 1px solid #fcd34d; background: #fffbeb; color: #92400e; cursor: pointer; }
+    .mv-tools select.mv-status.st-wait { background: #d97706; color: #fff; border-color: #d97706; }
+    .mv-tools select.mv-status.st-yearEnd { background: #7c3aed; color: #fff; border-color: #7c3aed; }
+    .mv-tools select.mv-status.st-unused { background: #94a3b8; color: #fff; border-color: #94a3b8; }
+    /* 目前檢核期別：說明文字可手動修改 */
+    .term-info-box .term-note-ta { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; color: #1e293b; line-height: 1.5; border: 1px dashed transparent; background: transparent; resize: none; overflow: hidden; padding: 2px 4px; margin-top: 4px; border-radius: 4px; }
+    .term-info-box .term-note-ta:hover, .term-info-box .term-note-ta:focus { border-color: #93c5fd; background: #fff; outline: none; }
     .wait-tag { display: inline-block; font-size: 0.74rem; font-weight: bold; color: #92400e; background: #fde68a; border-radius: 4px; padding: 1px 6px; margin: 2px 0 0 6px; text-decoration: none; }
     .mv-tools button.mv-wait { color: #92400e; border-color: #fcd34d; background: #fffbeb; }
     .mv-tools button.mv-wait.on { color: #fff; border-color: #d97706; background: #d97706; }
@@ -309,7 +323,7 @@
     .mirror-legend .lg-box { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid #94a3b8; }
     .hidden-left-bar { font-size: 0.86rem; color: #475569; background: #f8fafc; }
     .hidden-left-bar button { margin-left: 8px; }
-    @media print { tr.wait-row td { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+    @media print { tr.wait-row td, tr.yearend-row td { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 
     #syncStatus { font-size: 0.86rem; font-weight: bold; color: #0f766e; }
 
@@ -889,7 +903,19 @@
     // 只保留「目前檢核期別」，移到送件文件檢核表上方（其他統計卡不顯示）
     const termBox = grid.querySelector('.stat-box.blue');
     const slot = document.getElementById('termInfoSlot');
-    if (slot) slot.innerHTML = termBox ? termBox.outerHTML : '';
+    if (slot) {
+      const val = termBox && termBox.querySelector('.stat-val') ? termBox.querySelector('.stat-val').textContent : '';
+      const subs = termBox ? [...termBox.querySelectorAll('.stat-sub')].map(e => e.textContent) : [];
+      let note = null;
+      try { note = localStorage.getItem(termInfoKey()); } catch (e) {}
+      if (note === null) note = subs[0] || '';
+      slot.innerHTML = `<div class="stat-box blue term-info-box">
+          <div class="stat-val">${escHtml(val)}</div>
+          <textarea class="term-note-ta" rows="1" placeholder="點這裡輸入本計畫送件說明（例：份數）" oninput="autoGrow(this)" onchange="saveTermInfoNote(this.value)">${escHtml(note)}</textarea>
+          ${subs.slice(1).map(s => `<div class="stat-sub">${escHtml(s)}</div>`).join('')}
+        </div>`;
+      slot.querySelectorAll('.term-note-ta').forEach(autoGrow);
+    }
     grid.innerHTML = '';
   }
 
@@ -1073,6 +1099,22 @@
     scheduleAutoSave();
   }
 
+  // 狀態：'' 一般、'wait' 等期末（同時保留舊的 waitEnd 標記）、'yearEnd' 年底統計、'unused' 暫時不使用
+  function itemStatus(it) { return it.status || (it.waitEnd ? 'wait' : ''); }
+  function setItemStatus(itemId, val) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    if (val) it.status = val; else delete it.status;
+    if (val === 'wait') it.waitEnd = true; else delete it.waitEnd;
+    renderAll();
+    scheduleAutoSave();
+  }
+  // 「目前檢核期別」下方的說明（例：給縣府的核銷公文只要 1 份），可手動修改，存雲端（cloud-store：lz_chk_terminfo_頁名）
+  function termInfoKey() { return 'lz_chk_terminfo_' + decodeURIComponent(location.pathname.split('/').pop() || '').replace(/\.html$/, ''); }
+  function saveTermInfoNote(val) {
+    try { localStorage.setItem(termInfoKey(), String(val ?? '')); setStatus('已儲存期別說明'); } catch (e) {}
+  }
+
   function toggleWaitEnd(itemId) {
     const it = checklistItems.find(x => x.id === itemId);
     if (!it) return;
@@ -1109,7 +1151,10 @@
     const doneCls = it.checked ? 'is-done' : '';
     const rowDone = it.checked ? 'is-done-row' : '';
     const dateHtml = (it.checked && it.doneAt) ? `<div class="done-date">完成於 ${escHtml(it.doneAt)}</div>` : '';
-    const waitTag = it.waitEnd ? '<span class="wait-tag">需等期末</span>' : '';
+    const st = itemStatus(it);
+    const waitTag = st === 'wait' ? '<span class="wait-tag">需等期末</span>'
+      : st === 'yearEnd' ? '<span class="yearend-tag">年底統計</span>'
+      : st === 'unused' ? '<span class="unused-tag">暫時不使用</span>' : '';
     const id = escAttr(it.id);
     return `
       <td class="chk-cell ${rowDone}">
@@ -1120,7 +1165,12 @@
         <div class="mirror-cell-flex">
           <textarea class="mirror-ta" rows="1" placeholder="輸入項目名稱" oninput="autoGrow(this)" onchange="onLabelChange('${id}', this.value)">${escHtml(label)}</textarea>
           <div class="mv-tools no-print">
-            <button type="button" class="mv-wait ${it.waitEnd ? 'on' : ''}" title="標示這份文件要等期別結束（時間到）才能處理；再按一次取消" onclick="toggleWaitEnd('${id}')">等期末</button>
+            <select class="mv-status ${st ? 'st-' + st : ''}" title="標示這份文件的狀態：等期末（時間到才能處理）、年底統計、暫時不使用" onchange="setItemStatus('${id}', this.value)">
+              <option value="" ${st ? '' : 'selected'}>一般</option>
+              <option value="wait" ${st === 'wait' ? 'selected' : ''}>等期末</option>
+              <option value="yearEnd" ${st === 'yearEnd' ? 'selected' : ''}>年底統計</option>
+              <option value="unused" ${st === 'unused' ? 'selected' : ''}>暫時不使用</option>
+            </select>
             <button type="button" title="上移" onclick="moveMirrorItem('${id}', -1)">上移</button>
             <button type="button" title="下移" onclick="moveMirrorItem('${id}', 1)">下移</button>
             <span class="mv-drag" draggable="true" ondragstart="onMirrorDragStart(event, '${id}')" title="按住拖曳到想要的位置">拖曳</span>
@@ -1149,7 +1199,8 @@
     const L = visibleItems(MIRROR_LEFT_STAGE);
     const R = visibleItems(MIRROR_RIGHT_STAGE);
     // 編號欄：依排列順序自動編號（上移、下移、拖曳、刪除後自動重排）
-    let bodyHtml = R.map((it, i) => `<tr class="${it.waitEnd ? 'wait-row' : ''}">${buildItemCells(it, i + 1)}</tr>`).join('');
+    const ROW_CLS = { wait: 'wait-row', yearEnd: 'yearend-row', unused: 'unused-row' };
+    let bodyHtml = R.map((it, i) => `<tr class="${ROW_CLS[itemStatus(it)] || ''}">${buildItemCells(it, i + 1)}</tr>`).join('');
     if (!R.length) bodyHtml = '<tr><td colspan="4" style="text-align:center; color:#64748b; padding:16px;">尚無檢核項目，請在下方新增</td></tr>';
     const waitN = R.filter(x => x.waitEnd).length;
     const hiddenBar = L.length ? `
