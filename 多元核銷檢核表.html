@@ -385,6 +385,10 @@
   <div class="card excel-mirror-card">
     <h2>
       <span id="mirrorTableHeading">115 年 多元第 1 期 — 送件文件檢核表</span>
+      <span class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline" onclick="saveAsDefaultTemplate()">設為預設表格</button>
+        <button type="button" class="btn btn-outline" onclick="applyDefaultTemplateToCurrent()">套用預設表格到本期</button>
+      </span>
     </h2>
     <div class="mirror-table-wrap">
       <table class="mirror-chk-table" id="mirrorChecklistTable"></table>
@@ -469,6 +473,114 @@
 • 講師費-農業文化：補助金額 30,000 元、自籌 0 元
 • 五門課程合計補助金額大寫：壹拾伍萬元整`;
 
+  // ===== 預設表格（檢核項目範本）：存在雲端 program_reimburse_checklists，program_key 同本頁、roc_year=0、term=0 這一列 =====
+  const TEMPLATE_YEAR = 0;
+  const TEMPLATE_TERM = 0;
+  const TEMPLATE_LS_KEY = 'laozhuang_' + PROGRAM_KEY + '_checklist_template_v1';
+  let defaultTemplateItems = null;
+
+  function cleanTemplateItems(items) {
+    return items.map(it => {
+      const c = JSON.parse(JSON.stringify(it));
+      c.checked = false;
+      delete c.doneAt;
+      return c;
+    });
+  }
+
+  async function loadDefaultTemplate() {
+    defaultTemplateItems = null;
+    const client = ensureSupabaseClient();
+    if (client) {
+      try {
+        const { data, error } = await client
+          .from('program_reimburse_checklists')
+          .select('items')
+          .eq('program_key', PROGRAM_KEY)
+          .eq('roc_year', TEMPLATE_YEAR)
+          .eq('term', TEMPLATE_TERM)
+          .maybeSingle();
+        if (!error && data && Array.isArray(data.items) && data.items.length > 0) {
+          defaultTemplateItems = data.items;
+          try { localStorage.setItem(TEMPLATE_LS_KEY, JSON.stringify(data.items)); } catch (e) {}
+          return;
+        }
+      } catch (e) {}
+    }
+    try {
+      const raw = localStorage.getItem(TEMPLATE_LS_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.length > 0) defaultTemplateItems = arr;
+      }
+    } catch (e) {}
+  }
+
+  function buildInitialItems() {
+    return defaultTemplateItems ? cleanTemplateItems(defaultTemplateItems) : buildDefaultItems();
+  }
+
+  function currentChecklistForTemplate() {
+    migrateMirrorLabels();
+    return cleanTemplateItems([
+      ...visibleItems(MIRROR_LEFT_STAGE),
+      ...visibleItems(MIRROR_RIGHT_STAGE)
+    ]);
+  }
+
+  async function saveAsDefaultTemplate() {
+    if (!confirm('要把目前這份檢核表（含項目名稱、順序、「等期末」標示與備註）設為預設表格嗎？\n\n之後第一次開啟尚未建立的期別或年度，會直接使用這份表格。已建立的期別不受影響，可用「套用預設表格到本期」更新。')) return;
+    const items = currentChecklistForTemplate();
+    defaultTemplateItems = items;
+    try { localStorage.setItem(TEMPLATE_LS_KEY, JSON.stringify(items)); } catch (e) {}
+
+    const client = ensureSupabaseClient();
+    if (!client) {
+      setStatus('尚未連線雲端，預設表格只存在這台電腦', true);
+      alert('尚未連線雲端資料庫，預設表格目前只存在這台電腦。');
+      return;
+    }
+    try {
+      const { error } = await client
+        .from('program_reimburse_checklists')
+        .upsert({
+          program_key: PROGRAM_KEY,
+          roc_year: TEMPLATE_YEAR,
+          term: TEMPLATE_TERM,
+          items,
+          important_notes: '',
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'program_key,roc_year,term' });
+      if (error) throw error;
+      setStatus('已將目前檢核表設為預設表格（雲端同步）');
+      alert('已設為預設表格。');
+    } catch (e) {
+      setStatus('預設表格寫入雲端失敗：' + (e.message || e), true);
+      alert('預設表格寫入雲端失敗（目前只存在這台電腦）：' + (e.message || e));
+    }
+  }
+
+  function applyDefaultTemplateToCurrent() {
+    if (!defaultTemplateItems) {
+      alert('尚未設定預設表格。請先把表格調整好，再按「設為預設表格」。');
+      return;
+    }
+    const tLabel = TERM_LABELS[String(currentTerm)] || `第 ${currentTerm} 期`;
+    if (!confirm(`要把「預設表格」套用到 ${currentYear} 年 ${PROGRAM_SHORT}${tLabel} 嗎？\n\n本期的檢核項目會被取代；同一項目的勾選與本期自己寫的備註會保留。`)) return;
+    const oldChecklist = checklistItems.filter(x => x.stage === MIRROR_LEFT_STAGE || x.stage === MIRROR_RIGHT_STAGE);
+    const others = checklistItems.filter(x => x.stage !== MIRROR_LEFT_STAGE && x.stage !== MIRROR_RIGHT_STAGE);
+    const fresh = cleanTemplateItems(defaultTemplateItems);
+    fresh.forEach(f => {
+      const old = oldChecklist.find(o => o.id === f.id);
+      if (!old) return;
+      if (old.checked) { f.checked = true; if (old.doneAt) f.doneAt = old.doneAt; }
+      if (old.note && String(old.note).trim() && old.note !== f.note) f.note = old.note;
+    });
+    checklistItems = [...fresh, ...others];
+    renderAll();
+    scheduleAutoSave();
+  }
+
   function buildDefaultItems() {
     return [
       { id: "mul_pre_1", stage: 'pre_copy', label: "3. 核定函(含經費預算表)\n_黑白雙面影印5份", title: "3. 核定函(含經費預算表)\n_黑白雙面影印5份", checked: false, note: '' },
@@ -538,7 +650,7 @@
     const client = ensureSupabaseClient();
     if (!client) {
       setStatus('尚未連線至雲端資料庫（' + (supabaseInitError || '請確認 config.js') + '）', true);
-      checklistItems = buildDefaultItems();
+      checklistItems = buildInitialItems();
       importantNotesText = DEFAULT_IMPORTANT_NOTES;
       renderAll();
       return;
@@ -564,13 +676,13 @@
         renderAll();
         setStatus(`已載入 ${currentYear} 年 ${PROGRAM_SHORT}${tLabel} 檢核表（雲端同步）`);
       } else {
-        checklistItems = buildDefaultItems();
+        checklistItems = buildInitialItems();
         importantNotesText = DEFAULT_IMPORTANT_NOTES;
         renderAll();
         await saveTermToCloud(true);
       }
     } catch (e) {
-      checklistItems = buildDefaultItems();
+      checklistItems = buildInitialItems();
       importantNotesText = DEFAULT_IMPORTANT_NOTES;
       renderAll();
       setStatus('讀取雲端資料表失敗（請確認已執行 program_reimburse_checklists 建表 SQL）：' + (e.message || e), true);
@@ -1187,6 +1299,7 @@ NOTIFY pgrst, 'reload schema';`;
   }
 
   (async function init() {
+    await loadDefaultTemplate();
     await loadTermFromCloud(false);
   })();
 </script>
