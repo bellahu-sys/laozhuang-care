@@ -34,7 +34,8 @@
     'lz_ltc_reimburse_teachers_': '長照核銷：勾選講師',
     'lz_delay_12_dates_': '講師鐘點費核銷：延緩上課日期',
     'lz_receipt_time_': '講師鐘點費核銷：收據時間',
-    'lz_temp_tax_manual_': '臨時人員：所得稅手動表'
+    'lz_temp_tax_manual_': '臨時人員：所得稅手動表',
+    'lz_chk_terminfo_': '核銷檢核表：期別說明'
   };
   // 年度課程安排行事曆自己管理的雲端設定（scope_type = 'calendar_setting'），這裡只負責帶到其他頁（例如提醒）
   var CAL_SCOPE = 'calendar_setting';
