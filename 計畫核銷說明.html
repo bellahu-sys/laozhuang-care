@@ -57,7 +57,13 @@
     .sum-item { background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: 7px; padding: 6px 10px; }
     .sum-item .k { font-size: .76rem; color: var(--accent-dark); font-weight: bold; }
     .sum-item .v { font-size: .9rem; white-space: pre-wrap; line-height: 1.5; }
-    .sum-item input, .sum-item textarea { width: 100%; padding: 5px 7px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: .88rem; resize: vertical; }
+    .sum-item input, .sum-item textarea { width: 100%; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; font-size: .88rem; line-height: 1.55; color: #1e293b; resize: none; overflow: hidden; }
+    .sum-item textarea:hover { border-color: var(--accent-border); }
+    .sum-item textarea:focus { outline: none; border-color: var(--accent); background: #fff; }
+    .plan-head input.h-title { width: 100%; max-width: 520px; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; font-size: 1.25rem; font-weight: bold; color: var(--accent-dark); }
+    .plan-head input.h-full { width: 100%; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; font-size: .9rem; color: var(--muted); }
+    .plan-head input.h-title:hover, .plan-head input.h-full:hover { border-color: #cbd5e1; }
+    .plan-head input.h-title:focus, .plan-head input.h-full:focus { outline: none; border-color: var(--accent); background: #fff; }
 
     .sec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
     @media (max-width: 900px) { .sec-grid { grid-template-columns: 1fr; } }
@@ -72,8 +78,10 @@
     table.sec-table td.sec-body .body-view h4 { margin: 6px 0 4px 0; }
     table.sec-table td.sec-tools { width: 150px; white-space: nowrap; text-align: center; }
     table.sec-table td.sec-tools .btn { margin: 2px; }
-    table.sec-table input[data-st] { width: 100%; box-sizing: border-box; padding: 5px 6px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: .92rem; font-weight: bold; }
-    table.sec-table textarea.body-edit { width: 100%; box-sizing: border-box; min-height: 60px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: .9rem; line-height: 1.6; resize: vertical; }
+    table.sec-table input[data-st] { width: 100%; box-sizing: border-box; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; font-size: .92rem; font-weight: bold; color: var(--primary-dark); }
+    table.sec-table textarea.body-edit { width: 100%; box-sizing: border-box; min-height: 30px; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; font-size: .92rem; line-height: 1.65; color: #1e293b; resize: none; overflow: hidden; }
+    table.sec-table input[data-st]:hover, table.sec-table textarea.body-edit:hover { border-color: #cbd5e1; }
+    table.sec-table input[data-st]:focus, table.sec-table textarea.body-edit:focus { outline: none; border-color: var(--accent); background: #fffdf5; }
     .card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; box-shadow: 0 2px 6px rgba(0,0,0,.04); }
     .card.wide { grid-column: 1 / -1; }
     .card-title { font-size: .98rem; font-weight: bold; color: var(--primary-dark); margin: 0 0 8px 0; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -151,7 +159,6 @@
       </div>
       <div class="hdr-actions no-print">
         <span id="statusMsg" class="status-msg"></span>
-        <button type="button" class="btn btn-outline" id="btnEdit" onclick="toggleEdit()">修改內容</button>
         <button type="button" class="btn btn-outline" onclick="printPlan(false)">列印本頁</button>
         <button type="button" class="btn btn-outline" onclick="printPlan(true)">列印全部計畫</button>
       </div>
@@ -687,7 +694,7 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
   let plans = {};            // 代號 → 計畫資料
   let cloudKeys = new Set(); // 已存在雲端的計畫
   const dirty = new Set();   // 有修改未儲存的計畫
-  let editMode = false;
+  let editMode = true;   // 一律可直接在表格裡修改（像 Word 表格），只有列印時暫時切成閱讀版面
   let current = 'overview';
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -776,15 +783,15 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
       wrap.appendChild(panel);
     });
     bindPanelEvents();
+    growActive();
   }
 
   function panelHtml(p) {
     const k = p.key, isOv = k === 'overview';
     let h = '<div class="plan-head">';
     if (editMode && !isOv) {
-      h += '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
-        + '<label style="font-size:.82rem;font-weight:bold">分頁名稱 <input data-f="title" value="' + esc(p.title) + '" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:5px;font-size:.95rem;font-weight:bold;width:160px"></label>'
-        + '<label style="font-size:.82rem;font-weight:bold;flex:1;min-width:280px">計畫全名 <input data-f="full" value="' + esc(p.full) + '" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:5px;font-size:.9rem;width:calc(100% - 70px)"></label></div>';
+      h += '<input class="h-title" data-f="title" value="' + esc(p.title) + '" title="分頁名稱（可直接修改）" placeholder="分頁名稱">'
+        + '<input class="h-full" data-f="full" value="' + esc(p.full) + '" title="計畫全名（可直接修改）" placeholder="計畫全名">';
     } else {
       h += '<h2>' + esc(p.title) + '</h2>';
       if (p.full) h += '<p class="plan-full">' + esc(p.full) + '</p>';
@@ -806,10 +813,10 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
     h += '</div>';
 
     if (editMode) {
-      h += '<div class="legend">修改方式：每一行是一個項目。開頭寫 <code>##</code> 是小標題、<code>!</code> 是重要提醒（紅字）、<code>?</code> 是待確認事項（黃色標籤）；網址會自動變成連結。停止打字約 1.5 秒會自動存到雲端。</div>';
+      h += '<div class="legend">直接點格子就能修改，停止打字約 1.5 秒自動存到雲端。每一行是一個項目；開頭寫 <code>##</code> 是小標題、<code>!</code> 是重要提醒、<code>?</code> 是待確認事項，列印時會變成紅字與黃色標籤。</div>';
     }
     h += '<div class="sec-grid' + (editMode ? ' editing' : '') + '">';
-    if (isOv && !editMode) h += renderOverviewTable();
+    if (isOv) h += renderOverviewTable();
     // 所有段落合成一張表格（像 Word 表格）：左欄項目、右欄內容；修改模式直接在格子裡改
     if (p.sections.length) {
       h += '<div class="sec-table-wrap"><table class="sec-table"><thead><tr><th>項目</th><th>內容</th>' + (editMode ? '<th class="no-print">調整</th>' : '') + '</tr></thead><tbody>';
@@ -855,7 +862,10 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
       panel.querySelectorAll('[data-act]').forEach(btn => btn.onclick = () => doAction(k, btn.dataset.act, +btn.dataset.i));
     });
   }
-  function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight + 4, ta.tagName === 'TEXTAREA' && ta.classList.contains('body-edit') ? 120 : 40) + 'px'; }
+  // 隱藏中的分頁量不到高度，切換或視窗變寬窄時重新調整格子高度
+  function growActive() { document.querySelectorAll('.plan-panel.active textarea').forEach(autoGrow); }
+  window.addEventListener('resize', () => { clearTimeout(window.__gt); window.__gt = setTimeout(growActive, 150); });
+  function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight + 4, ta.tagName === 'TEXTAREA' && ta.classList.contains('body-edit') ? 30 : 24) + 'px'; }
 
   function doAction(k, act, i) {
     const p = plans[k];
@@ -906,17 +916,11 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
     current = k;
     document.querySelectorAll('.plan-panel').forEach(p => { const on = p.dataset.key === k; p.classList.toggle('active', on); p.style.display = on ? '' : 'none'; });
     renderTabs();
+    growActive();
     try { history.replaceState(null, '', '#' + encodeURIComponent(k)); } catch (e) {}
     window.scrollTo({ top: 0 });
   }
 
-  function toggleEdit() {
-    editMode = !editMode;
-    const b = document.getElementById('btnEdit');
-    b.classList.toggle('on', editMode);
-    b.textContent = editMode ? '完成修改（回到閱讀）' : '修改內容';
-    renderTabs(); renderPanels();
-  }
 
   /* ---------- 新增／刪除計畫 ---------- */
   function openModal() { document.getElementById('newPlanTitle').value = ''; document.getElementById('newPlanFull').value = ''; document.getElementById('planModal').classList.add('show'); setTimeout(() => document.getElementById('newPlanTitle').focus(), 50); }
@@ -1087,13 +1091,13 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
 
   /* ---------- 列印 ---------- */
   function printPlan(all) {
-    if (editMode) toggleEdit();
+    editMode = false; renderTabs(); renderPanels();   // 列印用閱讀版面（紅字、黃色標籤）
     document.body.classList.toggle('print-all', !!all);
     if (all) document.querySelectorAll('.plan-panel').forEach(p => p.style.display = '');
     setTimeout(() => {
       window.print();
       document.body.classList.remove('print-all');
-      document.querySelectorAll('.plan-panel').forEach(p => p.style.display = p.dataset.key === current ? '' : 'none');
+      editMode = true; renderTabs(); renderPanels();
     }, 50);
   }
 
