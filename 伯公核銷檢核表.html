@@ -318,6 +318,15 @@
     .term-info-box .term-note-ta:hover, .term-info-box .term-note-ta:focus { border-color: #93c5fd; background: #fff; outline: none; }
     .term-info-box .term-note-ed { min-height: 1.6em; padding: 4px 6px; font-size: 1rem; font-weight: bold; color: #1e293b; line-height: 1.6; border: 1px dashed transparent; border-radius: 4px; outline: none; cursor: text; }
     .term-info-box .term-note-ed:hover, .term-info-box .term-note-ed:focus { border-color: #93c5fd; background: #fff; }
+    /* 備註欄：可選字換顏色，列印也保留顏色 */
+    table.mirror-chk-table td.note-cell .note-ed { min-height: 1.5em; padding: 4px 6px; font-size: 0.9rem; line-height: 1.45; border: 1px solid transparent; border-radius: 4px; outline: none; cursor: text; white-space: normal; word-break: break-word; }
+    table.mirror-chk-table td.note-cell .note-ed:hover, table.mirror-chk-table td.note-cell .note-ed:focus { border-color: #93c5fd; background: #fff; }
+    tr.unused-row td.note-cell .note-ed { color: #a0aec0; text-decoration: line-through; }
+    @media print {
+      .note-ed, .term-note-ed, .note-ed span, .term-note-ed span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .note-ed, .term-note-ed { border: none !important; padding: 0 !important; }
+      .term-info-slot .stat-box { border: none !important; background: none !important; padding: 0 0 6px 0 !important; }
+    }
     .term-color-bar { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; font-size: 0.78rem; color: #64748b; }
     .term-color-bar button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #cbd5e1; cursor: pointer; padding: 0; }
     .term-color-bar button.txt { width: auto; height: 22px; border-radius: 5px; padding: 0 8px; background: #fff; color: #334155; font-size: 0.76rem; }
@@ -379,6 +388,7 @@
       </div>
       <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
         <div id="syncStatus">雲端連線準備中...</div>
+        <div class="term-color-bar no-print" id="colorBar"></div>
         <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
       </div>
     </div>
@@ -417,7 +427,7 @@
         <button type="button" class="btn btn-outline" onclick="applyDefaultTemplateToCurrent()">套用預設表格到本期</button>
       </span>
     </h2>
-    <div class="term-info-slot no-print" id="termInfoSlot"></div>
+    <div class="term-info-slot" id="termInfoSlot"></div>
     <div class="mirror-table-wrap">
       <table class="mirror-chk-table" id="mirrorChecklistTable"></table>
     </div>
@@ -606,7 +616,7 @@
       const old = oldChecklist.find(o => o.id === f.id);
       if (!old) return;
       if (old.checked) { f.checked = true; if (old.doneAt) f.doneAt = old.doneAt; }
-      if (old.note && String(old.note).trim() && old.note !== f.note) f.note = old.note;
+      if (old.note && String(old.note).trim() && old.note !== f.note) { f.note = old.note; if (old.noteHtml) f.noteHtml = old.noteHtml; else delete f.noteHtml; }
     });
     checklistItems = [...fresh, ...others];
     renderAll();
@@ -916,14 +926,11 @@
       if (note === null) note = subs[0] || '';
       // 期別名稱上方標題已經有，這裡不重複顯示，只留可手動修改的說明
       slot.innerHTML = `<div class="stat-box blue term-info-box">
-          <div class="term-color-bar no-print">選取文字後換顏色：
-            ${TERM_COLORS.map(c => `<button type="button" title="${c[1]}" style="background:${c[0]};" onmousedown="event.preventDefault(); termColor('${c[0]}')"></button>`).join('')}
-            <button type="button" class="txt" title="把選取的文字恢復黑色" onmousedown="event.preventDefault(); termColor('#1e293b')">還原黑色</button>
-          </div>
           <div class="term-note-ed" id="termNoteEd" contenteditable="true" onblur="saveTermInfoNote(this.innerHTML)">${termNoteHtml(note)}</div>
           ${subs.slice(1).map(s => `<div class="stat-sub">${escHtml(s)}</div>`).join('')}
         </div>`;
       slot.querySelectorAll('.term-note-ta').forEach(autoGrow);
+      renderColorBar();
     }
     grid.innerHTML = '';
   }
@@ -1129,14 +1136,41 @@
   }
   // 說明可以把選取的字換顏色（紅、藍、綠、橘），存成只含顏色與換行的簡單格式
   const TERM_COLORS = [['#dc2626', '紅色'], ['#2563eb', '藍色'], ['#16a34a', '綠色'], ['#ea580c', '橘色']];
+  // 頁首（置頂）的顏色按鈕：選取「說明區」或「備註欄」的文字後按顏色
+  function renderColorBar() {
+    const bar = document.getElementById('colorBar');
+    if (!bar || bar.dataset.ready) return;
+    bar.dataset.ready = '1';
+    bar.innerHTML = '選取說明或備註的文字後換顏色：' +
+      TERM_COLORS.map(c => `<button type="button" title="${c[1]}" style="background:${c[0]};" onmousedown="event.preventDefault(); termColor('${c[0]}')"></button>`).join('') +
+      `<button type="button" class="txt" title="把選取的文字恢復黑色" onmousedown="event.preventDefault(); termColor('#1e293b')">還原黑色</button>`;
+  }
   function termColor(color) {
-    const ed = document.getElementById('termNoteEd');
-    if (!ed) return;
     const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || !ed.contains(sel.anchorNode)) { setStatus('請先用滑鼠選取要換顏色的文字', true); return; }
+    const node = sel && sel.anchorNode ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement) : null;
+    const host = node ? node.closest('#termNoteEd, .note-ed') : null;
+    if (!sel || sel.isCollapsed || !host) { setStatus('請先用滑鼠選取「說明區」或「備註欄」裡要換顏色的文字', true); return; }
     try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
     document.execCommand('foreColor', false, color);
-    saveTermInfoNote(ed.innerHTML);
+    if (host.id === 'termNoteEd') saveTermInfoNote(host.innerHTML);
+    else onNoteEdBlur(host);
+  }
+  // 備註：顯示用 noteHtml（含顏色），同時保留純文字 note 給其他功能使用
+  function noteHtmlOf(it) {
+    return it.noteHtml ? sanitizeTermHtml(it.noteHtml) : escHtml(it.note || '').replace(/\n/g, '<br>');
+  }
+  function onNoteEdBlur(el) {
+    const it = checklistItems.find(x => x.id === el.dataset.noteId);
+    if (!it) return;
+    const html = sanitizeTermHtml(el.innerHTML);
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html.replace(/<br>/g, '\n');
+    const text = tmp.textContent;
+    const hasColor = /<span style=/.test(html);
+    if (text === (it.note || '') && (hasColor ? html === it.noteHtml : !it.noteHtml)) return;
+    it.note = text;
+    if (hasColor) it.noteHtml = html; else delete it.noteHtml;
+    scheduleAutoSave();
   }
   // 舊的純文字（沒有標籤）轉成可顯示的格式
   function termNoteHtml(s) {
@@ -1229,7 +1263,7 @@
         ${waitTag}${dateHtml}
       </td>
       <td class="note-cell ${rowDone}">
-        <textarea class="mirror-ta" rows="1" oninput="autoGrow(this)" onchange="onMirrorNoteChange('${id}', this.value)">${escHtml(it.note || '')}</textarea>
+        <div class="note-ed" contenteditable="true" data-note-id="${id}" onblur="onNoteEdBlur(this)">${noteHtmlOf(it)}</div>
       </td>`;
   }
 
