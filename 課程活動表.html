@@ -764,6 +764,8 @@
   const mdw = iso => { const p = iso.split('-').map(Number); return `${p[1]}/${p[2]}（${WK[new Date(p[0], p[1] - 1, p[2]).getDay()]}）`; };
   const dowOf = iso => { const p = iso.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).getDay(); };
   const instLabel = n => { n = String(n || '').trim(); return n ? (/講師$|老師$/.test(n) ? n : n + '講師') : '（待指派）'; };
+  // 去掉名稱最後的期數與堂次：「音樂趣味肌力訓練2--10」（第2期第10堂）→「音樂趣味肌力訓練」；「手作課程-3」→「手作課程」
+  const stripSessionNo = n => { const s = String(n || '').trim(); return s.replace(/\d*-+\d+$/, '').trim() || s; };
   const themeOfName = n => { const s = String(n || ''); const i = s.indexOf('｜'); return i >= 0 ? s.slice(i + 1).trim() || s.slice(0, i).trim() : s.trim(); };
 
   function amRows() {
@@ -819,7 +821,7 @@
         return;
       }
       if (c.plan_type !== '關懷') {
-        (others[d] = others[d] || []).push({ date: c.course_date, plan: c.plan_type || '', name: themeOfName(String(c.course_name || '').replace(/-+\d+$/, '')) });
+        (others[d] = others[d] || []).push({ date: c.course_date, plan: c.plan_type || '', name: stripSessionNo(themeOfName(c.course_name)) });
         return;
       }
       careTotal++;
