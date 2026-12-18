@@ -316,6 +316,11 @@
     /* 目前檢核期別：說明文字可手動修改 */
     .term-info-box .term-note-ta { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; font-weight: bold; color: #1e293b; line-height: 1.5; border: 1px dashed transparent; background: transparent; resize: none; overflow: hidden; padding: 2px 4px; margin-top: 4px; border-radius: 4px; }
     .term-info-box .term-note-ta:hover, .term-info-box .term-note-ta:focus { border-color: #93c5fd; background: #fff; outline: none; }
+    .term-info-box .term-note-ed { min-height: 1.6em; padding: 4px 6px; font-size: 1rem; font-weight: bold; color: #1e293b; line-height: 1.6; border: 1px dashed transparent; border-radius: 4px; outline: none; cursor: text; }
+    .term-info-box .term-note-ed:hover, .term-info-box .term-note-ed:focus { border-color: #93c5fd; background: #fff; }
+    .term-color-bar { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; font-size: 0.78rem; color: #64748b; }
+    .term-color-bar button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #cbd5e1; cursor: pointer; padding: 0; }
+    .term-color-bar button.txt { width: auto; height: 22px; border-radius: 5px; padding: 0 8px; background: #fff; color: #334155; font-size: 0.76rem; }
     .wait-tag { display: inline-block; font-size: 0.74rem; font-weight: bold; color: #92400e; background: #fde68a; border-radius: 4px; padding: 1px 6px; margin: 2px 0 0 6px; text-decoration: none; }
     .mv-tools button.mv-wait { color: #92400e; border-color: #fcd34d; background: #fffbeb; }
     .mv-tools button.mv-wait.on { color: #fff; border-color: #d97706; background: #d97706; }
@@ -920,7 +925,11 @@
       if (note === null) note = subs[0] || '';
       // 期別名稱上方標題已經有，這裡不重複顯示，只留可手動修改的說明
       slot.innerHTML = `<div class="stat-box blue term-info-box">
-          <textarea class="term-note-ta" rows="1" placeholder="點這裡輸入本計畫送件說明（例：份數）" oninput="autoGrow(this)" onchange="saveTermInfoNote(this.value)">${escHtml(note)}</textarea>
+          <div class="term-color-bar no-print">選取文字後換顏色：
+            ${TERM_COLORS.map(c => `<button type="button" title="${c[1]}" style="background:${c[0]};" onmousedown="event.preventDefault(); termColor('${c[0]}')"></button>`).join('')}
+            <button type="button" class="txt" title="把選取的文字恢復黑色" onmousedown="event.preventDefault(); termColor('#1e293b')">還原黑色</button>
+          </div>
+          <div class="term-note-ed" id="termNoteEd" contenteditable="true" onblur="saveTermInfoNote(this.innerHTML)">${termNoteHtml(note)}</div>
           ${subs.slice(1).map(s => `<div class="stat-sub">${escHtml(s)}</div>`).join('')}
         </div>`;
       slot.querySelectorAll('.term-note-ta').forEach(autoGrow);
@@ -1121,7 +1130,48 @@
   // 「目前檢核期別」下方的說明（例：給縣府的核銷公文只要 1 份），可手動修改，存雲端（cloud-store：lz_chk_terminfo_頁名）
   function termInfoKey() { return 'lz_chk_terminfo_' + decodeURIComponent(location.pathname.split('/').pop() || '').replace(/\.html$/, ''); }
   function saveTermInfoNote(val) {
-    try { localStorage.setItem(termInfoKey(), String(val ?? '')); setStatus('已儲存期別說明'); } catch (e) {}
+    const clean = sanitizeTermHtml(String(val ?? ''));
+    try {
+      if (localStorage.getItem(termInfoKey()) === clean) return;
+      localStorage.setItem(termInfoKey(), clean); setStatus('已儲存期別說明');
+    } catch (e) {}
+  }
+  // 說明可以把選取的字換顏色（紅、藍、綠、橘），存成只含顏色與換行的簡單格式
+  const TERM_COLORS = [['#dc2626', '紅色'], ['#2563eb', '藍色'], ['#16a34a', '綠色'], ['#ea580c', '橘色']];
+  function termColor(color) {
+    const ed = document.getElementById('termNoteEd');
+    if (!ed) return;
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !ed.contains(sel.anchorNode)) { setStatus('請先用滑鼠選取要換顏色的文字', true); return; }
+    try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
+    document.execCommand('foreColor', false, color);
+    saveTermInfoNote(ed.innerHTML);
+  }
+  // 舊的純文字（沒有標籤）轉成可顯示的格式
+  function termNoteHtml(s) {
+    s = String(s || '');
+    return /<[a-z][\s\S]*>/i.test(s) ? sanitizeTermHtml(s) : escHtml(s).replace(/\n/g, '<br>');
+  }
+  function sanitizeTermHtml(html) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const out = [];
+    const okColor = c => /^(#[0-9a-f]{3,8}|rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\))$/i.test(String(c || '').trim());
+    const walk = (node) => {
+      node.childNodes.forEach(ch => {
+        if (ch.nodeType === 3) { out.push(escHtml(ch.nodeValue)); return; }
+        if (ch.nodeType !== 1) return;
+        const tag = ch.tagName;
+        if (tag === 'BR') { out.push('<br>'); return; }
+        if (tag === 'DIV' || tag === 'P') { if (out.length && out[out.length - 1] !== '<br>') out.push('<br>'); walk(ch); return; }
+        const color = (ch.style && ch.style.color) || (tag === 'FONT' ? ch.getAttribute('color') : '');
+        if (color && okColor(color)) { out.push(`<span style="color:${color}">`); walk(ch); out.push('</span>'); return; }
+        if (tag === 'STRONG' || tag === 'B') { out.push('<strong>'); walk(ch); out.push('</strong>'); return; }
+        walk(ch);
+      });
+    };
+    walk(tpl.content);
+    return out.join('').replace(/(<br>)+$/, '');
   }
 
   function toggleWaitEnd(itemId) {
