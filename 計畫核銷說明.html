@@ -62,6 +62,18 @@
     .sec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
     @media (max-width: 900px) { .sec-grid { grid-template-columns: 1fr; } }
     .sec-grid.editing { grid-template-columns: 1fr; }
+    /* 段落改成 Word 表格：左欄項目、右欄內容 */
+    .sec-table-wrap { grid-column: 1 / -1; }
+    table.sec-table { width: 100%; border-collapse: collapse; background: #fff; font-size: .92rem; }
+    table.sec-table th, table.sec-table td { border: 1px solid #94a3b8; padding: 8px 10px; vertical-align: top; text-align: left; }
+    table.sec-table thead th { background: #e2e8f0; color: #1e293b; text-align: center; font-weight: bold; }
+    table.sec-table td.sec-title { width: 16%; font-weight: bold; color: var(--primary-dark); background: #f8fafc; }
+    table.sec-table td.sec-body .body-view ul { margin: 0; padding-left: 1.2em; }
+    table.sec-table td.sec-body .body-view h4 { margin: 6px 0 4px 0; }
+    table.sec-table td.sec-tools { width: 150px; white-space: nowrap; text-align: center; }
+    table.sec-table td.sec-tools .btn { margin: 2px; }
+    table.sec-table input[data-st] { width: 100%; box-sizing: border-box; padding: 5px 6px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: .92rem; font-weight: bold; }
+    table.sec-table textarea.body-edit { width: 100%; box-sizing: border-box; min-height: 60px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: .9rem; line-height: 1.6; resize: vertical; }
     .card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; box-shadow: 0 2px 6px rgba(0,0,0,.04); }
     .card.wide { grid-column: 1 / -1; }
     .card-title { font-size: .98rem; font-weight: bold; color: var(--primary-dark); margin: 0 0 8px 0; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -140,8 +152,6 @@
       <div class="hdr-actions no-print">
         <span id="statusMsg" class="status-msg"></span>
         <button type="button" class="btn btn-outline" id="btnEdit" onclick="toggleEdit()">修改內容</button>
-        <button type="button" class="btn btn-primary" id="btnSave" onclick="saveDirty()" disabled>立即儲存</button>
-        <button type="button" class="btn btn-outline" onclick="openSql()">建表 SQL</button>
         <button type="button" class="btn btn-outline" onclick="printPlan(false)">列印本頁</button>
         <button type="button" class="btn btn-outline" onclick="printPlan(true)">列印全部計畫</button>
       </div>
@@ -791,25 +801,29 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
     }
     h += '<div class="sec-grid' + (editMode ? ' editing' : '') + '">';
     if (isOv && !editMode) h += renderOverviewTable();
-    p.sections.forEach((s, i) => {
-      if (editMode) {
-        h += '<div class="card" data-idx="' + i + '"><div class="card-title">'
-          + '<input data-st="' + i + '" value="' + esc(s.title) + '" placeholder="段落標題">'
-          + '<div class="card-tools">'
-          + '<label class="wide-opt"><input type="checkbox" data-sw="' + i + '"' + (s.wide ? ' checked' : '') + '>整列寬</label>'
-          + '<button type="button" class="btn btn-outline btn-sm" data-act="up" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + '>上移</button>'
-          + '<button type="button" class="btn btn-outline btn-sm" data-act="down" data-i="' + i + '"' + (i === p.sections.length - 1 ? ' disabled' : '') + '>下移</button>'
-          + '<button type="button" class="btn btn-danger btn-sm" data-act="del" data-i="' + i + '">刪除段落</button>'
-          + '</div></div>'
-          + '<textarea class="body-edit" data-sb="' + i + '">' + esc(s.body) + '</textarea></div>';
-      } else {
-        h += '<div class="card' + (s.wide ? ' wide' : '') + '"><div class="card-title">' + esc(s.title) + '</div><div class="body-view">' + renderBody(s.body) + '</div></div>';
-      }
-    });
+    // 所有段落合成一張表格（像 Word 表格）：左欄項目、右欄內容；修改模式直接在格子裡改
+    if (p.sections.length) {
+      h += '<div class="sec-table-wrap"><table class="sec-table"><thead><tr><th>項目</th><th>內容</th>' + (editMode ? '<th class="no-print">調整</th>' : '') + '</tr></thead><tbody>';
+      p.sections.forEach((s, i) => {
+        if (editMode) {
+          h += '<tr data-idx="' + i + '">'
+            + '<td class="sec-title"><input data-st="' + i + '" value="' + esc(s.title) + '" placeholder="項目名稱"></td>'
+            + '<td class="sec-body"><textarea class="body-edit" data-sb="' + i + '">' + esc(s.body) + '</textarea></td>'
+            + '<td class="sec-tools no-print">'
+            + '<button type="button" class="btn btn-outline btn-sm" data-act="up" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + '>上移</button>'
+            + '<button type="button" class="btn btn-outline btn-sm" data-act="down" data-i="' + i + '"' + (i === p.sections.length - 1 ? ' disabled' : '') + '>下移</button>'
+            + '<button type="button" class="btn btn-danger btn-sm" data-act="del" data-i="' + i + '">刪除</button>'
+            + '</td></tr>';
+        } else {
+          h += '<tr><td class="sec-title">' + esc(s.title) + '</td><td class="sec-body"><div class="body-view">' + renderBody(s.body) + '</div></td></tr>';
+        }
+      });
+      h += '</tbody></table></div>';
+    }
     h += '</div>';
     if (editMode) {
       h += '<div class="edit-bar">'
-        + '<button type="button" class="btn btn-accent" data-act="add">＋ 新增段落</button>'
+        + '<button type="button" class="btn btn-accent" data-act="add">＋ 新增一列</button>'
         + (defaultsMap()[k] ? '<button type="button" class="btn btn-outline" data-act="reset">還原成 Excel 原始內容</button>' : '')
         + (p.fixed ? '' : '<button type="button" class="btn btn-danger" data-act="delplan">刪除此計畫分頁</button>')
         + (order.indexOf(k) > 1 ? '<button type="button" class="btn btn-outline" data-act="left">分頁往前移</button>' : '')
@@ -867,9 +881,8 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
   function markOrderDirty() { order.forEach(k => { if (plans[k]) dirty.add(k); }); refreshSaveBtn(); scheduleSave(); }
   function refreshSaveBtn() {
     const n = dirty.size;
-    const b = document.getElementById('btnSave');
-    b.disabled = n === 0 || saving;
-    b.textContent = n ? '立即儲存（' + n + ' 頁待存）' : '立即儲存';
+    const b = document.getElementById('btnSave');   // 「立即儲存」按鈕已拿掉（改完自動存雲端）
+    if (b) { b.disabled = n === 0 || saving; b.textContent = n ? '立即儲存（' + n + ' 頁待存）' : '立即儲存'; }
     if (n && !saving) setStatus(cloudOk ? '有修改，稍後自動儲存…' : '無法連線雲端，修改尚未儲存', cloudOk ? 'warn' : 'err');
   }
   let saveTimer = null, saving = false, saveAgain = false;
@@ -941,7 +954,7 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
   }
   async function saveDirty() {
     clearTimeout(saveTimer);
-    if (!cloudOk) { setStatus('無法連線雲端，修改尚未儲存（請確認已執行「建表 SQL」、config.js 與網路）', 'err'); return; }
+    if (!cloudOk) { setStatus('無法連線雲端，修改尚未儲存（請確認網路與登入狀態）', 'err'); return; }
     if (saving) { saveAgain = true; return; }
     const keys = Array.from(dirty).filter(k => plans[k]);
     if (!keys.length) { refreshSaveBtn(); return; }
@@ -951,7 +964,7 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
     const snap = {}; rows.forEach(r => { snap[r.plan_key] = JSON.stringify([r.title, r.content, r.sort_order]); });
     const { error } = await sb.from(TABLE).upsert(rows, { onConflict: 'plan_key' });
     saving = false;
-    if (error) { setStatus('儲存失敗：' + error.message + '（修改還在畫面上，可再按「立即儲存」）', 'err'); refreshSaveBtn(); return; }
+    if (error) { setStatus('儲存失敗：' + error.message + '（修改還在畫面上，再改任何一個字就會重新儲存）', 'err'); refreshSaveBtn(); return; }
     const now = new Date().toISOString();
     keys.forEach(k => {
       if (!plans[k]) return;
@@ -976,7 +989,7 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
     setStatus('從雲端讀取中…', 'warn');
     const { data, error } = await sb.from(TABLE).select('*').order('sort_order', { ascending: true });
     if (error) {
-      setStatus('雲端讀取失敗：' + error.message + '。請按「建表 SQL」到 Supabase 執行一次（目前顯示 Excel 預設內容）', 'err');
+      setStatus('雲端讀取失敗：' + error.message + '（目前顯示 Excel 預設內容）', 'err');
       renderAll(); return;
     }
     cloudOk = true;
