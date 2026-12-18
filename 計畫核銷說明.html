@@ -627,8 +627,21 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
       ]
     },
     {
-      key: 'other', title: '其他計畫',
-      full: '活躍老化（豐田樂齡中心）、志願服務運用計畫核備',
+      key: 'volunteer', title: '志工計畫',
+      full: '志願服務運用計畫核備',
+      summary: {
+        unit: '', contact: '', amount: '', freq: '', copies: '', deadline: '', people: '',
+      },
+      sections: [
+        { title: '志願服務運用計畫核備', body:
+`每2年做1次，或1年做1次
+「115年志工保險名冊－新版」與「115年志工保險個人資料使用同意書」：每年初寫計畫前要做，縣府要求時才需要做
+志工保險由縣府統一承保` },
+      ]
+    },
+    {
+      key: 'leling', title: '樂齡拓點計畫',
+      full: '活躍老化（豐田樂齡中心開課）',
       summary: {
         unit: '', contact: '', amount: '', freq: '', copies: '', deadline: '', people: '',
       },
@@ -637,10 +650,6 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
 `豐田樂齡中心開課，由鄧美續老師上課
 ! 豐田樂齡拓點計畫的講師費不可以納入長照核銷
 ? 長照的講師費是否要扣掉？還是此期間長照核銷要扣掉美續老師的講師費？要詢問講師費如何核銷` },
-        { title: '志願服務運用計畫核備', body:
-`每2年做1次，或1年做1次
-「115年志工保險名冊－新版」與「115年志工保險個人資料使用同意書」：每年初寫計畫前要做，縣府要求時才需要做
-志工保險由縣府統一承保` },
       ]
     },
     {
@@ -982,6 +991,29 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
     if (saveAgain || dirty.size) { saveAgain = false; scheduleSave(); }
   }
 
+  async function splitOtherPlan() {
+    const src = plans.other, defs = defaultsMap();
+    const pick = re => src.sections.filter(x => re.test(x.title));
+    const vol = defs.volunteer, lel = defs.leling;
+    const vs = pick(/志願|志工/), ls = pick(/活躍老化|樂齡/);
+    if (vs.length) vol.sections = vs.map(x => clone(x));
+    if (ls.length) lel.sections = ls.map(x => clone(x));
+    // 不屬於兩者的段落放到志工計畫最後，避免內容遺失
+    src.sections.filter(x => vs.indexOf(x) < 0 && ls.indexOf(x) < 0).forEach(x => vol.sections.push(clone(x)));
+    plans.volunteer = vol; plans.leling = lel;
+    order = ['overview'].concat(order.filter(k => k !== 'overview' && k !== 'other'));
+    let at = order.indexOf('bogong');
+    at = at < 0 ? order.length : at + 1;
+    order.splice(at, 0, 'volunteer', 'leling');
+    order.forEach(k => dirty.add(k));
+    // 先把新分頁存到雲端，成功後才刪除原「其他計畫」，避免內容遺失
+    await saveDirty();
+    if (dirty.has('volunteer') || dirty.has('leling')) return;
+    const { error } = await sb.from(TABLE).delete().eq('plan_key', 'other');
+    if (error) { setStatus('刪除原「其他計畫」失敗：' + error.message, 'err'); return; }
+    cloudKeys.delete('other'); delete plans.other; dirty.delete('other');
+  }
+
   async function loadAll() {
     plans = defaultsMap();
     order = DEFAULT_PLANS.map(p => p.key);
@@ -1005,6 +1037,8 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
       order = cloudOrder;
       Object.keys(plans).forEach(k => { if (!cloudKeys.has(k)) delete plans[k]; });
       if (!plans.overview) { plans.overview = defaultsMap().overview; dirty.add('overview'); }
+      // 一次性調整：原「其他計畫」拆成「志工計畫」「樂齡拓點計畫」兩個分頁（放在伯公核銷後面），原分頁刪除
+      if (plans.other && !plans.volunteer && !plans.leling) await splitOtherPlan();
       order = ['overview'].concat(order.filter(k => k !== 'overview'));
       setStatus('已讀取雲端內容', 'ok');
       renderAll();
