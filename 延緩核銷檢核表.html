@@ -136,6 +136,13 @@
       background: #fff;
     }
     .mirror-cell-flex { display: flex; align-items: flex-start; gap: 8px; }
+    /* 自動編號欄、子項目縮排 */
+    table.mirror-chk-table th.num-th, table.mirror-chk-table td.num-cell { width: 46px; text-align: center; white-space: nowrap; }
+    table.mirror-chk-table td.num-cell { font-weight: bold; color: #334155; vertical-align: top; padding-top: 12px; }
+    table.mirror-chk-table tr.sub-row td.num-cell { font-weight: normal; color: #64748b; }
+    table.mirror-chk-table tr.sub-row td.item-cell { padding-left: 30px; }
+    table.mirror-chk-table th.chk-th { width: 40px; }
+    .mv-tools button.mv-sub { color: #1d4ed8; border-color: #bfdbfe; background: #eff6ff; }
     .mirror-ta { flex: 1; width: 100%; min-height: 28px; border: 1px solid transparent; background: transparent; font: inherit; color: inherit; resize: none; overflow: hidden; padding: 4px 6px; border-radius: 4px; line-height: 1.45; }
     .mirror-ta:hover { border-color: #cbd5e1; background: #fff; }
     .mirror-ta:focus { outline: none; border-color: #2563eb; background: #fff; color: #0f172a; text-decoration: none; }
@@ -768,6 +775,68 @@
     });
   }
 
+  // 項目前面手寫的編號（例「1 核銷公文」「6.支出憑證」）改由「編號」欄自動產生，第一次開啟時去掉
+  function stripLeadNo(s) { return String(s || '').replace(/^\s*\d+(?:[.\-]\d+)*(?:\s*[.、．]\s*|\s+)(?=\S)/, ''); }
+  function migrateLeadNumbers() {
+    visibleItems(MIRROR_RIGHT_STAGE).forEach(it => {
+      if (it.numFix) return;
+      const lb = itemLabel(it);
+      const s = stripLeadNo(lb);
+      if (s !== lb) { it.label = s; it.title = s; }
+      it.numFix = 1;
+    });
+  }
+  // 自動編號：主項目 1、2、3…；縮排的子項目接在上一個主項目後面 7.1、7.2…
+  function itemNumbers(list) {
+    let n = 0, k = 0;
+    return list.map(it => {
+      if (it.indent && n > 0) { k++; return { num: `${n}.${k}`, sub: true }; }
+      n++; k = 0;
+      return { num: String(n), sub: false };
+    });
+  }
+  // 主項目連同底下的子項目算一組（上移、下移、拖曳時一起動）
+  function blockOf(list, idx) {
+    if (list[idx].indent && idx > 0) return [idx, idx];
+    let e = idx;
+    while (list[e + 1] && list[e + 1].indent) e++;
+    return [idx, e];
+  }
+  function writeOrder(stage, newList) {
+    const pos = [];
+    checklistItems.forEach((x, i) => { if (newList.includes(x)) pos.push(i); });
+    pos.forEach((p, j) => { checklistItems[p] = newList[j]; });
+  }
+  function addSubItem(itemId) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    const list = visibleItems(it.stage);
+    const idx = list.indexOf(it);
+    let parentIdx = idx;
+    while (parentIdx > 0 && list[parentIdx].indent) parentIdx--;
+    const last = list[blockOf(list, parentIdx)[1]];
+    const neu = {
+      id: `custom_${it.stage}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      stage: it.stage, isCustom: true, label: '', title: '', sub: '', checked: false, note: '', indent: 1, numFix: 1
+    };
+    checklistItems.splice(checklistItems.indexOf(last) + 1, 0, neu);
+    renderAll();
+    scheduleAutoSave();
+    setTimeout(() => { const ta = document.querySelector(`tr[data-item-id="${neu.id}"] td.item-cell .mirror-ta`); if (ta) ta.focus(); }, 30);
+  }
+  function toggleIndent(itemId) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    if (it.indent) delete it.indent;
+    else {
+      const list = visibleItems(it.stage);
+      if (list.indexOf(it) === 0) { setStatus('第一項不能縮排（上面沒有主項目）', true); return; }
+      it.indent = 1;
+    }
+    renderAll();
+    scheduleAutoSave();
+  }
+
   function itemLabel(it) {
     return it.label !== undefined ? String(it.label) : String(it.title || '');
   }
@@ -821,11 +890,23 @@
     if (!it) return;
     const list = visibleItems(it.stage);
     const idx = list.findIndex(x => x.id === itemId);
-    const other = list[idx + dir];
-    if (!other) return;
-    const i1 = checklistItems.indexOf(it);
-    const i2 = checklistItems.indexOf(other);
-    [checklistItems[i1], checklistItems[i2]] = [checklistItems[i2], checklistItems[i1]];
+    if (it.indent && idx > 0) {
+      // 子項目：只在同一個主項目底下移動
+      const other = list[idx + dir];
+      if (!other || !other.indent) return;
+      const nl = list.slice(); [nl[idx], nl[idx + dir]] = [nl[idx + dir], nl[idx]];
+      writeOrder(it.stage, nl);
+    } else {
+      // 主項目：連同子項目一起和相鄰的主項目整組交換
+      const [s, e] = blockOf(list, idx);
+      let ns, ne;
+      if (dir < 0) { if (s === 0) return; let p = s - 1; while (p > 0 && list[p].indent) p--; [ns, ne] = [p, s - 1]; }
+      else { if (e >= list.length - 1) return; [ns, ne] = blockOf(list, e + 1); }
+      const mine = list.slice(s, e + 1), theirs = list.slice(ns, ne + 1);
+      const nl = dir < 0 ? [...list.slice(0, ns), ...mine, ...theirs, ...list.slice(e + 1)]
+                         : [...list.slice(0, s), ...theirs, ...mine, ...list.slice(ne + 1)];
+      writeOrder(it.stage, nl);
+    }
     renderAll();
     scheduleAutoSave();
   }
@@ -847,9 +928,14 @@
     const tgt = checklistItems.find(x => x.id === targetId);
     dragItemId = null;
     if (!src || !tgt || src === tgt || src.stage !== tgt.stage) return;
-    checklistItems = checklistItems.filter(x => x !== src);
-    const ti = checklistItems.indexOf(tgt);
-    checklistItems.splice(ti, 0, src);
+    // 主項目連同子項目整組搬到目標前面；子項目只搬自己
+    const list = visibleItems(src.stage);
+    const [s, e] = blockOf(list, list.indexOf(src));
+    const moving = list.slice(s, e + 1);
+    if (moving.includes(tgt)) return;
+    const rest = list.filter(x => !moving.includes(x));
+    const ti = rest.indexOf(tgt);
+    writeOrder(src.stage, [...rest.slice(0, ti), ...moving, ...rest.slice(ti)]);
     renderAll();
     scheduleAutoSave();
   }
@@ -902,9 +988,9 @@
     scheduleAutoSave();
   }
 
-  function buildItemCells(it) {
+  function buildItemCells(it, num) {
     const label = itemLabel(it);
-    const doneCls = it.checked ? 'is-done' : (it.muted ? 'muted-hint' : '');
+    const doneCls = it.checked ? 'is-done' : '';
     const rowDone = it.checked ? 'is-done-row' : '';
     const dateHtml = (it.checked && it.doneAt) ? `<div class="done-date">完成於 ${escHtml(it.doneAt)}</div>` : '';
     const waitTag = it.waitEnd ? '<span class="wait-tag">需等期末</span>' : '';
@@ -913,11 +999,14 @@
       <td class="chk-cell ${rowDone}">
         <input type="checkbox" ${it.checked ? 'checked' : ''} onchange="onToggleCheck('${id}', this.checked)">
       </td>
+      <td class="num-cell ${rowDone}">${escHtml(num || '')}</td>
       <td class="item-cell ${doneCls}" ondragover="onMirrorDragOver(event, '${id}')" ondrop="onMirrorDrop(event, '${id}')">
         <div class="mirror-cell-flex">
           <textarea class="mirror-ta" rows="1" placeholder="輸入項目名稱" oninput="autoGrow(this)" onchange="onLabelChange('${id}', this.value)">${escHtml(label)}</textarea>
           <div class="mv-tools no-print">
             <button type="button" class="mv-wait ${it.waitEnd ? 'on' : ''}" title="標示這份文件要等期別結束（時間到）才能處理；再按一次取消" onclick="toggleWaitEnd('${id}')">等期末</button>
+            <button type="button" class="mv-sub" title="在這一項下面新增子項目（自動編成 7.1、7.2…）" onclick="addSubItem('${id}')">＋子項</button>
+            <button type="button" class="mv-sub" title="${it.indent ? '取消縮排，變回主項目' : '縮排，變成上一個主項目的子項目'}" onclick="toggleIndent('${id}')">${it.indent ? '取消縮排' : '縮排'}</button>
             <button type="button" title="上移" onclick="moveMirrorItem('${id}', -1)">上移</button>
             <button type="button" title="下移" onclick="moveMirrorItem('${id}', 1)">下移</button>
             <span class="mv-drag" draggable="true" ondragstart="onMirrorDragStart(event, '${id}')" title="按住拖曳到想要的位置">拖曳</span>
@@ -935,6 +1024,7 @@
     const tbl = document.getElementById('mirrorChecklistTable');
     if (!tbl) return;
     migrateMirrorLabels();
+    migrateLeadNumbers();
 
     const heading = document.getElementById('mirrorTableHeading');
     if (heading) {
@@ -943,11 +1033,12 @@
 
     const L = visibleItems(MIRROR_LEFT_STAGE);
     const R = visibleItems(MIRROR_RIGHT_STAGE);
-    let bodyHtml = R.map(it => `<tr class="${it.waitEnd ? 'wait-row' : ''}">${buildItemCells(it)}</tr>`).join('');
-    if (!R.length) bodyHtml = '<tr><td colspan="3" style="text-align:center; color:#64748b; padding:16px;">尚無檢核項目，請在下方新增</td></tr>';
+    const nums = itemNumbers(R);
+    let bodyHtml = R.map((it, i) => `<tr data-item-id="${escAttr(it.id)}" class="${it.waitEnd ? 'wait-row' : ''}${nums[i].sub ? ' sub-row' : ''}">${buildItemCells(it, nums[i].num)}</tr>`).join('');
+    if (!R.length) bodyHtml = '<tr><td colspan="4" style="text-align:center; color:#64748b; padding:16px;">尚無檢核項目，請在下方新增</td></tr>';
     const waitN = R.filter(x => x.waitEnd).length;
     const hiddenBar = L.length ? `
-        <tr class="no-print"><td colspan="3" class="hidden-left-bar">
+        <tr class="no-print"><td colspan="4" class="hidden-left-bar">
           原「可先印好影本(暫存於資料夾)」欄還有 ${L.length} 個項目已隱藏（資料仍保留）：
           <button type="button" class="btn btn-outline" onclick="moveHiddenLeftToRight()">移到當期送件清單</button>
           <button type="button" class="btn btn-outline" onclick="deleteHiddenLeftItems()">不需要，刪除</button>
@@ -964,14 +1055,16 @@
       </caption>
       <thead>
         <tr>
-          <th colspan="2">當期送件核銷文件排列順序</th>
+          <th class="chk-th">完成</th>
+          <th class="num-th">編號</th>
+          <th>當期送件核銷文件排列順序</th>
           <th class="note-th">備註</th>
         </tr>
       </thead>
       <tbody>
         ${bodyHtml}
         <tr class="mirror-add-row no-print">
-          <td colspan="3">
+          <td colspan="4">
             <div class="mirror-add-box">
               <input type="text" id="mirrorNew_${MIRROR_RIGHT_STAGE}" placeholder="新增核銷文件項目..." onkeydown="if(event.key==='Enter'){addMirrorItem('${MIRROR_RIGHT_STAGE}');}">
               <button type="button" class="btn btn-primary" onclick="addMirrorItem('${MIRROR_RIGHT_STAGE}')">＋ 新增</button>
