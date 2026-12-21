@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>每日菜單管理</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{
+      --bg:#e4eaf0; --card:#edf1f5; --card2:#f4f7fa; --line:#c9d3dd; --ink:#23303d; --sub:#5d6c7b;
+      --accent:#3b5f80;
+      --care:#4f7d66; --care-dark:#355a48; --care-bg:#e6efe9; --care-soft:#d2e3d8;
+      --ltc:#4b6a9b; --ltc-dark:#30496f; --ltc-bg:#e5ebf4; --ltc-soft:#cfdbeb;
+      --ok:#2f7a52; --bad:#b04545; --warn:#a0652a;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft JhengHei","微軟正黑體",sans-serif}
+    .wrap{max-width:1240px;margin:0 auto;padding:1rem 1rem 3rem}
+    h1{font-size:1.45rem;margin:.3rem 0 .8rem;letter-spacing:.05em}
+    h2{font-size:1.1rem;margin:0 0 .6rem}
+    select,input[type=text],input[type=number]{font-family:inherit;font-size:.95rem;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:.3rem .5rem}
+    button{font-family:inherit;font-size:.92rem;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--card2);color:var(--ink);padding:.35rem .8rem}
+    button:hover{filter:brightness(.96)}
+    .btn-pri{background:var(--accent);border-color:var(--accent);color:#f4f7fa;font-weight:bold}
+    .btn-care{background:var(--care);border-color:var(--care);color:#fff}
+    .btn-ltc{background:var(--ltc);border-color:var(--ltc);color:#fff}
+    .sm{font-size:.82rem;padding:.15rem .55rem}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem}
+    .bar{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.6rem .9rem;margin-bottom:.8rem}
+    .grow{flex:1}
+    .hint{font-size:.85rem;color:var(--sub);line-height:1.55}
+
+    /* 上半：登錄＋本月一覽 */
+    .top{display:grid;grid-template-columns:minmax(320px,5fr) 7fr;gap:.9rem;margin-bottom:1rem}
+    @media (max-width:900px){.top{grid-template-columns:1fr}}
+    .day-status{border-radius:8px;padding:.6rem .8rem;margin-bottom:.8rem;font-size:.95rem;line-height:1.5}
+    .day-status.saved{background:#dcebe2;border:1px solid #a9cdb7;color:#24543a}
+    .day-status.empty{background:#efe6d8;border:1px solid #d9c3a0;color:#6e4e22}
+    .day-status b{font-size:1.05rem}
+    .frm label{display:block;font-size:.88rem;color:var(--sub);margin:.5rem 0 .2rem}
+    .frm input[type=text]{width:100%}
+    .flex{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+    .list{max-height:22rem;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card2)}
+    table.menu{width:100%;border-collapse:collapse;font-size:.9rem}
+    table.menu th{position:sticky;top:0;background:#dbe3ea;font-weight:normal;padding:.35rem;border-bottom:1px solid var(--line)}
+    table.menu td{padding:.35rem .45rem;border-bottom:1px solid #dde4eb;vertical-align:top}
+    table.menu tr.sel td{background:#e8dcc4}
+    table.menu tr.flash td{background:#cfe6d7;transition:background 1.2s}
+    table.menu tr{cursor:pointer}
+    table.menu tr:hover td{background:#e3e9ef}
+    .count{font-size:.85rem;color:var(--sub)}
+
+    /* 下半：食材收據估算 */
+    a.go{color:#fff;background:var(--accent);border-radius:6px;padding:.35rem .9rem;text-decoration:none;font-weight:bold;font-size:.92rem}
+    a.go:hover{filter:brightness(.96)}
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+  <h1>每日菜單管理</h1>
+
+  <div class="bar">
+    <label>年度 <select id="rocYearSelect" onchange="loadMenuData()">
+      <option value="115">115 年</option><option value="116">116 年</option><option value="117">117 年</option>
+    </select></label>
+    <label>月份 <select id="monthSelect" onchange="loadMenuData()">
+      <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option>
+      <option value="4">4 月</option><option value="5">5 月</option><option value="6">6 月</option>
+      <option value="7">7 月</option><option value="8">8 月</option><option value="9">9 月</option>
+      <option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
+    </select></label>
+    <span class="grow"></span>
+    <span id="statusText" class="hint"></span>
+  </div>
+
+  <!-- ===== 登錄菜單 ＋ 本月一覽（並排，存完立刻看得到） ===== -->
+  <div class="top">
+    <div class="card frm">
+      <h2>登錄 / 編輯單日菜色</h2>
+      <div id="dayStatus" class="day-status empty">載入中…</div>
+      <label>供餐日期</label>
+      <select id="dateSelect" onchange="onDateSelectChange()"></select>
+      <label>當日菜色（以頓號分隔）</label>
+      <input type="text" id="dishesInput" placeholder="例如：滷肉、滷豆輪、炒青江菜、炒南瓜">
+      <div class="flex" style="margin-top:.5rem">
+        <label style="margin:0">人數 <input type="number" id="mealCountInput" value="40" min="1" max="150" style="width:5rem"> 人</label>
+        <label style="margin:0;flex:1">備註 <input type="text" id="remarkInput" placeholder="選填" style="width:100%"></label>
+      </div>
+      <div class="flex" style="margin-top:.8rem">
+        <button class="btn-pri" onclick="saveSingleMenu()">儲存此日菜單</button>
+        <button onclick="clearForm()">清空欄位</button>
+        <button onclick="stepDay(-1)">◀ 前一天</button>
+        <button onclick="stepDay(1)">後一天 ▶</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="flex" style="margin-bottom:.5rem"><h2 style="margin:0">本月已登錄菜單</h2><span class="count" id="monthCount"></span></div>
+      <div class="list">
+        <table class="menu">
+          <thead><tr><th style="width:5.5rem">日期</th><th style="text-align:left">菜色</th><th style="width:3.5rem">人數</th><th style="width:7rem">備註</th><th style="width:3rem"></th></tr></thead>
+          <tbody id="menuTableBody"><tr><td colspan="5" class="hint">載入中…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="hint" style="margin-top:.4rem">點一列即可在左邊編輯。</div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <span>要算關懷、長照食材收據開多少，或複製給 Gemini 的採購估算指令：</span>
+    <a class="go" href="食材費收據管理.html">前往 食材費收據管理</a>
+  </div>
+</div>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+  let currentMenuMap = {};
+  let allDatesIsoList = [];
+  let lastSavedIso = null, lastSavedAt = '';
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+  (function initCurrentYearMonth() {
+    const today = new Date();
+    const curRocYear = String(today.getFullYear() - 1911);
+    const yearSel = document.getElementById('rocYearSelect');
+    if (![...yearSel.options].some(o => o.value === curRocYear)) {
+      yearSel.insertAdjacentHTML('afterbegin', `<option value="${curRocYear}">${curRocYear} 年</option>`);
+    }
+    yearSel.value = curRocYear;
+    document.getElementById('monthSelect').value = String(today.getMonth() + 1);
+  })();
+
+  /* ================= 菜單 ================= */
+  async function loadMenuData() {
+    const rocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
+    const month = parseInt(document.getElementById('monthSelect').value, 10);
+    const adYear = rocYear + 1911;
+    const daysInMonth = new Date(adYear, month, 0).getDate();
+    const startDate = `${adYear}-${pad2(month)}-01`;
+    const endDate = `${adYear}-${pad2(month)}-${pad2(daysInMonth)}`;
+    const statusEl = document.getElementById('statusText');
+    statusEl.textContent = '載入雲端菜單中…';
+
+    const prevSel = document.getElementById('dateSelect').value;
+    const { data: menuRows, error } = await supabaseClient
+      .from('daily_menus').select('*')
+      .gte('menu_date', startDate).lte('menu_date', endDate)
+      .order('menu_date', { ascending: true });
+    if (error) { statusEl.style.color = 'var(--bad)'; statusEl.textContent = '讀取失敗：' + error.message; return; }
+
+    currentMenuMap = {};
+    (menuRows || []).forEach(r => { currentMenuMap[r.menu_date] = r; });
+    allDatesIsoList = [];
+    for (let d = 1; d <= daysInMonth; d++) allDatesIsoList.push(`${adYear}-${pad2(month)}-${pad2(d)}`);
+    renderDateOptions();
+
+    const dateSel = document.getElementById('dateSelect');
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    if (allDatesIsoList.includes(prevSel)) dateSel.value = prevSel;
+    else if (allDatesIsoList.includes(todayIso)) dateSel.value = todayIso;
+
+    onDateSelectChange();
+    statusEl.style.color = '';
+    statusEl.textContent = `雲端已連線，本月 ${(menuRows || []).length} 筆`;
+  }
+
+  function dayLabel(iso) {
+    const p = iso.split('-');
+    const dt = new Date(+p[0], +p[1] - 1, +p[2]);
+    return `${+p[1]}/${+p[2]}（${WEEKDAYS[dt.getDay()]}）`;
+  }
+  function renderDateOptions() {
+    const sel = document.getElementById('dateSelect'), v = sel.value;
+    sel.innerHTML = allDatesIsoList.map(iso => `<option value="${iso}">${dayLabel(iso)}${currentMenuMap[iso] ? '  ✔ 已登錄' : ''}</option>`).join('');
+    if (v) sel.value = v;
+  }
+
+  function renderDayStatus() {
+    const iso = document.getElementById('dateSelect').value;
+    const box = document.getElementById('dayStatus');
+    const r = currentMenuMap[iso];
+    if (r) {
+      box.className = 'day-status saved';
+      box.innerHTML = `<b>✔ ${dayLabel(iso)} 已存入雲端</b>${iso === lastSavedIso ? `（剛剛 ${lastSavedAt} 儲存）` : ''}<br>${esc(r.dishes)}　｜　${r.meal_count || 40} 人${r.remark ? '　｜　' + esc(r.remark) : ''}`;
+    } else {
+      box.className = 'day-status empty';
+      box.innerHTML = `<b>${iso ? dayLabel(iso) : ''} 尚未登錄菜單</b>`;
+    }
+  }
+
+  function onDateSelectChange() {
+    const iso = document.getElementById('dateSelect').value;
+    const existing = currentMenuMap[iso];
+    document.getElementById('dishesInput').value = existing ? (existing.dishes || '') : '';
+    document.getElementById('remarkInput').value = existing ? (existing.remark || '') : '';
+    if (existing) document.getElementById('mealCountInput').value = existing.meal_count || 40;
+    renderDayStatus();
+    renderMenuTable();
+  }
+  function stepDay(d) {
+    const sel = document.getElementById('dateSelect');
+    const i = allDatesIsoList.indexOf(sel.value) + d;
+    if (i < 0 || i >= allDatesIsoList.length) return;
+    sel.value = allDatesIsoList[i]; onDateSelectChange();
+  }
+  function clearForm() {
+    document.getElementById('dishesInput').value = '';
+    document.getElementById('remarkInput').value = '';
+  }
+  function editRow(iso) {
+    document.getElementById('dateSelect').value = iso;
+    onDateSelectChange();
+    document.getElementById('dishesInput').focus();
+  }
+
+  async function saveSingleMenu() {
+    const iso = document.getElementById('dateSelect').value;
+    const dishes = document.getElementById('dishesInput').value.trim();
+    const mealCount = parseInt(document.getElementById('mealCountInput').value, 10) || 40;
+    const remark = document.getElementById('remarkInput').value.trim();
+    if (!iso || !dishes) { alert('請選擇供餐日期並輸入當日菜色！'); return; }
+    const p = iso.split('-');
+    const { error } = await supabaseClient.from('daily_menus').upsert({
+      menu_date: iso, roc_year: parseInt(p[0], 10) - 1911, month: parseInt(p[1], 10),
+      dishes: dishes, meal_count: mealCount, remark: remark || null
+    }, { onConflict: 'menu_date' });
+    if (error) { alert('儲存失敗：' + error.message); return; }
+    lastSavedIso = iso; lastSavedAt = new Date().toTimeString().slice(0, 5);
+    await loadMenuData();
+    document.getElementById('dateSelect').value = iso;
+    onDateSelectChange();
+  }
+
+  async function deleteRow(iso, ev) {
+    if (ev) ev.stopPropagation();
+    if (!confirm(`確定要刪除 ${dayLabel(iso)} 的菜單記錄嗎？`)) return;
+    const { error } = await supabaseClient.from('daily_menus').delete().eq('menu_date', iso);
+    if (error) alert('刪除失敗：' + error.message);
+    else await loadMenuData();
+  }
+
+  function renderMenuTable() {
+    const tbody = document.getElementById('menuTableBody');
+    const keys = Object.keys(currentMenuMap).sort();
+    const sel = document.getElementById('dateSelect').value;
+    document.getElementById('monthCount').textContent = `（${keys.length} 天）`;
+    if (!keys.length) { tbody.innerHTML = '<tr><td colspan="5" class="hint">本月尚無已登錄的菜單。</td></tr>'; return; }
+    tbody.innerHTML = keys.map(iso => {
+      const r = currentMenuMap[iso];
+      const c = (iso === sel ? 'sel' : '') + (iso === lastSavedIso ? ' flash' : '');
+      return `<tr class="${c}" id="row_${iso}" onclick="editRow('${iso}')">
+        <td><b>${dayLabel(iso)}</b></td><td>${esc(r.dishes)}</td><td style="text-align:center">${r.meal_count || 40}</td>
+        <td>${esc(r.remark || '')}</td><td><button class="sm" onclick="deleteRow('${iso}', event)">刪</button></td></tr>`;
+    }).join('');
+    const row = document.getElementById('row_' + sel);
+    if (row) row.scrollIntoView({ block: 'nearest' });
+  }
+
+  loadMenuData();
+</script>
+</body>
+</html>

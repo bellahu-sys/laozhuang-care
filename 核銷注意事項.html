@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="核銷注意事項.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>核銷注意事項 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #dfe5eb; --paper: #eaeff3; --card: #f4f7f9;
+      --line: #cfd8e1; --line-soft: #dde4eb; --grid: #c9d3dc;
+      --ink: #23303d; --ink-soft: #4a5866; --muted: #7c8a98;
+      --navy: #3b5f80; --navy-deep: #2f4d69;
+      --rose: #b0646e; --rose-dark: #86434d; --rose-bg: #f9eff0; --rose-border: #ecd4d7;
+      --err: #a14450; --ok: #3f7a5f;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); }
+    .container { max-width: 1180px; margin: 14px auto 50px auto; padding: 0 16px; }
+
+    .page-card { background: var(--paper); border: 1px solid var(--line); border-left: 6px solid var(--rose); border-radius: 14px; padding: 12px 20px; margin-bottom: 12px; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .page-title { margin: 0; font-size: 1.3rem; color: var(--rose-dark); letter-spacing: .06em; }
+    .page-sub { margin: 5px 0 0 0; font-size: .86rem; color: var(--ink-soft); line-height: 1.6; }
+    .status-msg { font-size: .84rem; font-weight: bold; }
+    .status-ok { color: var(--ok); } .status-warn { color: #7a5a33; } .status-err { color: var(--err); }
+
+    .btn { padding: 6px 13px; border-radius: 999px; border: 1px solid transparent; font-size: .86rem; font-weight: bold; cursor: pointer; font-family: inherit; white-space: nowrap; }
+    .btn-outline { background: var(--card); color: var(--ink-soft); border-color: var(--line); } .btn-outline:hover { border-color: var(--navy); color: var(--navy-deep); }
+    .btn-sm { padding: 3px 10px; font-size: .8rem; }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .search { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: .92rem; background: #f8fafb; min-width: 220px; font-family: inherit; }
+    .toolbar .right { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+
+    /* 表格（像 Excel：直接點格子打字，停下來就自動存） */
+    .sheet-wrap { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    table.sheet { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .95rem; }
+    .sheet th, .sheet td { border: 1px solid var(--grid); vertical-align: top; }
+    .sheet thead th { background: #d3dce5; color: var(--ink); font-size: .84rem; padding: 7px 8px; text-align: left; letter-spacing: .04em; }
+    .sheet col.c-no { width: 44px; } .sheet col.c-date { width: 150px; } .sheet col.c-act { width: 70px; }
+    .sheet td { background: var(--card); padding: 0; }
+    .sheet td.no { text-align: center; color: var(--muted); font-size: .8rem; padding-top: 9px; background: #e6ecf1; }
+    .sheet td.act { text-align: center; padding: 5px 4px; }
+    .cell { display: block; width: 100%; border: 2px solid transparent; background: transparent; color: var(--ink); font-family: inherit; font-size: .95rem; line-height: 1.6; padding: 6px 8px; resize: none; overflow: hidden; min-height: 36px; border-radius: 0; }
+    .cell:hover { background: #fbfcfd; }
+    .cell:focus { outline: none; border-color: var(--navy); background: #fff; }
+    input.cell { height: 36px; color: var(--ink-soft); }
+    td.saved .cell { animation: savedFlash 1.4s ease-out; }
+    @keyframes savedFlash { 0% { background: #d8eee2; } 100% { background: transparent; } }
+    td.err .cell { background: #f6e1e4; }
+    .del { border: none; background: none; color: #9aa7b4; cursor: pointer; font-size: .82rem; font-weight: bold; font-family: inherit; padding: 4px 6px; border-radius: 6px; }
+    .del:hover { color: var(--err); background: var(--rose-bg); }
+    .empty-row td { padding: 14px; text-align: center; color: var(--muted); background: var(--card); }
+    mark { background: #fbf0c2; color: inherit; }
+
+    /* 新的一條（最下面一列） */
+    .sheet tfoot td { background: var(--rose-bg); border-top: 2px solid var(--rose-border); }
+    .sheet tfoot td.no { background: var(--rose-bg); color: var(--rose-dark); font-weight: bold; font-size: 1rem; padding-top: 7px; }
+    .sheet tfoot .cell { background: #fdf8f8; }
+    .sheet tfoot .cell:focus { background: #fff; border-color: var(--rose); }
+    .sheet tfoot td.act { font-size: .74rem; color: var(--muted); line-height: 1.4; padding-top: 8px; }
+
+    @media (max-width: 700px) {
+      .sheet col.c-date { width: 120px; } .sheet col.c-no { width: 34px; } .sheet col.c-act { width: 50px; }
+      .search { width: 100%; }
+    }
+    @media print {
+      .no-print, .toolbar, .sheet tfoot, .sheet td.act, .sheet th.act { display: none !important; }
+      body { background: #fff; }
+      .page-card, .sheet-wrap { border: 1px solid #999; background: #fff; }
+      .sheet th, .sheet td { border-color: #888; background: #fff !important; }
+      .sheet tr { break-inside: avoid; }
+      input.cell { appearance: none; -webkit-appearance: none; }
+    }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="page-card">
+    <div class="page-header">
+      <h1 class="page-title">核銷注意事項</h1>
+      <span id="cloudStatus" class="status-msg status-warn no-print">正在連線雲端資料庫...</span>
+    </div>
+    <p class="page-sub no-print">核銷時想到要注意的事，先隨手記在這裡，不用分類。打字停下來約 1 秒就自動存到雲端（格子閃綠色＝已存好），不用按儲存。
+      新的一條打在最下面的粉色列；整理好後再分類。</p>
+  </div>
+
+  <div class="toolbar no-print">
+    <input type="search" class="search" id="searchBox" placeholder="搜尋筆記…" oninput="render()">
+    <div class="right">
+      <button type="button" class="btn btn-outline btn-sm" onclick="copyForExcel()" title="複製目前看到的全部筆記，可直接貼到 Excel 或 Word">複製表格（貼到 Excel／Word）</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
+    </div>
+  </div>
+
+  <div class="sheet-wrap">
+    <table class="sheet" id="sheet">
+      <colgroup><col class="c-no"><col class="c-date"><col><col class="c-act"></colgroup>
+      <thead><tr><th>#</th><th>日期</th><th>內容</th><th class="act">刪除</th></tr></thead>
+      <tbody id="sheetBody"><tr class="empty-row"><td colspan="4">讀取中…</td></tr></tbody>
+      <tfoot>
+        <tr id="newRow">
+          <td class="no">＋</td>
+          <td><input type="date" class="cell" id="nDate"></td>
+          <td><textarea class="cell" id="nText" rows="2" placeholder="新的一條：直接打字，會自動存"></textarea></td>
+          <td class="act">自動<br>儲存</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+
+<script>
+  /* 資料存放：沿用 daily_work_checklists（不必新增資料表）
+   *   roc_year = 0, scope_type = 'reimburse_notes', scope_key = 筆記編號, task_key = 'note'
+   *   note = JSON { text, date, created } */
+  const TABLE = 'daily_work_checklists';
+  const SCOPE = 'reimburse_notes';
+  const SAVE_DELAY = 1000;
+  let sb = null, ready = false, notes = [];
+  const timers = {};
+  let draftId = '';   // 最下面那一列正在打的這條（存過一次後就有編號）
+
+  /* ---------- 工具 ---------- */
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function toISO(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function hhmm() { const d = new Date(); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function setStatus(text, type) {
+    const el = document.getElementById('cloudStatus');
+    el.textContent = text;
+    el.className = 'status-msg no-print ' + (type === 'err' ? 'status-err' : type === 'warn' ? 'status-warn' : 'status-ok');
+  }
+  function autosize(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 4) + 'px'; }
+  function newId() { return 'rn_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function flash(td, ok) {
+    if (!td) return;
+    td.classList.remove('saved', 'err'); void td.offsetWidth;
+    td.classList.add(ok ? 'saved' : 'err');
+    if (ok) setTimeout(() => td.classList.remove('saved'), 1500);
+  }
+  function copyText(text, okMsg) {
+    const done = () => setStatus(okMsg, 'ok');
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+  function fallbackCopy(text, done) {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { alert('無法自動複製，請手動選取'); }
+    ta.remove();
+  }
+
+  /* ---------- 雲端 ---------- */
+  function fromRow(r) {
+    let o = {};
+    try { o = JSON.parse(r.note || '{}') || {}; } catch (e) {}
+    return { id: r.scope_key, text: o.text != null ? o.text : (r.task_label || ''), date: o.date || '', created: o.created || r.updated_at || '' };
+  }
+  async function loadAll() {
+    if (!sb) { setStatus('未設定 Supabase 連線（config.js）', 'err'); return; }
+    const res = await sb.from(TABLE).select('scope_key,task_label,note,updated_at').eq('roc_year', 0).eq('scope_type', SCOPE);
+    if (res.error) { ready = false; setStatus('讀取失敗：' + res.error.message, 'err'); render(); return; }
+    ready = true;
+    notes = (res.data || []).map(fromRow).filter(n => n.id !== draftId)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.created).localeCompare(String(b.created)));
+    setStatus(`已載入雲端資料（${notes.length} 條）`, 'ok');
+    render();
+  }
+  async function saveNote(n) {
+    const res = await sb.from(TABLE).upsert([{
+      roc_year: 0, scope_type: SCOPE, scope_key: n.id, task_key: 'note',
+      task_label: String(n.text || '').replace(/\s+/g, ' ').slice(0, 200), is_done: false,
+      note: JSON.stringify({ text: n.text, date: n.date, created: n.created }),
+      updated_at: new Date().toISOString()
+    }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    return res.error ? { ok: false, error: res.error.message } : { ok: true };
+  }
+
+  /* ---------- 畫面 ---------- */
+  function hit(n, q) { return !q || (n.date + '\n' + n.text).toLowerCase().includes(q); }
+  function render() {
+    const q = document.getElementById('searchBox').value.trim().toLowerCase();
+    const list = notes.filter(n => hit(n, q));
+    let html = list.map((n, i) => `<tr data-id="${esc(n.id)}">
+        <td class="no">${i + 1}</td>
+        <td><input type="date" class="cell" data-f="date" value="${esc(n.date)}" aria-label="日期"></td>
+        <td><textarea class="cell" data-f="text" rows="1" aria-label="內容">${esc(n.text)}</textarea></td>
+        <td class="act"><button type="button" class="del" onclick="deleteNote('${esc(n.id)}')" title="刪除這一條">刪除</button></td>
+      </tr>`).join('');
+    if (!list.length) html = `<tr class="empty-row"><td colspan="4">${q ? `找不到含「${esc(q)}」的筆記。` : '還沒有筆記，直接在最下面的粉色列打字就會存起來。'}</td></tr>`;
+    document.getElementById('sheetBody').innerHTML = html;
+    document.querySelectorAll('#sheet textarea.cell').forEach(autosize);
+  }
+
+  /* ---------- 已有的筆記：直接改，停下來就存 ---------- */
+  function rowNote(el) {
+    const tr = el.closest('tr[data-id]');
+    return tr ? notes.find(n => n.id === tr.dataset.id) : null;
+  }
+  async function saveField(el) {
+    const n = rowNote(el);
+    if (!n) return;
+    const f = el.dataset.f, val = f === 'text' ? el.value.replace(/\s+$/, '') : el.value;
+    if (val === n[f]) return;
+    n[f] = val;
+    setStatus('儲存中…', 'warn');
+    const r = await saveNote(n);
+    flash(el.closest('td'), r.ok);
+    setStatus(r.ok ? '已自動儲存 ' + hhmm() : '儲存失敗：' + r.error, r.ok ? 'ok' : 'err');
+  }
+  function scheduleSave(el) {
+    const n = rowNote(el);
+    if (!n) return;
+    clearTimeout(timers[n.id]);
+    timers[n.id] = setTimeout(() => saveField(el), SAVE_DELAY);
+  }
+
+  /* ---------- 最下面新的一條：打字就存；離開這一列才排進上面的表格 ---------- */
+  let draftTimer = null, draftSaving = null;
+  async function saveDraft() {
+    clearTimeout(draftTimer);
+    const text = document.getElementById('nText').value.replace(/\s+$/, '');
+    if (!text.trim()) return;
+    if (!ready) { setStatus('雲端尚未連線，這條還沒存', 'err'); return; }
+    if (!draftId) draftId = newId();
+    const n = { id: draftId, text, date: document.getElementById('nDate').value || toISO(new Date()), created: draftCreated || (draftCreated = new Date().toISOString()) };
+    setStatus('儲存中…', 'warn');
+    draftSaving = saveNote(n);
+    const r = await draftSaving;
+    draftSaving = null;
+    flash(document.getElementById('nText').closest('td'), r.ok);
+    setStatus(r.ok ? '已自動儲存 ' + hhmm() : '儲存失敗：' + r.error, r.ok ? 'ok' : 'err');
+    return r.ok ? n : null;
+  }
+  let draftCreated = '';
+  async function finishDraft() {
+    const tEl = document.getElementById('nText');
+    if (!tEl.value.trim()) return;
+    if (draftSaving) await draftSaving;
+    const n = await saveDraft();
+    if (!n) return;
+    notes.push(n);
+    draftId = ''; draftCreated = '';
+    tEl.value = ''; autosize(tEl);
+    document.getElementById('nDate').value = toISO(new Date());
+    render();
+    setStatus(`已存好第 ${notes.length} 條（${hhmm()}）`, 'ok');
+  }
+
+  async function deleteNote(id) {
+    const n = notes.find(x => x.id === id);
+    if (!n || !confirm(`確定刪除這一條？\n\n${n.text.slice(0, 80)}`)) return;
+    const res = await sb.from(TABLE).delete().eq('roc_year', 0).eq('scope_type', SCOPE).eq('scope_key', id);
+    if (res.error) { setStatus('刪除失敗：' + res.error.message, 'err'); return; }
+    notes = notes.filter(x => x.id !== id);
+    render();
+    setStatus('已刪除', 'ok');
+  }
+
+  /* ---------- 複製到 Excel／Word ---------- */
+  function copyForExcel() {
+    const q = document.getElementById('searchBox').value.trim().toLowerCase();
+    const list = notes.filter(n => hit(n, q));
+    if (!list.length) { setStatus('目前沒有可複製的筆記', 'err'); return; }
+    const cellTxt = v => { v = String(v == null ? '' : v); return /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const lines = ['序號\t日期\t內容'].concat(list.map((n, i) => [i + 1, n.date, n.text].map(cellTxt).join('\t')));
+    copyText(lines.join('\r\n'), `已複製 ${list.length} 條，到 Excel 或 Word 按 Ctrl＋V 貼上就是表格`);
+  }
+
+  /* ---------- 初始化 ---------- */
+  (function init() {
+    if (typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined' && window.supabase) {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+    document.getElementById('nDate').value = toISO(new Date());
+    const sheet = document.getElementById('sheet');
+    sheet.addEventListener('input', e => {
+      const t = e.target;
+      if (t.matches('textarea.cell')) autosize(t);
+      if (t.closest('tbody') && t.dataset.f) scheduleSave(t);
+      if (t.id === 'nText') { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, SAVE_DELAY); }
+    });
+    sheet.addEventListener('change', e => { if (e.target.closest('tbody') && e.target.dataset.f === 'date') saveField(e.target); });
+    sheet.addEventListener('focusout', e => {
+      const t = e.target;
+      if (t.closest('tbody') && t.dataset.f === 'text') { const n = rowNote(t); if (n) clearTimeout(timers[n.id]); saveField(t); }
+      // 離開最下面那一列（不是在日期和內容之間切換）才把它排進表格
+      if (t.closest('#newRow') && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('#newRow'))) finishDraft();
+    });
+    sheet.addEventListener('keydown', e => {
+      if (e.target.id === 'nText' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {   // Ctrl＋Enter：存好這條，接著打下一條
+        e.preventDefault();
+        finishDraft().then(() => document.getElementById('nText').focus());
+      }
+    });
+    // 關閉或離開頁面前，把還沒存的先存
+    window.addEventListener('pagehide', () => {
+      document.querySelectorAll('#sheetBody textarea.cell').forEach(t => { const n = rowNote(t); if (n && t.value.replace(/\s+$/, '') !== n.text) saveField(t); });
+      if (document.getElementById('nText').value.trim()) saveDraft();
+    });
+    // 換到別的分頁再回來：沒有在打字時重新讀取（別台電腦或手機改過的會跟著更新）
+    document.addEventListener('visibilitychange', () => {
+      const a = document.activeElement;
+      if (!document.hidden && ready && !(a && a.closest && a.closest('#sheet'))) loadAll();
+    });
+    window.addEventListener('resize', () => document.querySelectorAll('#sheet textarea.cell').forEach(autosize));
+    autosize(document.getElementById('nText'));
+    loadAll();
+  })();
+</script>
+
+</body>
+</html>

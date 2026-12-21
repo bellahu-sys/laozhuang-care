@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>講師個人所得稅 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="private-data.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #4338ca;
+      --primary-dark: #3730a3;
+      --primary-soft: #eef2ff;
+      --bg: #eef2f6;
+      --border: #c7d2fe;
+      --text: #1e293b;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    nav.topbar {
+      background-color: #2c5e4f; color: #fff; padding: 12px 20px;
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+      position: relative; z-index: 500;
+    }
+    .brand { font-weight: bold; font-size: 1.15rem; color: #fff; text-decoration: none; }
+    .nav-menu { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .nav-item { position: relative; }
+    .nav-btn {
+      color: #fff; text-decoration: none; padding: 7px 13px; border-radius: 5px;
+      font-size: 0.95rem; background: rgba(255,255,255,0.12); border: none;
+      cursor: pointer; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .nav-btn:hover, .nav-item:hover .nav-btn, .nav-btn.active { background: rgba(255,255,255,0.28); }
+    .dropdown-content {
+      display: none; position: absolute; top: 100%; left: 0; min-width: 280px;
+      background: #ffffff; border-radius: 6px; box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+      border: 1px solid #cbd5e1; padding: 6px 0; z-index: 600;
+    }
+    .nav-item:hover .dropdown-content { display: block; }
+    .dropdown-content a {
+      display: block; padding: 9px 15px; color: #1e293b; text-decoration: none;
+      font-size: 0.93rem; border-bottom: 1px solid #f1f5f9;
+    }
+    .dropdown-content a:last-child { border-bottom: none; }
+    .dropdown-content a:hover { background: var(--primary-soft); color: var(--primary); font-weight: bold; }
+    .dropdown-divider { font-size: 0.78rem; color: #64748b; padding: 5px 15px 3px 15px; font-weight: bold; background: #f8fafc; }
+
+    .section-subnav {
+      background: var(--primary-soft);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 16px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      position: sticky;
+      top: 0;
+      z-index: 450;
+      box-shadow: 0 2px 5px rgba(67, 56, 202, 0.08);
+    }
+    .section-subnav-label {
+      font-size: 0.84rem;
+      font-weight: bold;
+      color: var(--primary-dark);
+      margin-right: 4px;
+    }
+    .section-subnav a {
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: bold;
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--primary-dark);
+      transition: all 0.14s ease;
+    }
+    .section-subnav a:hover {
+      background: #e0e7ff;
+      border-color: var(--primary);
+    }
+    .section-subnav a.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+      box-shadow: 0 2px 6px rgba(67, 56, 202, 0.22);
+    }
+
+    .container {
+      max-width: 1420px; margin: 20px auto 50px auto; background: #fff;
+      padding: 22px 24px; border-radius: 12px; box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+      border: 1px solid var(--border); border-left: 6px solid var(--primary);
+    }
+    .header-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px; border-bottom: 2px solid var(--primary);
+      padding-bottom: 12px; margin-bottom: 16px;
+    }
+    h1 { color: var(--primary-dark); font-size: 1.32rem; margin: 0; }
+
+    .toolbar-row {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      background: var(--primary-soft); border: 1px solid var(--border);
+      padding: 10px 14px; border-radius: 8px; margin-bottom: 14px;
+    }
+    .toolbar-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; position: relative; }
+    label.ctrl-label { font-weight: bold; font-size: 0.9rem; color: #334155; }
+
+    select, input[type="text"], input[type="number"] {
+      padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 6px;
+      font-size: 0.9rem; background: #fff; color: var(--text);
+    }
+
+    .btn {
+      padding: 7px 12px; border: none; border-radius: 6px; font-weight: bold;
+      cursor: pointer; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 4px;
+      transition: background 0.15s ease;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-blue { background: #2563eb; color: #fff; }
+    .btn-blue:hover { background: #1d4ed8; }
+    .btn-teal { background: #0f766e; color: #fff; }
+    .btn-teal:hover { background: #115e59; }
+    .btn-outline { background: #fff; color: #1e293b; border: 1px solid #cbd5e1; }
+    .btn-outline:hover { background: #f8fafc; border-color: #94a3b8; }
+    .btn-sm { padding: 5px 10px; font-size: 0.83rem; }
+
+    .section-card {
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px 16px; margin-bottom: 20px; background: #fff;
+    }
+
+    .excel-table {
+      width: 100%; border-collapse: collapse; font-size: 0.9rem; background: #fff;
+    }
+    .excel-table th {
+      background: #e0e7ff; color: #312e81; font-weight: bold;
+      border: 1px solid #94a3b8; padding: 7px 8px; text-align: center;
+      white-space: nowrap;
+    }
+    .excel-table td {
+      border: 1px solid #94a3b8; padding: 6px 8px; vertical-align: middle;
+    }
+    .excel-table td.num-col { text-align: right; font-variant-numeric: tabular-nums; }
+    .excel-table td.center-col { text-align: center; }
+    .excel-table tr.total-row td {
+      background: #c7d2fe; font-weight: bold; font-size: 0.95rem; color: #312e81;
+    }
+    .excel-table tr.sub-total-row td {
+      background: #eef2ff; font-weight: bold; color: #3730a3;
+    }
+
+    .picker-dropdown-wrap { position: relative; display: inline-block; z-index: 350; }
+    .picker-panel {
+      display: none; position: absolute; top: calc(100% + 4px); left: 0;
+      min-width: 270px; max-height: 340px; overflow-y: auto;
+      background: #fff; border: 1px solid #94a3b8; border-radius: 8px;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.18); padding: 10px; z-index: 450;
+    }
+    .picker-panel.open { display: block; }
+    .picker-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 5px 6px; border-radius: 5px; font-size: 0.88rem; font-weight: bold;
+    }
+    .picker-item:hover { background: var(--primary-soft); }
+    .picker-item label { display: flex; align-items: center; gap: 6px; cursor: pointer; flex: 1; margin: 0; }
+
+    .period-card-header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px; margin-bottom: 10px;
+      padding-bottom: 8px; border-bottom: 1px solid #e2e8f0;
+    }
+    .period-card-title { font-weight: bold; font-size: 1.02rem; color: #0f172a; }
+    .copy-toast { font-size: 0.82rem; color: #0f766e; font-weight: bold; }
+
+    @media print {
+      nav.topbar, .section-subnav, .no-print { display: none !important; }
+      body { background: #fff; }
+      .container { max-width: 100%; margin: 0; padding: 0; border: none; box-shadow: none; }
+      .section-card { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<nav class="topbar no-print">
+  <a href="index.html" class="brand">老庄社區照顧關懷據點 ｜ 雲端系統</a>
+  <div class="nav-menu">
+    <div class="nav-item"><a href="index.html" class="nav-btn">系統首頁</a></div>
+    <div class="nav-item">
+      <button type="button" class="nav-btn">人事資料 ▾</button>
+      <div class="dropdown-content">
+        <div class="dropdown-divider">人事資料管理</div>
+        <a href="個案資料管理.html">個案資料管理</a>
+        <a href="個案清單.html">個案名冊查詢與服務狀況</a>
+        <a href="講師資料.html">講師資料管理</a>
+        <a href="臨時人員資料.html">臨時人員資料管理</a>
+        <a href="志工資料管理.html">志工資料管理</a>
+        <div class="dropdown-divider">人事記錄</div>
+        <a href="電話問安管理.html">電話問安記錄</a>
+        <a href="延緩前測管理.html">延緩課程前測記錄</a>
+        <a href="聯絡電話.html">聯絡電話</a>
+      </div>
+    </div>
+    <div class="nav-item">
+      <button type="button" class="nav-btn">行政類與每日記錄 ▾</button>
+      <div class="dropdown-content">
+        <a href="每日工作檢核表.html">每日工作檢核表</a>
+        <a href="零用金管理中心.html">零用金清點記錄</a>
+        <a href="每日菜單管理.html">每日菜單管理</a>
+        <a href="公文編號記錄.html">公文編號記錄</a>
+        <a href="資料庫臨時記錄.html">資料庫臨時記錄</a>
+      </div>
+    </div>
+    <div class="nav-item">
+      <button type="button" class="nav-btn">報表套印 ▾</button>
+      <div class="dropdown-content">
+        <a href="報表套印設定.html">報表套印設定</a>
+        <a href="月報表套印中心.html">簽到表套印</a>
+        <a href="個案基本資料表套印.html">個案基本資料表套印</a>
+        <a href="健康管理表套印.html">長輩健康管理表套印</a>
+        <a href="常來名冊報表.html">常來個案名冊與報表</a>
+      </div>
+    </div>
+    <div class="nav-item">
+      <button type="button" class="nav-btn active">課程安排 ▾</button>
+      <div class="dropdown-content">
+        <a href="年度課程安排行事曆.html">年度排課行事曆</a>
+        <a href="課程活動表.html">課程活動表</a>
+        <a href="講師鐘點費記錄.html">講師鐘點費計算</a>
+        <a href="講師個人所得稅.html">個人所得稅</a>
+      </div>
+    </div>
+    <div class="nav-item">
+      <button type="button" class="nav-btn">核銷管理 ▾</button>
+      <div class="dropdown-content">
+        <div class="dropdown-divider">關懷核銷</div>
+        <a href="關懷核銷食材費.html">關懷核銷食材費</a>
+        <a href="每月業務費記錄.html">每月業務費</a>
+        <a href="專職人員薪資記錄.html">專職人員薪資記錄</a>
+        <a href="臨時人員時數記錄.html">臨時人員時數記錄</a>
+        <a href="關懷每季核銷統計.html">關懷核銷統計</a>
+        <a href="關懷核銷檢核表.html">關懷核銷檢核表</a>
+        <div class="dropdown-divider">長照與延緩核銷（同一計畫）</div>
+        <a href="長照與延緩核銷統計.html">長照與延緩經費收支</a>
+        <a href="長照核銷食材費.html">長照核銷食材費</a>
+        <a href="講師鐘點費核銷.html">講師鐘點費核銷</a>
+        <a href="長照講師核銷記錄.html">長照核銷統計</a>
+        <a href="長照核銷檢核表.html">長照核銷檢核表</a>
+        <a href="延緩核銷材料費.html">延緩核銷材料費</a>
+        <a href="延緩核銷統計.html">延緩核銷統計</a>
+        <a href="延緩核銷檢核表.html">延緩核銷檢核表</a>
+        <div class="dropdown-divider">其他計畫核銷</div>
+        <a href="多元核銷記錄.html">多元核銷記錄表單</a>
+        <a href="多元核銷檢核表.html">多元核銷檢核表</a>
+        <a href="伯公核銷記錄.html">伯公核銷記錄表單</a>
+        <a href="伯公核銷檢核表.html">伯公核銷檢核表</a>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<div class="section-subnav no-print" aria-label="課程安排快速切換：">
+  <span class="section-subnav-label">課程安排快速切換：</span>
+  <a href="年度課程安排行事曆.html">年度排課行事曆</a>
+  <a href="課程活動表.html">課程活動表</a>
+  <a href="講師鐘點費記錄.html">講師鐘點費計算</a>
+  <a href="講師個人所得稅.html" class="active">個人所得稅</a>
+</div>
+
+<div class="container">
+  <div class="header-bar">
+    <h1>講師個人所得稅彙總</h1>
+    <div class="no-print" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <span id="statusText" style="font-size:0.86rem; font-weight:bold; color:#0f766e;"></span>
+      <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
+    </div>
+  </div>
+
+  <div class="toolbar-row no-print">
+    <div class="toolbar-group">
+      <label class="ctrl-label" for="globalYearSelect">年度：</label>
+      <select id="globalYearSelect" onchange="onYearChange(this.value)">
+        <option value="115">115 年</option>
+        <option value="116">116 年</option>
+        <option value="117">117 年</option>
+      </select>
+    </div>
+
+    <div class="toolbar-group" style="margin-left:auto;">
+      <button type="button" class="btn btn-teal btn-sm" onclick="reloadAllFromCloud(true)">重新帶入來源資料</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="copyTaxSummaryToClipboard()">複製所得稅彙總</button>
+      <button type="button" class="btn btn-blue btn-sm" onclick="saveTaxSummaryToCloud()">儲存至資料庫</button>
+      <span class="copy-toast" id="summaryCopyToast"></span>
+    </div>
+  </div>
+
+  <section class="section-card">
+    <div class="period-card-header" style="border-bottom:none; margin-bottom:6px;">
+      <span class="period-card-title" id="taxSummaryTitle">115年度講師核銷與個人所得稅彙總（長照分季＋延緩 1–3 期，由上方核銷金額自動帶入）</span>
+      <div class="toolbar-group no-print">
+        <div class="picker-dropdown-wrap">
+          <button type="button" class="btn btn-outline btn-sm" id="sumPickerBtn" onclick="togglePickerPanel(event, 'sumPickerPanel')">勾選講師 ▾</button>
+          <div class="picker-panel" id="sumPickerPanel" onclick="event.stopPropagation()"></div>
+        </div>
+      </div>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="excel-table" id="taxSummaryTable"></table>
+    </div>
+  </section>
+</div>
+
+<script>
+  let supabaseClient = null;
+  if (typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined' && window.supabase) {
+    try {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    } catch (e) {}
+  }
+
+  let currentYear = 115;
+  let masterInstructors = [];
+  const DEFAULT_PLANS = ['長照課程', '多元課程', '延緩1期', '延緩2期', '伯公課程', '樂齡-活躍老化'];
+  let plans = [...DEFAULT_PLANS];
+
+  const INITIAL_SEED_RATES = LZPrivate.get('講師個人所得稅#1');
+
+  let yearRateData = {};
+  let claimData = {};
+  let calendarDays = {};
+  let calendarLoaded = false;
+  const DELAY_DEFAULT_SESSIONS = 12;
+
+  const LTC_PERIOD_DEFS = {
+    Q1: { program: 'LTC', periodKey: 'Q1', title: '第1季（1–3月）', defaultPlan: '長照課程', cols: ['1月', '2月', '3月'] },
+    Q2: { program: 'LTC', periodKey: 'Q2', title: '第2季（4–6月）', defaultPlan: '長照課程', cols: ['4月', '5月', '6月'] },
+    Q3: { program: 'LTC', periodKey: 'Q3', title: '第3季（7–9月）', defaultPlan: '長照課程', cols: ['7月', '8月', '9月'] },
+    Q4: { program: 'LTC', periodKey: 'Q4', title: '第4季（10–12月）', defaultPlan: '長照課程', cols: ['10月', '11月', '12月'] }
+  };
+
+  const DELAY_TERM_DEFS = {
+    T1: { program: 'DELAY', periodKey: 'T1', title: '延緩第1期', defaultPlan: '延緩1期', cols: ['第1期'] },
+    T2: { program: 'DELAY', periodKey: 'T2', title: '延緩第2期', defaultPlan: '延緩2期', cols: ['第2期'] },
+    T3: { program: 'DELAY', periodKey: 'T3', title: '延緩第3期', defaultPlan: '延緩2期', cols: ['第3期'] }
+  };
+
+  const MONTH_COL_TO_SCOPE = {
+    '1月': 'M01', '2月': 'M02', '3月': 'M03',
+    '4月': 'M04', '5月': 'M05', '6月': 'M06',
+    '7月': 'M07', '8月': 'M08', '9月': 'M09',
+    '10月': 'M10', '11月': 'M11', '12月': 'M12'
+  };
+
+  const pickerState = { sum: { custom: false, set: [] } };
+
+  function fmtNum(n) {
+    const num = Number(n || 0);
+    return Number.isFinite(num) ? num.toLocaleString('en-US') : '0';
+  }
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+  function escapeAttr(s) {
+    return String(s || '').replace(/"/g, '&quot;');
+  }
+  function setStatus(msg, isErr = false) {
+    const el = document.getElementById('statusText');
+    if (el) {
+      el.style.color = isErr ? '#dc2626' : '#0f766e';
+      el.textContent = msg;
+    }
+  }
+  function showToast(id, msg) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = msg;
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => { el.textContent = ''; }, 2400);
+  }
+  function togglePickerPanel(ev, panelId) {
+    if (ev) ev.stopPropagation();
+    const panel = document.getElementById(panelId);
+    const willOpen = panel && !panel.classList.contains('open');
+    document.querySelectorAll('.picker-panel').forEach(p => p.classList.remove('open'));
+    if (panel && willOpen) panel.classList.add('open');
+  }
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.picker-panel').forEach(p => p.classList.remove('open'));
+  });
+
+  function sortByMaster(arr) {
+    const orderMap = new Map(masterInstructors.map((m, idx) => [m.name, idx]));
+    return [...new Set(arr)].sort((a, b) => (orderMap.get(a) ?? 999) - (orderMap.get(b) ?? 999));
+  }
+
+  function ensureYearStore(yr) {
+    if (!yearRateData[yr]) {
+      yearRateData[yr] = { yearDefault: JSON.parse(JSON.stringify(INITIAL_SEED_RATES)), months: {} };
+    }
+    if (!claimData[yr]) {
+      claimData[yr] = {};
+    }
+  }
+
+  function getRateRule(yr, scopeKey, instName, planName) {
+    ensureYearStore(yr);
+    const yStore = yearRateData[yr];
+    if (scopeKey && scopeKey !== 'YEAR' && yStore.months && yStore.months[scopeKey] && yStore.months[scopeKey][instName] && yStore.months[scopeKey][instName][planName]) {
+      return { ...yStore.months[scopeKey][instName][planName], isOverride: true };
+    }
+    const base = (yStore.yearDefault && yStore.yearDefault[instName] && yStore.yearDefault[instName][planName])
+      ? yStore.yearDefault[instName][planName]
+      : { mode: 'per_hour', rate: '', hours: 1 };
+    return { ...base, isOverride: false };
+  }
+
+  function setRateRule(yr, scopeKey, instName, planName, ruleObj) {
+    ensureYearStore(yr);
+    const yStore = yearRateData[yr];
+    const cleanRule = {
+      mode: ruleObj.mode === 'none' ? 'none' : 'per_hour',
+      rate: ruleObj.mode === 'none' ? '' : (ruleObj.rate === '' || ruleObj.rate === null || ruleObj.rate === undefined ? '' : Number(ruleObj.rate)),
+      hours: ruleObj.mode === 'none' ? '' : (ruleObj.hours === '' || ruleObj.hours === null || ruleObj.hours === undefined || Number(ruleObj.hours) <= 0 ? 1 : Number(ruleObj.hours))
+    };
+    if (scopeKey === 'YEAR') {
+      if (!yStore.yearDefault[instName]) yStore.yearDefault[instName] = {};
+      yStore.yearDefault[instName][planName] = cleanRule;
+    } else {
+      if (!yStore.months[scopeKey]) yStore.months[scopeKey] = {};
+      if (!yStore.months[scopeKey][instName]) yStore.months[scopeKey][instName] = {};
+      yStore.months[scopeKey][instName][planName] = cleanRule;
+    }
+  }
+
+  function calcSingleSessionAmount(rule) {
+    if (!rule || rule.mode === 'none') return 0;
+    const r = Number(rule.rate || 0);
+    const h = (rule.hours !== '' && rule.hours !== null && rule.hours !== undefined && Number(rule.hours) > 0) ? Number(rule.hours) : 1;
+    return Math.round(r * h);
+  }
+
+  function normalizeColKey(rawCol) {
+    const s = String(rawCol || '').trim();
+    if (s.endsWith('講師')) return s.slice(0, -2);
+    return s;
+  }
+
+  function resolveLinkedPlanForCell(blk, colKey, instName) {
+    if (blk.program === 'LTC') return '長照課程';
+    const scopeFromMonth = MONTH_COL_TO_SCOPE[colKey] || 'YEAR';
+    const candidatePlans = [
+      blk.defaultPlan,
+      ...(blk.periodKey === 'T1' ? ['延緩1期', '延緩2期'] : ['延緩2期', '延緩1期']),
+      ...plans.filter(p => p.includes('延緩'))
+    ];
+    const uniqueCandidates = [...new Set(candidatePlans)];
+    for (const pName of uniqueCandidates) {
+      const rule = getRateRule(currentYear, scopeFromMonth, instName, pName);
+      if (calcSingleSessionAmount(rule) > 0) return pName;
+    }
+    return blk.defaultPlan;
+  }
+
+  function getCalendarDays(instName, colKey) {
+    const m = parseInt(String(colKey), 10);
+    if (!Number.isFinite(m)) return 0;
+    return Number((calendarDays[instName] && calendarDays[instName][m]) || 0);
+  }
+
+  async function loadCalendarDays() {
+    calendarDays = {};
+    calendarLoaded = false;
+    if (!supabaseClient) return;
+    const adYear = currentYear + 1911;
+    try {
+      let all = [];
+      let from = 0;
+      const step = 1000;
+      while (true) {
+        const { data, error } = await supabaseClient
+          .from('course_schedules')
+          .select('id, course_date, plan_type, course_name, instructor_name')
+          .gte('course_date', `${adYear}-01-01`)
+          .lte('course_date', `${adYear}-12-31`)
+          .order('course_date', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, from + step - 1);
+        if (error) throw error;
+        all = all.concat(data || []);
+        if (!data || data.length < step) break;
+        from += step;
+      }
+      // 行事曆「講師安排」：代課／照服員帶課、鐘點費是否算入薪資、是否列入核銷（daily_work_checklists, scope_type = 'course_teacher'）
+      const teacherFlags = {};
+      try {
+        const { data: tfRows } = await supabaseClient.from('daily_work_checklists').select('scope_key,note').eq('roc_year', currentYear).eq('scope_type', 'course_teacher');
+        (tfRows || []).forEach(x => { try { teacherFlags[String(x.scope_key)] = JSON.parse(x.note || '{}') || {}; } catch (e) {} });
+      } catch (e) {}
+      const teacherSkip = (id) => { const f = teacherFlags[String(id)]; return !!f && (f.mode === 'none' || f.pay === false); };
+      const teacherCredit = (r) => { const f = teacherFlags[String(r.id)]; if (f && f.mode === 'sub' && f.credit === 'orig' && String(f.orig || '').trim()) r.instructor_name = String(f.orig).trim(); }; // 代課那天算給原講師
+      const masterNames = masterInstructors.map(m => m.name);
+      const sets = {};
+      all.forEach(r => {
+        if (!r.course_date) return;
+        const pType = String(r.plan_type || '').trim();
+        if (pType === '提醒') return;
+        if (teacherSkip(r.id)) return; // 行事曆設定「鐘點費不算入薪資」或照服員帶課
+        teacherCredit(r);
+        const isLtcPlan = pType.includes('長照');
+        const isCarePlan = pType === '關懷';
+        if (!isLtcPlan && !isCarePlan) return;
+
+        const month = parseInt(String(r.course_date).split('-')[1], 10);
+        const names = [];
+        const raw = String(r.instructor_name || '').trim();
+        if (raw) {
+          raw.split(/[、,，;；\/\s]+/).map(x => x.trim()).filter(Boolean).forEach(tok => {
+            const hit = masterNames.find(n => n === tok) || masterNames.find(n => tok.includes(n) || (tok.length >= 2 && n.includes(tok)));
+            if (hit) names.push(hit);
+          });
+        } else {
+          const cn = String(r.course_name || '');
+          const hit = masterNames.find(n => cn.includes(n));
+          if (hit) names.push(hit);
+        }
+
+        names.forEach(nm => {
+          if (isCarePlan && !isLtcPlan) {
+            const scopeKey = `M${String(month).padStart(2, '0')}`;
+            const rule = getRateRule(currentYear, scopeKey, nm, '長照課程');
+            if (calcSingleSessionAmount(rule) <= 0) return;
+          }
+          if (!sets[nm]) sets[nm] = {};
+          if (!sets[nm][month]) sets[nm][month] = new Set();
+          sets[nm][month].add(r.course_date);
+        });
+      });
+      Object.keys(sets).forEach(nm => {
+        calendarDays[nm] = {};
+        Object.keys(sets[nm]).forEach(m => { calendarDays[nm][m] = sets[nm][m].size; });
+      });
+      calendarLoaded = true;
+    } catch (e) {
+      calendarLoaded = false;
+    }
+  }
+
+  function getLinkedCellData(blk, colKey, instName) {
+    const pName = resolveLinkedPlanForCell(blk, colKey, instName);
+    const scopeFromMonth = MONTH_COL_TO_SCOPE[colKey] || 'YEAR';
+    const rule = getRateRule(currentYear, scopeFromMonth, instName, pName);
+    const unitAmt = calcSingleSessionAmount(rule);
+    ensureYearStore(currentYear);
+    const savedKey = `${blk.periodKey}__${colKey}__${instName}`;
+    const savedEntry = claimData[currentYear][savedKey];
+    const isManual = !!(savedEntry && savedEntry.manual === true && savedEntry.sessions !== undefined && savedEntry.sessions !== null && Number.isFinite(Number(savedEntry.sessions)));
+    let calDays = null;
+    let sess;
+    if (blk.program === 'LTC') {
+      calDays = calendarLoaded ? getCalendarDays(instName, colKey) : (unitAmt > 0 ? 1 : 0);
+      sess = isManual ? Number(savedEntry.sessions) : calDays;
+    } else {
+      calDays = unitAmt > 0 ? DELAY_DEFAULT_SESSIONS : 0;
+      sess = isManual ? Number(savedEntry.sessions) : calDays;
+    }
+    return {
+      planName: pName,
+      unitAmt,
+      sessions: sess,
+      amount: Math.round(unitAmt * sess),
+      manual: isManual,
+      calendarDays: calDays
+    };
+  }
+
+  function setClaimEntry(yr, periodKey, colKey, instName, entry) {
+    ensureYearStore(yr);
+    claimData[yr][`${periodKey}__${colKey}__${instName}`] = entry;
+  }
+
+  function allSummaryBlocks() {
+    return [
+      LTC_PERIOD_DEFS.Q1, LTC_PERIOD_DEFS.Q2, LTC_PERIOD_DEFS.Q3, LTC_PERIOD_DEFS.Q4,
+      DELAY_TERM_DEFS.T1, DELAY_TERM_DEFS.T2, DELAY_TERM_DEFS.T3
+    ];
+  }
+
+  function autoTeachersForSummary() {
+    const blocks = allSummaryBlocks();
+    const names = masterInstructors.map(m => m.name).filter(name =>
+      blocks.some(blk => blk.cols.some(col => getLinkedCellData(blk, col, name).unitAmt > 0))
+    );
+    return sortByMaster(names);
+  }
+
+  function getPickedTeachers() {
+    const st = pickerState.sum;
+    return st.custom ? sortByMaster(st.set) : autoTeachersForSummary();
+  }
+
+  function renderPickerPanel() {
+    const panel = document.getElementById('sumPickerPanel');
+    const btn = document.getElementById('sumPickerBtn');
+    const picked = getPickedTeachers();
+    if (btn) btn.textContent = `勾選講師 (${picked.length}) ▾`;
+    if (!panel) return;
+    const quickBar = `
+      <div style="display:flex; gap:6px; padding-bottom:8px; margin-bottom:8px; border-bottom:1px solid #e2e8f0;">
+        <button type="button" class="btn btn-outline btn-sm" style="flex:1; justify-content:center;" onclick="onPickerAll(true)">全選</button>
+        <button type="button" class="btn btn-outline btn-sm" style="flex:1; justify-content:center;" onclick="onPickerAll(false)">全不選</button>
+        <button type="button" class="btn btn-outline btn-sm" style="flex:1; justify-content:center;" onclick="onPickerAuto()">預設</button>
+      </div>`;
+    const items = masterInstructors.map(m => `
+      <div class="picker-item">
+        <label>
+          <input type="checkbox" ${picked.includes(m.name) ? 'checked' : ''} onchange="onPickerToggle('${escapeAttr(m.name)}', this.checked)">
+          <span>${escapeHtml(m.name)}</span>
+        </label>
+        <span style="font-size:0.75rem; color:#64748b; font-weight:normal;">(${escapeHtml(m.status)})</span>
+      </div>`).join('');
+    panel.innerHTML = quickBar + items;
+  }
+
+  function onPickerToggle(name, checked) {
+    const st = pickerState.sum;
+    if (!st.custom) { st.set = autoTeachersForSummary(); st.custom = true; }
+    if (checked) { if (!st.set.includes(name)) st.set.push(name); }
+    else { st.set = st.set.filter(n => n !== name); }
+    renderTaxSummaryTable();
+  }
+
+  function onPickerAll(selectAll) {
+    pickerState.sum.custom = true;
+    pickerState.sum.set = selectAll ? masterInstructors.map(m => m.name) : [];
+    renderTaxSummaryTable();
+  }
+
+  function onPickerAuto() {
+    pickerState.sum = { custom: false, set: [] };
+    renderTaxSummaryTable();
+  }
+
+  function renderTaxSummaryTable() {
+    const tbl = document.getElementById('taxSummaryTable');
+    const titleEl = document.getElementById('taxSummaryTitle');
+    if (!tbl) return;
+
+    const allBlocks = allSummaryBlocks();
+    renderPickerPanel();
+    const teachers = getPickedTeachers();
+
+    if (titleEl) {
+      titleEl.textContent = `${currentYear}年度講師核銷與個人所得稅彙總（長照分季＋延緩 1–3 期，由上方核銷金額自動帶入）`;
+    }
+
+    if (teachers.length === 0) {
+      tbl.innerHTML = '<tbody><tr><td class="center-col" style="padding:14px; color:#64748b;">尚無勾選講師，請點選右上方「勾選講師」</td></tr></tbody>';
+      return;
+    }
+
+    const headerCols = teachers.map(n => `<th>${escapeHtml(n)}</th>`).join('');
+    const instTotals = {};
+    const instSessions = {};
+    teachers.forEach(n => { instTotals[n] = 0; instSessions[n] = 0; });
+
+    const bodyRows = allBlocks.map(blk => {
+      const prefix = blk.program === 'DELAY' ? '【延緩】' : '【長照】';
+      const cells = teachers.map(instName => {
+        let sumAmt = 0;
+        let sumSess = 0;
+        blk.cols.forEach(colKey => {
+          const cell = getLinkedCellData(blk, colKey, instName);
+          sumAmt += Number(cell.amount || 0);
+          sumSess += Number(cell.sessions || 0);
+        });
+        instTotals[instName] += sumAmt;
+        instSessions[instName] += sumSess;
+        return `<td class="num-col">${fmtNum(sumAmt)}</td>`;
+      }).join('');
+      return `
+        <tr>
+          <td style="font-weight:bold;">${escapeHtml(prefix + blk.title)}</td>
+          ${cells}
+        </tr>
+      `;
+    }).join('');
+
+    const sessionRow = `
+      <tr class="sub-total-row">
+        <td class="center-col">累計上課堂數</td>
+        ${teachers.map(n => `<td class="num-col">${fmtNum(instSessions[n])}</td>`).join('')}
+      </tr>
+    `;
+
+    const totalRow = `
+      <tr class="total-row">
+        <td class="center-col">合計</td>
+        ${teachers.map(n => `<td class="num-col">${fmtNum(instTotals[n])}</td>`).join('')}
+      </tr>
+    `;
+
+    tbl.innerHTML = `
+      <thead>
+        <tr>
+          <th style="width:195px;">期別／項目</th>
+          ${headerCols}
+        </tr>
+      </thead>
+      <tbody>
+        ${bodyRows}
+        ${sessionRow}
+        ${totalRow}
+      </tbody>
+    `;
+  }
+
+  function copyTaxSummaryToClipboard() {
+    const allBlocks = allSummaryBlocks();
+    const teachers = getPickedTeachers();
+    const lines = [`${currentYear}年度講師核銷與個人所得稅彙總	${teachers.join('	')}`];
+    const totals = {};
+    const sessions = {};
+    teachers.forEach(n => { totals[n] = 0; sessions[n] = 0; });
+
+    allBlocks.forEach(blk => {
+      const prefix = blk.program === 'DELAY' ? '【延緩】' : '【長照】';
+      const vals = teachers.map(instName => {
+        let sumAmt = 0;
+        let sumSess = 0;
+        blk.cols.forEach(colKey => {
+          const cell = getLinkedCellData(blk, colKey, instName);
+          sumAmt += Number(cell.amount || 0);
+          sumSess += Number(cell.sessions || 0);
+        });
+        totals[instName] += sumAmt;
+        sessions[instName] += sumSess;
+        return sumAmt;
+      });
+      lines.push(`${prefix}${blk.title}	${vals.join('	')}`);
+    });
+    lines.push(`累計上課堂數	${teachers.map(n => sessions[n]).join('	')}`);
+    lines.push(`合計	${teachers.map(n => totals[n]).join('	')}`);
+
+    navigator.clipboard?.writeText(lines.join('\n')).then(() => {
+      showToast('summaryCopyToast', '已複製所得稅彙總數值');
+    }).catch(() => {
+      showToast('summaryCopyToast', '已準備所得稅彙總數值');
+    });
+  }
+
+  async function saveTaxSummaryToCloud() {
+    if (!supabaseClient) {
+      setStatus('尚未連線至 Supabase 資料庫，請確認 config.js 設定', true);
+      return;
+    }
+    try {
+      const allBlocks = allSummaryBlocks();
+      const teachers = masterInstructors.map(m => m.name);
+      const payload = [];
+
+      allBlocks.forEach(blk => {
+        teachers.forEach(instName => {
+          let sumAmt = 0;
+          let sumSess = 0;
+          blk.cols.forEach(colKey => {
+            const cell = getLinkedCellData(blk, colKey, instName);
+            sumAmt += Number(cell.amount || 0);
+            sumSess += Number(cell.sessions || 0);
+          });
+          payload.push({
+            roc_year: currentYear,
+            program_type: blk.program,
+            period_key: blk.periodKey,
+            period_label: blk.title,
+            instructor_name: instName,
+            claim_amount: sumAmt,
+            tax_amount: sumAmt,
+            sessions: sumSess,
+            is_manual: false,
+            updated_at: new Date().toISOString()
+          });
+        });
+      });
+
+      const { error: delErr } = await supabaseClient
+        .from('instructor_income_tax_summaries')
+        .delete()
+        .eq('roc_year', currentYear);
+      if (delErr) throw delErr;
+
+      if (payload.length > 0) {
+        const { error: insErr } = await supabaseClient
+          .from('instructor_income_tax_summaries')
+          .insert(payload);
+        if (insErr) throw insErr;
+      }
+
+      setStatus(`已儲存 ${currentYear} 年度講師個人所得稅彙總至資料庫`);
+    } catch (e) {
+      setStatus('儲存至資料庫失敗（請確認已執行 instructor_income_tax_summaries 建表 SQL）：' + (e.message || e), true);
+    }
+  }
+
+  async function loadInstructorsFromHr() {
+    if (supabaseClient) {
+      try {
+        const { data, error } = await supabaseClient
+          .from('instructors')
+          .select('id, staff_number, name, status, hire_type')
+          .order('staff_number', { ascending: true })
+          .order('id', { ascending: true });
+        if (!error && Array.isArray(data) && data.length > 0) {
+          masterInstructors = data
+            .filter(r => r.name && r.name.trim() !== '')
+            .map(r => ({
+              name: r.name.trim(),
+              status: r.status || '服務中',
+              hire_type: r.hire_type || ''
+            }));
+          return;
+        }
+      } catch (e) {}
+    }
+    masterInstructors = LZPrivate.get('講師個人所得稅#2');
+  }
+
+  function loadSelectedTeachersForYear() {
+    if (pickerState.sum.custom) return;
+    pickerState.sum.set = autoTeachersForSummary();
+  }
+
+  async function reloadAllFromCloud(showMsg = true) {
+    ensureYearStore(currentYear);
+    yearRateData[currentYear] = { yearDefault: JSON.parse(JSON.stringify(INITIAL_SEED_RATES)), months: {} };
+    claimData[currentYear] = {};
+    if (showMsg) setStatus('正在讀取來源資料與彙總紀錄...');
+
+    if (supabaseClient) {
+      try {
+        const { data: rateRows, error: rErr } = await supabaseClient
+          .from('instructor_reimburse_rate_configs')
+          .select('*');
+        if (!rErr && Array.isArray(rateRows) && rateRows.length > 0) {
+          rateRows.forEach(row => {
+            if (row.roc_year !== undefined && row.roc_year !== null && Number(row.roc_year) !== currentYear) return;
+            const scKey = (row.scope_key || 'YEAR').trim() || 'YEAR';
+            const inst = (row.instructor_name || '').trim();
+            let plan = (row.plan_name || '').trim();
+            if (plan === '關懷課程') plan = '長照課程';
+            if (!inst || !plan) return;
+            if (!plans.includes(plan)) plans.push(plan);
+            const isNone = row.pay_mode === 'none' || (row.rate === null && row.hours === null);
+            setRateRule(currentYear, scKey, inst, plan, {
+              mode: isNone ? 'none' : 'per_hour',
+              rate: (row.rate !== null && row.rate !== undefined) ? Number(row.rate) : '',
+              hours: (row.hours !== null && row.hours !== undefined) ? Number(row.hours) : 1
+            });
+          });
+        }
+      } catch (e) {}
+
+      try {
+        const { data: claimRows, error: cErr } = await supabaseClient
+          .from('instructor_reimburse_claims')
+          .select('*')
+          .eq('roc_year', currentYear);
+        if (!cErr && Array.isArray(claimRows) && claimRows.length > 0) {
+          claimRows.forEach(r => {
+            const inst = (r.instructor_name || '').trim();
+            const pKey = (r.period_key || '').trim();
+            const cKey = normalizeColKey(r.col_key);
+            if (!inst || !pKey || !cKey) return;
+            const defObj = LTC_PERIOD_DEFS[pKey] || DELAY_TERM_DEFS[pKey];
+            const planToUse = (r.plan_name || '').trim() || (defObj ? defObj.defaultPlan : '長照課程');
+            const scopeFromMonth = MONTH_COL_TO_SCOPE[cKey] || 'YEAR';
+            const unitAmt = calcSingleSessionAmount(getRateRule(currentYear, scopeFromMonth, inst, planToUse));
+            const amt = Number(r.amount || 0);
+            const sess = (r.sessions !== null && r.sessions !== undefined)
+              ? Number(r.sessions)
+              : (unitAmt > 0 && amt > 0 ? Math.round((amt / unitAmt) * 10) / 10 : (amt > 0 ? 1 : 0));
+            setClaimEntry(currentYear, pKey, cKey, inst, {
+              sessions: sess,
+              amount: amt,
+              unitAmt,
+              planName: planToUse,
+              manual: r.sessions_manual === true
+            });
+          });
+        }
+      } catch (e) {}
+    }
+
+    await loadCalendarDays();
+    renderTaxSummaryTable();
+    if (showMsg) {
+      setStatus(`已帶入 ${currentYear} 年度講師核銷與個人所得稅彙總`);
+    }
+  }
+
+  async function onYearChange(val) {
+    currentYear = parseInt(val, 10) || 115;
+    pickerState.sum = { custom: false, set: [] };
+    ensureYearStore(currentYear);
+    await reloadAllFromCloud(true);
+  }
+
+  (async function init() {
+    const yearSel = document.getElementById('globalYearSelect');
+    if (yearSel) yearSel.value = String(currentYear);
+    await loadInstructorsFromHr();
+    await reloadAllFromCloud(true);
+  })();
+</script>
+
+</body>
+</html>

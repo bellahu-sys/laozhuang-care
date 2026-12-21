@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="提醒管理.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>提醒管理 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #dfe5eb; --paper: #eaeff3; --card: #f4f7f9; --line: #cfd8e1; --grid: #c9d3dc;
+      --ink: #23303d; --ink-soft: #4a5866; --muted: #64727f;
+      --navy: #3b5f80; --navy-deep: #2f4d69; --accent: #a7804f; --accent-dark: #7a5a33; --must: #a14450; --ok: #3f7a5f;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); }
+    .container { max-width: 1320px; margin: 14px auto 50px; padding: 0 16px; }
+    .page-card { background: var(--paper); border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 14px; padding: 12px 20px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .page-title { margin: 0; font-size: 1.3rem; color: var(--accent-dark); letter-spacing: .06em; }
+    .acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .status { font-size: .86rem; font-weight: bold; color: var(--ink-soft); }
+    .status.ok { color: var(--ok); } .status.err { color: var(--must); }
+    .btn { padding: 6px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink-soft); font-size: .86rem; font-weight: bold; cursor: pointer; font-family: inherit; }
+    .btn:hover { border-color: var(--navy); color: var(--navy-deep); }
+    .btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; }
+    .btn.primary:hover { background: var(--navy-deep); }
+    .sec-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 20px 0 8px; }
+    h2 { font-size: 1.08rem; color: var(--navy-deep); margin: 0; letter-spacing: .04em; }
+    .sec-head label { font-size: .88rem; color: var(--ink-soft); font-weight: bold; }
+    select, input[type=number] { padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: .92rem; background: #fff; color: var(--ink); font-family: inherit; }
+    input[type=number] { width: 64px; text-align: center; }
+    .wrap { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .92rem; min-width: 820px; }
+    th, td { border: 1px solid var(--grid); padding: 7px 9px; text-align: left; vertical-align: top; line-height: 1.55; }
+    thead th { background: #d3dce5; font-size: .86rem; white-space: nowrap; }
+    td { background: var(--card); }
+    td.d, td.k { white-space: nowrap; }
+    td b { font-weight: bold; }
+    td small { display: block; color: var(--muted); font-size: .84rem; }
+    tr.grp td { background: #e1e8ee; font-weight: bold; color: var(--navy-deep); }
+    tr.now td { background: #f8ebe9; }
+    .must { color: var(--must); font-weight: bold; white-space: nowrap; }
+    a { color: var(--navy-deep); font-weight: bold; }
+    .set { white-space: nowrap; }
+    .warn { display: none; background: #f8ebe9; border: 1px solid #dcb3b0; color: var(--must); border-radius: 10px; padding: 9px 14px; font-size: .9rem; font-weight: bold; margin-bottom: 8px; line-height: 1.6; }
+    .empty { text-align: center; color: var(--muted); padding: 16px; }
+    @media print { .no-print { display: none !important; } body { background: #fff; } td, tr.now td { background: #fff; } .wrap { overflow: visible; } table { min-width: 0; } }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+<div class="container">
+  <div class="page-card">
+    <h1 class="page-title">提醒管理</h1>
+    <div class="acts no-print">
+      <span class="status" id="status">讀取中…</span>
+      <button type="button" class="btn primary" id="btnMemo">＋ 新增一筆提醒</button>
+      <button type="button" class="btn" id="btnReload">重新整理</button>
+      <button type="button" class="btn" onclick="window.print()">列印</button>
+    </div>
+  </div>
+
+  <div class="sec-head">
+    <h2>一、會跳出的提醒</h2>
+    <label class="no-print">看未來 <select id="selDays"><option value="14">14 天</option><option value="30" selected>30 天</option><option value="60">60 天</option><option value="90">90 天</option></select></label>
+    <label class="no-print">種類 <select id="selType"><option value="">全部</option></select></label>
+  </div>
+  <div class="warn" id="warn"></div>
+  <div class="wrap"><table>
+    <thead><tr><th>哪天開始提醒</th><th>事情的日期</th><th>種類</th><th>提醒內容</th><th>提醒方式</th><th class="no-print">在哪裡改</th></tr></thead>
+    <tbody id="upBody"><tr><td colspan="6" class="empty">讀取中…</td></tr></tbody>
+  </table></div>
+
+  <div class="sec-head"><h2>二、提醒的種類與設定</h2></div>
+  <div class="wrap"><table>
+    <thead><tr><th>種類</th><th>什麼時候跳出</th><th>設定（改了自動儲存）</th><th>提醒方式</th><th>在哪裡新增／修改</th></tr></thead>
+    <tbody id="ruleBody"></tbody>
+  </table></div>
+</div>
+
+<script>
+  /* 提醒的計算都在 reminders.js（collect＝現在的提醒、forecast＝未來的提醒）；本頁只負責顯示與存設定。
+   * 新增提醒種類時，在 RULES 補一列。key 是 reminders.js DEFAULT_SETTINGS 的設定名稱。 */
+  const CAL = '年度課程安排行事曆.html', CHECK = '注意事項.html#check', MEMO = '注意事項.html#memo';
+  const FLASH = '閃爍，按完成才消失', NORMAL = '一般，可按「今天不再提醒」';
+  const RULES = [
+    { grp: '系統自動判斷：不用輸入，跟著行事曆與辦公日曆走' },
+    { n: '國定假日告知長輩', w: '星期一到五遇到國定假日，放假前跳出。星期一放假，會在星期五提醒；連假合併成一則', key: 'holidayLead', pre: '放假前', post: '個上班日（0＝不提醒）', m: FLASH, a: ['行事曆的「政府辦公日曆」（每年要匯入一次）', CAL] },
+    { n: '延緩出席率', w: '行事曆當天有延緩課程，整天提醒確認平台出席率', fixed: '固定當天', m: FLASH, a: ['行事曆的延緩課程', CAL] },
+    { n: '延緩前測', w: '每期第一堂之前', key: 'yhPreDays', pre: '第一堂前', post: '天開始', m: FLASH, a: ['行事曆的延緩課程', CAL] },
+    { n: '延緩後測', w: '每期最後一堂當天開始', key: 'yhPostDays', pre: '最後一堂後', post: '天內要完成', m: FLASH, a: ['行事曆的延緩課程', CAL] },
+    { n: 'LINE 通知講師', w: '老師在該計畫的第一堂、換老師或代課、調課、停課', key: 'lineLeadDays', pre: '上課前', post: '天開始（0＝不提醒）', m: NORMAL, a: ['行事曆的課程與講師', CAL] },
+    { n: '未指派講師', w: '行事曆上有課程還沒填講師', key: 'instructorMonths', opts: [[0, '不提醒'], [1, '只看本月'], [2, '本月＋下個月'], [3, '本月＋後兩個月']], m: NORMAL, a: ['行事曆', CAL] },
+    { n: '每月工作（月底）', w: '設「不提醒」的每月工作，月底還沒勾完就彙整成一則', key: 'monthEndDays', pre: '月底前', post: '天開始（0＝不提醒）', m: NORMAL, a: ['工作檢核的每月工作', CHECK + ':month'] },
+    { n: '每月工作（月初）', w: '上個月的每月工作還沒勾完', key: 'prevMonthDays', pre: '月初', post: '天內提醒（0＝不提醒）', m: NORMAL, a: ['工作檢核的每月工作', CHECK + ':month'] },
+    { grp: '自己輸入的提醒：要先在下面這些地方填寫' },
+    { n: '備忘錄', w: '指定的日期或時間到了；前一天會先列出', fixed: '每筆自己填日期', m: '勾「必辦」就會閃爍', a: ['備忘錄，或導覽列「提醒」裡的「記一筆」', MEMO] },
+    { n: '工作清單', w: '截止日前一天和當天；沒做完會一直提醒', fixed: '每筆自己填截止日', m: '勾「必辦」就會閃爍', a: ['備忘錄的工作清單', MEMO] },
+    { n: '定期工作', w: '每月、每季、每年或固定週期的工作到期前', fixed: '每項自己填提前天數', m: '選「必辦」就會閃爍', a: ['工作檢核', CHECK + ':all'] },
+    { n: '行事曆提醒', w: '在行事曆某一天放的「提醒」事項', key: 'calLeadDays', pre: '提前', post: '天（0＝不提醒）', m: NORMAL, a: ['行事曆', CAL] },
+    { n: '課程提醒', w: '某一堂課要帶東西、有活動或集合', fixed: '每堂自己填提前天數', m: NORMAL, a: ['行事曆點開課程，勾「這堂課有事要提醒」', CAL] },
+    { n: '通知個案', w: '某一堂課的上課時間有變', fixed: '每堂自己填提前天數', m: NORMAL, a: ['行事曆點開課程，勾「上課時間異動，要提前通知個案」', CAL] },
+    { n: '物品採購', w: '待購物品有勾「提醒」，或常購物品到了補貨週期', fixed: '每項自己勾', m: NORMAL, a: ['物品採購清單', '物品採購清單.html'] },
+    { n: '設備報修', w: '報修有勾「提醒」：還沒聯絡廠商、緊急或超過 7 天；修好但還沒拿到收據', fixed: '每件自己勾', m: NORMAL, a: ['設備報修記錄', '設備報修記錄.html'] },
+    { grp: '提醒視窗' },
+    { n: '自動跳出', w: '有閃爍的提醒時，除非選「不自動跳出」，每次開頁面都會跳出', key: 'popup', opts: [['daily', '每天第一次開啟時'], ['every', '每次開啟頁面都跳出'], ['off', '不自動跳出']], m: '', a: null }
+  ];
+  const KIND = { yanhuan: '延緩課程', holiday: '國定假日', must: '必辦', line: 'LINE 通知講師', casenotify: '通知個案', courseremind: '課程提醒', memo: '備忘錄', plan: '今天安排', instructor: '未指派講師', calendar: '行事曆提醒', repair: '設備報修', supply: '物品採購', recurring: '定期工作', monthly: '每月工作' };
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = iso => { const d = new Date(iso + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}（${'日一二三四五六'[d.getDay()]}）`; };
+  let R = null, now = [], next = [], loadNo = 0;
+  function setStatus(t, cls) { $('status').textContent = t; $('status').className = 'status ' + (cls || ''); }
+  // 本頁放在 注意事項.html 的分頁裡：連結要換掉整個畫面；同一頁只換分頁時由 hashchange 處理
+  const link = (text, url) => `<a href="${esc(url)}" target="_top">${esc(text)}</a>`;
+
+  function renderRules(S) {
+    $('ruleBody').innerHTML = RULES.map(r => {
+      if (r.grp) return `<tr class="grp"><td colspan="5">${esc(r.grp)}</td></tr>`;
+      let set = esc(r.fixed || '');
+      if (r.opts) set = `<select data-key="${r.key}" aria-label="${esc(r.n)}">${r.opts.map(o => `<option value="${o[0]}"${String(S[r.key]) === String(o[0]) ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+      else if (r.key) set = `${esc(r.pre)} <input type="number" min="0" max="60" data-key="${r.key}" value="${esc(S[r.key])}" aria-label="${esc(r.n)}天數"> ${esc(r.post)}`;
+      return `<tr><td class="k"><b>${esc(r.n)}</b></td><td>${esc(r.w)}</td><td class="set">${set}</td><td>${r.m === FLASH ? `<span class="must">${esc(r.m)}</span>` : esc(r.m)}</td><td>${r.a ? link(r.a[0], r.a[1]) : ''}</td></tr>`;
+    }).join('');
+  }
+
+  function renderUp() {
+    const sel = $('selType'), keep = sel.value;
+    const types = [...new Set(now.concat(next).map(x => x.type))];
+    sel.innerHTML = '<option value="">全部</option>' + types.map(t => `<option${t === keep ? ' selected' : ''}>${esc(t)}</option>`).join('');
+    const hit = x => !sel.value || x.type === sel.value;
+    const way = x => x.pinned ? '<span class="must">閃爍</span>' : '一般';
+    const row = (x, isNow) => `<tr class="${isNow ? 'now' : ''}"><td class="d">${isNow ? '<b>現在</b>' : fmt(x.from)}</td><td class="d">${x.date ? fmt(x.date) : ''}</td><td class="k">${esc(x.type)}</td><td><b>${esc(x.title)}</b>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}</td><td>${way(x)}</td><td class="no-print k">${isNow ? '<a href="#" data-open="1">去處理</a>' : link(x.where, x.url)}</td></tr>`;
+    const a = now.filter(hit), b = next.filter(hit);
+    $('upBody').innerHTML = a.map(x => row(x, true)).join('') + b.map(x => row(x, false)).join('') || '<tr><td colspan="6" class="empty">這段期間沒有提醒</td></tr>';
+  }
+
+  async function loadUp() {
+    const my = ++loadNo;
+    setStatus('讀取中…');
+    try {
+      const [cur, fc] = await Promise.all([R.collect(), R.forecast(parseInt($('selDays').value, 10))]);
+      if (my !== loadNo) return;
+      now = cur.items.map(x => ({ type: KIND[x.kind] || '其他', title: x.title, detail: x.detail, pinned: !!x.pinned }));
+      next = fc.items;
+      $('warn').style.display = fc.errors.length ? 'block' : 'none';
+      $('warn').innerHTML = fc.errors.map(esc).join('<br>');
+      renderUp();
+      setStatus(`現在 ${now.length} 則，之後 ${next.length} 則`);
+    } catch (e) { if (my === loadNo) setStatus('讀取失敗：' + (e.message || e), 'err'); }
+  }
+
+  async function saveSetting(el) {
+    const key = el.dataset.key;
+    let v = el.value;
+    if (key !== 'popup') {
+      v = parseInt(v, 10);
+      if (isNaN(v) || v < 0 || v > 60) { v = R.defaults[key]; el.value = v; }
+    }
+    setStatus('儲存中…');
+    const cfg = await R.loadConfig();          // 先讀最新的再改這一項，不會蓋掉別台電腦剛改的
+    cfg.settings = Object.assign({}, cfg.settings, { [key]: v });
+    const r = await R.saveConfig(cfg, 'settings');
+    if (!r || !r.ok) { setStatus('儲存失敗：' + ((r && r.error) || '未知錯誤'), 'err'); return; }
+    await loadUp();
+    setStatus('已儲存', 'ok');
+    R.refresh();
+  }
+  let saving = Promise.resolve();
+  $('ruleBody').addEventListener('change', e => { if (e.target.dataset.key) saving = saving.then(() => saveSetting(e.target)).catch(x => setStatus('儲存失敗：' + (x.message || x), 'err')); });
+  $('selDays').addEventListener('change', () => R && loadUp());
+  $('selType').addEventListener('change', renderUp);
+  $('btnReload').addEventListener('click', () => R && loadUp());
+  // 提醒視窗：在分頁裡時開外層頁面的那一個
+  const outer = () => { try { return (window.parent !== window && window.parent.LZ_REMIND) || R; } catch (e) { return R; } };
+  $('btnMemo').addEventListener('click', () => { const P = outer(); if (P) P.openMemo(); });
+  $('upBody').addEventListener('click', async e => { if (!e.target.dataset.open) return; e.preventDefault(); const P = outer(); await P.refresh(); P.open(); });
+  // 在外層視窗按完成或新增備忘後，回到這張表時更新
+  window.addEventListener('focus', () => R && loadUp());
+
+  function start(r) {
+    if (R) return;
+    R = r;
+    renderRules(R.defaults);
+    R.loadConfig().then(c => renderRules(c.settings));
+    loadUp();
+  }
+  if (window.LZ_REMIND) start(window.LZ_REMIND);
+  else window.addEventListener('lz-remind-ready', () => start(window.LZ_REMIND), { once: true });
+</script>
+</body>
+</html>

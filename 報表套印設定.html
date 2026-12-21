@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="報表套印設定.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>報表套印設定（各分頁套印總管） ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="print.js?v=20261216e" defer></script>
+  <style>
+    :root {
+      --primary: #2c5e4f;
+      --blue: #0284c7;
+      --blue-dark: #0369a1;
+      --bg: #e7edf2;
+      --surface: #ffffff;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", "微軟正黑體", "PingFang TC", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.55; }
+
+    .container { max-width: 1320px; margin: 20px auto 54px auto; padding: 0 18px; }
+
+    /* 上方導引卡片 */
+    .hero-card {
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 22px 26px;
+      border: 1px solid #d5dfe8;
+      border-top: 5px solid var(--blue);
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.07);
+      margin-bottom: 18px;
+    }
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .hero-title { margin: 0; font-size: 1.45rem; color: var(--blue-dark); }
+    .hero-sub { margin: 8px 0 0 0; font-size: 0.94rem; color: #475569; max-width: 860px; }
+    .hero-stats { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .stat-pill {
+      background: #e0f2fe;
+      color: var(--blue-dark);
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      border: 1px solid #bae6fd;
+    }
+    .stat-pill.green { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+
+    .howto-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .howto-step {
+      background: #f8fafc;
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.88rem;
+      color: #334155;
+    }
+    .howto-step b { display: block; color: var(--blue-dark); font-size: 0.94rem; margin-bottom: 4px; }
+
+    /* 快速分區篩選 */
+    .filter-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .jump-pills { display: flex; flex-wrap: wrap; gap: 7px; }
+    .jump-pill {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      color: #334155;
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.15s;
+    }
+    .jump-pill:hover { border-color: var(--blue); color: var(--blue-dark); }
+    .jump-pill.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+
+    /* 分區外框 */
+    .section-block {
+      border-radius: 14px;
+      padding: 18px 20px 20px 20px;
+      margin-bottom: 18px;
+      border: 1px solid var(--s-border);
+      background: var(--s-bg);
+      border-left: 6px solid var(--s-main);
+    }
+    .sec-personnel { --s-main:#0d9488; --s-dark:#0f766e; --s-bg:#f2fbf9; --s-border:#b2e5dc; }
+    .sec-admin     { --s-main:#b45309; --s-dark:#92400e; --s-bg:#fffcf2; --s-border:#f6df9c; }
+    .sec-course    { --s-main:#3b5f80; --s-dark:#284763; --s-bg:#f3f7fb; --s-border:#c5d6e6; }
+    .sec-print     { --s-main:#7b6f98; --s-dark:#574d73; --s-bg:#f7f5fb; --s-border:#d7d0e6; }
+    .sec-reimburse { --s-main:#be123c; --s-dark:#9f1239; --s-bg:#fff5f7; --s-border:#f8ccd6; }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .section-head h2 { margin: 0; font-size: 1.12rem; color: var(--s-dark); display: flex; align-items: center; gap: 8px; }
+    .section-tag {
+      font-size: 0.76rem;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid var(--s-border);
+      color: var(--s-main);
+      font-weight: 700;
+    }
+
+    /* 各分頁卡片 */
+    .page-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 12px;
+    }
+    .page-card {
+      background: #fff;
+      border: 1px solid var(--s-border);
+      border-radius: 11px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .page-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .page-name { font-size: 1.03rem; font-weight: 700; color: var(--s-dark); }
+    .page-desc { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+    .go-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 11px;
+      border-radius: 7px;
+      background: var(--s-main);
+      color: #fff;
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 700;
+      white-space: nowrap;
+      flex: none;
+    }
+    .go-link:hover { filter: brightness(0.92); }
+
+    .tpl-list { display: flex; flex-direction: column; gap: 6px; }
+    .tpl-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid var(--border-soft);
+    }
+    .tpl-row.is-def { background: #f0f9ff; border-color: #bae6fd; }
+    .tpl-info { min-width: 0; flex: 1; }
+    .tpl-title { font-weight: 700; font-size: 0.89rem; color: #0f172a; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .tpl-sub { font-size: 0.76rem; color: var(--muted); margin-top: 2px; word-break: break-all; }
+    .badge-type { font-size: 0.72rem; padding: 1px 7px; border-radius: 999px; background: #e2e8f0; color: #334155; font-weight: 700; }
+    .badge-type.word { background: #dbeafe; color: #1d4ed8; }
+    .badge-type.excel { background: #dcfce7; color: #15803d; }
+    .badge-star { font-size: 0.72rem; padding: 1px 7px; border-radius: 999px; background: #fef3c7; color: #92400e; font-weight: 700; }
+
+    .tpl-btns { display: flex; gap: 4px; flex: none; flex-wrap: wrap; }
+    .btn {
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: #334155;
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #f1f5f9; border-color: var(--blue); color: var(--blue-dark); }
+    .btn-xs { padding: 3px 8px; font-size: 0.76rem; border-radius: 5px; }
+    .btn-danger:hover { border-color: #dc2626; color: #dc2626; background: #fef2f2; }
+
+    .empty-tpl {
+      font-size: 0.84rem;
+      color: var(--muted);
+      background: #fafafa;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+    }
+
+    .status-bar { font-size: 0.85rem; color: #0f766e; font-weight: 700; margin-top: 10px; }
+    .status-bar.err { color: #dc2626; }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' &&
+      sessionStorage.getItem('care_auth') !== 'true' &&
+      localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('🔒 請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">⛔ 密碼錯誤，無法存取系統</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="hero-card">
+    <div class="hero-top">
+      <div>
+        <h1 class="hero-title">報表套印總管</h1>
+        <p class="hero-sub">
+          現在不用再從一堆英文資料表慢慢找了！<b>直接到你想套印的那個資料分頁點「📄 套印」按鈕</b>，上傳自己手上的 Word 或 Excel 就能對應欄位並設為預設範本（100% 保留原檔格式不跑版）。這一頁幫你集中總覽與管理全站所有分頁的範本。
+        </p>
+      </div>
+      <div class="hero-stats">
+        <span class="stat-pill" id="pageCountPill">支援 0 個常用分頁</span>
+        <span class="stat-pill green" id="tplCountPill">已設定 0 份範本</span>
+        <button type="button" class="btn" onclick="loadAll()">🔄 重新整理</button>
+      </div>
+    </div>
+
+    <div class="howto-grid">
+      <div class="howto-step">
+        <b>① 到資料分頁點「📄 套印」</b>
+        例如想印長輩資料，就到「個案資料管理」直接點右上角「📄 套印」；想印核銷表，就到該核銷頁點「📄 套印」。
+      </div>
+      <div class="howto-step">
+        <b>② 上傳自己的 Word／Excel 並設為預設</b>
+        系統會自動比對該頁中文欄位，也可一鍵複製變數貼進原檔。同一頁可存多份範本，隨時可下載微調後重新上傳。
+      </div>
+      <div class="howto-step">
+        <b>③ 一鍵套印（支援一人一頁合併 Word）</b>
+        保留原檔字型、框線與邊界不跑版；勾選多位長輩或員工時，可直接合併成「1 份一人一頁的 Word 檔」一次列印！
+      </div>
+    </div>
+    <div class="status-bar" id="statusBar">讀取雲端套印範本中...</div>
+  </div>
+
+  <div class="filter-row">
+    <div class="jump-pills" id="filterPills">
+      <button type="button" class="jump-pill active" onclick="setSectionFilter('all', this)">全部顯示</button>
+      <button type="button" class="jump-pill" onclick="setSectionFilter('personnel', this)">一、人事資料</button>
+      <button type="button" class="jump-pill" onclick="setSectionFilter('admin', this)">二、行政與每日記錄</button>
+      <button type="button" class="jump-pill" onclick="setSectionFilter('course', this)">三、課程安排</button>
+      <button type="button" class="jump-pill" onclick="setSectionFilter('print', this)">四、報表套印</button>
+      <button type="button" class="jump-pill" onclick="setSectionFilter('reimburse', this)">五、核銷管理</button>
+    </div>
+    <label style="font-size:0.88rem;font-weight:700;color:#334155;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">
+      <input type="checkbox" id="onlyWithTpl" onchange="render()"> 只顯示已有範本的分頁
+    </label>
+  </div>
+
+  <div id="sectionsHost"></div>
+</div>
+
+<script>
+  const SECTIONS = [
+    {
+      key: 'personnel', title: '一、人事資料', tag: '翡翠綠專區', cls: 'sec-personnel',
+      pages: [
+        { key: 'cases', name: '個案資料管理', file: '個案資料管理.html', desc: '支援單筆長輩表單、多筆合併一人一頁 Word、以及整批名冊清冊套印。' },
+        { key: 'instructors', name: '講師資料', file: '講師資料.html', desc: '可套印講師名冊、聘書、個資表或聯絡清單。' },
+        { key: 'temp_staff', name: '臨時人員資料', file: '臨時人員資料.html', desc: '可套印廚房主廚與助手等臨時人員名冊與基本資料表。' },
+        { key: 'volunteers', name: '志工資料管理', file: '志工資料管理.html', desc: '可套印志工名冊、志願服務相關表單。' },
+        { key: 'contacts', name: '聯絡電話', file: '聯絡電話.html', desc: '可套印承辦人員與聯絡電話通訊錄、單筆聯絡卡。' }
+      ]
+    },
+    {
+      key: 'admin', title: '二、行政與每日記錄', tag: '琥珀橘專區', cls: 'sec-admin',
+      pages: [
+        { key: 'official-docs', name: '公文編號記錄', file: '公文編號記錄.html', desc: '直接套印各年度公文登記清冊 Word／Excel。' }
+      ]
+    },
+    {
+      key: 'course', title: '三、課程安排', tag: '靛紫藍專區', cls: 'sec-course',
+      pages: [
+        { key: 'course-activity-sheet', name: '課程活動表', file: '課程活動表.html', desc: '直接將排好的週一至週五課程表套印進自己的公版 Word／Excel。' }
+      ]
+    },
+    {
+      key: 'print', title: '四、報表套印', tag: '丁香紫專區', cls: 'sec-print',
+      pages: [
+        { key: 'case_basic_form', fixed: true, name: '個案基本資料表套印', file: '個案基本資料表套印.html', desc: '個案基本資料表 Word 範本；Word、PDF、直接列印都照這份範本的版面。' },
+        { key: 'health_form', fixed: true, name: '健康管理表套印', file: '健康管理表套印.html', desc: '健康管理表 Word 範本；一人一頁合併 Word、PDF 或直接列印。' },
+        { key: 'monthly_f01', extraKeys: ['monthly_f02', 'monthly_f03', 'monthly_f04', 'monthly_f05'], fixed: true, name: '月報表套印中心', file: '月報表套印中心.html', desc: '01 個案簽到表、02 專職出勤、03 志工值班簽到表、04 臨時人員簽到表、05 授課時數記錄表，各自可上傳原始 Word。' },
+        { key: 'regular_roster', name: '常來名冊報表', file: '常來名冊報表.html', desc: '常來長輩名冊套印進自己的 Word／Excel 名冊（明細列自動往下長）。' },
+        { key: '__labels__', name: '標籤套印（郵寄／信封／封面／側標）', file: '標籤套印.html', desc: '上傳自己的 Word 標籤檔，依原檔版面套印郵寄標籤、核銷封面、資料夾側標，不跑版且隨時可修改。' }
+      ]
+    },
+    {
+      key: 'reimburse', title: '五、核銷管理', tag: '玫瑰酒紅專區', cls: 'sec-reimburse',
+      pages: [
+        { key: 'care-assessment', extraKeys: ['care-by-item', 'care-by-month', 'care-single-month'], name: '關懷每季核銷統計', file: '關懷每季核銷統計.html', desc: '含執行概況考核表、項目支出總額、月份支出明細表等核銷表格套印。' },
+        { key: 'care-annual-assessment', name: '年度執行概況考核表', file: '年度執行概況考核表.html', desc: '全年度累計執行概況考核表套印。' },
+        { key: 'care-biz-expense', name: '每月業務費記錄', file: '每月業務費記錄.html', desc: '關懷每月業務費明細與總計套印。' },
+        { key: 'staff-payroll', name: '專職人員薪資記錄', file: '專職人員薪資記錄.html', desc: '專職人員每月薪資與勞健保明細套印。' },
+        { key: 'temp-staff-hours', name: '臨時人員時數記錄', file: '臨時人員時數記錄.html', desc: '主廚與助手出勤時數與實領金額明細套印。' },
+        { key: 'ltc-delay-funding', name: '長照與延緩核銷統計', file: '長照與延緩核銷統計.html', desc: '長照與延緩補助經費收支明細表套印。' },
+        { key: 'ltc-voucher', name: '長照講師核銷記錄', file: '長照講師核銷記錄.html', desc: '長照支出憑證明細表套印。' },
+        { key: 'delay-materials', name: '延緩核銷材料費', file: '延緩核銷材料費.html', desc: '延緩各期材料費收據明細套印。' },
+        { key: 'delay-voucher', name: '延緩核銷統計', file: '延緩核銷統計.html', desc: '延緩支出憑證明細表套印。' }
+      ]
+    }
+  ];
+
+  let allTemplates = [];
+  let activeSection = 'all';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  function setStatus(msg, err) {
+    const el = document.getElementById('statusBar');
+    el.textContent = msg;
+    el.classList.toggle('err', !!err);
+  }
+
+  function setSectionFilter(sec, btn) {
+    activeSection = sec;
+    document.querySelectorAll('#filterPills .jump-pill').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    render();
+  }
+
+  function matchTemplatesForPage(page) {
+    if (page.key === '__labels__') {
+      return allTemplates.filter(t => t.category === 'label_docx');
+    }
+    const keys = [page.key].concat(page.extraKeys || []);
+    return allTemplates.filter(t => t.category === 'page_table' && keys.includes(t.name));
+  }
+
+  async function loadAll() {
+    setStatus('正在讀取雲端已儲存的套印範本...');
+    try {
+      allTemplates = window.LZ_PRINT ? await window.LZ_PRINT.listAllCloudTemplates() : [];
+      const totalPages = SECTIONS.reduce((s, sec) => s + sec.pages.length, 0);
+      document.getElementById('pageCountPill').textContent = `支援 ${totalPages} 個常用分頁`;
+      document.getElementById('tplCountPill').textContent = `已設定 ${allTemplates.length} 份範本`;
+      setStatus(allTemplates.length
+        ? `已同步雲端資料：目前全站共有 ${allTemplates.length} 份套印範本。`
+        : '目前還沒有上傳任何範本——請點任一個分頁的「前往此頁套印 →」，進頁面後按「📄 套印」即可上傳自己的 Word／Excel！');
+      render();
+    } catch (e) {
+      setStatus('讀取套印範本失敗：' + (e.message || e), true);
+    }
+  }
+
+  function renderTplRow(t) {
+    const P = window.LZ_PRINT;
+    const title = P ? P.tplDisplayTitle(t) : (t.file_name || t.name);
+    const isDef = P ? P.tplIsDefault(t) : false;
+    const isExcel = t.file_type === 'xlsx';
+    const upd = t.updated_at ? String(t.updated_at).slice(0, 10) : '';
+    const subLabel = t.category === 'label_docx' && t.data_source && t.data_source.set_name
+      ? `標籤組：${t.data_source.set_name}｜` : '';
+
+    return `
+      <div class="tpl-row ${isDef ? 'is-def' : ''}">
+        <div class="tpl-info">
+          <div class="tpl-title">
+            <span class="badge-type ${isExcel ? 'excel' : 'word'}">${isExcel ? 'Excel' : 'Word'}</span>
+            <span>${esc(title)}</span>
+            ${isDef ? '<span class="badge-star">⭐ 預設</span>' : ''}
+          </div>
+          <div class="tpl-sub">${esc(subLabel)}原檔：${esc(t.file_name || '')}${upd ? '｜更新：' + esc(upd) : ''}</div>
+        </div>
+        <div class="tpl-btns">
+          ${(!isDef && t.category === 'page_table') ? `<button type="button" class="btn btn-xs" onclick="makeDefault('${esc(t.name)}','${esc(t.id)}')">設預設</button>` : ''}
+          <button type="button" class="btn btn-xs" onclick="downloadTpl('${esc(t.id)}')">下載原檔</button>
+          <button type="button" class="btn btn-xs btn-danger" onclick="removeTpl('${esc(t.name)}','${esc(t.id)}','${esc(t.category)}','${esc(title)}')">刪除</button>
+        </div>
+      </div>`;
+  }
+
+  function render() {
+    const onlyWith = document.getElementById('onlyWithTpl').checked;
+    const matchedIds = new Set();
+    let html = '';
+
+    SECTIONS.forEach(sec => {
+      if (activeSection !== 'all' && activeSection !== sec.key) return;
+      const cards = [];
+      sec.pages.forEach(pg => {
+        const list = matchTemplatesForPage(pg);
+        list.forEach(t => matchedIds.add(t.id));
+        if (onlyWith && !list.length) return;
+        cards.push(`
+          <div class="page-card">
+            <div class="page-card-top">
+              <div>
+                <div class="page-name">${esc(pg.name)}</div>
+                <div class="page-desc">${esc(pg.desc)}</div>
+              </div>
+              <a class="go-link" href="${encodeURI(pg.file)}">前往此頁套印 →</a>
+            </div>
+            <div class="tpl-list">
+              ${list.length
+                ? list.map(renderTplRow).join('')
+                : (pg.fixed
+                  ? '<div class="empty-tpl">尚未上傳自己的範本，目前使用系統公版（前往該頁，在表單下方按「上傳我的原始 Word 檔」即可換成您的原檔）。</div>'
+                  : '<div class="empty-tpl">此分頁尚未上傳範本（點右上角前往該頁，按「📄 套印」即可上傳 Word／Excel）。</div>')}
+            </div>
+          </div>`);
+      });
+      if (!cards.length) return;
+      html += `
+        <div class="section-block ${sec.cls}">
+          <div class="section-head">
+            <h2>${esc(sec.title)} <span class="section-tag">${esc(sec.tag)}</span></h2>
+          </div>
+          <div class="page-grid">${cards.join('')}</div>
+        </div>`;
+    });
+
+    // 若以前在舊版「報表套印設定」有存過其他獨立範本，也保留顯示讓使用者可下載或整理
+    const legacy = allTemplates.filter(t => !matchedIds.has(t.id));
+    if (legacy.length && activeSection === 'all') {
+      html += `
+        <div class="section-block sec-print">
+          <div class="section-head">
+            <h2>其他已儲存的舊版範本 <span class="section-tag">相容保留</span></h2>
+          </div>
+          <div class="tpl-list">${legacy.map(renderTplRow).join('')}</div>
+        </div>`;
+    }
+
+    document.getElementById('sectionsHost').innerHTML = html ||
+      '<div class="hero-card" style="text-align:center;color:#64748b;">目前篩選條件下沒有已設定範本的分頁，請取消勾選「只顯示已有範本的分頁」即可查看所有支援套印的分頁。</div>';
+  }
+
+  window.downloadTpl = function (id) {
+    const t = allTemplates.find(x => x.id === id);
+    if (!t || !window.LZ_PRINT) return;
+    window.LZ_PRINT.downloadBlob(
+      window.LZ_PRINT.b64ToBytes(t.file_base64),
+      t.file_name || `${window.LZ_PRINT.safeName(window.LZ_PRINT.tplDisplayTitle(t))}.${t.file_type}`,
+      window.LZ_PRINT.mimeOf(t.file_type)
+    );
+  };
+
+  window.makeDefault = async function (key, id) {
+    if (!window.LZ_PRINT) return;
+    await window.LZ_PRINT.setDefaultTemplate(key, id, window.LZ_PRINT.CAT_PAGE);
+    window.LZ_PRINT.toast('已更新預設套印範本');
+    await loadAll();
+  };
+
+  window.removeTpl = async function (key, id, category, title) {
+    if (!confirm(`確定要刪除範本「${title}」嗎？`)) return;
+    if (!window.LZ_PRINT) return;
+    await window.LZ_PRINT.deleteTemplateById(key, id, category);
+    window.LZ_PRINT.toast('已刪除範本');
+    await loadAll();
+  };
+
+  window.addEventListener('DOMContentLoaded', loadAll);
+</script>
+</body>
+</html>

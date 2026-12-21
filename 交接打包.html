@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="交接打包.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>交接打包 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="pages.js"></script>
+  <script src="backup.js"></script>
+  <style>
+    :root { --primary: #2c5e4f; --accent: #a7804f; --accent-dark: #7a5a33; --bg: #eef2f6; --border: #cbd5e1; --text: #1e293b; --muted: #64748b; }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .container { max-width: 1180px; margin: 12px auto 60px auto; padding: 0 12px; }
+    .page-head { margin: 8px 2px 12px; }
+    .page-head h1 { margin: 0; font-size: 1.35rem; color: var(--accent-dark); letter-spacing: .06em; }
+    .page-sub { margin: 4px 0 0; font-size: .9rem; color: var(--muted); line-height: 1.6; }
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.04); }
+    .card-title { margin: 0 0 10px 0; font-size: 1.05rem; color: var(--accent-dark); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title small { font-size: .8rem; font-weight: normal; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+    .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 560px) { .grid3 { grid-template-columns: 1fr; } }
+    label.f { display: block; font-size: .84rem; font-weight: bold; color: #475569; margin-bottom: 3px; }
+    input[type=text], input[type=date], textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 16px; background: #fff; color: var(--text); }
+    textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
+    .opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 4px; border-bottom: 1px solid #f1f5f9; cursor: pointer; }
+    .opt:last-of-type { border-bottom: none; }
+    .opt input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--primary); flex-shrink: 0; }
+    .opt b { display: block; font-size: .98rem; }
+    .opt span { display: block; font-size: .82rem; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+    .btn { border: 1px solid transparent; border-radius: 8px; padding: 10px 16px; font-size: 1rem; font-weight: bold; cursor: pointer; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-outline { background: #fff; color: #334155; border-color: var(--border); }
+    .btn-sm { padding: 5px 10px; font-size: .84rem; border-radius: 6px; }
+    .acts { display: flex; gap: 8px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
+    .warn { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 9px 11px; font-size: .86rem; color: #9a3412; line-height: 1.6; margin-top: 10px; }
+    .bar { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 12px; display: none; }
+    .bar > div { height: 100%; width: 0; background: var(--primary); transition: width .2s; }
+    .log { margin-top: 8px; max-height: 220px; overflow: auto; font-size: .84rem; color: #334155; line-height: 1.7; background: #f8fafc; border-radius: 8px; padding: 6px 10px; display: none; }
+    .log .err { color: #be123c; }
+    .log .ok { color: #0f766e; font-weight: bold; }
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f8fafc; color: #475569; font-weight: bold; white-space: nowrap; }
+    td.n { text-align: right; white-space: nowrap; }
+    td.mono { font-family: Consolas, monospace; font-size: .82rem; color: #475569; }
+    .muted { color: var(--muted); font-size: .84rem; }
+    .hint { font-size: .8rem; color: var(--muted); line-height: 1.6; }
+    .log-item { border-bottom: 1px solid #f1f5f9; padding: 8px 2px; }
+    .log-item:last-child { border-bottom: none; }
+    .log-item .t { font-weight: bold; }
+    .log-item .s { font-size: .8rem; color: var(--muted); margin-top: 2px; }
+    .log-item details { margin-top: 4px; }
+    .log-item summary { cursor: pointer; font-size: .84rem; color: #2563eb; font-weight: bold; }
+    .log-item pre { white-space: pre-wrap; word-break: break-word; font-size: .86rem; background: #f8fafc; border-radius: 6px; padding: 6px 8px; margin: 6px 0 0; font-family: inherit; }
+    .memo-li { font-size: .88rem; padding: 3px 0; }
+    .memo-li .d { color: #b45309; font-size: .78rem; margin-left: 4px; }
+    .bk-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+    @media (max-width: 860px) { .bk-grid { grid-template-columns: 1fr; } }
+    .bk-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; background: #fbfcfd; }
+    .bk-box h3 { margin: 0 0 4px; font-size: 1rem; color: #334155; }
+    .bk-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: .9rem; color: #334155; }
+    .bk-row select, .bk-row input[type=number] { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 15px; background: #fff; }
+    .bk-row input[type=number] { width: 70px; }
+    .bk-status { margin-top: 10px; font-size: .88rem; background: #f1f5f9; border-radius: 8px; padding: 8px 10px; line-height: 1.7; }
+    .bk-status b { color: var(--primary); }
+    .bk-status .late { color: #be123c; font-weight: bold; }
+    .snap-li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 2px; border-bottom: 1px solid #f1f5f9; font-size: .88rem; }
+    .snap-li:last-child { border-bottom: none; }
+    .snap-li .s { font-size: .78rem; color: var(--muted); }
+    .sql-box { white-space: pre; overflow: auto; max-height: 260px; background: #0f172a; color: #e2e8f0; font-family: Consolas, monospace; font-size: .78rem; border-radius: 8px; padding: 10px; margin-top: 6px; }
+    .disabled-box { opacity: .55; pointer-events: none; }
+    .save-state { font-size: .8rem; color: var(--muted); margin-left: auto; }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="page-head">
+    <h1>交接打包</h1>
+    <p class="page-sub">填好交接單，按「開始打包下載」就會把「交接單＋系統程式檔＋全部雲端資料＋這台電腦的設定」打包成一個 .zip，存到瀏覽器的「下載」資料夾。下方「定時備份資料庫」可設定每天自動備份。</p>
+  </div>
+
+  <div class="layout">
+    <!-- 交接單 -->
+    <div class="card">
+      <div class="card-title"><span>交接單</span><small id="draftState">內容會自動暫存在這台電腦</small></div>
+      <div class="grid3">
+        <div><label class="f" for="hDate">交接日期</label><input type="date" id="hDate"></div>
+        <div><label class="f" for="hFrom">交接人</label><input type="text" id="hFrom" placeholder="例如：王小明"></div>
+        <div><label class="f" for="hTo">接手人</label><input type="text" id="hTo" placeholder="例如：陳小華"></div>
+      </div>
+      <div style="margin-top:8px;">
+        <label class="f" for="hNotes">交接事項與注意事項</label>
+        <textarea id="hNotes" placeholder="例如：&#10;1. 12 月關懷核銷收據已整理到第 3 張，還差業務費&#10;2. 長照第 4 季講師費尚未送件&#10;3. 系統登入帳號密碼已口頭交接"></textarea>
+      </div>
+      <label class="opt" style="border-bottom:none;padding-bottom:0;">
+        <input type="checkbox" id="optMemo" checked>
+        <div><b>附上未完成的待辦備忘</b><span id="memoInfo">讀取中…</span></div>
+      </label>
+      <div id="memoList" style="margin:4px 0 0 34px;"></div>
+    </div>
+
+    <!-- 打包內容 -->
+    <div class="card">
+      <div class="card-title"><span>打包內容</span><small>交接單一定會附上</small></div>
+      <label class="opt">
+        <input type="checkbox" id="optCode" checked>
+        <div><b>系統程式檔</b><span>全部頁面與共用程式（.html／.js／圖示），整個資料夾放到新網站或新電腦就能直接使用。</span></div>
+      </label>
+      <label class="opt">
+        <input type="checkbox" id="optData" checked>
+        <div><b>雲端資料庫資料</b><span>每個資料表一份 JSON 原始檔（可用來還原）＋一份 Excel 總表（每個資料表一個工作表，方便直接查看）。</span></div>
+      </label>
+      <label class="opt">
+        <input type="checkbox" id="optLocal" checked>
+        <div><b>這台電腦的瀏覽器設定</b><span>只存在這台電腦、沒有同步到雲端的頁面設定（不含登入憑證）。</span></div>
+      </label>
+      <div class="acts">
+        <button type="button" class="btn btn-primary" id="btnPack">開始打包下載</button>
+        <button type="button" class="btn btn-outline" id="btnExcel">只下載資料庫 Excel 總表</button>
+      </div>
+      <div class="bar" id="bar"><div></div></div>
+      <div class="log" id="log"></div>
+      <div class="warn">壓縮檔內含長輩個資、講師與人員資料，請存放在有密碼保護的電腦或隨身碟，不要傳到 LINE 群組或公用雲端。<br><b>01_系統程式／config.js</b> 內含資料庫連線設定與系統通行密碼，也請一併妥善保管。</div>
+    </div>
+  </div>
+
+  <!-- 定時備份 -->
+  <div class="card" id="bkCard">
+    <div class="card-title"><span>定時備份資料庫</span><small>兩種方式可以同時使用</small></div>
+    <div class="bk-grid">
+      <div class="bk-box">
+        <h3>雲端自動快照</h3>
+        <div class="hint">由 Supabase 資料庫每天凌晨 3:00 自己備份全部資料表，<b>不用開電腦</b>；保留最近 14 份，需要時下載成 zip（JSON＋Excel 總表）。</div>
+        <div class="bk-status" id="snapStatus">讀取中…</div>
+        <div id="snapList" style="margin-top:6px;"></div>
+        <div class="acts">
+          <button type="button" class="btn btn-outline btn-sm" id="btnSnapNow">立即建立一份快照</button>
+          <span class="save-state" id="snapMsg"></span>
+        </div>
+        <details id="sqlBox" style="margin-top:10px;">
+          <summary class="hint" style="cursor:pointer;font-weight:bold;">第一次使用：設定 SQL（在 Supabase SQL Editor 執行一次）</summary>
+          <div class="acts" style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" id="btnCopySql">複製 SQL</button><span class="save-state" id="sqlMsg"></span></div>
+          <div class="sql-box" id="sqlText"></div>
+        </details>
+      </div>
+      <div class="bk-box">
+        <h3>定時下載到這台電腦</h3>
+        <div class="hint">勾選後，這台電腦只要開著系統任何一頁，時間到了就自動把資料庫備份成 zip 存到本機。建議只在辦公室那台電腦勾選。</div>
+        <label class="opt" style="border-bottom:none;">
+          <input type="checkbox" id="bkEnabled">
+          <div><b>這台電腦負責定時備份</b><span>手機與其他電腦不用勾。</span></div>
+        </label>
+        <div id="bkSettings">
+          <div class="bk-row">
+            <select id="bkFreq"><option value="daily">每天</option><option value="weekly">每週</option><option value="monthly">每月</option></select>
+            <select id="bkWeekday"><option value="1">星期一</option><option value="2">星期二</option><option value="3">星期三</option><option value="4">星期四</option><option value="5">星期五</option><option value="6">星期六</option><option value="0">星期日</option></select>
+            <select id="bkMonthday"></select>
+            <select id="bkHour"></select><span>以後第一次開系統時備份</span>
+          </div>
+          <div class="bk-row">
+            <label class="chk"><input type="checkbox" id="bkCode"> 一併備份系統程式檔</label>
+          </div>
+          <div class="bk-row">
+            <span>儲存位置：</span><b id="bkFolderName">瀏覽器的「下載」資料夾</b>
+            <button type="button" class="btn btn-outline btn-sm" id="bkPick">選擇備份資料夾</button>
+            <button type="button" class="btn btn-outline btn-sm" id="bkUnpick" style="display:none;">改回下載資料夾</button>
+          </div>
+          <div class="bk-row" id="bkKeepRow" style="display:none;">
+            <span>資料夾只保留最近</span><input type="number" id="bkKeep" min="0" max="365"><span>份（0 = 全部保留，舊的自動刪除）</span>
+          </div>
+          <div class="hint" id="bkFolderHint" style="margin-top:4px;"></div>
+        </div>
+        <div class="bk-status" id="bkStatus"></div>
+        <div class="acts">
+          <button type="button" class="btn btn-primary btn-sm" id="btnBkNow">立即備份一次</button>
+          <span class="save-state" id="bkMsg"></span>
+        </div>
+        <div class="sub-title" style="margin-top:10px;font-size:.86rem;font-weight:bold;color:#475569;">最近備份紀錄（所有電腦）</div>
+        <div id="bkLogs" class="muted">讀取中…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 資料表清單 -->
+  <div class="card">
+    <div class="card-title">
+      <span>雲端資料表清單</span>
+      <button type="button" class="btn btn-outline btn-sm" id="btnScan">偵測資料表與筆數</button>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>資料表</th><th>中文名稱</th><th>使用頁面</th><th style="text-align:right;">筆數</th></tr></thead>
+        <tbody id="tblBody"><tr><td colspan="4" class="muted">按右上角「偵測資料表與筆數」，或直接開始打包。</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 交接紀錄 -->
+  <div class="card">
+    <div class="card-title"><span>交接紀錄</span><small>每次打包都會記一筆在雲端</small></div>
+    <div id="histList" class="muted">讀取中…</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const R = window.LZ_REGISTRY || null;
+  const LOG_TABLE = 'daily_work_checklists';
+  const LOG_SCOPE = 'handover_log';
+  const DRAFT_KEY = 'lz_handover_draft';
+
+  const B = window.LZ_BACKUP;
+  const { zhOf, pad, rocStamp, rocText, sizeText, deviceName, download, collectFiles, discoverTables,
+          sourceTextsFromSite, readAllTables, buildWorkbook } = B;
+  let sb = null;
+  function client() {
+    if (sb) return sb;
+    if (!window.supabase || typeof SUPABASE_URL === 'undefined') return null;
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    B.setClient(sb);
+    return sb;
+  }
+  function rocDate(s) { if (!s) return ''; const p = s.split('-'); return p.length === 3 ? (p[0] - 1911) + '/' + p[1] + '/' + p[2] : s; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function todayISO() { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function systemUrl() { return location.href.replace(/[^/]*([?#].*)?$/, ''); }
+
+  const logBox = $('log'), bar = $('bar');
+  function log(msg, cls) {
+    logBox.style.display = 'block';
+    const d = document.createElement('div');
+    if (cls) d.className = cls;
+    d.textContent = msg;
+    logBox.appendChild(d);
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+  function progress(p) { bar.style.display = 'block'; bar.firstElementChild.style.width = Math.round(p * 100) + '%'; }
+
+  /* ===== 交接單暫存 ===== */
+  function readForm() {
+    return { date: $('hDate').value, from: $('hFrom').value.trim(), to: $('hTo').value.trim(), notes: $('hNotes').value };
+  }
+  function loadDraft() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) {}
+    $('hDate').value = (d && d.date) || todayISO();
+    if (d) { $('hFrom').value = d.from || ''; $('hTo').value = d.to || ''; $('hNotes').value = d.notes || ''; }
+  }
+  let draftTimer = null;
+  function saveDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify(readForm())); $('draftState').textContent = '已暫存 ' + pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()); } catch (e) {}
+    }, 400);
+  }
+  ['hDate', 'hFrom', 'hTo', 'hNotes'].forEach(id => $(id).addEventListener('input', saveDraft));
+
+  /* ===== 未完成待辦備忘 ===== */
+  let openMemos = [];
+  async function loadMemos() {
+    const c = client();
+    if (!c) { $('memoInfo').textContent = '尚未連線雲端資料庫'; return; }
+    const { data, error } = await c.from(LOG_TABLE).select('scope_key,task_label,is_done,note')
+      .eq('roc_year', 0).eq('scope_type', 'quick_todo').eq('is_done', false);
+    if (error) { $('memoInfo').textContent = '讀取失敗：' + error.message; return; }
+    openMemos = (data || []).map(r => {
+      let o = {};
+      try { o = JSON.parse(r.note || '{}') || {}; } catch (e) {}
+      return { text: r.task_label || '', date: o.date || '', deadline: o.deadline || '', detail: o.detail || '', order: o.order || 0, kind: o.kind || 'memo' };
+    }).sort((a, b) => (a.deadline || a.date || '9999').localeCompare(b.deadline || b.date || '9999') || a.order - b.order);
+    $('memoInfo').textContent = openMemos.length ? '目前有 ' + openMemos.length + ' 項未完成，會列在交接單上。' : '目前沒有未完成的待辦備忘。';
+    $('memoList').innerHTML = openMemos.slice(0, 8).map(m =>
+      '<div class="memo-li">・' + esc(m.text) + (m.deadline || m.date ? '<span class="d">' + esc(m.deadline ? '截止 ' + rocDate(m.deadline) : rocDate(m.date)) + '</span>' : '') + '</div>'
+    ).join('') + (openMemos.length > 8 ? '<div class="memo-li muted">…另有 ' + (openMemos.length - 8) + ' 項</div>' : '');
+  }
+
+  /* ===== 資料表清單畫面 ===== */
+  function renderTables(rows) {
+    if (!rows.length) { $('tblBody').innerHTML = '<tr><td colspan="4" class="muted">沒有找到資料表。</td></tr>'; return; }
+    $('tblBody').innerHTML = rows.map(r =>
+      '<tr><td class="mono">' + esc(r.name) + '</td><td>' + esc(zhOf(r.name) || '—') + '</td><td class="muted">' +
+      esc((r.pages || []).slice(0, 4).join('、') + ((r.pages || []).length > 4 ? '…' : '')) + '</td><td class="n">' +
+      (r.err ? '<span style="color:#be123c">' + esc(r.err) + '</span>' : (r.count == null ? '…' : r.count.toLocaleString())) + '</td></tr>'
+    ).join('');
+  }
+
+  async function scanTables() {
+    const btn = $('btnScan');
+    btn.disabled = true; btn.textContent = '偵測中…';
+    try {
+      const texts = await sourceTextsFromSite();
+      const { names, usage } = await discoverTables(texts);
+      const rows = names.map(n => ({ name: n, pages: usage[n] || [], count: null, err: '' }));
+      renderTables(rows);
+      await Promise.all(rows.map(async r => {
+        const { count, error } = await client().from(r.name).select('*', { count: 'exact', head: true });
+        if (error) r.err = /does not exist|not find|schema cache/i.test(error.message) ? '尚未建立' : '無法讀取';
+        else r.count = count || 0;
+      }));
+      renderTables(rows.filter(r => r.err !== '尚未建立'));
+    } finally {
+      btn.disabled = false; btn.textContent = '重新偵測';
+    }
+  }
+
+  /* ===== 交接單（壓縮檔裡的 00_交接單.html） ===== */
+  function handoverHtml(form, ctx) {
+    const now = ctx.now;
+    const memoBlock = ctx.memos ? (ctx.memos.length
+      ? '<ol>' + ctx.memos.map(m => '<li>' + esc(m.text) +
+          (m.deadline ? '<span class="d">截止 ' + esc(rocDate(m.deadline)) + '</span>' : (m.date ? '<span class="d">' + esc(rocDate(m.date)) + '</span>' : '')) +
+          (m.detail ? '<div class="sub">' + esc(m.detail) + '</div>' : '') + '</li>').join('') + '</ol>'
+      : '<p class="muted">沒有未完成的待辦備忘。</p>') : '<p class="muted">（本次未附上）</p>';
+    const pages = (R && R.fileIndex) ? R.fileIndex() : [];
+    const pageRows = pages.map(p => '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.where) + '</td><td>' + esc(p.desc) + '</td></tr>').join('');
+    const tblRows = (ctx.tables || []).map(t => '<tr><td class="mono">' + esc(t.name) + '</td><td>' + esc(zhOf(t.name)) +
+      '</td><td class="n">' + (t.err ? esc(t.err) : t.rows.length.toLocaleString()) + '</td><td>' + esc((t.pages || []).slice(0, 4).join('、')) + '</td></tr>').join('');
+    const contents = [];
+    if (ctx.codeCount) contents.push('01_系統程式：' + ctx.codeCount + ' 個檔案');
+    if (ctx.tables) contents.push('02_資料庫備份：' + ctx.tables.filter(t => !t.err).length + ' 個資料表（JSON ＋ Excel 總表）');
+    if (ctx.localCount != null) contents.push('03_本機設定：' + ctx.localCount + ' 項');
+    return '<!DOCTYPE html>\n<html lang="zh-Hant-TW"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+      '<title>交接單 ' + esc(rocDate(form.date)) + ' ｜ 老庄社區照顧關懷據點</title><style>' +
+      'body{font-family:"Microsoft JhengHei","PingFang TC",sans-serif;color:#1e293b;max-width:960px;margin:24px auto;padding:0 16px;line-height:1.7}' +
+      'h1{font-size:1.5rem;text-align:center;letter-spacing:.1em;margin:0 0 4px}.c{text-align:center;color:#64748b;font-size:.9rem;margin:0 0 18px}' +
+      'h2{font-size:1.1rem;border-left:5px solid #a7804f;padding-left:8px;margin:22px 0 8px;color:#7a5a33}' +
+      'table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{border:1px solid #cbd5e1;padding:5px 8px;text-align:left;vertical-align:top}' +
+      'th{background:#f1f5f9;white-space:nowrap}.n{text-align:right}.mono{font-family:Consolas,monospace;font-size:.85rem}' +
+      '.notes{white-space:pre-wrap;border:1px solid #cbd5e1;border-radius:6px;padding:10px 12px;min-height:80px}' +
+      '.d{color:#b45309;font-size:.82rem;margin-left:6px}.sub{color:#64748b;font-size:.85rem;white-space:pre-wrap}.muted{color:#64748b}' +
+      '.sign{display:flex;gap:40px;margin-top:28px}.sign div{flex:1;border-bottom:1px solid #1e293b;padding-bottom:30px}' +
+      'ol li{margin-bottom:4px}@media print{body{margin:0}h2{break-after:avoid}tr{break-inside:avoid}}' +
+      '</style></head><body>' +
+      '<h1>老庄社區照顧關懷據點　交接單</h1><p class="c">打包時間：' + esc(rocText(now)) + '</p>' +
+      '<table><tr><th>交接日期</th><td>' + esc(rocDate(form.date)) + '</td><th>交接人</th><td>' + esc(form.from) + '</td><th>接手人</th><td>' + esc(form.to) + '</td></tr>' +
+      '<tr><th>系統網址</th><td colspan="5">' + esc(ctx.url) + '</td></tr></table>' +
+      '<h2>交接事項與注意事項</h2><div class="notes">' + (esc(form.notes) || '<span class="muted">（未填寫）</span>') + '</div>' +
+      '<h2>未完成的待辦備忘</h2>' + memoBlock +
+      '<h2>本次壓縮檔內容</h2><ul>' + contents.map(c => '<li>' + esc(c) + '</li>').join('') + '<li>00_交接單.html：就是這一份</li></ul>' +
+      '<h2>接手步驟</h2><ol>' +
+      '<li>系統照常用上面的「系統網址」開啟，不需要安裝任何軟體；手機可在導覽列按「安裝 App」放到桌面。</li>' +
+      '<li>登入帳號與密碼請當面交接，本壓縮檔不含個人登入憑證。</li>' +
+      '<li>「02_資料庫備份／資料庫總表.xlsx」可直接用 Excel 查看所有資料；「json」資料夾是完整原始資料，資料庫出問題時可用來還原。</li>' +
+      '<li>若要把系統搬到新網站，將「01_系統程式」資料夾內所有檔案原樣上傳即可（config.js 內是資料庫連線設定）。</li>' +
+      '<li>「03_本機設定」是交接人那台電腦瀏覽器裡的頁面設定，一般不需要處理，僅供查詢。</li>' +
+      '<li>本壓縮檔含長輩與人員個資，請存放在安全的位置，交接完成後由交接人刪除自己的副本。</li></ol>' +
+      (tblRows ? '<h2>雲端資料表與筆數</h2><table><tr><th>資料表</th><th>中文名稱</th><th>筆數</th><th>使用頁面</th></tr>' + tblRows + '</table>' : '') +
+      (pageRows ? '<h2>系統頁面清單</h2><table><tr><th>頁面</th><th>位置</th><th>說明</th></tr>' + pageRows + '</table>' : '') +
+      '<div class="sign"><div>交接人簽名：</div><div>接手人簽名：</div><div>確認日期：</div></div>' +
+      '</body></html>';
+  }
+
+  /* ===== 本機設定 ===== */
+  function localSettings() {
+    const out = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || /^sb-.*-auth-token$/.test(k) || k === 'care_auth' || /auth|token|password|passcode/i.test(k)) continue;
+      out[k] = localStorage.getItem(k);
+    }
+    return out;
+  }
+
+  /* ===== 交接紀錄 ===== */
+  async function saveLog(form, info) {
+    const c = client();
+    if (!c) return;
+    const id = 'handover_' + Date.now().toString(36);
+    const { error } = await c.from(LOG_TABLE).upsert([{
+      roc_year: 0, scope_type: LOG_SCOPE, scope_key: id, task_key: 'log',
+      task_label: ((form.from || '（未填）') + ' → ' + (form.to || '（未填）')).slice(0, 200), is_done: true,
+      note: JSON.stringify(Object.assign({ date: form.date, from: form.from, to: form.to, notes: form.notes, at: new Date().toISOString() }, info)),
+      updated_at: new Date().toISOString()
+    }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    if (error) log('交接紀錄寫入雲端失敗：' + error.message, 'err');
+  }
+  async function loadLogs() {
+    const c = client();
+    if (!c) { $('histList').textContent = '尚未連線雲端資料庫'; return; }
+    const { data, error } = await c.from(LOG_TABLE).select('scope_key,task_label,note,updated_at')
+      .eq('roc_year', 0).eq('scope_type', LOG_SCOPE).order('updated_at', { ascending: false }).limit(20);
+    if (error) { $('histList').textContent = '讀取失敗：' + error.message; return; }
+    if (!data || !data.length) { $('histList').textContent = '還沒有交接紀錄。'; return; }
+    $('histList').className = '';
+    $('histList').innerHTML = data.map(r => {
+      let o = {};
+      try { o = JSON.parse(r.note || '{}') || {}; } catch (e) {}
+      const at = o.at ? new Date(o.at) : new Date(r.updated_at);
+      const parts = [];
+      if (o.codeCount) parts.push('程式 ' + o.codeCount + ' 檔');
+      if (o.tableCount) parts.push('資料表 ' + o.tableCount + ' 個／' + (o.rowCount || 0).toLocaleString() + ' 筆');
+      if (o.size) parts.push(sizeText(o.size));
+      if (o.kind === 'excel') parts.unshift('只下載 Excel');
+      return '<div class="log-item"><div class="t">' + esc(rocDate(o.date) || '') + '　' + esc(r.task_label || '') + '</div>' +
+        '<div class="s">' + esc(rocText(at)) + (parts.length ? '　・　' + esc(parts.join('、')) : '') + (o.device ? '　・　' + esc(o.device) : '') + '</div>' +
+        (o.notes ? '<details><summary>交接事項</summary><pre>' + esc(o.notes) + '</pre></details>' : '') + '</div>';
+    }).join('');
+  }
+  /* ===== 開始打包 ===== */
+  let busy = false;
+  function setBusy(b) {
+    busy = b;
+    $('btnPack').disabled = b; $('btnExcel').disabled = b;
+    $('btnPack').textContent = b ? '打包中，請勿關閉本頁…' : '開始打包下載';
+  }
+
+  async function pack() {
+    if (busy) return;
+    if (!window.JSZip) { alert('打包工具（JSZip）沒有載入，請確認網路後重新整理本頁。'); return; }
+    const wantCode = $('optCode').checked, wantData = $('optData').checked, wantLocal = $('optLocal').checked, wantMemo = $('optMemo').checked;
+    if (wantData && !window.XLSX) { alert('Excel 工具（xlsx）沒有載入，請確認網路後重新整理本頁。'); return; }
+    if (wantData && !client()) { alert('尚未連線雲端資料庫，請重新整理本頁。'); return; }
+    const form = readForm();
+    if (!form.from && !form.to && !form.notes.trim()) {
+      if (!confirm('交接單還沒填寫，仍要直接打包嗎？\n（只做備份的話可以按「確定」）')) return;
+    }
+    setBusy(true);
+    logBox.innerHTML = ''; progress(0);
+    const now = new Date();
+    const root = '老庄據點_交接打包_' + rocStamp(now);
+    const zip = new JSZip();
+    const ctx = { now, url: systemUrl(), memos: wantMemo ? openMemos : null };
+    try {
+      // 1. 系統程式檔
+      let sourceTexts = [];
+      if (wantCode || wantData) {
+        log(wantCode ? '收集系統程式檔…' : '分析系統用到哪些資料表…');
+        const files = await collectFiles((d, t) => progress(0.3 * d / Math.max(t, 1)));
+        files.forEach((buf, name) => {
+          if (wantCode) zip.file(root + '/01_系統程式/' + name, buf);
+          if (/\.(html|js)$/i.test(name)) sourceTexts.push([name, new TextDecoder('utf-8').decode(buf)]);
+        });
+        if (wantCode) { ctx.codeCount = files.size; log('系統程式檔：' + files.size + ' 個', 'ok'); }
+      }
+      progress(0.3);
+
+      // 2. 雲端資料
+      if (wantData) {
+        log('讀取雲端資料表…');
+        const { names, usage } = await discoverTables(sourceTexts);
+        const tables = await readAllTables(names, usage, p => progress(0.3 + 0.55 * p), log);
+        ctx.tables = tables;
+        log('製作 Excel 總表…');
+        B.addTablesToZip(zip, root + '/02_資料庫備份/', tables, now);
+        renderTables(tables.map(t => ({ name: t.name, pages: t.pages, count: t.err ? null : t.rows.length, err: t.err ? '讀取失敗' : '' })));
+        const ok = tables.filter(t => !t.err);
+        log('資料表：' + ok.length + ' 個，共 ' + ok.reduce((s, t) => s + t.rows.length, 0).toLocaleString() + ' 筆', 'ok');
+      }
+      progress(0.88);
+
+      // 3. 本機設定
+      if (wantLocal) {
+        const ls = localSettings();
+        ctx.localCount = Object.keys(ls).length;
+        zip.file(root + '/03_本機設定/瀏覽器設定.json', JSON.stringify({ exported_at: now.toISOString(), device: deviceName(), items: ls }, null, 1));
+        log('本機設定：' + ctx.localCount + ' 項', 'ok');
+      }
+
+      // 4. 交接單
+      zip.file(root + '/00_交接單.html', handoverHtml(form, ctx));
+      zip.file(root + '/請先看我.txt', ('老庄社區照顧關懷據點 交接打包\r\n' +
+        '打包時間：' + rocText(now) + '\r\n' +
+        '交接人：' + (form.from || '') + '　接手人：' + (form.to || '') + '\r\n\r\n' +
+        '請先用瀏覽器打開「00_交接單.html」，裡面有交接事項、未完成待辦、接手步驟與資料清單，也可以直接列印簽名。\r\n' +
+        '本壓縮檔含個資，請妥善保管。\r\n'));
+
+      log('壓縮中…');
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
+        m => progress(0.88 + 0.12 * (m.percent / 100)));
+      progress(1);
+      download(blob, root + '.zip');
+      log('完成：' + root + '.zip（' + sizeText(blob.size) + '）已開始下載', 'ok');
+
+      const okTables = (ctx.tables || []).filter(t => !t.err);
+      await saveLog(form, {
+        kind: 'zip', codeCount: ctx.codeCount || 0, tableCount: okTables.length,
+        rowCount: okTables.reduce((s, t) => s + t.rows.length, 0), size: blob.size, device: deviceName()
+      });
+      loadLogs();
+    } catch (e) {
+      log('打包失敗：' + ((e && e.message) || e), 'err');
+      alert('打包失敗：' + ((e && e.message) || e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function excelOnly() {
+    if (busy) return;
+    if (!window.XLSX) { alert('Excel 工具（xlsx）沒有載入，請確認網路後重新整理本頁。'); return; }
+    if (!client()) { alert('尚未連線雲端資料庫，請重新整理本頁。'); return; }
+    setBusy(true);
+    logBox.innerHTML = ''; progress(0);
+    const now = new Date();
+    try {
+      log('分析系統用到哪些資料表…');
+      const texts = await sourceTextsFromSite();
+      progress(0.1);
+      const { names, usage } = await discoverTables(texts);
+      log('讀取雲端資料表…');
+      const tables = await readAllTables(names, usage, p => progress(0.1 + 0.8 * p), log);
+      const buf = buildWorkbook(tables);
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      progress(1);
+      const name = '老庄據點_資料庫總表_' + rocStamp(now) + '.xlsx';
+      download(blob, name);
+      renderTables(tables.map(t => ({ name: t.name, pages: t.pages, count: t.err ? null : t.rows.length, err: t.err ? '讀取失敗' : '' })));
+      log('完成：' + name + '（' + sizeText(blob.size) + '）已開始下載', 'ok');
+      const ok = tables.filter(t => !t.err);
+      await saveLog(readForm(), { kind: 'excel', tableCount: ok.length, rowCount: ok.reduce((s, t) => s + t.rows.length, 0), size: blob.size, device: deviceName() });
+      loadLogs();
+    } catch (e) {
+      log('下載失敗：' + ((e && e.message) || e), 'err');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  $('btnPack').addEventListener('click', pack);
+  $('btnExcel').addEventListener('click', excelOnly);
+  $('btnScan').addEventListener('click', scanTables);
+  window.addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+
+
+  /* ===== 定時備份：雲端自動快照 ===== */
+  const SNAP_SQL = "-- 老庄據點：雲端自動快照（每天台灣時間凌晨 3:00 備份全部資料表，保留最近 14 份）\n-- 只要在 Supabase SQL Editor 執行一次\n\ncreate table if not exists public.lz_db_snapshots (\n  id bigserial primary key,\n  snap_id text not null,\n  taken_at timestamptz not null default now(),\n  kind text not null default 'auto',\n  table_name text not null,\n  row_count integer not null default 0,\n  data jsonb not null default '[]'::jsonb\n);\ncreate index if not exists lz_db_snapshots_snap_idx on public.lz_db_snapshots (snap_id, table_name);\ncreate index if not exists lz_db_snapshots_time_idx on public.lz_db_snapshots (taken_at desc);\n\nalter table public.lz_db_snapshots enable row level security;\ndrop policy if exists lz_db_snapshots_read on public.lz_db_snapshots;\ncreate policy lz_db_snapshots_read on public.lz_db_snapshots\n  for select to authenticated using (true);\n\n-- 建立一份快照：把 public 底下每個資料表整份存起來\ncreate or replace function public.lz_take_snapshot(p_kind text default 'auto', p_keep integer default 14)\nreturns jsonb\nlanguage plpgsql\nsecurity definer\nset search_path = public\nas $$\ndeclare\n  t record;\n  v_now timestamptz := clock_timestamp();\n  v_snap text := to_char(clock_timestamp() at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI:SS.MS');\n  v_data jsonb;\n  v_rows integer;\n  v_tables integer := 0;\n  v_total integer := 0;\nbegin\n  for t in\n    select c.relname\n    from pg_class c join pg_namespace n on n.oid = c.relnamespace\n    where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relname <> 'lz_db_snapshots'\n    order by c.relname\n  loop\n    execute format('select coalesce(jsonb_agg(to_jsonb(x)), ''[]''::jsonb), count(*) from public.%I x', t.relname)\n      into v_data, v_rows;\n    insert into public.lz_db_snapshots (snap_id, taken_at, kind, table_name, row_count, data)\n    values (v_snap, v_now, coalesce(p_kind, 'auto'), t.relname, v_rows, v_data);\n    v_tables := v_tables + 1;\n    v_total := v_total + v_rows;\n  end loop;\n\n  -- 只保留最新的 p_keep 份\n  delete from public.lz_db_snapshots s\n  where s.snap_id not in (\n    select k.snap_id from (\n      select snap_id, max(taken_at) as m from public.lz_db_snapshots group by snap_id\n      order by m desc limit greatest(coalesce(p_keep, 14), 1)\n    ) k\n  );\n\n  return jsonb_build_object('snap_id', v_snap, 'tables', v_tables, 'rows', v_total);\nend;\n$$;\n\n-- 快照清單（不含內容，給頁面顯示用）\ncreate or replace function public.lz_snapshot_list()\nreturns table (snap_id text, taken_at timestamptz, kind text, tables integer, total_rows bigint, size_bytes bigint)\nlanguage sql\nsecurity definer\nset search_path = public\nstable\nas $$\n  select s.snap_id, min(s.taken_at), min(s.kind), count(*)::integer, sum(s.row_count)::bigint, sum(pg_column_size(s.data))::bigint\n  from public.lz_db_snapshots s\n  group by s.snap_id\n  order by min(s.taken_at) desc;\n$$;\n\nrevoke all on function public.lz_take_snapshot(text, integer) from public, anon;\nrevoke all on function public.lz_snapshot_list() from public, anon;\ngrant execute on function public.lz_take_snapshot(text, integer) to authenticated;\ngrant execute on function public.lz_snapshot_list() to authenticated;\n\n-- 每天台灣時間 03:00（UTC 19:00）自動執行\ncreate extension if not exists pg_cron;\nselect cron.unschedule(jobid) from cron.job where jobname = 'lz-daily-snapshot';\nselect cron.schedule('lz-daily-snapshot', '0 19 * * *', $cron$select public.lz_take_snapshot('auto', 14)$cron$);\n\n-- 先建立第一份快照\nselect public.lz_take_snapshot('manual', 14);";
+  $('sqlText').textContent = SNAP_SQL;
+  $('btnCopySql').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(SNAP_SQL); $('sqlMsg').textContent = '已複製，貼到 Supabase SQL Editor 按 Run'; }
+    catch (e) { $('sqlMsg').textContent = '請手動選取下方文字複製'; }
+  });
+  function fmtTime(t) { return rocText(new Date(t)); }
+  async function loadSnapshots() {
+    try {
+      const list = await B.listSnapshots();
+      if (!list.length) {
+        $('snapStatus').innerHTML = '已啟用，還沒有快照。今晚 3:00 會自動建立第一份，也可以按「立即建立一份快照」。';
+        $('snapList').innerHTML = '';
+        return;
+      }
+      const latest = new Date(list[0].taken_at);
+      const late = Date.now() - latest.getTime() > 36 * 3600 * 1000;
+      $('snapStatus').innerHTML = '最新快照：<b>' + esc(fmtTime(list[0].taken_at)) + '</b>' +
+        (late ? '　<span class="late">超過一天沒有新快照，請檢查 Supabase 排程</span>' : '') + '<br>共保留 ' + list.length + ' 份';
+      $('snapList').innerHTML = list.map((r, i) =>
+        '<div class="snap-li"><div><div>' + esc(fmtTime(r.taken_at)) + (r.kind === 'manual' ? '（手動）' : '') + '</div>' +
+        '<div class="s">' + r.tables + ' 個資料表／' + Number(r.total_rows).toLocaleString() + ' 筆／約 ' + sizeText(Number(r.size_bytes)) + '</div></div>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-snap="' + esc(r.snap_id) + '">下載</button></div>').join('');
+    } catch (e) {
+      const msg = (e && e.message) || String(e);
+      if (/lz_snapshot_list|function|schema cache|does not exist/i.test(msg)) {
+        $('snapStatus').innerHTML = '<span class="late">尚未啟用。</span>請展開下方「設定 SQL」，複製後到 Supabase SQL Editor 執行一次即可。';
+        $('sqlBox').open = true;
+        $('btnSnapNow').disabled = true;
+      } else {
+        $('snapStatus').textContent = '讀取失敗：' + msg;
+      }
+    }
+  }
+  $('snapList').addEventListener('click', async ev => {
+    const b = ev.target.closest('button[data-snap]');
+    if (!b) return;
+    const txt = b.textContent;
+    b.disabled = true;
+    try {
+      const r = await B.snapshotZip(b.getAttribute('data-snap'), p => { b.textContent = Math.round(p * 100) + '%'; });
+      download(r.blob, r.name);
+      $('snapMsg').textContent = '已下載 ' + r.name;
+    } catch (e) {
+      alert('下載失敗：' + ((e && e.message) || e));
+    } finally { b.disabled = false; b.textContent = txt; }
+  });
+  $('btnSnapNow').addEventListener('click', async () => {
+    const b = $('btnSnapNow');
+    b.disabled = true; $('snapMsg').textContent = '建立中…';
+    try {
+      const r = await B.takeSnapshot();
+      $('snapMsg').textContent = '已建立：' + (r && r.tables) + ' 個資料表、' + Number(r && r.rows || 0).toLocaleString() + ' 筆';
+      loadSnapshots();
+    } catch (e) {
+      $('snapMsg').textContent = '建立失敗：' + ((e && e.message) || e);
+    } finally { b.disabled = false; }
+  });
+
+  /* ===== 定時備份：下載到這台電腦 ===== */
+  (function fillSelects() {
+    for (let h = 0; h < 24; h++) { const o = document.createElement('option'); o.value = h; o.textContent = pad(h) + ':00'; $('bkHour').appendChild(o); }
+    for (let d = 1; d <= 28; d++) { const o = document.createElement('option'); o.value = d; o.textContent = d + ' 日'; $('bkMonthday').appendChild(o); }
+  })();
+  function paintCfg() {
+    const c = B.getCfg();
+    $('bkEnabled').checked = !!c.enabled;
+    $('bkFreq').value = c.freq; $('bkWeekday').value = String(c.weekday); $('bkMonthday').value = String(c.monthday);
+    $('bkHour').value = String(c.hour); $('bkCode').checked = !!c.includeCode; $('bkKeep').value = c.keep;
+    $('bkWeekday').style.display = c.freq === 'weekly' ? '' : 'none';
+    $('bkMonthday').style.display = c.freq === 'monthly' ? '' : 'none';
+    $('bkSettings').classList.toggle('disabled-box', !c.enabled);
+    paintStatus();
+  }
+  function readCfg() {
+    const c = B.getCfg();
+    c.enabled = $('bkEnabled').checked;
+    c.freq = $('bkFreq').value; c.weekday = Number($('bkWeekday').value); c.monthday = Number($('bkMonthday').value);
+    c.hour = Number($('bkHour').value); c.includeCode = $('bkCode').checked;
+    c.keep = Math.max(0, Math.min(365, Number($('bkKeep').value) || 0));
+    return c;
+  }
+  ['bkEnabled', 'bkFreq', 'bkWeekday', 'bkMonthday', 'bkHour', 'bkCode', 'bkKeep'].forEach(id =>
+    $(id).addEventListener('change', () => { B.setCfg(readCfg()); paintCfg(); }));
+  function paintStatus() {
+    const c = B.getCfg(), last = B.getLast(), now = new Date();
+    let h = '上次在這台電腦備份：' + (last ? '<b>' + esc(rocText(last)) + '</b>' : '還沒有');
+    if (c.enabled) {
+      h += '<br>排程：' + esc(B.freqText(c));
+      h += B.isDue(c, now) ? '<br><span class="late">已到備份時間</span>，開著系統幾秒後就會自動備份' : '<br>下次預定：' + esc(rocText(B.nextSlot(c, now)));
+    } else {
+      h += '<br>這台電腦尚未設定定時備份';
+    }
+    $('bkStatus').innerHTML = h;
+  }
+  async function paintFolder() {
+    if (!B.folderSupported()) {
+      $('bkPick').style.display = 'none'; $('bkUnpick').style.display = 'none'; $('bkKeepRow').style.display = 'none';
+      $('bkFolderHint').textContent = '這個瀏覽器不能指定資料夾，備份檔會存到「下載」資料夾。用電腦版 Chrome 或 Edge 可以指定資料夾並自動刪除舊檔。';
+      return;
+    }
+    const h = await B.getFolder();
+    if (!h) {
+      $('bkFolderName').textContent = '瀏覽器的「下載」資料夾';
+      $('bkPick').textContent = '選擇備份資料夾'; $('bkUnpick').style.display = 'none'; $('bkKeepRow').style.display = 'none';
+      $('bkFolderHint').textContent = '建議指定一個資料夾（例如 文件\\老庄據點備份），最好是會同步到 OneDrive／Google 雲端硬碟的資料夾，電腦壞了備份也還在。';
+      return;
+    }
+    const st = await B.folderState(h, false);
+    $('bkFolderName').textContent = h.name;
+    $('bkPick').textContent = '更換資料夾'; $('bkUnpick').style.display = ''; $('bkKeepRow').style.display = '';
+    $('bkFolderHint').textContent = st === 'granted' ? '' :
+      '瀏覽器重新開啟後，定時備份時會跳出提示，按一下「開始備份」允許寫入（Chrome 選「每次造訪都允許」以後就不會再問）。';
+  }
+  $('bkPick').addEventListener('click', async () => {
+    try { await B.chooseFolder(); $('bkMsg').textContent = '已設定備份資料夾'; }
+    catch (e) { if (e && e.name !== 'AbortError') $('bkMsg').textContent = '無法使用這個資料夾：' + e.message; }
+    paintFolder();
+  });
+  $('bkUnpick').addEventListener('click', async () => { await B.clearFolder(); paintFolder(); });
+  $('btnBkNow').addEventListener('click', async () => {
+    const b = $('btnBkNow');
+    if (B.isRunning()) return;
+    b.disabled = true;
+    const r = await B.runBackup({ auto: false, ask: true, progress: p => { $('bkMsg').textContent = '備份中 ' + Math.round(p * 100) + '%…'; } });
+    b.disabled = false;
+    $('bkMsg').textContent = r.ok
+      ? '完成：' + r.file + '（' + sizeText(r.size) + '）' + (r.where === 'folder' ? '已存到「' + r.folder + '」' : '已存到「下載」資料夾')
+      : '備份失敗：' + r.error;
+    paintStatus(); loadBackupLogs();
+  });
+  async function loadBackupLogs() {
+    try {
+      const list = await B.listLogs(8);
+      if (!list.length) { $('bkLogs').textContent = '還沒有備份紀錄。'; return; }
+      $('bkLogs').className = '';
+      $('bkLogs').innerHTML = list.map(o =>
+        '<div class="snap-li"><div><div>' + esc(rocText(new Date(o.at))) + '　' + (o.auto ? '定時' : '手動') + '</div>' +
+        '<div class="s">' + esc([o.device, o.where === 'folder' ? '資料夾「' + (o.folder || '') + '」' : '下載資料夾',
+          (o.tableCount || 0) + ' 個資料表／' + Number(o.rowCount || 0).toLocaleString() + ' 筆', o.size ? sizeText(o.size) : ''].filter(Boolean).join('・')) +
+        '</div></div></div>').join('');
+    } catch (e) { $('bkLogs').textContent = '讀取失敗：' + ((e && e.message) || e); }
+  }
+  setInterval(paintStatus, 60000);
+
+  client();
+  loadDraft();
+  loadMemos();
+  loadLogs();
+  paintCfg();
+  paintFolder();
+  loadSnapshots();
+  loadBackupLogs();
+})();
+</script>
+</body>
+</html>

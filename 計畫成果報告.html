@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>計畫成果報告</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="nav.js" defer></script>
+<style>
+:root{
+  --bg:#e4eaf0; --card:#edf1f5; --card2:#f3f6f9; --line:#c6d1dc; --ink:#2e3b48; --sub:#5d6f80;
+  --accent:#4d6d8c; --accent-soft:#d6e1eb; --warn:#a8612a; --ok:#3d7a5a; --danger:#a34848;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft JhengHei","微軟正黑體","PingFang TC",sans-serif;font-size:1rem;line-height:1.55}
+.wrap{max-width:1200px;margin:0 auto;padding:1rem 1rem 4rem}
+h1.pg{font-size:1.5rem;margin:.4rem 0 .8rem;letter-spacing:.05em}
+.bar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.6rem .8rem;position:sticky;top:calc(var(--lz-nav-h,0px) + 6px);z-index:20}
+.bar .grow{flex:1}
+select,input,textarea,button{font-family:inherit;font-size:.95rem;color:var(--ink)}
+select,input[type=text],input[type=number],input[type=date],textarea{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:.3rem .45rem}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+textarea{width:100%;resize:vertical;line-height:1.6}
+button{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:.32rem .7rem;cursor:pointer}
+button:hover{background:var(--accent-soft)}
+button.pri{background:var(--accent);color:#f4f7fa;border-color:var(--accent)}
+button.pri:hover{filter:brightness(1.08)}
+button.sm{font-size:.85rem;padding:.15rem .5rem}
+button.del{color:var(--danger)}
+.tabs{display:flex;gap:.3rem}
+.tabs button{border-radius:6px}
+.tabs button.on{background:var(--accent);color:#f4f7fa;border-color:var(--accent)}
+.status{font-size:.85rem;color:var(--sub);min-width:9rem;text-align:right}
+.status.warn{color:var(--warn)} .status.ok{color:var(--ok)}
+.years{font-size:.85rem;color:var(--sub);margin:.5rem .2rem}
+.years b{color:var(--accent)}
+details.card{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:.8rem 0;padding:0}
+details.card>summary{cursor:pointer;padding:.65rem .9rem;font-weight:bold;font-size:1.05rem;list-style:none}
+details.card>summary::before{content:"▸ ";color:var(--accent)}
+details.card[open]>summary::before{content:"▾ "}
+details.card .in{padding:.2rem .9rem .9rem}
+.grid{display:grid;grid-template-columns:9rem 1fr;gap:.45rem .7rem;align-items:center}
+.grid label.l{color:var(--sub);text-align:right}
+.grid input[type=text]{width:100%}
+.hint{font-size:.85rem;color:var(--sub)}
+.note{background:#ece4d6;border:1px solid #d8c8ac;color:#6b5330;border-radius:8px;padding:.5rem .75rem;font-size:.9rem;margin:.6rem 0}
+table.t{border-collapse:collapse;width:100%;background:var(--card2)}
+table.t th,table.t td{border:1px solid var(--line);padding:.25rem .4rem;text-align:center}
+table.t th{background:var(--accent-soft);font-weight:normal}
+table.t td.left{text-align:left}
+table.t input{width:4.6rem;text-align:right}
+.sum{display:inline-block;min-width:3rem;font-weight:bold;color:var(--accent)}
+.months{display:flex;flex-wrap:wrap;gap:.25rem;margin:.3rem 0 .6rem}
+.months button{min-width:3rem}
+.months button.on{background:var(--accent);color:#f4f7fa}
+.months button.has::after{content:"•";color:var(--ok);margin-left:2px}
+.months button.on.has::after{color:#cfe8d9}
+.course{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:.7rem;margin:.7rem 0}
+.course .hd{display:flex;gap:.4rem;align-items:center;margin-bottom:.5rem}
+.course .hd b{flex:1;font-size:1.05rem}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.45rem .8rem;margin-bottom:.5rem}
+.row2 label{display:flex;flex-direction:column;font-size:.85rem;color:var(--sub)}
+.row2 label input{font-size:.95rem;color:var(--ink)}
+.flex{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.ph-group{border-top:1px dashed var(--line);padding-top:.6rem;margin-top:.6rem}
+.ph-group h4{margin:.2rem 0 .4rem;display:flex;gap:.6rem;align-items:center}
+.ph-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.6rem}
+.ph{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:.4rem}
+.ph img{width:100%;height:10rem;object-fit:cover;border-radius:5px;background:#d9e0e7}
+.ph input[type=text]{width:100%;margin:.25rem 0}
+.empty{text-align:center;padding:2.5rem 1rem;background:var(--card);border:1px dashed var(--line);border-radius:10px;margin-top:1rem}
+.empty .flex{justify-content:center;margin-top:1rem}
+.modal{position:fixed;inset:0;background:rgba(40,52,64,.45);display:none;align-items:center;justify-content:center;z-index:100}
+.modal.on{display:flex}
+.modal .box{background:var(--card);border-radius:10px;padding:1rem;width:min(900px,94vw);max-height:90vh;display:flex;flex-direction:column;gap:.6rem}
+.modal textarea{flex:1;min-height:45vh;font-family:Consolas,"Microsoft JhengHei",monospace;font-size:.85rem}
+#printArea{display:none}
+/* 列印用版面（也用於匯出 Word） */
+.pr{font-family:"標楷體","DFKai-SB","BiauKai",serif;font-size:12pt;color:#000;line-height:1.5}
+.pr table{border-collapse:collapse;width:100%}
+.pr td{border:1px solid #000;padding:4pt 6pt;vertical-align:middle}
+.pr .c{text-align:center}
+.pr .ttl{font-size:16pt;font-weight:bold;text-align:center;margin:0 0 4pt}
+.pr .pb{page-break-before:always}
+@media print{
+  @page{size:A4;margin:1.6cm 1.8cm}
+  body{background:#fff}
+  body.printing > *:not(#printArea){display:none !important}
+  body.printing #printArea{display:block}
+}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <h1 class="pg">計畫成果報告</h1>
+  <div class="bar">
+    <label>年度 <select id="selYear"></select></label>
+    <div class="tabs" id="planTabs"></div>
+    <span class="grow"></span>
+    <span class="status" id="status">載入中…</span>
+  </div>
+  <div class="bar" style="position:static;margin-top:.5rem">
+    <button class="pri" onclick="saveNow()">儲存</button>
+    <button onclick="printReport(false)">列印成果報告</button>
+    <button onclick="printReport(true)">列印照片頁</button>
+    <button onclick="exportWord()">匯出 Word（含照片）</button>
+    <span class="grow"></span>
+    <button onclick="openAIPack()">AI 撰寫資料包</button>
+    <button onclick="openPaste()">貼上 AI 回覆</button>
+    <button onclick="saveAsTemplate()">存為預設範本</button>
+    <button onclick="exportJSON()">下載備份</button>
+  </div>
+  <div class="years" id="yearsInfo"></div>
+  <div id="editor"></div>
+</div>
+
+<div class="modal" id="modal"><div class="box">
+  <div class="flex"><b id="mTitle" style="flex:1"></b><button onclick="closeModal()">關閉</button></div>
+  <div class="hint" id="mHint"></div>
+  <textarea id="mText"></textarea>
+  <div class="flex" style="justify-content:flex-end" id="mBtns"></div>
+</div></div>
+
+<div id="printArea"></div>
+
+<script>
+/* ===================== 基本設定 ===================== */
+const UNIT = '苗栗縣卓蘭鎮老庄社區發展協會';
+const PLANS = {
+  care:    {name:'關懷據點',   full:'布建社區照顧關懷據點及巷弄長照站計畫成果報告（附件3）'},
+  diverse: {name:'多元創新方案', full:'多元創新方案計畫課程(活動)成果報告表'},
+  bogong:  {name:'伯公計畫',   full:'伯公計畫課程(活動)成果報告表（通用格式）'}
+};
+const MI = [
+  {k:'visit',  cat:'服務情形', name:'關懷訪視',          u:['p','t']},
+  {k:'phone',  cat:'服務情形', name:'電話問安諮詢轉介',  u:['p','t']},
+  {k:'mealC',  cat:'服務情形', name:'餐飲服務｜集中用餐',u:['p','t']},
+  {k:'mealD',  cat:'服務情形', name:'餐飲服務｜送餐服務',u:['p','t']},
+  {k:'health', cat:'服務情形', name:'健康促進活動',      u:['s','p','t']},
+  {k:'volDuty',cat:'志工管理', name:'值班時數',          u:['p','h']},
+  {k:'volTrain',cat:'志工管理',name:'參與研習',          u:['s','p']},
+  {k:'volJoin',cat:'志工管理', name:'加入祥和志工隊',    u:['p']},
+  {k:'refer',  cat:'轉介長期照顧管理中心', name:'轉介長照管理中心', u:['p','t']}
+];
+const UL = {p:'人', t:'人次', s:'場', h:'時'};
+
+let SB = null, Y = new Date().getFullYear() - 1911, P = 'care';
+let R = null, PHOTOS = [], saveTimer = null, pending = false, curMonth = 1;
+const photoTimers = {};
+
+/* ===================== 內建預設內容 ===================== */
+function builtin(plan, y){
+  y = y || Y;
+  const W = y + 1911;
+  if(plan === 'care'){
+    const pt = () => ({p:{m:'',f:''}, t:{m:'',f:''}});
+    return {
+      unit: UNIT, uniNo:'', planKind:'A', planNo:'',
+      periodFrom:`${W}-01-01`, periodTo:`${W}-12-31`,
+      place:'', openHours:'每週一～週五 上午9點至下午4點（共　時段）', level:'',
+      services:{visit:true, phone:true, meal:true, health:true},
+      vol:{total:'', book:'', over65:''},
+      expected:{visit:{p:'',t:''}, phone:{p:'',t:''}, meal:{p:'',t:''}, health:{s:'',p:'',t:''}},
+      actual:{visit:pt(), phone:pt(), meal:pt(), health:Object.assign({s:{n:''}}, pt())},
+      benefit:'', leader:'', tel:'',
+      monthly:{}, annualOverride:{},
+      reporter: UNIT,
+      planTitle:'布建社區照顧關懷據點計畫',
+      photoGroups:['關懷訪視','電話問安','餐飲服務','健康促進活動']
+    };
+  }
+  if(plan === 'diverse'){
+    return {
+      unit: UNIT,
+      header1:'苗栗縣政府{年}年度社區照顧關懷據點',
+      header2:'多元創新方案計畫課程(活動)成果報告表',
+      planTitle:'多元創新方案計畫',
+      photoGroups:[],
+      courses:[
+        {series:'靈性照顧', name:'跟著音樂放鬆伸展', amount:'30,000', from:'2026-04-20', to:'2026-06-22', hours:'20', m:'58', f:'185',
+         summary:'聘請符合預防及延緩失能指導員資格講師，為銀髮族體適能課程設計，音樂素材以懷舊音樂與不同元素音樂結合，輔以不同的媒材: 如彈力帶、登山杖、鼓棒、扇子等，依長輩身體機能採漸進式引導，帶動關節活動度暖身、肌力訓練、下肢平衡防跌操及輕快的心肺律動健康操及融合部份訓練認知動作，達到預防身體老化成效。',
+         review:'此課程平均長輩出席人數較多，會主動配合老師動作，懷舊歌曲讓長輩處於放鬆情境，也讓長輩邊運動邊唱出熟悉的歌曲，在愉快中達到訓練成果。\n因為據點在做耐震補強工程，暫時遷址在附近場所，空間較原來據點小，所以會稍微擁擠。'},
+        {series:'食農教育', name:'農業文化', amount:'30,000', from:'2026-04-21', to:'2026-07-07', hours:'20', m:'43', f:'189',
+         summary:'講師運用多媒體影片探討台灣傳統農業文化與生態環境，邀請長輩交流過往農作經驗與農事智慧，達到農業文化傳承宣導目的。課程主題貼近長輩的成長與生活經驗，長輩發言踴躍、自信心顯著提升，不僅喚起珍貴的農村生活記憶，也促進了據點長輩間的情感共鳴與交流。',
+         review:'講師上課時還會搭配節慶及即時的颱風氣象分析，讓長輩從多方的角度與生活經驗結合。\n因為影片較靜態，下次課程可以增加更多的互動素材。'},
+        {series:'生活智慧', name:'創意環保DIY', amount:'30,000', from:'2026-04-22', to:'2026-09-16', hours:'30', m:'63', f:'239',
+         summary:'講師帶領長輩運用日常生活中回收物資或隨手可摘的植物，透過剪貼、編織、彩繪及造型重組技巧，創作兼具實用與美觀的生活小物。例如碎花手提袋、艾草按摩棒等，由於部份長輩手部較不靈活，透過講師細耐心的教學、引導手部精細動作，鼓勵長輩發揮個人巧思，達到動手動腦、延緩失智與增進專注力之目標。',
+         review:'部分高齡或手部關節退化長輩在剪裁材料時較為吃力，需要外勞協助雇主操作。可再加強外勞從幫雇主操作改為協助指導長輩獨立完成作品。'},
+        {series:'運動保健', name:'運動有GO讚', amount:'30,000', from:'2026-04-23', to:'2026-07-16', hours:'39', m:'62', f:'268',
+         summary:'藉由舞蹈讓長輩們動動手腳，讓自己不因不動而慢慢退化，也可以從舞蹈中找到自信及活力，據點每週有固定的肌力訓練課程，但是部份長輩無法一直做較累的運動，透過本堂課可以讓長輩用較輕鬆的肢體動作維持每日基本活動量。',
+         review:'本堂課程與社區活動結合，常會邀請長輩參與社區活動表演，透過此方式長輩與社區的連結更為緊實，長輩們對於此課程更有自發性。'},
+        {series:'多元文化', name:'多元手作創作', amount:'30,000', from:'2026-04-24', to:'2026-07-17', hours:'20', m:'48', f:'184',
+         summary:'與創意環保DIY課程手作不同，本堂課主要以繪圖相關的手作藝術居多，讓長輩在手作體驗中深入認識多元生活美學，營造出寧靜與專主的學習氛圍。',
+         review:'由於長輩們年輕時間都花在賺錢及節省開銷，對於藝術繪圖的參與較少，少部份長輩因過去經驗會質疑為什麼要花時間在沒有實用性的東西上，但透過不斷引導，長輩們慢慢瞭解在不須為生活忙碌後，實在需要找到好的理由來讓自己有動到身體的機會，而不是整天睡覺，透過課程安排可以有效的維持身體機能。'}
+      ],
+      _baseYear:115
+    };
+  }
+  // bogong：尚無正式格式，先用課程成果表通用格式
+  return {
+    unit: UNIT,
+    header1:'苗栗縣政府{年}年度',
+    header2:'伯公計畫課程(活動)成果報告表',
+    planTitle:'伯公計畫',
+    photoGroups:[],
+    courses:[{series:'', name:'', amount:'', from:'', to:'', hours:'', m:'', f:'', summary:'', review:''}],
+    _baseYear:y
+  };
+}
+
+/* ===================== 小工具 ===================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/,/g,'')); return isNaN(n) ? 0 : n; };
+const isObj = o => o && typeof o === 'object' && !Array.isArray(o);
+const clone = o => JSON.parse(JSON.stringify(o));
+function dm(a, b){
+  if(Array.isArray(b)) return clone(b);
+  if(!isObj(b)) return b === undefined ? clone(a) : b;
+  const r = isObj(a) ? clone(a) : {};
+  for(const k in b) r[k] = (isObj(r[k]) && isObj(b[k])) ? dm(r[k], b[k]) : clone(b[k]);
+  return r;
+}
+function get(path, obj){
+  let o = obj || R;
+  for(const k of path.split('.')){ if(o == null) return undefined; o = o[k]; }
+  return o;
+}
+function set(path, val){
+  const ks = path.split('.'); let o = R;
+  for(let i = 0; i < ks.length - 1; i++){
+    if(o[ks[i]] == null || typeof o[ks[i]] !== 'object') o[ks[i]] = /^\d+$/.test(ks[i+1]) && Array.isArray(o) ? [] : {};
+    o = o[ks[i]];
+  }
+  o[ks[ks.length - 1]] = val;
+}
+function roc(iso){
+  if(!iso) return {y:'　',m:'　',d:'　'};
+  const [a,b,c] = iso.split('-');
+  return {y: +a - 1911, m: String(+b).padStart(2,'0'), d: String(+c).padStart(2,'0'), mi:+b, di:+c};
+}
+function shiftIso(iso, n){
+  if(!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  return (+iso.slice(0,4) + n) + iso.slice(4);
+}
+function blank(v){ return (v === '' || v == null) ? '　　' : v; }
+function setStatus(t, cls){ const s = $('#status'); s.textContent = t; s.className = 'status ' + (cls || ''); }
+
+/* ===================== 雲端連線 ===================== */
+function getSB(){
+  try{
+    const cands = [window.supabaseClient, window.sb, window.SB, window.db, window._supabase, window.lzSupabase];
+    try{ if(typeof supabaseClient !== 'undefined') cands.unshift(supabaseClient); }catch(e){}
+    try{ if(typeof sb !== 'undefined') cands.unshift(sb); }catch(e){}
+    try{ if(typeof supabase !== 'undefined' && supabase && typeof supabase.from === 'function') cands.unshift(supabase); }catch(e){}
+    for(const c of cands) if(c && typeof c.from === 'function') return c;
+    const pick = (...names) => {
+      for(const n of names){
+        try{ const v = eval('typeof ' + n + ' !== "undefined" ? ' + n + ' : undefined'); if(v) return v; }catch(e){}
+        if(window[n]) return window[n];
+      }
+      const C = window.CONFIG || window.APP_CONFIG || window.LZ_CONFIG || {};
+      for(const n of names) if(C[n]) return C[n];
+      return null;
+    };
+    const url = pick('SUPABASE_URL','SB_URL','supabaseUrl');
+    const key = pick('SUPABASE_ANON_KEY','SUPABASE_KEY','SB_KEY','supabaseKey','supabaseAnonKey');
+    if(url && key && window.supabase && window.supabase.createClient) return window.supabase.createClient(url, key);
+  }catch(e){ console.error(e); }
+  return null;
+}
+
+/* ===================== 載入 / 儲存 ===================== */
+async function load(){
+  clearTimeout(saveTimer); pending = false;
+  R = null; PHOTOS = [];
+  $('#editor').innerHTML = '<div class="empty">載入中…</div>';
+  if(!SB){ setStatus('未連上雲端（僅暫存於本頁）', 'warn'); renderEmpty(); return; }
+  setStatus('載入中…');
+  const {data, error} = await SB.from('outcome_reports').select('*').eq('roc_year', Y).eq('plan_key', P).maybeSingle();
+  if(error){ setStatus('讀取失敗', 'warn'); $('#editor').innerHTML = `<div class="note">讀取雲端資料失敗：${esc(error.message)}<br>若是第一次使用，請先在 Supabase SQL Editor 執行建表 SQL（outcome_reports、outcome_report_photos）。</div>`; return; }
+  if(data){ R = dm(builtin(P), data.data || {}); await loadPhotos(); setStatus('已載入', 'ok'); render(); }
+  else { setStatus('此年度尚未建立'); renderEmpty(); }
+  loadYearsInfo();
+}
+async function loadYearsInfo(){
+  if(!SB) return;
+  const {data} = await SB.from('outcome_reports').select('roc_year,plan_key').order('roc_year');
+  if(!data) return;
+  const txt = Object.keys(PLANS).map(k => {
+    const ys = data.filter(r => r.plan_key === k).map(r => r.roc_year === 0 ? '預設範本' : r.roc_year + '年');
+    return `${PLANS[k].name}：${ys.length ? ys.map(s => '<b>'+s+'</b>').join('、') : '（尚無）'}`;
+  }).join('　｜　');
+  $('#yearsInfo').innerHTML = '已建立：' + txt;
+}
+async function loadPhotos(){
+  if(!SB) return;
+  const {data, error} = await SB.from('outcome_report_photos').select('*').eq('roc_year', Y).eq('plan_key', P).order('sort');
+  if(!error && data) PHOTOS = data;
+}
+function scheduleSave(){
+  pending = true; setStatus('尚未儲存…', 'warn');
+  clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 1500);
+}
+async function saveNow(){
+  clearTimeout(saveTimer);
+  if(!R) return;
+  if(!SB){ setStatus('未連上雲端，請用「下載備份」保存', 'warn'); return; }
+  setStatus('儲存中…');
+  const {error} = await SB.from('outcome_reports').upsert({roc_year:Y, plan_key:P, data:R, updated_at:new Date().toISOString()}, {onConflict:'roc_year,plan_key'});
+  if(error){ setStatus('儲存失敗：' + error.message, 'warn'); return; }
+  pending = false;
+  setStatus('已儲存 ' + new Date().toTimeString().slice(0,5), 'ok');
+}
+window.addEventListener('beforeunload', e => { if(pending){ e.preventDefault(); e.returnValue = ''; } });
+
+/* ===================== 建立新年度 ===================== */
+function renderEmpty(){
+  const prevY = Y - 1;
+  $('#editor').innerHTML = `<div class="empty">
+    <div style="font-size:1.1rem"><b>${Y} 年度「${PLANS[P].name}」成果報告尚未建立</b></div>
+    <div class="hint" style="margin-top:.4rem">建議用前一年度或預設範本複製：文字會保留當底稿，人數、人次、月報表數字會清空，日期自動換成 ${Y} 年。</div>
+    <div class="flex">
+      <button class="pri" onclick="createFrom('prev')">以 ${prevY} 年度複製建立</button>
+      <button onclick="createFrom('default')">以預設範本建立</button>
+      <button onclick="createFrom('builtin')">以內建格式建立</button>
+    </div></div>`;
+}
+function cleanForNewYear(d, fromY, toY){
+  d = clone(d);
+  const n = (fromY && toY) ? toY - fromY : 0;
+  if(P === 'care'){
+    const b = builtin('care', toY);
+    d.periodFrom = b.periodFrom; d.periodTo = b.periodTo;
+    d.actual = b.actual; d.monthly = {}; d.annualOverride = {};
+  } else {
+    (d.courses || []).forEach(c => { c.from = shiftIso(c.from, n); c.to = shiftIso(c.to, n); c.m = ''; c.f = ''; });
+  }
+  delete d._tplYear; d._baseYear = toY;
+  return d;
+}
+async function createFrom(src){
+  let base = null, fromY = Y;
+  if(src === 'builtin'){
+    base = builtin(P);
+    if(P !== 'care'){ fromY = base._baseYear; base = (fromY === Y) ? base : cleanForNewYear(base, fromY, Y); }
+  } else {
+    if(!SB){ alert('未連上雲端，只能用內建格式建立。'); return; }
+    const ry = src === 'prev' ? Y - 1 : 0;
+    const {data} = await SB.from('outcome_reports').select('*').eq('roc_year', ry).eq('plan_key', P).maybeSingle();
+    if(!data){ alert(src === 'prev' ? `${Y-1} 年度沒有「${PLANS[P].name}」的資料。` : `「${PLANS[P].name}」尚未存過預設範本。`); return; }
+    fromY = src === 'prev' ? Y - 1 : (data.data._tplYear || Y);
+    base = cleanForNewYear(dm(builtin(P), data.data), fromY, Y);
+  }
+  R = dm(builtin(P), base);
+  PHOTOS = [];
+  render(); await saveNow(); loadYearsInfo();
+}
+async function saveAsTemplate(){
+  if(!R) return;
+  if(!SB){ alert('未連上雲端。'); return; }
+  if(!confirm(`把目前 ${Y} 年度「${PLANS[P].name}」存為預設範本？\n（文字與格式會保留，人數與月報表數字不存入範本，照片不存入範本）`)) return;
+  const t = cleanForNewYear(R, Y, Y); t._tplYear = Y;
+  const {error} = await SB.from('outcome_reports').upsert({roc_year:0, plan_key:P, data:t, updated_at:new Date().toISOString()}, {onConflict:'roc_year,plan_key'});
+  alert(error ? '存檔失敗：' + error.message : '已存為預設範本。');
+  loadYearsInfo();
+}
+
+/* ===================== 表單元件 ===================== */
+function inp(k, ph, w, type){ const v = get(k); return `<input type="${type||'text'}" data-k="${k}" value="${esc(v == null ? '' : v)}" placeholder="${esc(ph||'')}" ${w ? `style="width:${w}"` : ''}>`; }
+function ta(k, rows, ph){ return `<textarea data-k="${k}" rows="${rows||4}" placeholder="${esc(ph||'')}">${esc(get(k) || '')}</textarea>`; }
+function cb(k, label){ return `<label style="margin-right:.8rem"><input type="checkbox" data-k="${k}" ${get(k) ? 'checked' : ''}> ${label}</label>`; }
+function rad(k, val, label){ return `<label style="margin-right:.8rem"><input type="radio" name="r_${k}" data-k="${k}" value="${val}" ${get(k) === val ? 'checked' : ''}> ${label}</label>`; }
+function mf(base){ return `男 ${inp(base+'.m','','4.5rem')} 女 ${inp(base+'.f','','4.5rem')} 小計 <span class="sum" data-sum="${base}"></span>`; }
+
+document.addEventListener('input', onEdit);
+document.addEventListener('change', onEdit);
+function onEdit(e){
+  const el = e.target; const k = el.dataset && el.dataset.k;
+  if(!k || !R) return;
+  if(el.type === 'checkbox') set(k, el.checked);
+  else if(el.type === 'radio'){ if(el.checked) set(k, el.value); }
+  else set(k, el.value);
+  updateComputed();
+  if(k.startsWith('monthly.')){ renderAnnual(); markMonths(); }
+  if(/^courses\.\d+\.(name|series)$/.test(k)) refreshCourseTitles();
+  scheduleSave();
+}
+function updateComputed(){
+  document.querySelectorAll('[data-sum]').forEach(s => {
+    const b = s.dataset.sum; s.textContent = num(get(b+'.m')) + num(get(b+'.f'));
+  });
+}
+
+/* ===================== 主畫面 ===================== */
+function render(){
+  if(!R){ renderEmpty(); return; }
+  $('#editor').innerHTML = P === 'care' ? careHTML() : courseHTML();
+  if(P === 'care'){ renderMonth(); renderAnnual(); markMonths(); }
+  renderPhotos();
+  updateComputed();
+}
+
+/* ---------- 關懷據點 ---------- */
+function careHTML(){
+  return `
+  <details class="card" open><summary>一、基本資料</summary><div class="in grid">
+    <label class="l">受獎助單位</label><div>${inp('unit')}</div>
+    <label class="l">統一編號</label><div>${inp('uniNo','','12rem')}</div>
+    <label class="l">計畫名稱</label><div>${rad('planKind','A','布建社區照顧關懷據點')}${rad('planKind','B','布建社區照顧關懷據點及巷弄長照站')}</div>
+    <label class="l">計畫編號</label><div>${inp('planNo','','16rem')}</div>
+    <label class="l">計畫負責人</label><div>${inp('leader','','12rem')}</div>
+    <label class="l">聯絡電話</label><div>${inp('tel','','16rem')}</div>
+    <label class="l">照片頁計畫名稱</label><div>${inp('planTitle')}<div class="hint">照片頁標題「（核定計畫名稱）活動成果照片」用</div></div>
+  </div></details>
+
+  <details class="card" open><summary>二、計畫執行概況</summary><div class="in grid">
+    <label class="l">時間</label><div class="flex">自 ${inp('periodFrom','','','date')} 至 ${inp('periodTo','','','date')}</div>
+    <label class="l">地點</label><div>${inp('place','據點地址')}</div>
+    <label class="l">開放時段</label><div>${inp('openHours')}</div>
+    <label class="l">級別</label><div>${rad('level','1','第1級')}${rad('level','2','第2級')}${rad('level','3','第3級')}</div>
+    <label class="l">服務項目</label><div>${cb('services.visit','關懷訪視')}${cb('services.phone','電話問安')}${cb('services.meal','餐飲服務')}${cb('services.health','健康促進活動')}</div>
+    <label class="l">志工人數</label><div class="flex">志工 ${inp('vol.total','','4.5rem')} 人（含志願服務紀錄冊 ${inp('vol.book','','4.5rem')} 人），65歲以上志工 ${inp('vol.over65','','4.5rem')} 人</div>
+  </div></details>
+
+  <details class="card" open><summary>三、每月成果月報表數據（社區照顧關懷網後台 1–12 月）</summary><div class="in">
+    <div class="hint">依「關懷據點執行成果月報表」每月填一次（次月 5 日前）。人次、場次、時數會自動加總成全年；「人」是不重複人數，全年預設取各月最大值，可在年度彙總手動改。</div>
+    <div class="months" id="monthTabs"></div>
+    <div id="monthGrid"></div>
+    <div class="flex" style="margin-top:.5rem">
+      <button onclick="printMonthly()">列印本月月報表</button>
+      <button onclick="importHealthFromCalendar()">從行事曆帶入各月健康促進場次</button>
+    </div>
+    <h4 style="margin:1rem 0 .4rem">全年彙總</h4>
+    <div id="annualGrid"></div>
+    <div class="flex" style="margin-top:.5rem"><button class="pri" onclick="fillActualFromAnnual()">全年彙總 → 帶入「實際受益人數/人次」</button></div>
+  </div></details>
+
+  <details class="card" open><summary>四、受益人數／人次</summary><div class="in">
+    <table class="t">
+      <tr><th>服務項目</th><th>預期受益人數／人次</th><th>實際受益人數／人次</th></tr>
+      ${[['visit','關懷訪視'],['phone','電話問安諮詢'],['meal','餐飲服務'],['health','健康促進活動']].map(([k,n]) => `
+      <tr><td>${n}</td>
+        <td class="left">${k==='health' ? inp('expected.health.s','','4rem')+' 場/年<br>' : ''}${inp('expected.'+k+'.p','','4.5rem')} 人/年；${inp('expected.'+k+'.t','','4.5rem')} 人次/年</td>
+        <td class="left">${k==='health' ? inp('actual.health.s.n','','4rem')+' 場/年<br>' : ''}${mf('actual.'+k+'.p')} 人/年<br>${mf('actual.'+k+'.t')} 人次/年</td></tr>`).join('')}
+    </table>
+  </div></details>
+
+  <details class="card" open><summary>五、實際效益評估</summary><div class="in">
+    ${ta('benefit', 10, '可按「AI 撰寫資料包」複製給 Claude 撰寫後，再用「貼上 AI 回覆」填回')}
+  </div></details>
+
+  <details class="card" open><summary>六、活動成果照片（每項服務至少 3 張）</summary><div class="in" id="photoBox"></div></details>`;
+}
+function renderMonth(){
+  const box = $('#monthTabs'); if(!box) return;
+  box.innerHTML = Array.from({length:12}, (_, i) => `<button data-mon="${i+1}" class="${curMonth===i+1?'on':''}" onclick="curMonth=${i+1};renderMonth();markMonths()">${i+1}月</button>`).join('');
+  const m = curMonth;
+  let h = `<table class="t"><tr><th>類別</th><th>項目</th><th>單位</th><th>男</th><th>女</th><th>合計</th></tr>`;
+  MI.forEach(it => it.u.forEach((u, j) => {
+    const base = `monthly.${m}.${it.k}.${u}`;
+    const catRows = MI.filter(x => x.cat === it.cat).reduce((s,x) => s + x.u.length, 0);
+    const firstOfCat = MI.find(x => x.cat === it.cat) === it && j === 0;
+    h += `<tr>${firstOfCat ? `<td rowspan="${catRows}">${it.cat}</td>` : ''}${j===0 ? `<td rowspan="${it.u.length}" class="left">${it.name}</td>` : ''}<td>${UL[u]}</td>`;
+    if(u === 's') h += `<td colspan="2">${inp(base+'.n','','5rem','number')}</td><td></td>`;
+    else h += `<td>${inp(base+'.m','','','number')}</td><td>${inp(base+'.f','','','number')}</td><td><span class="sum" data-sum="${base}"></span></td>`;
+    h += '</tr>';
+  }));
+  h += '</table>';
+  $('#monthGrid').innerHTML = h;
+  updateComputed();
+}
+function markMonths(){
+  document.querySelectorAll('#monthTabs button').forEach(b => {
+    const mo = R.monthly && R.monthly[b.dataset.mon];
+    const has = mo && JSON.stringify(mo).match(/"[mfn]":"\d/);
+    b.classList.toggle('has', !!has);
+  });
+}
+function annualVal(k, u){
+  const ov = (R.annualOverride[k] || {})[u] || {};
+  let m = 0, f = 0, n = 0, mm = 0, ff = 0;
+  for(let i = 1; i <= 12; i++){
+    const c = (((R.monthly[i] || {})[k] || {})[u]) || {};
+    if(u === 's'){ n += num(c.n); continue; }
+    m += num(c.m); f += num(c.f); mm = Math.max(mm, num(c.m)); ff = Math.max(ff, num(c.f));
+  }
+  if(u === 's') return {n, m:'', f:''};
+  if(u === 'p'){
+    return {m: ov.m !== undefined && ov.m !== '' ? num(ov.m) : mm, f: ov.f !== undefined && ov.f !== '' ? num(ov.f) : ff, autoM:mm, autoF:ff};
+  }
+  return {m, f};
+}
+function renderAnnual(){
+  const box = $('#annualGrid'); if(!box) return;
+  let h = `<table class="t"><tr><th>項目</th><th>單位</th><th>男</th><th>女</th><th>合計</th><th>說明</th></tr>`;
+  MI.forEach(it => it.u.forEach((u, j) => {
+    const a = annualVal(it.k, u);
+    h += `<tr>${j===0 ? `<td rowspan="${it.u.length}" class="left">${it.name}</td>` : ''}<td>${UL[u]}</td>`;
+    if(u === 's') h += `<td colspan="3"><b>${a.n}</b></td><td class="left hint">各月加總</td>`;
+    else if(u === 'p'){
+      const ov = (R.annualOverride[it.k] || {}).p || {};
+      h += `<td><input type="number" data-k="annualOverride.${it.k}.p.m" value="${esc(ov.m||'')}" placeholder="${a.autoM}"></td><td><input type="number" data-k="annualOverride.${it.k}.p.f" value="${esc(ov.f||'')}" placeholder="${a.autoF}"></td><td><b>${a.m + a.f}</b></td><td class="left hint">空白＝各月最大值；可填後台全年不重複人數</td>`;
+    } else h += `<td>${a.m}</td><td>${a.f}</td><td><b>${a.m + a.f}</b></td><td class="left hint">各月加總</td>`;
+    h += '</tr>';
+  }));
+  box.innerHTML = h + '</table>';
+}
+document.addEventListener('change', e => { if(e.target.dataset && (e.target.dataset.k||'').startsWith('annualOverride.')) renderAnnual(); });
+function fillActualFromAnnual(){
+  if(!confirm('用全年彙總覆蓋「實際受益人數/人次」？')) return;
+  const A = (k,u) => annualVal(k,u);
+  const put = (dst, a) => { set(dst+'.m', String(a.m)); set(dst+'.f', String(a.f)); };
+  put('actual.visit.p', A('visit','p')); put('actual.visit.t', A('visit','t'));
+  put('actual.phone.p', A('phone','p')); put('actual.phone.t', A('phone','t'));
+  const sum = (x, y) => ({m: x.m + y.m, f: x.f + y.f});
+  put('actual.meal.p', sum(A('mealC','p'), A('mealD','p'))); put('actual.meal.t', sum(A('mealC','t'), A('mealD','t')));
+  set('actual.health.s.n', String(A('health','s').n));
+  put('actual.health.p', A('health','p')); put('actual.health.t', A('health','t'));
+  render(); scheduleSave();
+}
+async function importHealthFromCalendar(){
+  if(!SB){ alert('未連上雲端。'); return; }
+  const kw = prompt('行事曆中要計入「健康促進活動」的計畫關鍵字（比對計畫來源或計畫名稱，可用逗號分隔多個）', '關懷,長照');
+  if(kw == null) return;
+  const kws = kw.split(/[,，、\s]+/).filter(Boolean);
+  const W = Y + 1911;
+  const {data, error} = await SB.from('course_schedules').select('*').gte('course_date', `${W}-01-01`).lte('course_date', `${W}-12-31`);
+  if(error){ alert('讀取行事曆失敗：' + error.message); return; }
+  const cnt = {};
+  (data || []).forEach(r => {
+    const s = (r.plan_type || '') + ' ' + (r.plan_name || '');
+    if(!kws.some(k => s.includes(k))) return;
+    const mo = +String(r.course_date).slice(5,7); cnt[mo] = (cnt[mo] || 0) + 1;
+  });
+  if(!Object.keys(cnt).length){ alert('找不到符合的課程。'); return; }
+  const msg = Object.keys(cnt).sort((a,b)=>a-b).map(m => `${m}月 ${cnt[m]}場`).join('、');
+  if(!confirm('將帶入各月健康促進活動場次：\n' + msg + '\n\n（會覆蓋這些月份原本的場次）')) return;
+  Object.keys(cnt).forEach(m => set(`monthly.${m}.health.s.n`, String(cnt[m])));
+  renderMonth(); renderAnnual(); markMonths(); scheduleSave();
+}
+
+/* ---------- 多元 / 伯公（課程成果表） ---------- */
+function courseHTML(){
+  const note = P === 'bogong' ? `<div class="note">伯公計畫目前先套用與多元相同的「課程(活動)成果報告表」格式。取得伯公計畫正式成果報告格式後，上傳給 Claude 調整這一頁。</div>` : '';
+  return `${note}
+  <details class="card" open><summary>一、表頭</summary><div class="in grid">
+    <label class="l">表頭第一行</label><div>${inp('header1')}<div class="hint">{年} 會自動換成年度（目前 ${Y}）</div></div>
+    <label class="l">表頭第二行</label><div>${inp('header2')}</div>
+    <label class="l">辦理單位</label><div>${inp('unit')}</div>
+    <label class="l">照片頁計畫名稱</label><div>${inp('planTitle')}</div>
+  </div></details>
+  <details class="card" open><summary>二、課程（每項一份）</summary><div class="in">
+    <div id="courseList">${R.courses.map(courseCard).join('')}</div>
+    <button class="pri" onclick="addCourse()">＋ 新增課程</button>
+  </div></details>
+  <details class="card" open><summary>三、活動成果照片</summary><div class="in" id="photoBox"></div></details>`;
+}
+function courseCard(c, i){
+  const b = 'courses.' + i;
+  return `<div class="course">
+    <div class="hd"><b data-ctitle="${i}">${i+1}. ${esc(c.series||'')}｜${esc(c.name||'（未命名）')}</b>
+      <button class="sm" onclick="importCourseDates(${i})">從行事曆帶入日期</button>
+      <button class="sm" onclick="moveCourse(${i},-1)">↑</button><button class="sm" onclick="moveCourse(${i},1)">↓</button>
+      <button class="sm del" onclick="delCourse(${i})">刪除</button></div>
+    <div class="row2">
+      <label>課程系列${inp(b+'.series')}</label>
+      <label>課程(活動)名稱${inp(b+'.name')}</label>
+      <label>補助金額（元）${inp(b+'.amount')}</label>
+      <label>課程(活動)時數${inp(b+'.hours')}</label>
+      <label>辦理期間起${inp(b+'.from','','','date')}</label>
+      <label>辦理期間迄${inp(b+'.to','','','date')}</label>
+    </div>
+    <div class="flex" style="margin-bottom:.5rem">參與人次：${mf(b)}</div>
+    <div class="hint">辦理情形簡述</div>${ta(b+'.summary', 4)}
+    <div class="hint" style="margin-top:.4rem">檢討與回饋（一行一點）</div>${ta(b+'.review', 3)}
+  </div>`;
+}
+function refreshCourseTitles(){
+  document.querySelectorAll('[data-ctitle]').forEach(el => {
+    const i = +el.dataset.ctitle, c = R.courses[i];
+    el.textContent = `${i+1}. ${c.series||''}｜${c.name||'（未命名）'}`;
+  });
+}
+function addCourse(){ R.courses.push({series:'',name:'',amount:'30,000',from:'',to:'',hours:'',m:'',f:'',summary:'',review:''}); render(); scheduleSave(); }
+function delCourse(i){ if(!confirm('刪除這門課程？')) return; R.courses.splice(i,1); render(); scheduleSave(); }
+function moveCourse(i, d){ const j = i + d; if(j < 0 || j >= R.courses.length) return; [R.courses[i], R.courses[j]] = [R.courses[j], R.courses[i]]; render(); scheduleSave(); }
+async function importCourseDates(i){
+  if(!SB){ alert('未連上雲端。'); return; }
+  const c = R.courses[i];
+  const kw = prompt('用哪個關鍵字比對行事曆的課程名稱／計畫名稱？', c.name || '');
+  if(!kw) return;
+  const pk = P === 'diverse' ? '多元' : '伯公';
+  const W = Y + 1911;
+  const {data, error} = await SB.from('course_schedules').select('*').gte('course_date', `${W}-01-01`).lte('course_date', `${W}-12-31`).order('course_date');
+  if(error){ alert('讀取行事曆失敗：' + error.message); return; }
+  const rows = (data || []).filter(r => {
+    const s = [r.plan_type, r.plan_name, r.course_name].join(' ');
+    return s.includes(pk) && s.includes(kw);
+  });
+  if(!rows.length){ alert(`行事曆 ${Y} 年找不到同時含「${pk}」與「${kw}」的課程。`); return; }
+  const from = rows[0].course_date, to = rows[rows.length-1].course_date;
+  if(!confirm(`找到 ${rows.length} 堂，期間 ${from} ～ ${to}\n帶入辦理期間？（時數請依每堂時數自行確認）`)) return;
+  c.from = String(from).slice(0,10); c.to = String(to).slice(0,10);
+  render(); scheduleSave();
+}
+
+/* ===================== 照片 ===================== */
+function photoGroups(){
+  if(P === 'care') return R.photoGroups || [];
+  const g = (R.courses || []).map(c => c.name).filter(Boolean);
+  (R.photoGroups || []).forEach(x => { if(!g.includes(x)) g.push(x); });
+  PHOTOS.forEach(p => { if(!g.includes(p.slot)) g.push(p.slot); });
+  return g;
+}
+function renderPhotos(){
+  const box = $('#photoBox'); if(!box) return;
+  const gs = photoGroups();
+  box.innerHTML = (gs.length ? '' : '<div class="hint">尚無課程名稱，請先填課程。</div>') + gs.map(g => {
+    const list = PHOTOS.filter(p => p.slot === g);
+    return `<div class="ph-group"><h4>${esc(g)} <span class="hint">（${list.length} 張${list.length < 3 ? '，至少需 3 張' : ''}）</span>
+      <label class="sm" style="cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:.1rem .5rem;font-weight:normal;font-size:.85rem">＋ 上傳照片<input type="file" accept="image/*" multiple style="display:none" onchange="addPhotos(this, '${esc(g).replace(/'/g,"\\'")}')"></label></h4>
+      <div class="ph-list">${list.map(p => `<div class="ph">
+        <img src="${p.image}">
+        <input type="text" value="${esc(p.caption||'')}" placeholder="內容說明" oninput="editPhoto(${p.id},'caption',this.value)">
+        <div class="flex"><input type="date" value="${esc(p.photo_date||'')}" onchange="editPhoto(${p.id},'photo_date',this.value)">
+        <span class="grow"></span><button class="sm" onclick="movePhoto(${p.id},-1)">←</button><button class="sm" onclick="movePhoto(${p.id},1)">→</button><button class="sm del" onclick="delPhoto(${p.id})">刪</button></div>
+      </div>`).join('')}</div></div>`;
+  }).join('') + (P === 'care' ? `<div class="flex" style="margin-top:.8rem"><button class="sm" onclick="addGroup()">＋ 新增照片分類</button></div>` : `<div class="flex" style="margin-top:.8rem"><button class="sm" onclick="addGroup()">＋ 新增其他照片分類</button></div>`);
+}
+function addGroup(){ const n = prompt('照片分類名稱'); if(!n) return; R.photoGroups = R.photoGroups || []; R.photoGroups.push(n); renderPhotos(); scheduleSave(); }
+function resizeImg(file){
+  return new Promise((ok, bad) => {
+    const fr = new FileReader();
+    fr.onload = () => { const im = new Image(); im.onload = () => {
+      const max = 1280, s = Math.min(1, max / Math.max(im.width, im.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(im.width*s); cv.height = Math.round(im.height*s);
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      ok(cv.toDataURL('image/jpeg', 0.8));
+    }; im.onerror = bad; im.src = fr.result; };
+    fr.onerror = bad; fr.readAsDataURL(file);
+  });
+}
+async function addPhotos(input, group){
+  const files = [...input.files]; if(!files.length) return;
+  setStatus('上傳照片中…');
+  let base = Date.now();
+  for(const f of files){
+    const img = await resizeImg(f);
+    const row = {roc_year:Y, plan_key:P, slot:group, sort:base++, caption:'', photo_date:'', image:img};
+    if(SB){
+      const {data, error} = await SB.from('outcome_report_photos').insert(row).select().single();
+      if(error){ alert('照片上傳失敗：' + error.message); break; }
+      PHOTOS.push(data);
+    } else { row.id = base; PHOTOS.push(row); }
+  }
+  setStatus('照片已上傳', 'ok'); renderPhotos();
+}
+function editPhoto(id, field, val){
+  const p = PHOTOS.find(x => x.id === id); if(!p) return; p[field] = val;
+  if(!SB) return;
+  clearTimeout(photoTimers[id]);
+  photoTimers[id] = setTimeout(async () => {
+    const {error} = await SB.from('outcome_report_photos').update({caption:p.caption, photo_date:p.photo_date, updated_at:new Date().toISOString()}).eq('id', id);
+    setStatus(error ? '照片說明儲存失敗' : '照片說明已儲存', error ? 'warn' : 'ok');
+  }, 1000);
+}
+async function delPhoto(id){
+  if(!confirm('刪除這張照片？')) return;
+  if(SB){ const {error} = await SB.from('outcome_report_photos').delete().eq('id', id); if(error){ alert(error.message); return; } }
+  PHOTOS = PHOTOS.filter(p => p.id !== id); renderPhotos();
+}
+async function movePhoto(id, d){
+  const p = PHOTOS.find(x => x.id === id);
+  const list = PHOTOS.filter(x => x.slot === p.slot);
+  const i = list.indexOf(p), j = i + d; if(j < 0 || j >= list.length) return;
+  const q = list[j]; [p.sort, q.sort] = [q.sort, p.sort];
+  PHOTOS.sort((a,b) => a.sort - b.sort); renderPhotos();
+  if(SB){ await SB.from('outcome_report_photos').update({sort:p.sort}).eq('id', p.id); await SB.from('outcome_report_photos').update({sort:q.sort}).eq('id', q.id); }
+}
+
+/* ===================== 列印 / Word 版面 ===================== */
+const CK = b => b ? '■' : '□';
+function careDoc(){
+  const r = R, a = r.actual, e = r.expected;
+  const f = roc(r.periodFrom), t = roc(r.periodTo);
+  const tot = x => (num(x.m) + num(x.f)) || ((x.m === '' && x.f === '') ? '　' : 0);
+  const act = (k) => `男:${blank(a[k].p.m)} 女:${blank(a[k].p.f)} 小計:${tot(a[k].p)}人/年；<br>男:${blank(a[k].t.m)} 女:${blank(a[k].t.f)} 小計:${tot(a[k].t)}人次/年`;
+  const exp = (k) => `${blank(e[k].p)}人/年；${blank(e[k].t)}人次/年`;
+  const lv = v => CK(r.level === v);
+  return `<div class="pr">
+  <p style="margin:0">附件3</p>
+  <p class="ttl">衛生福利部長照服務發展基金獎助經費</p>
+  <p class="ttl">布建社區照顧關懷據點及巷弄長照站計畫成果報告</p>
+  <table>
+    <colgroup><col style="width:14%"><col style="width:14%"><col style="width:30%"><col style="width:14%"><col style="width:28%"></colgroup>
+    <tr><td class="c">受獎助單位</td><td colspan="2">${esc(r.unit)}</td><td class="c">統一編號</td><td>${esc(r.uniNo)}</td></tr>
+    <tr><td class="c">計畫名稱</td><td colspan="2">${CK(r.planKind==='A')}布建社區照顧關懷據點<br>${CK(r.planKind==='B')}布建社區照顧關懷據點及巷弄長照站</td><td class="c">計畫編號</td><td>${esc(r.planNo)}</td></tr>
+    <tr><td class="c" rowspan="6">計畫<br>執行概況</td><td class="c">時間</td><td colspan="3">自${f.y}年${f.mi||'　'}月${f.di||'　'}日至${t.y}年${t.mi||'　'}月${t.di||'　'}日</td></tr>
+    <tr><td class="c">地點</td><td colspan="3">${esc(r.place)}</td></tr>
+    <tr><td class="c">開放時段</td><td colspan="3">${esc(r.openHours)}</td></tr>
+    <tr><td class="c">級別</td><td colspan="3">${lv('1')}第1級　${lv('2')}第2級　${lv('3')}第3級</td></tr>
+    <tr><td class="c">服務項目</td><td colspan="3">${CK(r.services.visit)}關懷訪視　${CK(r.services.phone)}電話問安　${CK(r.services.meal)}餐飲服務　${CK(r.services.health)}健康促進活動</td></tr>
+    <tr><td class="c">志工人數</td><td colspan="3">志工:${blank(r.vol.total)}人(含志願服務紀錄冊:${blank(r.vol.book)}人)，65歲以上志工:${blank(r.vol.over65)}人</td></tr>
+    <tr><td class="c" rowspan="5">受益人數<br>/人次</td><td class="c">服務項目</td><td class="c">預期受益人數/人次</td><td class="c" colspan="2">實際受益人數/人次<br><span style="font-size:10pt">(★請檢附社區照顧關懷網後台1-12月系統成果月報表)</span></td></tr>
+    <tr><td class="c">關懷訪視</td><td>${exp('visit')}</td><td colspan="2">${act('visit')}</td></tr>
+    <tr><td class="c">電話問安<br>諮詢</td><td>${exp('phone')}</td><td colspan="2">${act('phone')}</td></tr>
+    <tr><td class="c">餐飲服務</td><td>${exp('meal')}</td><td colspan="2">${act('meal')}</td></tr>
+    <tr><td class="c">健康促進<br>活動</td><td>${blank(e.health.s)}場/年<br>${exp('health')}</td><td colspan="2">${blank(a.health.s.n)}場/年<br>${act('health')}</td></tr>
+    <tr><td class="c">實際<br>效益評估</td><td colspan="4" style="height:6cm;vertical-align:top">${esc(r.benefit).replace(/\n/g,'<br>')}</td></tr>
+    <tr><td class="c">計畫負責人<br>簽章</td><td colspan="2" style="height:2.2cm">${esc(r.leader)}</td><td class="c">單位圖記</td><td></td></tr>
+    <tr><td class="c">聯絡電話</td><td colspan="4">${esc(r.tel)}</td></tr>
+  </table></div>`;
+}
+function courseDoc(){
+  const h1 = (R.header1 || '').replace(/\{年\}/g, Y);
+  return R.courses.map((c, i) => {
+    const f = roc(c.from), t = roc(c.to);
+    const tot = (num(c.m) + num(c.f)) || '';
+    const rv = String(c.review || '').split('\n').map(s => s.trim()).filter(Boolean);
+    return `<div class="pr${i ? ' pb' : ''}">
+    <p class="ttl">${esc(h1)}</p><p class="ttl">${esc(R.header2)}</p>
+    <table>
+      <colgroup><col style="width:17%"><col style="width:14%"><col style="width:14%"><col style="width:18%"><col style="width:18%"><col style="width:19%"></colgroup>
+      <tr><td class="c">辦理單位</td><td colspan="5">${esc(R.unit)}</td></tr>
+      <tr><td class="c">課程系列</td><td colspan="5">${esc(c.series)}</td></tr>
+      <tr><td class="c">課程(活動)名稱</td><td colspan="5">${esc(c.name)}</td></tr>
+      <tr><td class="c">補助金額</td><td colspan="5">新臺幣　${esc(c.amount)}　元整</td></tr>
+      <tr><td class="c">辦理期間</td><td colspan="5">自　${f.y}年　${f.m}月${f.d}日起至　${t.y}年${t.m}月${t.d}日止</td></tr>
+      <tr><td class="c" rowspan="2">課程(活動)時數</td><td class="c" rowspan="2">${esc(c.hours)}</td><td class="c" rowspan="2">參與人次</td><td class="c">男</td><td class="c">女</td><td class="c">小計</td></tr>
+      <tr><td class="c">${esc(c.m)}</td><td class="c">${esc(c.f)}</td><td class="c">${tot}</td></tr>
+      <tr><td class="c">辦理情形簡述</td><td colspan="5" style="height:5cm;vertical-align:top">${esc(c.summary).replace(/\n/g,'<br>')}</td></tr>
+      <tr><td class="c">檢討與回饋</td><td colspan="5" style="height:4cm;vertical-align:top">${rv.length ? '<ul style="margin:0;padding-left:1.4em">' + rv.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>' : ''}</td></tr>
+    </table>
+    <p>(每項一份)</p></div>`;
+  }).join('');
+}
+function photosDoc(imgSrc){
+  const gs = photoGroups().filter(g => PHOTOS.some(p => p.slot === g));
+  if(!gs.length) return '';
+  let html = '', first = true, idx = 0;
+  gs.forEach(g => {
+    const list = PHOTOS.filter(p => p.slot === g);
+    for(let i = 0; i < list.length; i += 2){
+      html += `<div class="pr pb">`;
+      if(first){ html += `<p class="ttl"><u>${esc(R.unit)}</u></p><p class="ttl"><u>${esc(R.planTitle||'')}活動成果照片</u></p><p class="c" style="text-align:center">(每項服務至少3張)</p>`; first = false; }
+      if(i === 0) html += `<p style="font-size:14pt"><u>辦理 ${esc(g)} 活動成果照片</u></p>`;
+      list.slice(i, i+2).forEach(p => {
+        const d = roc(p.photo_date);
+        html += `<p style="text-align:center;margin:8pt 0 2pt">${imgSrc(p, idx++)}</p>
+          <p style="margin:0 0 10pt">內容說明：${esc(p.caption||'')}　　日期：${d.y}年${p.photo_date ? d.mi : '　'}月${p.photo_date ? d.di : '　'}日</p>`;
+      });
+      html += `</div>`;
+    }
+  });
+  return html;
+}
+function docBody(imgSrc){
+  return (P === 'care' ? careDoc() : courseDoc()) + photosDoc(imgSrc);
+}
+function doPrint(html){
+  $('#printArea').innerHTML = html;
+  document.body.classList.add('printing');
+  setTimeout(() => { window.print(); document.body.classList.remove('printing'); }, 300);
+}
+function printReport(photosOnly){
+  if(!R) return;
+  const img = p => `<img src="${p.image}" style="max-width:15cm;max-height:9.5cm">`;
+  if(photosOnly){
+    const h = photosDoc(img);
+    if(!h){ alert('尚未上傳照片。'); return; }
+    doPrint(h.replace('class="pr pb"', 'class="pr"'));
+  } else doPrint(P === 'care' ? careDoc() : courseDoc());
+}
+function printMonthly(){
+  const m = curMonth;
+  let rows = '';
+  MI.forEach(it => it.u.forEach((u, j) => {
+    const c = (((R.monthly[m] || {})[it.k] || {})[u]) || {};
+    const catRows = MI.filter(x => x.cat === it.cat).reduce((s,x) => s + x.u.length, 0);
+    const firstOfCat = MI.find(x => x.cat === it.cat) === it && j === 0;
+    rows += '<tr>' + (firstOfCat ? `<td class="c" rowspan="${catRows}">${it.cat}</td>` : '') + (j === 0 ? `<td rowspan="${it.u.length}">${it.name}</td>` : '') + `<td class="c">${UL[u]}</td>`;
+    if(u === 's') rows += `<td class="c">${esc(c.n||0)}</td><td></td><td class="c">${esc(c.n||0)}</td>`;
+    else rows += `<td class="c">${num(c.m)}</td><td class="c">${num(c.f)}</td><td class="c">${num(c.m)+num(c.f)}</td>`;
+    rows += '</tr>';
+  }));
+  doPrint(`<div class="pr"><p class="ttl">${esc(R.unit)}關懷據點執行成果月報表</p>
+    <p>填報月份：${Y}年${String(m).padStart(2,'0')}月　　填報人：${esc(R.reporter||R.unit)}</p>
+    <table><tr><td class="c">類別</td><td class="c">項目</td><td class="c">單位</td><td class="c">男</td><td class="c">女</td><td class="c">合計</td></tr>${rows}
+    <tr><td colspan="6" style="font-size:10pt">備註：1.本表每月統計一次，並請於次月5日前填報完畢彙整。2.各類別統計請依表確實填寫人數、次數、場次。※「電話問安、諮詢及轉介服務」不含「轉介長期照顧管理中心」人數(次)。</td></tr></table></div>`);
+}
+function imgSize(src){ return new Promise(ok => { const im = new Image(); im.onload = () => ok([im.naturalWidth, im.naturalHeight]); im.onerror = () => ok([800,600]); im.src = src; }); }
+async function exportWord(){
+  if(!R) return;
+  setStatus('產生 Word 中…');
+  const sizes = {};
+  for(const p of PHOTOS){ const [w,h] = await imgSize(p.image); const s = Math.min(567 / w, 359 / h, 1); sizes[p.id] = [Math.round(w*s), Math.round(h*s)]; }
+  const parts = [];
+  const body = docBody((p, i) => { const name = `img${i+1}.jpg`; parts.push({name, data:p.image.split(',')[1]}); const [w,h] = sizes[p.id]; return `<img src="file:///C:/lzreport/${name}" width="${w}" height="${h}">`; });
+  const css = [...document.querySelectorAll('style')].map(s => s.textContent).join('').match(/\.pr[^{]*\{[^}]*\}/g).join('\n');
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(PLANS[P].name)}成果報告</title>
+<style>@page WordSection1{size:21.0cm 29.7cm;margin:1.8cm 1.8cm 1.8cm 1.8cm} div.WordSection1{page:WordSection1} body{font-family:"標楷體";font-size:12pt}
+${css}</style></head><body><div class="WordSection1">${body}</div></body></html>`;
+  const b64 = s => btoa(unescape(encodeURIComponent(s))).replace(/(.{76})/g, '$1\r\n');
+  const B = '----=_NextPart_LZREPORT';
+  let mht = `MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="${B}"; type="text/html"\r\n\r\n--${B}\r\nContent-Type: text/html; charset="utf-8"\r\nContent-Transfer-Encoding: base64\r\nContent-Location: file:///C:/lzreport/report.htm\r\n\r\n${b64(html)}\r\n`;
+  parts.forEach(p => { mht += `--${B}\r\nContent-Type: image/jpeg\r\nContent-Transfer-Encoding: base64\r\nContent-Location: file:///C:/lzreport/${p.name}\r\n\r\n${p.data.replace(/(.{76})/g, '$1\r\n')}\r\n`; });
+  mht += `--${B}--\r\n`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([mht], {type:'application/msword'}));
+  a.download = `${Y}年度${PLANS[P].name}成果報告.doc`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  setStatus('Word 已下載', 'ok');
+}
+
+/* ===================== AI 撰寫資料包 ===================== */
+function textOnly(d){
+  if(!d) return null;
+  d = clone(d); delete d.monthly; delete d.annualOverride; return d;
+}
+async function openAIPack(){
+  if(!R) return;
+  let prev = null;
+  if(SB){ const {data} = await SB.from('outcome_reports').select('data').eq('roc_year', Y-1).eq('plan_key', P).maybeSingle(); prev = data ? textOnly(data.data) : null; }
+  const cur = textOnly(R);
+  if(P === 'care'){
+    cur.全年彙總 = {};
+    MI.forEach(it => it.u.forEach(u => { const a = annualVal(it.k, u); cur.全年彙總[it.name + '(' + UL[u] + ')'] = u === 's' ? a.n : {男:a.m, 女:a.f}; }));
+  }
+  const ask = P === 'care'
+    ? `請撰寫「實際效益評估」（約 300–500 字，分點條列，數字以全年彙總與實際受益人數為準，不要寫缺點）。`
+    : `請為每門課撰寫「辦理情形簡述」（約 120–180 字）與「檢討與回饋」（1–2 點，一行一點；回饋寫具體觀察與下期改進方向，避免直接寫講師缺點）。課程名稱、系列沿用目前資料，若我有特別說明再改。`;
+  const fmt = P === 'care'
+    ? `{"benefit":"實際效益評估全文"}`
+    : `{"courses":[{"name":"課程名稱（用來對應）","summary":"辦理情形簡述","review":"第一點\\n第二點"}]}`;
+  const txt = `【老庄據點｜${Y}年度 ${PLANS[P].full} 撰寫資料包】
+${ask}
+回覆時請在最後附上一段 JSON，格式：
+${fmt}
+
+＝＝ 今年(${Y})目前資料 ＝＝
+${JSON.stringify(cur, null, 1)}
+
+＝＝ 去年(${Y-1})資料（參考，避免文字重複） ＝＝
+${prev ? JSON.stringify(prev, null, 1) : '（無）'}
+
+＝＝ 我補充的今年狀況（請自行填寫，例如：新老師、搬遷、特別活動） ＝＝
+`;
+  showModal('AI 撰寫資料包', '按「複製」後貼給 Claude，最後一段可以補充今年的特殊狀況。', txt, [['複製', () => { navigator.clipboard.writeText($('#mText').value).then(() => alert('已複製')); }]]);
+}
+function openPaste(){
+  if(!R) return;
+  showModal('貼上 AI 回覆', '把 Claude 的回覆整段貼上（含 JSON 即可，其他文字會自動忽略）。', '', [['套用', applyPaste]]);
+}
+function applyPaste(){
+  const s = $('#mText').value; const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if(a < 0 || b < a){ alert('找不到 JSON。'); return; }
+  let j; try{ j = JSON.parse(s.slice(a, b+1)); }catch(e){ alert('JSON 格式錯誤：' + e.message); return; }
+  let n = 0;
+  if(P === 'care'){ ['benefit','openHours','place'].forEach(k => { if(j[k]){ R[k] = j[k]; n++; } }); }
+  else if(Array.isArray(j.courses)){
+    j.courses.forEach((c, i) => {
+      let t = R.courses.find(x => c.name && x.name === c.name) || R.courses[i];
+      if(!t) return;
+      ['series','name','summary','review','hours'].forEach(k => { if(c[k] != null && c[k] !== ''){ t[k] = Array.isArray(c[k]) ? c[k].join('\n') : c[k]; } });
+      n++;
+    });
+  }
+  closeModal(); render(); scheduleSave();
+  alert(`已套用 ${n} 項。`);
+}
+function showModal(title, hint, text, btns){
+  $('#mTitle').textContent = title; $('#mHint').textContent = hint; $('#mText').value = text;
+  const bx = $('#mBtns'); bx.innerHTML = '';
+  btns.forEach(([t, fn]) => { const b = document.createElement('button'); b.className = 'pri'; b.textContent = t; b.onclick = fn; bx.appendChild(b); });
+  $('#modal').classList.add('on');
+}
+function closeModal(){ $('#modal').classList.remove('on'); }
+function exportJSON(){
+  if(!R) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({roc_year:Y, plan_key:P, data:R}, null, 2)], {type:'application/json'}));
+  a.download = `${Y}年度${PLANS[P].name}成果報告_備份.json`; a.click();
+}
+
+/* ===================== 啟動 ===================== */
+function initUI(){
+  const sel = $('#selYear');
+  for(let y = Y + 2; y >= Y - 5; y--) sel.insertAdjacentHTML('beforeend', `<option value="${y}" ${y===Y?'selected':''}>${y} 年</option>`);
+  sel.onchange = async () => { if(pending) await saveNow(); Y = +sel.value; load(); };
+  $('#planTabs').innerHTML = Object.keys(PLANS).map(k => `<button data-p="${k}" class="${k===P?'on':''}">${PLANS[k].name}</button>`).join('');
+  $('#planTabs').onclick = async e => {
+    const k = e.target.dataset.p; if(!k || k === P) return;
+    if(pending) await saveNow();
+    P = k; document.querySelectorAll('#planTabs button').forEach(b => b.classList.toggle('on', b.dataset.p === P));
+    load();
+  };
+}
+window.addEventListener('DOMContentLoaded', () => { SB = getSB(); initUI(); load(); });
+</script>
+</body>
+</html>

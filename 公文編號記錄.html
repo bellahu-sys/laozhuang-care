@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>公文編號記錄 - 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #2c5e4f;
+      --primary-dark: #1e4237;
+      --amber: #b45309;
+      --amber-dark: #92400e;
+      --amber-bg: #fffbeb;
+      --amber-border: #fde68a;
+      --bg: #eef2f6;
+      --border: #cbd5e1;
+      --text: #1e293b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    .container { max-width: 1280px; margin: 22px auto 60px auto; padding: 0 16px; }
+    .card {
+      background: #fff; border-radius: 12px; padding: 20px 24px;
+      border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      margin-bottom: 20px;
+    }
+    .top-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 14px;
+    }
+    .page-h1 { margin: 0; font-size: 1.4rem; color: var(--amber-dark); }
+
+    .controls-row {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      background: var(--amber-bg); border: 1px solid var(--amber-border);
+      padding: 12px 14px; border-radius: 8px; margin-bottom: 14px;
+    }
+    .pool-box {
+      background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;
+      padding: 12px 14px; margin-bottom: 16px;
+    }
+    .pool-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 8px;
+    }
+    .pool-chip-wrap {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px;
+    }
+    .pool-num-btn {
+      padding: 3px 8px; border-radius: 5px; border: 1px solid #94a3b8;
+      background: #fff; color: #0f172a; font-size: 0.84rem; font-weight: bold; cursor: pointer;
+    }
+    .pool-num-btn:hover {
+      background: #fef3c7; border-color: var(--amber); color: var(--amber-dark);
+    }
+
+    select, input[type="text"] {
+      padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;
+      font-size: 0.92rem; background: #fff;
+    }
+    select:focus, input:focus {
+      outline: 2px solid #fde68a; border-color: var(--amber);
+    }
+
+    .btn {
+      padding: 8px 14px; border: none; border-radius: 6px; font-weight: bold;
+      cursor: pointer; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 5px;
+      transition: background 0.15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-amber { background: var(--amber); color: #fff; }
+    .btn-amber:hover { background: var(--amber-dark); }
+    .btn-blue { background: #0284c7; color: #fff; }
+    .btn-blue:hover { background: #0369a1; }
+    .btn-outline { background: #fff; color: #1e293b; border: 1px solid #cbd5e1; }
+    .btn-outline:hover { background: #e2e8f0; }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-sm { padding: 4px 9px; font-size: 0.82rem; }
+
+    .sheet-title-banner {
+      text-align: center; font-size: 1.32rem; font-weight: bold;
+      color: #0f172a; padding: 8px 0 14px 0; letter-spacing: 1px;
+    }
+
+    .table-wrap { overflow-x: auto; }
+    table.doc-table {
+      width: 100%; border-collapse: collapse; min-width: 900px;
+      background: #fff; font-size: 0.94rem;
+    }
+    table.doc-table th {
+      background: #fef3c7; color: #78350f; font-weight: bold;
+      border: 1.5px solid #94a3b8; padding: 9px 10px; text-align: center;
+    }
+    table.doc-table td {
+      border: 1px solid #94a3b8; padding: 6px 8px; vertical-align: middle;
+    }
+    table.doc-table tr:hover td { background: #fffdf7; }
+    table.doc-table td.center-col { text-align: center; font-weight: bold; color: #334155; }
+    table.doc-table input {
+      padding: 6px 8px; font-size: 0.92rem;
+      border: 1px solid #cbd5e1; border-radius: 4px; background: #fff;
+    }
+    table.doc-table input:focus {
+      outline: 2px solid #fcd34d; border-color: var(--amber); background: #fffbeb;
+    }
+
+    .doc-num-cell {
+      display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+    }
+    .doc-prefix-fixed {
+      white-space: nowrap; font-weight: bold; color: #0f172a;
+      background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px;
+      padding: 6px 8px; font-size: 0.9rem;
+    }
+
+    #dbStatus { font-size: 0.88rem; font-weight: bold; color: #0f766e; }
+
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; }
+      .container { max-width: 100%; margin: 0; padding: 0; }
+      .card { border: none; box-shadow: none; padding: 0; }
+      table.doc-table input, .doc-prefix-fixed { border: none; padding: 2px; background: transparent; }
+    }
+
+  </style>
+  <script src="nav.js" defer></script>
+  <script src="print.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="card">
+    <div class="top-bar">
+      <h1 class="page-h1">公文編號記錄</h1>
+      <div class="no-print" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span id="dbStatus"></span>
+        <button type="button" class="btn btn-outline" onclick="window.print()">列印</button>
+      </div>
+    </div>
+
+    <div class="controls-row no-print">
+      <label style="font-weight:bold;">年度：</label>
+      <select id="yearSelect" onchange="onYearChange()">
+        <option value="115">115 年</option>
+        <option value="116">116 年</option>
+        <option value="117">117 年</option>
+        <option value="118">118 年</option>
+      </select>
+
+      <label style="font-weight:bold;">固定文字：</label>
+      <input type="text" id="fixedPrefixInput" value="卓鎮老社發字第" onchange="onFixedPrefixChange(this.value)" style="width:155px; font-weight:bold;">
+
+      <label style="font-weight:bold;">快速查詢：</label>
+      <input type="text" id="searchInput" placeholder="輸入數字、公文號、使用文件或備註..." oninput="renderTable()" style="width:220px;">
+      <button type="button" class="btn btn-outline btn-sm" onclick="clearSearch()">清除篩選</button>
+
+      <div style="margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button type="button" class="btn btn-amber" onclick="addRow()">＋ 新增一列</button>
+        <input type="text" id="serialRangeInput" placeholder="連號如：115065-69" onkeydown="if(event.key==='Enter'){event.preventDefault();addSerialRangeRows();}" style="width:142px; font-weight:bold;">
+        <button type="button" class="btn btn-blue" onclick="addSerialRangeRows()">＋ 新增連號</button>
+      </div>
+    </div>
+
+
+    <div class="sheet-title-banner" id="sheetTitleBanner">115年度公文號記錄</div>
+
+    <div class="table-wrap">
+      <table class="doc-table" data-print="official-docs" data-print-title="公文編號記錄">
+        <thead>
+          <tr>
+            <th style="width:7%;">編號</th>
+            <th style="width:29%;">公文號（固定文字 ＋ 數字）</th>
+            <th style="width:15%;">發文日期</th>
+            <th style="width:23%;">使用文件</th>
+            <th style="width:17%;">備註</th>
+            <th class="no-print" style="width:9%;">操作</th>
+          </tr>
+        </thead>
+        <tbody id="docTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  let supabaseClient = null;
+  if (typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined' && window.supabase) {
+    try {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    } catch (e) {}
+  }
+
+  const DEFAULT_PREFIX = '卓鎮老社發字第';
+  let currentYear = 115;
+  let fixedPrefix = (() => {
+    try {
+      return localStorage.getItem('lz_doc_fixed_prefix') || DEFAULT_PREFIX;
+    } catch (e) {
+      return DEFAULT_PREFIX;
+    }
+  })();
+
+  let stationPoolText = (() => {
+    try {
+      return localStorage.getItem('lz_doc_station_pool') || '';
+    } catch (e) {
+      return '';
+    }
+  })();
+
+  let assocPoolText = (() => {
+    try {
+      return localStorage.getItem('lz_doc_assoc_pool') || '';
+    } catch (e) {
+      return '';
+    }
+  })();
+
+  let records = []; // [{ id, db_id, seq_no, doc_number, issue_date, used_document, remark }]
+
+  function setStatus(msg, isErr = false) {
+    const el = document.getElementById('dbStatus');
+    if (!el) return;
+    el.style.color = isErr ? '#dc2626' : '#0f766e';
+    el.textContent = msg;
+  }
+
+  function escapeAttr(s) {
+    return String(s || '').replace(/"/g, '&quot;');
+  }
+
+  function updateBannerTitle() {
+    const banner = document.getElementById('sheetTitleBanner');
+    if (banner) {
+      banner.textContent = `${currentYear}年度公文號記錄`;
+    }
+    document.title = `${currentYear}年度公文號記錄 - 老庄社區照顧關懷據點`;
+  }
+
+  function onFixedPrefixChange(val) {
+    fixedPrefix = String(val || '').trim() || DEFAULT_PREFIX;
+    document.getElementById('fixedPrefixInput').value = fixedPrefix;
+    localStorage.setItem('lz_doc_fixed_prefix', fixedPrefix);
+    renderTable();
+  }
+
+  function toggleNumberPoolBox() {
+    const box = document.getElementById('numberPoolBox');
+    if (!box) return;
+    const willOpen = box.style.display === 'none';
+    box.style.display = willOpen ? 'block' : 'none';
+    if (willOpen) {
+      document.getElementById('stationPoolInput').value = stationPoolText;
+      document.getElementById('assocPoolInput').value = assocPoolText;
+      renderPoolChips();
+    }
+  }
+
+  function saveNumberPools() {
+    stationPoolText = document.getElementById('stationPoolInput').value.trim();
+    assocPoolText = document.getElementById('assocPoolInput').value.trim();
+    localStorage.setItem('lz_doc_station_pool', stationPoolText);
+    localStorage.setItem('lz_doc_assoc_pool', assocPoolText);
+    renderPoolChips();
+    setStatus('已儲存據點與協會可用數字');
+  }
+
+  function parsePoolList(raw) {
+    return String(raw || '')
+      .split(/[,，、\s]+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+  }
+
+  function renderPoolChips() {
+    stationPoolText = document.getElementById('stationPoolInput')?.value ?? stationPoolText;
+    assocPoolText = document.getElementById('assocPoolInput')?.value ?? assocPoolText;
+
+    const stList = parsePoolList(stationPoolText);
+    const asList = parsePoolList(assocPoolText);
+
+    const stWrap = document.getElementById('stationPoolChips');
+    const asWrap = document.getElementById('assocPoolChips');
+
+    if (stWrap) {
+      stWrap.innerHTML = stList.map(num =>
+        `<button type="button" class="pool-num-btn" onclick="applyPoolNumberToFirstEmptyOrCopy('${escapeAttr(num)}')">${escapeAttr(num)}</button>`
+      ).join('');
+    }
+    if (asWrap) {
+      asWrap.innerHTML = asList.map(num =>
+        `<button type="button" class="pool-num-btn" onclick="applyPoolNumberToFirstEmptyOrCopy('${escapeAttr(num)}')">${escapeAttr(num)}</button>`
+      ).join('');
+    }
+  }
+
+  async function applyPoolNumberToFirstEmptyOrCopy(numStr) {
+    const targetRow = records.find(r => !String(r.doc_number || '').trim());
+    if (targetRow) {
+      targetRow.doc_number = numStr;
+      renderTable();
+    }
+    await copyFullDocNumber(numStr);
+  }
+
+  async function copyFullDocNumber(numStr) {
+    const escapedPrefix = fixedPrefix.replace(/[-/\\^$*+?.()[\]{}]/g, '\\$&');
+    const cleanNum = String(numStr || '').replace(new RegExp('^' + escapedPrefix), '').trim();
+    const fullText = `${fixedPrefix}${cleanNum}`;
+    try {
+      await navigator.clipboard.writeText(fullText);
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = fullText;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setStatus(`已複製：${fullText}`);
+  }
+
+  function createEmptyRow(seqNo) {
+    return {
+      id: 'row_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      db_id: null,
+      seq_no: seqNo,
+      doc_number: '',
+      issue_date: '',
+      used_document: '',
+      remark: ''
+    };
+  }
+
+  async function loadFromDatabase() {
+    currentYear = parseInt(document.getElementById('yearSelect').value, 10) || 115;
+    document.getElementById('fixedPrefixInput').value = fixedPrefix;
+    updateBannerTitle();
+    setStatus('正在從資料庫讀取公文號記錄...');
+
+    if (!supabaseClient) {
+      setStatus('尚未連線至 Supabase 資料庫，請確認 config.js 設定', true);
+      if (records.length === 0) records = [createEmptyRow(1)];
+      renderTable();
+      return;
+    }
+
+    try {
+      const { data, error } = await supabaseClient
+        .from('official_document_numbers')
+        .select('*')
+        .eq('roc_year', currentYear)
+        .order('seq_no', { ascending: true })
+        .order('id', { ascending: true });
+
+      if (error) {
+        setStatus('讀取資料庫失敗：' + error.message, true);
+        if (records.length === 0) records = [createEmptyRow(1)];
+        renderTable();
+        return;
+      }
+
+      if (Array.isArray(data) && data.length > 0) {
+        records = data.map((r, idx) => {
+          let rawDoc = String(r.doc_number || '').trim();
+          if (rawDoc.startsWith(fixedPrefix)) {
+            rawDoc = rawDoc.slice(fixedPrefix.length).trim();
+          } else if (rawDoc.startsWith(DEFAULT_PREFIX)) {
+            rawDoc = rawDoc.slice(DEFAULT_PREFIX.length).trim();
+          }
+          return {
+            id: 'db_' + r.id,
+            db_id: r.id,
+            seq_no: r.seq_no ?? (idx + 1),
+            doc_number: rawDoc,
+            issue_date: r.issue_date || '',
+            used_document: r.used_document || '',
+            remark: r.remark || ''
+          };
+        });
+      } else {
+        records = [createEmptyRow(1)];
+      }
+      renumberRecords();
+      renderTable();
+      setStatus(`已載入 ${currentYear} 年度公文號記錄（共 ${data ? data.length : 0} 筆）`);
+    } catch (e) {
+      setStatus('讀取資料庫發生錯誤：' + e.message, true);
+      if (records.length === 0) records = [createEmptyRow(1)];
+      renderTable();
+    }
+  }
+
+  async function onYearChange() {
+    await loadFromDatabase();
+  }
+
+  function renumberRecords() {
+    if (!Array.isArray(records)) records = [];
+    records = records.map((r, idx) => ({
+      ...r,
+      seq_no: idx + 1
+    }));
+  }
+
+  function isRowCompletelyEmpty(r) {
+    return (
+      String(r.doc_number || '').trim() === '' &&
+      String(r.issue_date || '').trim() === '' &&
+      String(r.used_document || '').trim() === '' &&
+      String(r.remark || '').trim() === ''
+    );
+  }
+
+  async function addRow() {
+    if (!Array.isArray(records)) records = [];
+    records.push(createEmptyRow(records.length + 1));
+    renumberRecords();
+    const searchEl = document.getElementById('searchInput');
+    if (searchEl && searchEl.value.trim() !== '') {
+      searchEl.value = '';
+    }
+    renderTable();
+    await saveToDatabase(true);
+    setStatus(`已新增第 ${maxSeq + 1} 列並同步至資料庫`);
+  }
+
+  function parseSerialRange(rawStr) {
+    const clean = String(rawStr || '').trim().replace(/[～~—–－至]/g, '-');
+    const parts = clean.split('-').map(s => s.trim()).filter(Boolean);
+    if (parts.length !== 2) return null;
+    const [startStr, endStr] = parts;
+    if (!/^\d+$/.test(startStr) || !/^\d+$/.test(endStr)) return null;
+
+    const startVal = parseInt(startStr, 10);
+    let endVal = parseInt(endStr, 10);
+
+    // 支援簡寫尾碼，例如 115065-69 自動展開為 115065 ~ 115069
+    if (endStr.length < startStr.length) {
+      const prefixLen = startStr.length - endStr.length;
+      const expandedStr = startStr.slice(0, prefixLen) + endStr;
+      endVal = parseInt(expandedStr, 10);
+    }
+
+    if (!Number.isFinite(startVal) || !Number.isFinite(endVal) || endVal < startVal) return null;
+    if (endVal - startVal > 200) return { error: '一次最多新增 200 筆連號' };
+
+    const padWidth = startStr.length;
+    const list = [];
+    for (let n = startVal; n <= endVal; n++) {
+      const s = String(n);
+      list.push(s.length < padWidth ? s.padStart(padWidth, '0') : s);
+    }
+    return { list, first: list[0], last: list[list.length - 1] };
+  }
+
+  async function addSerialRangeRows() {
+    const inp = document.getElementById('serialRangeInput');
+    const raw = inp ? inp.value : '';
+    const parsed = parseSerialRange(raw);
+    if (!parsed) {
+      alert('請輸入正確的連號格式，例如：115065-69 或 115065-115069');
+      if (inp) inp.focus();
+      return;
+    }
+    if (parsed.error) {
+      alert(parsed.error);
+      return;
+    }
+
+    if (!Array.isArray(records)) records = [];
+    if (records.every(isRowCompletelyEmpty)) {
+      records = [];
+    }
+
+    parsed.list.forEach((docNumStr, idx) => {
+      const row = createEmptyRow(records.length + 1);
+      row.id = 'row_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 5);
+      row.doc_number = docNumStr;
+      records.push(row);
+    });
+    renumberRecords();
+
+    const searchEl = document.getElementById('searchInput');
+    if (searchEl && searchEl.value.trim() !== '') {
+      searchEl.value = '';
+    }
+    if (inp) inp.value = '';
+    renderTable();
+    await saveToDatabase(true);
+    setStatus(`已新增連號 ${parsed.first} ～ ${parsed.last}（共 ${parsed.list.length} 列）並同步至資料庫`);
+  }
+
+  let autoSaveTimer = null;
+  function scheduleAutoSave() {
+    if (!supabaseClient) return;
+    if (autoSaveTimer) clearTimeout(autoSaveTimer);
+    autoSaveTimer = setTimeout(() => {
+      saveToDatabase(true);
+    }, 450);
+  }
+
+  function onFieldChange(rowId, field, value) {
+    const row = records.find(r => r.id === rowId);
+    if (!row) return;
+    if (field === 'seq_no') {
+      const num = parseInt(String(value).trim(), 10);
+      row.seq_no = Number.isFinite(num) ? num : value;
+    } else {
+      row[field] = value;
+    }
+    scheduleAutoSave();
+  }
+
+  async function deleteRow(rowId) {
+    const target = records.find(r => r.id === rowId);
+    if (!target) return;
+    const fullDoc = `${fixedPrefix}${target.doc_number || ''}`;
+    if (!confirm(`確定要刪除編號「${target.seq_no}」${target.doc_number ? '（' + fullDoc + '）' : ''}嗎？`)) return;
+
+    if (target.db_id && supabaseClient) {
+      const { error } = await supabaseClient
+        .from('official_document_numbers')
+        .delete()
+        .eq('id', target.db_id);
+      if (error) {
+        alert('從資料庫刪除失敗：' + error.message);
+        return;
+      }
+    }
+
+    const nextRecords = records.filter(r => r.id !== rowId);
+    records = nextRecords.length > 0 ? nextRecords : [createEmptyRow(1)];
+    renumberRecords();
+    renderTable();
+    await saveToDatabase(true);
+    setStatus(`已刪除並自動重新編號（目前共 ${records.length} 列，從 1 開始）`);
+  }
+
+  let isSavingToDb = false;
+  let pendingSaveAfterLock = false;
+
+  async function saveToDatabase(silent = false) {
+    if (!supabaseClient) {
+      if (!silent) alert('尚未連線至 Supabase 資料庫，請確認 config.js 設定。');
+      return;
+    }
+
+    if (isSavingToDb) {
+      pendingSaveAfterLock = true;
+      return;
+    }
+
+    isSavingToDb = true;
+    setStatus('正在同步至雲端資料庫...');
+
+    try {
+      const nonEmptyRows = records.filter(r =>
+        String(r.doc_number || '').trim() !== '' ||
+        String(r.issue_date || '').trim() !== '' ||
+        String(r.used_document || '').trim() !== '' ||
+        String(r.remark || '').trim() !== ''
+      );
+
+      // 先寫入最新資料，再刪除多餘或已清空的舊列，避免中途失敗時把資料清空
+      const validIds = [];
+      for (let idx = 0; idx < nonEmptyRows.length; idx++) {
+        const r = nonEmptyRows[idx];
+        const seqVal = idx + 1;
+        r.seq_no = seqVal;
+        const numPart = String(r.doc_number || '').trim();
+        const storedDocNum = numPart ? `${fixedPrefix}${numPart}` : '';
+        const rowPayload = {
+          roc_year: currentYear,
+          seq_no: seqVal,
+          doc_number: storedDocNum,
+          issue_date: String(r.issue_date || '').trim() || null,
+          used_document: String(r.used_document || '').trim(),
+          remark: String(r.remark || '').trim(),
+          updated_at: new Date().toISOString()
+        };
+
+        if (r.db_id) {
+          const { error: updErr } = await supabaseClient
+            .from('official_document_numbers')
+            .update(rowPayload)
+            .eq('id', r.db_id);
+          if (updErr) throw updErr;
+          validIds.push(r.db_id);
+        } else {
+          const { data: insData, error: insErr } = await supabaseClient
+            .from('official_document_numbers')
+            .insert(rowPayload)
+            .select()
+            .single();
+          if (insErr) throw insErr;
+          if (insData && insData.id) {
+            r.db_id = insData.id;
+            validIds.push(insData.id);
+          }
+        }
+      }
+
+      // 清理該年度中已不在目前非空清單的舊資料列
+      const { data: existingRows, error: selErr } = await supabaseClient
+        .from('official_document_numbers')
+        .select('id')
+        .eq('roc_year', currentYear);
+      if (selErr) throw selErr;
+
+      const idsToDelete = (existingRows || [])
+        .map(x => x.id)
+        .filter(id => !validIds.includes(id));
+
+      if (idsToDelete.length > 0) {
+        const { error: delErr } = await supabaseClient
+          .from('official_document_numbers')
+          .delete()
+          .in('id', idsToDelete);
+        if (delErr) throw delErr;
+      }
+
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+      setStatus(`已即時存入資料庫（${currentYear} 年度 ${nonEmptyRows.length} 筆，${timeStr}）`);
+      if (!silent) alert(`已將 ${currentYear} 年度公文號記錄儲存至資料庫！`);
+    } catch (e) {
+      setStatus('儲存發生錯誤：' + (e.message || e), true);
+      if (!silent) alert('儲存發生錯誤：' + (e.message || e));
+    } finally {
+      isSavingToDb = false;
+      if (pendingSaveAfterLock) {
+        pendingSaveAfterLock = false;
+        saveToDatabase(true);
+      }
+    }
+  }
+
+  function clearSearch() {
+    const inp = document.getElementById('searchInput');
+    if (inp) inp.value = '';
+    renderTable();
+  }
+
+  function renderTable() {
+    const tbody = document.getElementById('docTableBody');
+    if (!tbody) return;
+    const kw = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+
+    const filtered = kw
+      ? records.filter(r => {
+          const fullDoc = `${fixedPrefix}${r.doc_number || ''}`.toLowerCase();
+          return (
+            String(r.seq_no || '').toLowerCase().includes(kw) ||
+            String(r.doc_number || '').toLowerCase().includes(kw) ||
+            fullDoc.includes(kw) ||
+            String(r.issue_date || '').toLowerCase().includes(kw) ||
+            String(r.used_document || '').toLowerCase().includes(kw) ||
+            String(r.remark || '').toLowerCase().includes(kw)
+          );
+        })
+      : records;
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="center-col" style="padding:18px; color:#64748b;">查無符合「${escapeAttr(kw)}」的公文號記錄</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(r => `
+      <tr>
+        <td class="center-col">
+          <input type="text" value="${escapeAttr(r.seq_no)}" oninput="onFieldChange('${r.id}', 'seq_no', this.value)" onblur="saveToDatabase(true)" style="width:100%; text-align:center; font-weight:bold;">
+        </td>
+        <td>
+          <div class="doc-num-cell">
+            <span class="doc-prefix-fixed">${escapeAttr(fixedPrefix)}</span>
+            <input type="text" value="${escapeAttr(r.doc_number)}" placeholder="如：115060" oninput="onFieldChange('${r.id}', 'doc_number', this.value)" onblur="saveToDatabase(true)" style="flex:1; min-width:95px; font-weight:bold;">
+            <button type="button" class="btn btn-blue btn-sm no-print" onclick="copyFullDocNumber(this.closest('tr').querySelector('input[placeholder]').value)">複製</button>
+          </div>
+        </td>
+        <td>
+          <input type="text" value="${escapeAttr(r.issue_date)}" placeholder="例如：115/11/24" onblur="saveToDatabase(true)" onchange="onFieldChange('${r.id}', 'issue_date', this.value)" oninput="onFieldChange('${r.id}', 'issue_date', this.value)" style="width:100%;">
+        </td>
+        <td>
+          <input type="text" value="${escapeAttr(r.used_document)}" placeholder="輸入使用此公文號的文件名稱" oninput="onFieldChange('${r.id}', 'used_document', this.value)" onblur="saveToDatabase(true)" style="width:100%;">
+        </td>
+        <td>
+          <input type="text" value="${escapeAttr(r.remark)}" placeholder="備註說明" oninput="onFieldChange('${r.id}', 'remark', this.value)" onblur="saveToDatabase(true)" style="width:100%;">
+        </td>
+        <td class="center-col no-print">
+          <button type="button" class="btn btn-danger btn-sm" onclick="deleteRow('${r.id}')">刪除</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function flushPendingSave() {
+    if (autoSaveTimer) {
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = null;
+    }
+    if (supabaseClient) {
+      saveToDatabase(true);
+    }
+  }
+
+  window.addEventListener('beforeunload', flushPendingSave);
+  window.addEventListener('pagehide', flushPendingSave);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flushPendingSave();
+  });
+
+  (async function init() {
+    const rocNow = new Date().getFullYear() - 1911;
+    const yearSel = document.getElementById('yearSelect');
+    if (yearSel && [...yearSel.options].some(o => Number(o.value) === rocNow)) {
+      yearSel.value = String(rocNow);
+    }
+    await loadFromDatabase();
+  })();
+</script>
+
+</body>
+</html>

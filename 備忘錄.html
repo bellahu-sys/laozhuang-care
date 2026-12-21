@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="備忘錄.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#3b5f80">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="老庄備忘錄">
+  <title>備忘錄 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- 本頁直接載入新版提醒程式（帶版本號，避免手機沿用舊版快取把靈感存成提醒） -->
+  <script src="reminders.js?v=20261212b" data-lz-remind="1"></script>
+  <style>
+    /* 與首頁同一套霧藍色系：底色最深、欄位次之、項目最亮，用深淺做層次，不用大片白色 */
+    :root {
+      --bg: #dfe5eb; --paper: #e9eef2; --card: #f3f6f8; --line: #cfd8e1; --line-soft: #dce3e9;
+      --ink: #23303d; --ink-soft: #4a5866; --muted: #7c8a98;
+      --navy: #3b5f80; --navy-deep: #2f4d69;
+      --k-memo: #b45309; --k-memo-bg: #fffbeb; --k-memo-tint: #fef3c7; --k-memo-border: #fcd34d;   /* 提醒：暖琥珀橘 */
+      --k-task: #0284c7; --k-task-bg: #f0f9ff; --k-task-tint: #e0f2fe; --k-task-border: #7dd3fc;   /* 工作清單：天青藍 */
+      --k-idea: #0f766e; --k-idea-bg: #f0fdfa; --k-idea-tint: #ccfbf1; --k-idea-border: #5eead4;   /* 靈感：翡翠青綠 */
+      --red: #a14450; --red-bg: #f3e1e3; --green: #3f7a5f;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Microsoft JhengHei", "微軟正黑體", "PingFang TC", sans-serif; }
+    .wrap { max-width: 1240px; margin: 16px auto 60px; padding: 0 16px; }
+    button { font-family: inherit; }
+
+    /* ===== 標題 ===== */
+    .page-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 4px 4px 12px; }
+    .page-head h1 { margin: 0; font-size: 1.35rem; letter-spacing: .12em; color: var(--navy-deep); }
+    .stats { display: flex; gap: 6px; flex-wrap: wrap; }
+    .stat { font-size: .8rem; color: var(--ink-soft); background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; }
+    .stat b { color: var(--ink); margin-left: 3px; }
+
+    /* ===== 輸入區 ===== */
+    .composer { --k: var(--k-task); --k-bg: var(--k-task-bg); --k-tint: var(--k-task-tint); --k-border: var(--k-task-border); background: var(--k-bg); border: 2px solid var(--k-border); border-top: 6px solid var(--k); border-radius: 16px; padding: 11px 14px; margin-bottom: 12px; box-shadow: 0 4px 14px rgba(35,48,61,.07); transition: background .18s, border-color .18s; }
+    --k-done: #475569; --k-done-bg: #f1f5f9; --k-done-tint: #e2e8f0; --k-done-border: #cbd5e1;   /* 完成事項：石板灰 */
+    .composer[data-kind=memo] { --k: var(--k-memo); --k-bg: var(--k-memo-bg); --k-tint: var(--k-memo-tint); --k-border: var(--k-memo-border); }
+    .composer[data-kind=idea] { --k: var(--k-idea); --k-bg: var(--k-idea-bg); --k-tint: var(--k-idea-tint); --k-border: var(--k-idea-border); }
+    .composer[data-kind=done] { --k: var(--k-done); --k-bg: var(--k-done-bg); --k-tint: var(--k-done-tint); --k-border: var(--k-done-border); }
+    .composer.editing { box-shadow: 0 0 0 2px var(--k), 0 6px 18px rgba(35,48,61,.1); }
+    @media (min-width: 861px) { .composer { position: sticky; top: calc(var(--lz-nav-h, 0px) + 8px); z-index: 40; } }
+    .composer-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 9px; padding-bottom: 8px; border-bottom: 1px solid var(--k-border); }
+    .composer-top .stats { margin-left: auto; }
+    .mode-pill { font-size: .82rem; padding: 3px 11px; border-radius: 999px; background: var(--k); color: #fff; font-weight: bold; letter-spacing: .04em; }
+    .seg .n { font-weight: normal; font-size: .78rem; margin-left: 5px; opacity: .82; }
+    /* 一列輸入：內容＋選項＋必辦＋儲存 */
+    .c-row { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+    .c-row .opts { margin-top: 0; }
+    .c-row #mText { flex: 1 1 320px; min-width: 220px; }
+    .c-row .btn-primary { padding: 7px 22px; }
+    .detail-toggle { border: none; background: none; color: var(--ink-soft); font-size: .82rem; font-weight: bold; cursor: pointer; padding: 4px 2px; text-decoration: underline dotted; }
+    .detail-toggle.has { color: var(--k); }
+    #detailWrap { margin-top: 8px; }
+    .msg-row { min-height: 0; margin-top: 4px; }
+    .msg-row:empty { display: none; }
+    .seg { display: inline-flex; background: rgba(15,23,42,.07); border-radius: 999px; padding: 3px; gap: 3px; }
+    .seg button { border: none; background: transparent; border-radius: 999px; padding: 7px 18px; font-size: .92rem; font-weight: bold; color: var(--ink-soft); cursor: pointer; transition: all .15s; }
+    .seg button:hover:not(.on) { background: rgba(255,255,255,.55); color: var(--ink); }
+    .seg button.on { background: var(--k); color: #fff; box-shadow: 0 2px 6px rgba(15,23,42,.18); }
+    .edit-label { font-size: .85rem; font-weight: bold; color: var(--k); }
+    .composer textarea { width: 100%; min-height: 40px; padding: 8px 12px; border: 1.5px solid var(--k-border); border-left: 5px solid var(--k); border-radius: 10px; font-size: 16px; line-height: 1.5; resize: none; overflow: hidden; background: #fff; color: var(--ink); font-family: inherit; }
+    .composer textarea:focus { outline: none; border-color: var(--k); box-shadow: 0 0 0 3px var(--k-tint); }
+    #mDetail { min-height: 40px; font-size: 15px; border-left-width: 1px; }
+    .opts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 10px; font-size: .9rem; color: var(--ink-soft); }
+    .opt-group { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .lbl { font-weight: bold; color: var(--ink); }
+    .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 12px; font-size: .86rem; font-weight: bold; cursor: pointer; color: var(--ink-soft); }
+    .chip.on { background: var(--k); border-color: var(--k); color: #fff; }
+    input[type=date], input[type=time] { padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 16px; background: var(--card); color: var(--ink); font-family: inherit; }
+    .chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: bold; color: var(--ink); }
+    .chk input { width: 17px; height: 17px; accent-color: var(--navy); }
+    .must-toggle { border: 1px dashed #d9a9ae; border-radius: 999px; padding: 4px 12px; color: var(--red); background: transparent; }
+    .must-toggle input { accent-color: var(--red); }
+    .must-toggle:has(input:checked) { background: var(--red); color: #fff; border-style: solid; border-color: var(--red); }
+    .hint { font-size: .78rem; color: var(--muted); line-height: 1.6; }
+    details.more > summary { cursor: pointer; font-size: .84rem; font-weight: bold; color: var(--ink-soft); }
+    .msg { font-size: .84rem; font-weight: bold; color: var(--green); }
+    .msg.err { color: var(--red); }
+    .btn { border: 1px solid transparent; border-radius: 999px; padding: 9px 24px; font-size: .95rem; font-weight: bold; cursor: pointer; }
+    .btn-primary { background: var(--k, var(--navy)); color: #fff; }
+    .btn-primary:disabled { opacity: .6; }
+    .btn-ghost { background: transparent; color: var(--ink-soft); border-color: var(--line); }
+    .btn-sm { padding: 5px 14px; font-size: .84rem; }
+
+    /* ===== 三欄看板 ===== */
+    /* 依上方分頁只顯示該類：工作清單／到期提醒／靈感 */
+    .view { display: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .view.on { display: grid; }
+    .due-panel { grid-column: 1 / -1; }
+    #viewIdea .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 860px) { .view { grid-template-columns: 1fr; } #viewIdea .list { grid-template-columns: 1fr; } }
+    .col-stack { display: flex; flex-direction: column; gap: 14px; }
+    .panel { background: var(--paper); border: 1px solid var(--line); border-top: 4px solid var(--dot, var(--navy)); border-radius: 16px; padding: 14px; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 10px; }
+    .panel-title { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: bold; color: var(--dot, var(--ink)); letter-spacing: .06em; }
+    .panel-title::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, var(--navy)); }
+    .panel-title small { font-size: .78rem; color: var(--muted); font-weight: normal; letter-spacing: 0; }
+    .count { font-size: .78rem; color: var(--ink-soft); background: var(--bg); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+    .col-today { --dot: var(--k-task); background: #e8f3fb; border-color: var(--k-task-border); }
+    .p-task { --dot: var(--k-task); }
+    .p-memo { --dot: var(--k-memo); }
+    .p-idea { --dot: var(--k-idea); }
+    .p-done { --dot: var(--k-done); }
+    .done-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .done-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .f-chip { border: 1px solid var(--line); background: var(--card); color: var(--ink-soft); border-radius: 999px; padding: 4px 12px; font-size: .82rem; font-weight: bold; cursor: pointer; }
+    .f-chip.on { background: var(--k-done); border-color: var(--k-done); color: #fff; }
+    .k-badge { display: inline-block; font-size: .7rem; font-weight: bold; padding: 1px 7px; border-radius: 999px; margin-right: 6px; vertical-align: 1px; }
+    .k-badge.memo { background: var(--k-memo-tint); color: #92400e; }
+    .k-badge.task { background: var(--k-task-tint); color: #0369a1; }
+    .k-badge.idea { background: var(--k-idea-tint); color: #0f766e; }
+
+    .list { display: flex; flex-direction: column; gap: 6px; }
+    .item { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border: 1px solid var(--line-soft); border-radius: 12px; padding: 10px 12px; }
+    .item:hover { border-color: var(--line); }
+    .item input[type=checkbox] { width: 19px; height: 19px; margin-top: 2px; accent-color: var(--navy); flex: none; cursor: pointer; }
+    .num { min-width: 24px; height: 24px; border-radius: 999px; background: var(--navy); color: #fff; font-weight: bold; font-size: .8rem; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+    .item-main { flex: 1; min-width: 0; cursor: pointer; }
+    .item-text { font-size: .96rem; font-weight: bold; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+    .item-sub { font-size: .78rem; color: var(--muted); margin-top: 3px; white-space: pre-wrap; line-height: 1.55; }
+    .item-sub .over { color: var(--red); font-weight: bold; }
+    .item-sub .soon { color: #9a6a2a; font-weight: bold; }
+    .item.done { background: transparent; }
+    .item.done .item-text { color: var(--muted); text-decoration: line-through; font-weight: normal; }
+    .item-btns { display: flex; gap: 4px; align-items: center; flex: none; }
+    .mini { border: 1px solid var(--line); background: var(--paper); color: var(--ink-soft); border-radius: 999px; padding: 4px 10px; font-size: .78rem; font-weight: bold; cursor: pointer; white-space: nowrap; }
+    .mini:hover { border-color: var(--navy); color: var(--navy-deep); }
+    .mini.go { border-color: var(--navy); color: var(--navy); background: transparent; }
+    .ord { width: 26px; height: 26px; border: 1px solid var(--line); background: var(--paper); border-radius: 8px; cursor: pointer; font-size: .7rem; color: var(--ink-soft); }
+    .ord:disabled { opacity: .3; cursor: default; }
+    .del { border: none; background: none; color: #9aa7b4; font-size: .95rem; cursor: pointer; padding: 2px 4px; opacity: .55; }
+    .item:hover .del { opacity: 1; }
+    .del:hover { color: var(--red); }
+    .tag { display: inline-block; font-size: .7rem; font-weight: bold; padding: 1px 7px; border-radius: 999px; margin-right: 5px; vertical-align: 1px; }
+    .tag.rem { background: var(--k-memo-bg); color: #7a5a33; }
+    .tag.old { background: #f0e5d4; color: #7a5a33; }
+    .tag.must { background: var(--red); color: #fff; }
+    .empty { color: var(--muted); font-size: .86rem; padding: 10px 4px; line-height: 1.6; }
+    .sub-title { display: flex; justify-content: space-between; font-size: .8rem; font-weight: bold; color: var(--ink-soft); margin: 14px 4px 6px; letter-spacing: .06em; }
+    .carry { background: #f3eadc; border: 1px solid #e3cfae; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: .86rem; color: #6b4c26; line-height: 1.6; }
+    .carry .row-btns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+    .idea-item { border-left: 3px solid var(--k-idea); }
+
+    /* ===== 下方摺疊區 ===== */
+    .bottom { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+    details.fold { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+    details.fold > summary { cursor: pointer; padding: 12px 16px; font-weight: bold; font-size: .92rem; color: var(--ink-soft); letter-spacing: .04em; }
+    details.fold[open] > summary { border-bottom: 1px solid var(--line-soft); }
+    .fold-body { padding: 12px 16px 14px; }
+    .guide { font-size: .86rem; color: var(--ink-soft); line-height: 1.85; }
+    .guide b { color: var(--ink); }
+    .qn-state { font-size: .86rem; font-weight: bold; margin: 8px 0; }
+    .old-warn { background: var(--red-bg); border: 1px solid #d9a9ae; color: var(--red); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: .9rem; font-weight: bold; line-height: 1.6; }
+    .qn-on { color: var(--green); } .qn-off { color: var(--muted); }
+
+    /* 手機：從通知列開啟時，輸入區放大 */
+    body.quick-mode .composer #mText { min-height: 110px; font-size: 17px; }
+    @media (max-width: 720px) {
+      .wrap { padding: 0 10px; margin-top: 10px; }
+      .seg button { padding: 7px 12px; }
+      .btn-primary { flex: 1; }
+    }
+    @media print { .composer, .del, .ord, .mini, .bottom, .item-btns { display: none !important; } .board { grid-template-columns: 1fr; } }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body data-lz-memo-fab="off">
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="wrap">
+  <div class="old-warn" id="oldWarn" style="display:none;"></div>
+
+  <!-- 輸入區：上方分頁決定記哪一類，也決定下方只顯示哪一類 -->
+  <section class="composer" id="addCard" data-kind="task">
+    <div class="composer-top">
+      <div class="seg" id="kindSeg">
+        <button type="button" data-k="memo" class="on">⏰ 提醒</button>
+        <button type="button" data-k="task">📋 工作清單</button>
+        <button type="button" data-k="idea">💡 靈感</button>
+        <button type="button" data-k="done">✓ 完成事項</button>
+      </div>
+      <span class="mode-pill" id="modePill">⏰ 提醒</span>
+      <span class="edit-label" id="formTitle"></span>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="c-row">
+      <textarea id="mText" rows="1" placeholder=""></textarea>
+      <span class="opts" id="taskFields">
+        <label class="chk"><input type="checkbox" id="mToday"> 今天要做</label>
+        <span class="opt-group"><span class="lbl">截止日</span><input type="date" id="mDeadline" title="選填，快到時會提醒"></span>
+        <button type="button" class="detail-toggle" id="detailToggle" onclick="toggleDetail()">進度備註</button>
+      </span>
+      <span class="opts" id="memoFields" style="display:none;">
+        <span class="opt-group">
+          <button type="button" class="chip" data-d="0">今天</button>
+          <button type="button" class="chip" data-d="1">明天</button>
+          <button type="button" class="chip" data-d="2">後天</button>
+          <button type="button" class="chip" data-d="mon">下週一</button>
+          <input type="date" id="mDate">
+          <input type="time" id="mTime" title="不填＝當天一開系統就跳出">
+        </span>
+      </span>
+      <span class="opts" id="ideaFields" style="display:none;"><span class="hint">只記下來，不會跳提醒</span></span>
+      <label class="chk must-toggle" id="mustWrap" title="當天在導覽列閃爍、每次開頁面都跳出，按「已完成」才消失"><input type="checkbox" id="mMust"> 必辦</label>
+      <button type="button" class="btn btn-ghost btn-sm" id="cancelBtn" style="display:none;" onclick="resetForm()">取消修改</button>
+      <button type="button" class="btn btn-primary" id="saveBtn" onclick="saveForm()">儲存</button>
+    </div>
+    <div id="detailWrap" style="display:none;"><textarea id="mDetail" rows="1" placeholder="進度備註：例如 1. 收據影印 2. 簽名 3. 掃描（做到哪裡記在這）"></textarea></div>
+    <div class="msg-row"><span class="msg" id="msg"></span></div>
+  </section>
+
+  <!-- 工作清單 -->
+  <div class="view on" id="viewTask">
+    <section class="panel col-today">
+      <div class="panel-head"><span class="panel-title">今天安排 <small id="todayLabel"></small></span><span class="count" id="todayCount"></span></div>
+      <div id="todayBox"><div class="empty">讀取中…</div></div>
+    </section>
+    <section class="panel p-task">
+      <div class="panel-head"><span class="panel-title">工作清單 <small>還沒做完的事</small></span><span class="count" id="taskCount"></span></div>
+      <div id="taskBox" class="list"><div class="empty">讀取中…</div></div>
+    </section>
+  </div>
+
+  <!-- 備忘 -->
+  <div class="view" id="viewMemo">
+    <section class="panel p-memo">
+      <div class="panel-head"><span class="panel-title">今天與已過 <small>到了還沒完成的提醒</small></span><span class="count" id="memoDueCount"></span></div>
+      <div id="memoDueBox" class="list"><div class="empty">讀取中…</div></div>
+    </section>
+    <section class="panel p-memo">
+      <div class="panel-head"><span class="panel-title">之後的提醒 <small>指定日期才跳出</small></span><span class="count" id="memoCount"></span></div>
+      <div id="memoBox" class="list"><div class="empty">讀取中…</div></div>
+    </section>
+  </div>
+
+  <!-- 靈感 -->
+  <div class="view" id="viewIdea" style="grid-template-columns: 1fr;">
+    <section class="panel p-idea">
+      <div class="panel-head"><span class="panel-title">靈感 <small>想到就記，有空再整理</small></span><span class="count" id="ideaCount"></span></div>
+      <div id="ideaBox" class="list"><div class="empty">讀取中…</div></div>
+    </section>
+  </div>
+
+  <!-- 完成事項（保留 30 天，統一彙整提醒／工作清單／靈感已完成的項目，支援取消完成與刪除） -->
+  <div class="view" id="viewDone" style="grid-template-columns: 1fr;">
+    <section class="panel p-done">
+      <div class="panel-head">
+        <span class="panel-title">完成事項 <small>自動保留最近 30 天（超過 30 天自動清理）</small></span>
+        <span class="count" id="doneCount"></span>
+      </div>
+      <div class="done-toolbar">
+        <div class="done-filters" id="doneFilterBar">
+          <button type="button" class="f-chip on" data-df="all" onclick="setDoneFilter('all')">全部</button>
+          <button type="button" class="f-chip" data-df="memo" onclick="setDoneFilter('memo')">⏰ 提醒</button>
+          <button type="button" class="f-chip" data-df="task" onclick="setDoneFilter('task')">📋 工作清單</button>
+          <button type="button" class="f-chip" data-df="idea" onclick="setDoneFilter('idea')">💡 靈感</button>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="purgeExpiredDone(true)">立即清理超過 30 天</button>
+      </div>
+      <div id="doneBox" class="list"><div class="empty">讀取中…</div></div>
+    </section>
+  </div>
+
+
+</div>
+
+<script>
+  let memos = [];
+  let editing = null;
+  let kind = 'task';
+  const WD = ['日', '一', '二', '三', '四', '五', '六'];
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const today = () => iso(new Date());
+  function addDays(n) { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); }
+  function nextMonday() { const d = new Date(); const add = ((8 - d.getDay()) % 7) || 7; d.setDate(d.getDate() + add); return iso(d); }
+  function chipDate(v) { return v === 'mon' ? nextMonday() : addDays(parseInt(v, 10)); }
+  function md(ds) { const p = ds.split('-').map(Number); return `${p[1]}/${p[2]}（${WD[new Date(p[0], p[1] - 1, p[2]).getDay()]}）`; }
+  function diff(ds) { const p = ds.split('-').map(Number); const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(p[0], p[1] - 1, p[2]) - t) / 86400000); }
+  function createdDay(m) { const d = m.created ? new Date(m.created) : null; return d && !isNaN(d) ? iso(d) : ''; }
+  function createdTime(m) { const d = m.created ? new Date(m.created) : null; return d && !isNaN(d) ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : ''; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function msg(t, err) { const el = document.getElementById('msg'); el.textContent = t || ''; el.classList.toggle('err', !!err); }
+  function R() { return window.LZ_REMIND; }
+  function whenReady(fn) { if (R()) fn(R()); else window.addEventListener('lz-remind-ready', () => fn(R()), { once: true }); }
+
+  /* ---------- 輸入區 ---------- */
+  const PH = { memo: '新增提醒：例如 印聖誕餐會交通資訊給長輩', task: '新增工作：例如 寄志工個資同意書', idea: '突然想到的點子，先記下來…', done: '' };
+  const VIEW = { task: 'viewTask', memo: 'viewMemo', idea: 'viewIdea', done: 'viewDone' };
+  let doneFilterKind = 'all';
+  function autosize(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+  function toggleDetail(force) {
+    const w = document.getElementById('detailWrap');
+    const show = typeof force === 'boolean' ? force : w.style.display === 'none';
+    w.style.display = show ? '' : 'none';
+    if (show) { autosize(document.getElementById('mDetail')); if (force === undefined) document.getElementById('mDetail').focus(); }
+  }
+  // 定期工作到期／逾期：直接用工作檢核的計算與勾選（嵌入 ?view=due），高度跟著內容
+  function loadDueFrame() {
+    const f = document.getElementById('dueFrame');
+    if (!f || f.dataset.loaded) return;
+    f.dataset.loaded = '1';
+    f.addEventListener('load', () => {
+      const fit = () => { try { f.style.height = Math.max(80, f.contentDocument.documentElement.scrollHeight) + 'px'; } catch (e) {} };
+      fit();
+      try { new ResizeObserver(fit).observe(f.contentDocument.body); } catch (e) { setInterval(fit, 1000); }
+    });
+    f.src = '工作檢核.html?view=due';
+  }
+  function setKind(k) {
+    kind = (k === 'memo' || k === 'idea' || k === 'done') ? k : 'task';
+    try { sessionStorage.setItem('lz_memo_view', kind); } catch (e) {}
+    Object.keys(VIEW).forEach(x => document.getElementById(VIEW[x]).classList.toggle('on', x === kind));
+    if (kind !== 'task') toggleDetail(false);
+    if (kind === 'memo') loadDueFrame();
+
+    const isDoneTab = (kind === 'done');
+    document.getElementById('addCard').querySelector('.c-row').style.display = isDoneTab ? 'none' : '';
+    document.getElementById('detailWrap').style.display = 'none';
+    document.querySelectorAll('#kindSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
+    document.getElementById('addCard').dataset.kind = kind;
+    document.getElementById('taskFields').style.display = kind === 'task' ? '' : 'none';
+    document.getElementById('memoFields').style.display = kind === 'memo' ? '' : 'none';
+    document.getElementById('ideaFields').style.display = kind === 'idea' ? '' : 'none';
+    document.getElementById('mustWrap').style.display = (kind === 'idea' || isDoneTab) ? 'none' : '';
+    const pill = document.getElementById('modePill');
+    if (pill) pill.textContent = { memo: '⏰ 提醒', task: '📋 工作清單', idea: '💡 靈感', done: '✓ 完成事項' }[kind];
+    if (PH[kind]) document.getElementById('mText').placeholder = PH[kind];
+    if (isDoneTab) renderDone();
+  }
+  document.querySelectorAll('#kindSeg button').forEach(b => b.addEventListener('click', () => { setKind(b.dataset.k); msg(''); document.getElementById('mText').focus(); }));
+  function markChips() {
+    const v = document.getElementById('mDate').value;
+    document.querySelectorAll('.chip').forEach(b => b.classList.toggle('on', chipDate(b.dataset.d) === v));
+  }
+  document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => { document.getElementById('mDate').value = chipDate(b.dataset.d); markChips(); }));
+  document.getElementById('mDate').addEventListener('change', markChips);
+  // Enter＝儲存；Shift＋Enter 換行
+  document.getElementById('mText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveForm(); } });
+  document.getElementById('mText').addEventListener('input', e => autosize(e.target));
+  document.getElementById('mDetail').addEventListener('input', e => { autosize(e.target); document.getElementById('detailToggle').classList.toggle('has', !!e.target.value.trim()); });
+
+  function resetForm() {
+    editing = null;
+    ['mText', 'mDetail', 'mDeadline', 'mTime'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('mToday').checked = false;
+    document.getElementById('mMust').checked = false;
+    toggleDetail(false);
+    document.getElementById('detailToggle').classList.remove('has');
+    autosize(document.getElementById('mText'));
+    document.getElementById('mDate').value = addDays(1);
+    document.getElementById('formTitle').textContent = '';
+    document.getElementById('saveBtn').textContent = '儲存';
+    document.getElementById('cancelBtn').style.display = 'none';
+    document.getElementById('addCard').classList.remove('editing');
+    markChips();
+  }
+
+  const NEED_VER = '20261208b';
+  function isOldRemind() { return !R() || !R().version || String(R().version) < NEED_VER; }   // 比這版新的都可以
+  function showOldWarn() {
+    const w = document.getElementById('oldWarn');
+    w.style.display = isOldRemind() ? '' : 'none';
+    w.innerHTML = '目前載入的是舊版提醒程式（reminders.js），靈感會被存成提醒，所以先暫停儲存。<br>電腦請按 Ctrl＋F5 重新整理；手機請關掉這個分頁或 App 再重開。若還是出現，表示 GitHub 上的 reminders.js 還沒換成新版。';
+  }
+  async function saveForm() {
+    if (isOldRemind()) { showOldWarn(); msg('請先更新提醒程式（見上方紅框）', true); return; }
+    const text = document.getElementById('mText').value.trim();
+    if (!text) { msg('請先輸入內容', true); document.getElementById('mText').focus(); return; }
+    if (!R()) { msg('系統還在載入，請稍候再按', true); return; }
+    const t = today();
+    const must = kind !== 'idea' && document.getElementById('mMust').checked;
+    let fields;
+    if (kind === 'task') {
+      const wantToday = document.getElementById('mToday').checked;
+      fields = { kind: 'task', date: '', time: '', deadline: document.getElementById('mDeadline').value, detail: document.getElementById('mDetail').value.trim() };
+      if (wantToday) { if (!editing || editing.plan !== t) { fields.plan = t; fields.order = nextOrder(); } }
+      else fields.plan = (editing && editing.plan && editing.plan !== t) ? editing.plan : '';
+    } else if (kind === 'idea') {
+      fields = { kind: 'idea', date: '', time: '', plan: '', deadline: '' };
+    } else {
+      fields = { kind: 'memo', date: document.getElementById('mDate').value || t, time: document.getElementById('mTime').value, plan: '', deadline: '' };
+    }
+    fields.must = must;
+    const wasEditing = !!editing;
+    document.getElementById('saveBtn').disabled = true;
+    msg('儲存中…');
+    const r = editing ? await R().saveMemo(Object.assign(editing, { text }, fields)) : await R().addMemo(Object.assign({ text }, fields));
+    document.getElementById('saveBtn').disabled = false;
+    if (!r.ok) { msg('儲存失敗：' + r.error, true); return; }
+    msg(wasEditing ? '已更新' : kind === 'task' ? (fields.plan === t ? '已加入工作清單並排進今天' : '已加入工作清單')
+      : kind === 'idea' ? '靈感已記下' : `已存好，${md(fields.date)}${fields.time ? ' ' + fields.time : ''} 會跳出提醒`);
+    const keepKind = kind;
+    resetForm();
+    setKind(keepKind);
+    await load();
+    document.getElementById('mText').focus();
+  }
+
+  function editMemo(id) {
+    const m = memos.find(x => x.id === id);
+    if (!m) return;
+    editing = Object.assign({}, m);
+    setKind(m.kind);
+    document.getElementById('mText').value = m.text;
+    document.getElementById('mDetail').value = m.detail || '';
+    toggleDetail(!!m.detail);
+    document.getElementById('detailToggle').classList.toggle('has', !!m.detail);
+    autosize(document.getElementById('mText'));
+    document.getElementById('mDeadline').value = m.deadline || '';
+    document.getElementById('mToday').checked = m.plan === today();
+    document.getElementById('mMust').checked = !!m.must;
+    document.getElementById('mDate').value = m.date || addDays(1);
+    document.getElementById('mTime').value = m.time || '';
+    document.getElementById('formTitle').textContent = '修改中';
+    document.getElementById('saveBtn').textContent = '儲存修改';
+    document.getElementById('cancelBtn').style.display = '';
+    document.getElementById('addCard').classList.add('editing');
+    markChips();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.getElementById('mText').focus();
+  }
+
+  /* ---------- 資料 ---------- */
+  function isExpiredDone(m) {
+    if (!m || !m.done) return false;
+    const cutoff = addDays(-30);
+    const refDay = m.doneAt || createdDay(m) || '';
+    return !!(refDay && refDay < cutoff);
+  }
+  async function purgeExpiredDone(manual) {
+    if (!R() || !R().removeMemo) return;
+    const expired = memos.filter(isExpiredDone);
+    if (!expired.length) {
+      if (manual) msg('目前沒有超過 30 天的已完成項目');
+      return;
+    }
+    if (manual && !confirm(`確定要刪除 ${expired.length} 筆超過 30 天的已完成項目嗎？`)) return;
+    for (const m of expired) {
+      try { await R().removeMemo(m.id); } catch (e) {}
+    }
+    memos = await R().listMemos({ includeDone: true });
+    memos = memos.filter(m => !isExpiredDone(m));
+    render();
+    if (manual) msg(`已清理 ${expired.length} 筆超過 30 天的已完成項目`);
+  }
+  async function load() {
+    const raw = await R().listMemos({ includeDone: true });
+    memos = raw.filter(m => !isExpiredDone(m));
+    render();
+    const expired = raw.filter(isExpiredDone);
+    if (expired.length) {
+      for (const m of expired) {
+        try { await R().removeMemo(m.id); } catch (e) {}
+      }
+    }
+  }
+  async function save(m, patch) {
+    Object.assign(m, patch);
+    const r = await R().saveMemo(m);
+    if (!r.ok) { msg('儲存失敗：' + r.error, true); return false; }
+    return true;
+  }
+  const todayTasks = () => memos.filter(m => !m.done && m.kind === 'task' && m.plan === today()).sort((a, b) => a.order - b.order);
+  function nextOrder() { const l = todayTasks(); return l.length ? Math.max(...l.map(m => m.order)) + 1 : 1; }
+
+  async function planToday(id) {
+    const m = memos.find(x => x.id === id);
+    if (!m) return;
+    if (await save(m, { plan: today(), order: nextOrder() })) { await load(); R().refresh(); }
+  }
+  async function unplan(id) {
+    const m = memos.find(x => x.id === id);
+    if (!m) return;
+    if (await save(m, { plan: '' })) { await load(); R().refresh(); }
+  }
+  async function ideaToTask(id) {
+    const m = memos.find(x => x.id === id);
+    if (!m) return;
+    if (await save(m, { kind: 'task', date: '', time: '', plan: '', deadline: '' })) { msg('已轉成工作，放進工作清單'); await load(); R().refresh(); }
+  }
+  async function move(id, dir) {
+    const list = todayTasks();
+    const i = list.findIndex(m => m.id === id), j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    list.forEach((m, k) => m.order = k + 1);
+    render();
+    await Promise.all([list[i], list[j]].map(m => R().saveMemo(m)));
+    R().refresh();
+  }
+  async function carryAll(toToday) {
+    const t = today();
+    const list = memos.filter(m => !m.done && m.kind === 'task' && m.plan && m.plan < t);
+    let ord = nextOrder();
+    for (const m of list) await R().saveMemo(Object.assign(m, toToday ? { plan: t, order: ord++ } : { plan: '' }));
+    await load(); R().refresh();
+  }
+  async function toggleDone(id, done) {
+    const m = memos.find(x => x.id === id);
+    if (!m) return;
+    const r = await R().setMemoDone(m, done);
+    if (!r.ok) msg('儲存失敗：' + r.error, true);
+    await load(); R().refresh();
+  }
+  async function delMemo(id) {
+    const m = memos.find(x => x.id === id);
+    if (!m || !confirm(`確定刪除「${m.text}」？`)) return;
+    const r = await R().removeMemo(id);
+    if (!r.ok) { msg('刪除失敗：' + r.error, true); return; }
+    if (editing && editing.id === id) resetForm();
+    await load();
+  }
+
+  /* ---------- 畫面 ---------- */
+  function subLine(m) {
+    const bits = [];
+    if (m.kind === 'memo' && m.date) {
+      const d = diff(m.date);
+      bits.push(md(m.date) + (m.time ? ' ' + m.time : '') + (m.done ? '' : d < 0 ? ` <span class="over">已過 ${-d} 天</span>` : d === 0 ? ' <span class="over">今天</span>' : d === 1 ? '（明天）' : `（${d} 天後）`));
+    }
+    if (m.kind === 'task' && m.deadline) {
+      const d = diff(m.deadline);
+      const cls = m.done ? '' : d < 0 ? 'over' : d <= 2 ? 'soon' : '';
+      bits.push(`<span class="${cls}">截止 ${md(m.deadline)}${m.done ? '' : d < 0 ? `（已過 ${-d} 天）` : d === 0 ? '（今天）' : `（${d} 天後）`}</span>`);
+    }
+    if (m.kind === 'idea' && !m.done) { const cd = createdDay(m); if (cd) bits.push(md(cd) + ' ' + createdTime(m) + ' 記下'); }
+    if (m.done && m.doneAt) bits.push('完成於 ' + md(m.doneAt));
+    let html = bits.join('　');
+    if (m.detail) html += (html ? '\n' : '') + esc(m.detail);
+    return html ? `<div class="item-sub">${html}</div>` : '';
+  }
+  function row(m, opt) {
+    opt = opt || {};
+    const id = esc(m.id);
+    let btns = '';
+    if (!m.done) {
+      if (opt.today) {
+        btns = `<button type="button" class="ord" onclick="move('${id}',-1)" ${opt.first ? 'disabled' : ''} title="往前">▲</button>
+                <button type="button" class="ord" onclick="move('${id}',1)" ${opt.last ? 'disabled' : ''} title="往後">▼</button>
+                <button type="button" class="mini" onclick="unplan('${id}')" title="今天不做，放回工作清單">移出</button>`;
+      } else if (opt.list) {
+        btns = `<button type="button" class="mini go" onclick="planToday('${id}')">＋ 今天</button>`;
+      } else if (opt.idea) {
+        btns = `<button type="button" class="mini go" onclick="ideaToTask('${id}')" title="放進工作清單">轉成工作</button>`;
+      }
+    }
+    btns += `<button type="button" class="del" onclick="delMemo('${id}')" title="刪除">✕</button>`;
+    return `<div class="item ${m.done ? 'done' : ''} ${opt.idea ? 'idea-item' : ''}">
+      <input type="checkbox" ${m.done ? 'checked' : ''} onchange="toggleDone('${id}', this.checked)" title="${opt.idea ? '整理好了（收起來）' : '完成'}">
+      ${opt.num ? `<span class="num">${opt.num}</span>` : ''}
+      <div class="item-main" onclick="editMemo('${id}')" title="點一下修改">
+        <div class="item-text">${m.must ? '<span class="tag must">必辦</span>' : ''}${opt.tag || ''}${esc(m.text)}</div>${subLine(m)}
+      </div>
+      <div class="item-btns">${btns}</div>
+    </div>`;
+  }
+
+  function render() {
+    const t = today();
+    document.getElementById('todayLabel').textContent = md(t);
+    const pend = memos.filter(m => !m.done);
+    const tasks = pend.filter(m => m.kind === 'task');
+    const plannedToday = todayTasks();
+    const carry = tasks.filter(m => m.plan && m.plan < t);
+    const backlog = tasks.filter(m => m.plan !== t).sort((a, b) =>
+      String(a.deadline || '9999').localeCompare(String(b.deadline || '9999')) || String(a.created).localeCompare(String(b.created)));
+    const memoList = pend.filter(m => m.kind === 'memo');
+    const memoDue = memoList.filter(m => m.date && m.date <= t);
+    const memoLater = memoList.filter(m => !m.date || m.date > t);
+    const ideas = pend.filter(m => m.kind === 'idea').sort((a, b) => String(b.created).localeCompare(String(a.created)));
+    const doneToday = memos.filter(m => m.done && m.doneAt === t && m.kind === 'task');
+
+    // 今天安排
+    let h = '';
+    if (carry.length) {
+      h += `<div class="carry">之前排了但還沒做完 ${carry.length} 項：${carry.map(m => esc(m.text)).join('、')}
+        <div class="row-btns"><button type="button" class="mini go" onclick="carryAll(true)">全部排到今天</button>
+        <button type="button" class="mini" onclick="carryAll(false)">放回工作清單</button></div></div>`;
+    }
+    h += '<div class="list">' + (plannedToday.length
+      ? plannedToday.map((m, i) => row(m, { today: true, num: i + 1, first: i === 0, last: i === plannedToday.length - 1 })).join('')
+      : `<div class="empty">今天還沒安排。${backlog.length ? '從「工作清單」按「＋ 今天」挑出今天要做的事。' : '先在上面新增工作。'}</div>`) + '</div>';
+    if (doneToday.length) h += `<div class="sub-title"><span>今天已完成</span><span>${doneToday.length}</span></div><div class="list">` + doneToday.map(m => row(m)).join('') + '</div>';
+    document.getElementById('todayBox').innerHTML = h;
+    document.getElementById('todayCount').textContent = plannedToday.length ? `還有 ${plannedToday.length} 項` : '—';
+
+    // 工作清單
+    document.getElementById('taskBox').innerHTML = backlog.length
+      ? backlog.map(m => row(m, { list: true, tag: m.plan && m.plan < t ? '<span class="tag old">沒做完</span>' : '' })).join('')
+      : `<div class="empty">${tasks.length ? '全部都排進今天了' : '工作清單是空的'}</div>`;
+    document.getElementById('taskCount').textContent = `${tasks.length} 項`;
+
+    // 到期提醒：今天與已過／之後
+    memoDue.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time).localeCompare(String(b.time)));
+    memoLater.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time).localeCompare(String(b.time)));
+    document.getElementById('memoDueBox').innerHTML = memoDue.length ? memoDue.map(m => row(m)).join('') : '<div class="empty">沒有今天或已過的提醒</div>';
+    document.getElementById('memoDueCount').textContent = `${memoDue.length} 項`;
+    document.getElementById('memoBox').innerHTML = memoLater.length ? memoLater.map(m => row(m)).join('') : '<div class="empty">沒有之後的提醒</div>';
+    document.getElementById('memoCount').textContent = `${memoLater.length} 項`;
+
+    // 靈感
+    document.getElementById('ideaBox').innerHTML = ideas.length ? ideas.map(m => row(m, { idea: true })).join('') : '<div class="empty">想到什麼先記下來。手機可以開「通知列快速記錄」，隨時按一下就能寫。</div>';
+    document.getElementById('ideaCount').textContent = `${ideas.length} 則`;
+
+
+
+    const doneAll = memos.filter(m => m.done && !isExpiredDone(m));
+    renderDone(doneAll);
+
+    // 分頁上的數字
+    const cnt = { task: tasks.length, memo: memoList.length, idea: ideas.length, done: doneAll.length };
+    document.querySelectorAll('#kindSeg button').forEach(b => {
+      const name = { memo: '⏰ 提醒', task: '📋 工作清單', idea: '💡 靈感', done: '✓ 完成事項' }[b.dataset.k];
+      b.innerHTML = esc(name) + `<span class="n">${cnt[b.dataset.k]}</span>`;
+    });
+    document.getElementById('stats').innerHTML = `<span class="stat">今天要做<b>${plannedToday.length}</b></span>` +
+      (memoDue.length ? `<span class="stat">提醒到了<b>${memoDue.length}</b></span>` : '');
+  }
+
+  function setDoneFilter(fk) {
+    doneFilterKind = fk || 'all';
+    document.querySelectorAll('#doneFilterBar .f-chip').forEach(btn => {
+      btn.classList.toggle('on', btn.dataset.df === doneFilterKind);
+    });
+    renderDone();
+  }
+
+  function renderDone(precomputed) {
+    const box = document.getElementById('doneBox');
+    const cntEl = document.getElementById('doneCount');
+    if (!box) return;
+    const allDone = precomputed || memos.filter(m => m.done && !isExpiredDone(m));
+    const filtered = allDone
+      .filter(m => doneFilterKind === 'all' || m.kind === doneFilterKind)
+      .sort((a, b) => String(b.doneAt || b.created || '').localeCompare(String(a.doneAt || a.created || '')));
+    if (cntEl) cntEl.textContent = `${filtered.length} 項（共 ${allDone.length} 項）`;
+    const badgeMap = {
+      memo: '<span class="k-badge memo">⏰ 提醒</span>',
+      task: '<span class="k-badge task">📋 工作清單</span>',
+      idea: '<span class="k-badge idea">💡 靈感</span>'
+    };
+    box.innerHTML = filtered.length
+      ? filtered.map(m => row(m, { tag: badgeMap[m.kind] || '' })).join('')
+      : '<div class="empty">最近 30 天沒有已完成的項目</div>';
+  }
+
+
+  /* ---------- 從通知列開啟：?quick=idea / ?quick=task ---------- */
+  function applyQuick() {
+    const q = new URLSearchParams(location.search).get('quick');
+    if (!q) return;
+    document.body.classList.add('quick-mode');
+    setKind(q === 'task' ? 'task' : q === 'memo' ? 'memo' : 'idea');
+    setTimeout(() => { window.scrollTo({ top: 0 }); document.getElementById('mText').focus(); }, 150);
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  }
+
+  let startKind = 'memo';
+  try { startKind = sessionStorage.getItem('lz_memo_view') || 'memo'; } catch (e) {}
+  setKind(startKind);
+  resetForm();
+  applyQuick();
+  whenReady(() => { showOldWarn(); load(); });
+  window.addEventListener('lz-memo-changed', () => { if (R()) load(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && R()) load(); });
+</script>
+</body>
+</html>

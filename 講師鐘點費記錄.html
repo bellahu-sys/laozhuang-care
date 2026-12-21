@@ -1,0 +1,2067 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="講師鐘點費記錄.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>講師鐘點費記錄 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="private-data.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #2c5e4f;
+      --primary-dark: #1e4237;
+      --bg: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #1e293b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    .container { max-width: 1420px; margin: 18px auto 50px auto; padding: 0 16px; }
+    .card {
+      background: #fff; border-radius: 10px; padding: 16px 20px;
+      border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      margin-bottom: 16px;
+    }
+    .top-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
+    }
+    .page-h1 { margin: 0; font-size: 1.3rem; color: var(--primary); }
+
+    .mode-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .mode-tab {
+      padding: 8px 15px; border-radius: 7px; border: 1.5px solid var(--border);
+      background: #f8fafc; color: #334155; font-weight: bold; cursor: pointer; font-size: 0.95rem;
+    }
+    .mode-tab.active {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+    }
+
+    .controls-row {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 12px; border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    select, input[type="text"], input[type="number"] {
+      padding: 6px 9px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem;
+    }
+    .btn {
+      padding: 7px 12px; border: none; border-radius: 6px; font-weight: bold;
+      cursor: pointer; font-size: 0.88rem; transition: background 0.15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-blue { background: #2563eb; color: #fff; }
+    .btn-blue:hover { background: #1d4ed8; }
+    .btn-teal { background: #0f766e; color: #fff; }
+    .btn-teal:hover { background: #115e59; }
+    .btn-outline { background: #fff; color: #1e293b; border: 1px solid #cbd5e1; }
+    .btn-outline:hover { background: #e2e8f0; }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
+
+    .sheet-title-banner {
+      text-align: center; font-size: 1.2rem; font-weight: bold;
+      color: #0f172a; padding: 6px 0 10px 0;
+    }
+    .excel-table {
+      width: 100%; border-collapse: collapse; font-size: 0.92rem; background: #fff;
+    }
+    .excel-table th {
+      background: #cbd5e1; color: #0f172a; font-weight: bold;
+      border: 1px solid #64748b; padding: 7px 8px; text-align: center;
+    }
+    .excel-table td {
+      border: 1px solid #94a3b8; padding: 6px 8px; vertical-align: middle;
+    }
+    .excel-table td.num-col { text-align: right; font-variant-numeric: tabular-nums; }
+    .excel-table td.center-col { text-align: center; }
+    .excel-table tr.total-row td {
+      background: #cbd5e1; font-weight: bold; font-size: 0.96rem; color: #0f172a;
+    }
+    .excel-table input, .excel-table select {
+      width: 100%; padding: 5px 7px; font-size: 0.88rem; border: 1px solid #cbd5e1; border-radius: 4px;
+    }
+    .excel-table input.num-input { text-align: right; }
+
+    .excel-table textarea {
+      width: 100%; padding: 5px 7px; font-size: 0.88rem; border: 1px solid #cbd5e1; border-radius: 4px;
+      font-family: "Microsoft JhengHei", sans-serif;
+      white-space: pre-wrap; word-wrap: break-word; overflow-wrap: break-word;
+      line-height: 1.45; min-height: 34px; resize: vertical; overflow: hidden;
+      display: block;
+    }
+
+    .table-section-header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px; padding: 10px 14px; border-radius: 8px 8px 0 0;
+      font-weight: bold; font-size: 1.08rem;
+    }
+    .header-salary {
+      background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; border-bottom: none;
+    }
+    .header-reimburse {
+      background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; border-bottom: none;
+    }
+    .btn-red { background: #be123c; color: #fff; }
+    .btn-red:hover { background: #9f1239; }
+    .excel-table input:disabled, .excel-table select:disabled {
+      background: #f1f5f9; color: #94a3b8;
+    }
+
+    @media print {
+      .excel-table textarea {
+        border: none; padding: 0; resize: none; height: auto !important; overflow: visible !important;
+      }
+    }
+
+    .picker-dropdown-wrap { position: relative; display: inline-block; }
+    .picker-panel {
+      display: none; position: absolute; top: 100%; left: 0; min-width: 280px; max-height: 320px; overflow-y: auto;
+      background: #fff; border: 1px solid #94a3b8; border-radius: 8px;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.16); padding: 10px; z-index: 400; margin-top: 4px;
+    }
+    .picker-panel.open { display: block; }
+    .picker-item {
+      display: flex; align-items: center; gap: 6px; padding: 5px 6px;
+      border-radius: 5px; cursor: pointer; font-size: 0.88rem; font-weight: bold;
+    }
+    .picker-item:hover { background: #f1f5f9; }
+
+    .sub-box {
+      background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;
+      padding: 10px 12px; margin-bottom: 12px;
+    }
+    .chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .course-tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: #e0f2fe; color: #075985; border: 1px solid #7dd3fc;
+      border-radius: 14px; padding: 3px 9px; font-size: 0.82rem; font-weight: bold;
+    }
+    .course-tag button {
+      border: none; background: none; color: #075985; font-weight: bold; cursor: pointer; padding: 0;
+    }
+
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; }
+      .container { max-width: 100%; margin: 0; padding: 0; }
+      .card { border: none; box-shadow: none; padding: 0; }
+    }
+
+    .period-filter-box {
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      background: #ffffff; border: 1px solid #cbd5e1; border-radius: 7px; padding: 5px 9px;
+    }
+    .month-multi-wrap {
+      display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center;
+      padding: 4px 6px; background: #f1f5f9; border-radius: 6px; border: 1px solid #cbd5e1;
+    }
+    .month-chk-pill {
+      display: inline-flex; align-items: center; gap: 3px; font-size: 0.8rem; font-weight: bold;
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 2px 6px; cursor: pointer;
+    }
+    .month-chk-pill input { margin: 0; cursor: pointer; }
+    .mode-pill-cal { background:#dcfce7; color:#166534; padding:4px 10px; border-radius:14px; font-size:0.86rem; font-weight:bold; }
+    .mode-pill-man { background:#fef3c7; color:#92400e; padding:4px 10px; border-radius:14px; font-size:0.86rem; font-weight:bold; }
+    .sync-hint-banner {
+      font-size: 0.82rem; color: #334155; background: #f1f5f9; border-left: 4px solid var(--primary);
+      padding: 7px 12px; border-radius: 4px; margin-bottom: 10px;
+    }
+    table.word-table tbody tr.total-row td, table.word-table tbody tr.total-row:hover td { background: #cbd5e1; }
+    .plan-text { padding: 0 6px; font-weight: bold; }
+    .ov { font-size: 0.76rem; color: #64748b; text-align: right; padding: 0 4px; }
+    .ov button, .link-del, .link-back { background: none; border: 0; padding: 0; font: inherit; color: #1d4ed8; cursor: pointer; }
+    .link-del { color: #b91c1c; font-size: 0.88rem; }
+    .ov button:hover, .link-del:hover, .link-back:hover { text-decoration: underline; }
+    .deleted-note { font-size: 0.84rem; color: #64748b; margin-top: 5px; }
+  </style>
+  <script src="word-table.js"></script>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+<div class="container">
+  <div class="card">
+    <div class="top-bar">
+      <h1 class="page-h1">講師鐘點費記錄</h1>
+      <div class="no-print" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span id="statusText" style="font-size:0.86rem; font-weight:bold; color:#166534;"></span>
+        <button type="button" class="btn btn-outline" onclick="window.print()">列印</button>
+      </div>
+    </div>
+
+    <div class="mode-tabs no-print">
+      <button type="button" class="mode-tab" id="tabSettings" onclick="switchTab('settings')">講師鐘點費設定</button>
+      <button type="button" class="mode-tab active" id="tabFeeCal" onclick="switchTab('fee_cal')">鐘點費計算_依行事曆</button>
+      <button type="button" class="mode-tab" id="tabFeeMan" onclick="switchTab('fee_man')">手動輸入</button>
+    </div>
+
+    <!-- 講師鐘點費設定 -->
+    <div id="panelSettings" style="display:none;">
+      <div class="controls-row no-print">
+        <label style="font-weight:bold;">新增計畫欄位：</label>
+        <input type="text" id="cfgNewPlanNameInput" placeholder="如：延緩3期" style="width:150px;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="cfgAddPlanColumn()">＋ 新增計畫</button>
+      </div>
+
+      <!-- 表格一：鐘點費-薪資 -->
+      <div style="margin-bottom:28px;">
+        <div class="table-section-header header-salary">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span>鐘點費-薪資</span>
+            <div class="picker-dropdown-wrap no-print">
+              <button type="button" class="btn btn-outline btn-sm" id="salTeacherPickerBtn" onclick="togglePickerPanel('salTeacherPickerPanel')">勾選顯示講師 ▾</button>
+              <div class="picker-panel" id="salTeacherPickerPanel"></div>
+            </div>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="excel-table word-table" id="salaryRateTable"></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 鐘點費計算_依行事曆 & 手動輸入 -->
+    <div id="panelFee">
+      <div class="controls-row no-print">
+        <label style="font-weight:bold;">年度：</label>
+        <select id="feeYearSelect" onchange="onFeeContextChange()">
+          <option value="115">115 年</option>
+          <option value="116">116 年</option>
+          <option value="117">117 年</option>
+        </select>
+
+        <label style="font-weight:bold;">講師姓名：</label>
+        <select id="feeInstructorSelect" onchange="onFeeContextChange(true)"></select>
+
+        <div class="picker-dropdown-wrap">
+          <button type="button" class="btn btn-outline btn-sm" onclick="togglePickerPanel('feeInstPickerPanel')">勾選本年度講師 ▾</button>
+          <div class="picker-panel" id="feeInstPickerPanel"></div>
+        </div>
+
+        <label style="font-weight:bold;">計畫名稱：</label>
+        <select id="feeCourseSelect"></select>
+        <button type="button" class="btn btn-danger btn-sm" onclick="deleteSelectedFeeCourseOption()">刪除課程</button>
+        <input type="text" id="newFeeCourseInput" placeholder="新增計畫名稱" style="width:140px;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="addFeeCourseOption()">新增課程</button>
+      </div>
+
+      <div class="sub-box no-print">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+          <div style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-blue btn-sm" onclick="switchTab('settings')">講師鐘點費設定</button>
+          </div>
+
+          <!-- 依行事曆代入天數：計算期間 / 算到哪一天 選項 -->
+          <div id="calendarPeriodControls" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+            <div class="period-filter-box">
+              <label style="font-weight:bold; font-size:0.86rem; color:#0f172a;">計算期間／算到哪一天：</label>
+              <select id="calPeriodPreset" onchange="onCalPeriodPresetChange()" style="padding:4px 8px; font-size:0.85rem; font-weight:bold;">
+                <option value="all_year">全年（1/1～12/31）</option>
+                <option value="up_to_today">目前為止（從1月到當天）</option>
+                <option value="custom_end">自訂算到哪一天</option>
+                <option value="single_month">指定單一月份</option>
+                <option value="multi_months">自選計算哪幾個月份</option>
+              </select>
+
+              <span id="calSingleMonthWrap" style="display:none;">
+                <select id="calSingleMonthSelect" onchange="applyCalendarPeriodFilter()" style="padding:4px 6px; font-size:0.84rem;">
+                  <option value="1">1月</option><option value="2">2月</option><option value="3">3月</option>
+                  <option value="4">4月</option><option value="5">5月</option><option value="6">6月</option>
+                  <option value="7">7月</option><option value="8">8月</option><option value="9">9月</option>
+                  <option value="10">10月</option><option value="11">11月</option><option value="12">12月</option>
+                </select>
+              </span>
+
+              <span id="calCustomEndWrap" style="display:none; align-items:center; gap:4px; font-size:0.83rem;">
+                <span>從 1/1 算到：</span>
+                <input type="date" id="calCustomEndDate" onchange="applyCalendarPeriodFilter()" style="padding:3px 6px; font-size:0.83rem;">
+              </span>
+
+              <span id="calMultiMonthWrap" class="month-multi-wrap" style="display:none;"></span>
+
+            </div>
+          </div>
+
+          <!-- 手動輸入模式工具列 -->
+          <div id="manualModeControls" style="display:none; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="btn btn-blue btn-sm" onclick="addFeeRowFromToolbar()">＋ 加入一列</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="clearManualModeRows()">全部清空</button>
+          </div>
+        </div>
+
+        <div id="calPeriodSummaryBar" style="margin-top:8px; font-size:0.83rem; color:#0f766e; font-weight:bold;"></div>
+      </div>
+
+      <div class="sync-hint-banner no-print" id="cloudSyncNotice">
+        天數依行事曆自動計算，修改後會即時存到雲端，不用按儲存。自己改過的數字會標示「手動」，之後不會被行事曆蓋掉；想恢復就點「改回」。
+      </div>
+
+      <div id="feeTablesContainer"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  let supabaseClient = null;
+  if (typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined' && window.supabase) {
+    try {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    } catch (e) {}
+  }
+
+  let activeTab = 'fee';
+  let currentYear = 115;
+  let masterInstructors = [];
+  let checkedInstructors = [];
+  let currentFeeInstructor = '';
+
+  let calendarFeeMap = {};
+  let manualFeeMap = {};
+  let singleCalendarRows = [];
+  let singleManualRows = [];
+
+  let showAllCheckedInstructorsInFee = true;
+  let feeInputMode = 'calendar';
+
+  let calPeriodPreset = 'all_year';
+  let calSingleMonth = new Date().getMonth() + 1;
+  let calCustomEndDate = '';
+  let calSelectedMonths = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  let cachedYearSchedules = [];
+
+  const DEFAULT_FEE_PLAN_OPTIONS = ['關懷課程', '多元課程', '延緩1期', '延緩2期', '伯公課程', '樂齡-活躍老化'];
+  let feeCourseOptions = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('lz_fee_plan_options') || 'null');
+      if (Array.isArray(saved) && saved.length > 0) return saved;
+    } catch (e) {}
+    return [...DEFAULT_FEE_PLAN_OPTIONS];
+  })();
+
+  let instructorPlanRates = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('lz_instructor_plan_rates_v2') || 'null');
+      if (saved && typeof saved === 'object') return saved;
+    } catch (e) {}
+    return {};
+  })();
+
+  let taxCourseOptions = ['關懷1-3月', '關懷4-6月', '關懷7-9月', '關懷10-12月', '延緩1期', '延緩2期', '多元', '伯公'];
+  let taxMatrixRows = [];
+  const BOGONG_INSTRUCTORS = LZPrivate.get('講師鐘點費記錄#1');
+  let bogongTaxRows = [];
+  let tempStaffList = [];
+  let tempHoursRecords = [];
+
+  function saveFeeCourseOptions() {
+    localStorage.setItem('lz_fee_plan_options', JSON.stringify(feeCourseOptions));
+  }
+
+  function autoResizeTextarea(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.max(34, el.scrollHeight) + 'px';
+  }
+  function resizeAllPeriodTextareas() {
+    document.querySelectorAll('textarea.auto-grow-period').forEach(autoResizeTextarea);
+  }
+
+  function fmtNum(n) {
+    const num = Number(n || 0);
+    return Number.isFinite(num) ? num.toLocaleString('en-US') : '0';
+  }
+  function setStatus(msg, isErr = false) {
+    const el = document.getElementById('statusText');
+    if (!el) return;
+    el.style.color = isErr ? '#dc2626' : '#166534';
+    el.textContent = msg;
+  }
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+  function escapeAttr(s) {
+    return String(s || '').replace(/"/g, '&quot;');
+  }
+  function togglePickerPanel(panelId) {
+    const panel = document.getElementById(panelId);
+    document.querySelectorAll('.picker-panel').forEach(p => {
+      if (p.id !== panelId) {
+        p.classList.remove('open');
+        p.style.display = 'none';
+      }
+    });
+    if (panel) {
+      const willOpen = !panel.classList.contains('open');
+      panel.classList.toggle('open', willOpen);
+      panel.style.display = willOpen ? 'block' : 'none';
+    }
+  }
+  document.addEventListener('click', (ev) => {
+    if (!ev.target.closest('.picker-dropdown-wrap')) {
+      document.querySelectorAll('.picker-panel').forEach(p => {
+        p.classList.remove('open');
+        p.style.display = 'none';
+      });
+    }
+  });
+
+  function normalizePlanLabel(c) {
+    const rawPlan = String(c.plan_name || c.project_name || c.plan_type || '').trim();
+    const rawCourse = String(c.course_name || '').trim();
+    const combined = `${rawPlan} ${rawCourse}`;
+    if (combined.includes('伯公') || combined.includes('老幼同樂')) return '伯公課程';
+    if (combined.includes('多元')) return '多元課程';
+    if (combined.includes('延緩')) {
+      const m = combined.match(/延緩\s*([1-3一二三])\s*期?/);
+      if (m) {
+        const numMap = { '一': '1', '二': '2', '三': '3' };
+        return `延緩${numMap[m[1]] || m[1]}期`;
+      }
+      return '延緩1期';
+    }
+    if (combined.includes('樂齡')) return '樂齡-活躍老化';
+    if (combined.includes('關懷')) return '關懷課程';
+    const source = rawPlan || (rawCourse.includes('｜') ? rawCourse.split('｜')[0].trim() : '');
+    return source ? source.replace(/計畫$/, '課程') : '關懷課程';
+  }
+
+  function getConfiguredPlanRule(instName, planName) {
+    if (!instName || !planName) return null;
+    const map = instructorPlanRates[instName] || {};
+    const rule = map[planName];
+    if (!rule) return null;
+    if (typeof rule === 'number') return { mode: 'per_hour', rate: rule, hours: 1 };
+    let mode = 'per_hour';
+    if (rule.mode === 'per_session') mode = 'per_session';
+    else if (rule.mode === 'none') mode = 'none';
+    return {
+      mode,
+      rate: (rule.rate !== undefined && rule.rate !== null && String(rule.rate).trim() !== '') ? Number(rule.rate) : '',
+      hours: (rule.hours !== undefined && rule.hours !== null && String(rule.hours).trim() !== '') ? Number(rule.hours) : 1
+    };
+  }
+
+  function onRateModeSelectChange(selEl) {
+    const td = selEl.closest('td');
+    if (!td) return;
+    const amtInp = td.querySelector('.rate-cfg-amt');
+    const hrsInp = td.querySelector('.rate-cfg-hrs');
+    const isNone = selEl.value === 'none';
+    if (amtInp) {
+      amtInp.disabled = isNone;
+      if (isNone) amtInp.value = '';
+    }
+    if (hrsInp) {
+      hrsInp.disabled = isNone;
+      if (isNone) hrsInp.value = '';
+    }
+  }
+
+  function calcRowTotalByRule(r, instName = null) {
+    const owner = instName || currentFeeInstructor;
+    const rule = getConfiguredPlanRule(owner, r.course_name);
+    const mode = (r.pay_mode) || (rule ? rule.mode : 'per_hour');
+    if (mode === 'none') return 0;
+    const d = Number(r.days || 0);
+    const rateVal = (r.rate !== '' && r.rate !== undefined && r.rate !== null && String(r.rate).trim() !== '')
+      ? Number(r.rate)
+      : (rule && rule.rate !== '' ? Number(rule.rate) : 0);
+    if (!d || !rateVal) return 0;
+    if (mode === 'per_session') return Math.round(d * rateVal);
+    const h = (r.hours !== '' && r.hours !== undefined && r.hours !== null && String(r.hours).trim() !== '' && Number(r.hours) > 0)
+      ? Number(r.hours)
+      : (rule && Number(rule.hours) > 0 ? Number(rule.hours) : 1);
+    return Math.round(d * h * rateVal);
+  }
+
+  async function loadInstructorsFromHr() {
+    if (supabaseClient) {
+      try {
+        const { data, error } = await supabaseClient
+          .from('instructors')
+          .select('id, staff_number, name, status, hire_type')
+          .order('staff_number', { ascending: true })
+          .order('id', { ascending: true });
+        if (!error && Array.isArray(data) && data.length > 0) {
+          masterInstructors = data.filter(r => r.name && r.name.trim() !== '').map(r => ({
+            name: r.name.trim(),
+            status: r.status || '服務中',
+            hire_type: r.hire_type || ''
+          }));
+          return;
+        }
+      } catch (e) {}
+    }
+    masterInstructors = LZPrivate.get('講師鐘點費記錄#2');
+  }
+
+  async function syncPlanRatesFromCloud() {
+    if (!supabaseClient) return;
+    try {
+      const { data, error } = await supabaseClient
+        .from('instructor_plan_rate_configs')
+        .select('instructor_name, plan_name, pay_mode, rate, hours');
+      if (!error && Array.isArray(data) && data.length > 0) {
+        data.forEach(row => {
+          const inst = (row.instructor_name || '').trim();
+          const plan = (row.plan_name || '').trim();
+          if (!inst || !plan) return;
+          if (!instructorPlanRates[inst]) instructorPlanRates[inst] = {};
+          instructorPlanRates[inst][plan] = {
+            mode: row.pay_mode || 'per_hour',
+            rate: (row.rate !== null && row.rate !== undefined) ? Number(row.rate) : '',
+            hours: (row.hours !== null && row.hours !== undefined) ? Number(row.hours) : 1
+          };
+        });
+        localStorage.setItem('lz_instructor_plan_rates_v2', JSON.stringify(instructorPlanRates));
+      }
+    } catch (e) {}
+  }
+
+  let feeCheckedInstructors = [];
+  let taxCheckedInstructors = [];
+
+  function getFeeCheckedInstKey() { return `lz_fee_only_checked_inst_${currentYear}`; }
+  function getTaxCheckedInstKey() { return `lz_tax_only_checked_inst_${currentYear}`; }
+
+  function sortByMasterOrder(arr) {
+    const orderMap = new Map(masterInstructors.map((m, idx) => [m.name, idx]));
+    return [...new Set(arr)].sort((a, b) => (orderMap.get(a) ?? 999) - (orderMap.get(b) ?? 999));
+  }
+
+  function loadCheckedInstructorsForYear() {
+    const defaultActive = masterInstructors.filter(i => i.status === '服務中').map(i => i.name);
+
+    const savedFee = localStorage.getItem(getFeeCheckedInstKey());
+    if (savedFee) {
+      try {
+        const arr = JSON.parse(savedFee);
+        if (Array.isArray(arr)) feeCheckedInstructors = sortByMasterOrder(arr);
+      } catch (e) {}
+    } else {
+      const legacy = localStorage.getItem(`lz_fee_checked_inst_${currentYear}`);
+      if (legacy) {
+        try {
+          const arr = JSON.parse(legacy);
+          if (Array.isArray(arr)) feeCheckedInstructors = sortByMasterOrder(arr);
+        } catch (e) {}
+      }
+      if (!feeCheckedInstructors.length && !savedFee) feeCheckedInstructors = sortByMasterOrder(defaultActive);
+      localStorage.setItem(getFeeCheckedInstKey(), JSON.stringify(feeCheckedInstructors));
+    }
+
+    const savedTax = localStorage.getItem(getTaxCheckedInstKey());
+    if (savedTax) {
+      try {
+        const arr = JSON.parse(savedTax);
+        if (Array.isArray(arr)) taxCheckedInstructors = sortByMasterOrder(arr);
+      } catch (e) {}
+    } else {
+      const legacy = localStorage.getItem(`lz_fee_checked_inst_${currentYear}`);
+      if (legacy) {
+        try {
+          const arr = JSON.parse(legacy);
+          if (Array.isArray(arr)) taxCheckedInstructors = sortByMasterOrder(arr);
+        } catch (e) {}
+      }
+      if (!taxCheckedInstructors.length && !savedTax) taxCheckedInstructors = sortByMasterOrder(defaultActive);
+      localStorage.setItem(getTaxCheckedInstKey(), JSON.stringify(taxCheckedInstructors));
+    }
+
+    checkedInstructors = feeCheckedInstructors;
+  }
+
+  async function onFeeInstructorCheckChange(name, isChecked) {
+    if (isChecked) {
+      if (!feeCheckedInstructors.includes(name)) feeCheckedInstructors.push(name);
+      currentFeeInstructor = name;
+    } else {
+      feeCheckedInstructors = feeCheckedInstructors.filter(n => n !== name);
+      if (currentFeeInstructor === name) currentFeeInstructor = feeCheckedInstructors[0] || '';
+    }
+    feeCheckedInstructors = sortByMasterOrder(feeCheckedInstructors);
+    checkedInstructors = feeCheckedInstructors;
+    localStorage.setItem(getFeeCheckedInstKey(), JSON.stringify(feeCheckedInstructors));
+    showAllCheckedInstructorsInFee = feeCheckedInstructors.length > 0;
+
+    renderPickerPanels();
+    renderFeeInstructorSelect();
+    await loadFeeDataForCurrentMode();
+  }
+
+  function renderPickerPanels() {
+    const p1 = document.getElementById('feeInstPickerPanel');
+    if (p1) {
+      p1.innerHTML = masterInstructors.map(m => {
+        const isChk = feeCheckedInstructors.includes(m.name);
+        return `
+          <label class="picker-item">
+            <input type="checkbox" ${isChk ? 'checked' : ''} onchange="onFeeInstructorCheckChange('${escapeAttr(m.name)}', this.checked)">
+            <span>${escapeHtml(m.name)}</span>
+            <span style="font-size:0.75rem; color:#64748b; font-weight:normal;">(${escapeHtml(m.status)})</span>
+          </label>
+        `;
+      }).join('');
+    }
+  }
+
+  function renderFeeInstructorSelect() {
+    const sel = document.getElementById('feeInstructorSelect');
+    if (!sel) return;
+    if (feeCheckedInstructors.length === 0) {
+      sel.innerHTML = `<option value="">請勾選講師</option>`;
+      currentFeeInstructor = '';
+      return;
+    }
+    const prev = sel.value || currentFeeInstructor;
+    sel.innerHTML = feeCheckedInstructors.map(n => `<option value="${escapeAttr(n)}">${escapeHtml(n)}</option>`).join('');
+    if ([...sel.options].some(o => o.value === prev)) {
+      sel.value = prev;
+      currentFeeInstructor = prev;
+    } else {
+      currentFeeInstructor = feeCheckedInstructors[0];
+      sel.value = currentFeeInstructor;
+    }
+  }
+
+  function renderFeeCourseSelect() {
+    const sel = document.getElementById('feeCourseSelect');
+    if (!sel) return;
+    sel.innerHTML = feeCourseOptions.map(c => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join('');
+  }
+
+  function addFeeCourseOption() {
+    const inp = document.getElementById('newFeeCourseInput');
+    const val = inp.value.trim();
+    if (!val) return;
+    if (!feeCourseOptions.includes(val)) {
+      feeCourseOptions.push(val);
+      saveFeeCourseOptions();
+      renderFeeCourseSelect();
+      renderFeeTable();
+    }
+    document.getElementById('feeCourseSelect').value = val;
+    inp.value = '';
+  }
+
+  function deleteSelectedFeeCourseOption() {
+    const sel = document.getElementById('feeCourseSelect');
+    const targetVal = sel ? sel.value : '';
+    if (!targetVal) { alert('請先選擇要刪除的課程名稱'); return; }
+    if (!confirm(`確定要從下拉選單中刪除「${targetVal}」嗎？`)) return;
+    feeCourseOptions = feeCourseOptions.filter(c => c !== targetVal);
+    saveFeeCourseOptions();
+    renderFeeCourseSelect();
+    renderFeeTable();
+    setStatus(`已刪除計畫名稱「${targetVal}」`);
+  }
+
+  /* ================= 即時存檔 =================
+     依行事曆：天數每次都從行事曆算；自己改過的欄位另存在 daily_work_checklists
+       （scope_type = 'lecturer_fee_override'，scope_key = 講師|計畫|期間，note = 改過的欄位）。
+       期間 '*' 放時數、費用、備註、刪除（各期間共用）；天數與課程期間只對當時選的計算期間有效。
+       全年的結果同時寫入 instructor_fee_records（entry_type = 'actual'）。
+     手動輸入：instructor_fee_records（entry_type = 'manual'）。 */
+  const OV_SCOPE = 'lecturer_fee_override';
+  let overrides = {}, overridesOk = false, schedulesOk = false;
+  let loadFailed = new Set();     // 讀取失敗的「模式_講師」，不可存檔以免蓋掉雲端
+  let cloudSig = {};              // 雲端目前內容的比對字串
+  let saveTasks = new Map(), saveTimer = null, saveChain = Promise.resolve(true);
+
+  function queueTask(key, run) {
+    saveTasks.set(key, run);
+    setStatus('儲存中…');
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushTasks, 700);
+  }
+  function flushTasks() {
+    clearTimeout(saveTimer);
+    saveChain = saveChain.then(async () => {
+      const batch = saveTasks;
+      if (!batch.size) return true;
+      saveTasks = new Map();
+      let failed = '';
+      for (const [key, run] of batch) {
+        try { await run(); } catch (e) {
+          failed = e.message || String(e);
+          if (!saveTasks.has(key)) saveTasks.set(key, run);
+        }
+      }
+      if (failed) {
+        setStatus('還沒存到雲端，系統會自動重試，請先不要關閉本頁：' + failed, true);
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(flushTasks, 10000);
+        return false;
+      }
+      if (!saveTasks.size) {
+        const n = new Date();
+        setStatus(`已自動存到雲端（${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}）`);
+      }
+      return true;
+    });
+    return saveChain;
+  }
+  window.addEventListener('online', () => flushTasks());
+  window.addEventListener('beforeunload', e => {
+    if (saveTasks.size) { flushTasks(); e.preventDefault(); e.returnValue = ''; }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { flushTasks(); return; }
+    // 從行事曆切回來：重新依行事曆計算（正在輸入時不打斷）
+    const a = document.activeElement;
+    if (activeTab === 'fee' && feeInputMode === 'calendar' && !saveTasks.size && !(a && a.closest && a.closest('#feeTablesContainer'))) calculateFromCalendar(false);
+  });
+
+  function rowsToPayload(rows, mode, year, instName) {
+    const num = v => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v))) ? null : Number(v);
+    return rows.map((r, idx) => ({
+      roc_year: year, instructor_name: instName, entry_type: mode === 'manual' ? 'manual' : 'actual',
+      plan_name: r.course_name || null, course_name: r.course_name || '', period_text: r.period_text || '',
+      days: num(r.days), hours: num(r.hours), rate: num(r.rate), amount: Number(r.amount || 0),
+      remark: r.remark || '', sort_order: idx + 1
+    }));
+  }
+  function rowsSig(payload) {
+    return JSON.stringify(payload.map(r => [r.course_name, r.period_text, r.days, r.hours, r.rate, r.amount, r.remark]));
+  }
+  // 整批更新某位講師：先寫入新資料，成功後才刪舊資料，中途斷線也不會弄丟
+  function queueRows(mode, instName, rows) {
+    if (!instName || !supabaseClient) return;
+    if (loadFailed.has(`${mode}_${instName}`)) { setStatus('這位講師的資料剛才讀取失敗，為避免蓋掉雲端資料，請先重新整理頁面', true); return; }
+    const year = currentYear, payload = rowsToPayload(rows, mode, year, instName), sigKey = `${mode}_${year}_${instName}`;
+    if (cloudSig[sigKey] === rowsSig(payload)) return;
+    queueTask('rows_' + sigKey, async () => {
+      const T = () => supabaseClient.from('instructor_fee_records');
+      const type = mode === 'manual' ? 'manual' : 'actual';
+      const old = await T().select('*').eq('roc_year', year).eq('instructor_name', instName).eq('entry_type', type);
+      if (old.error) throw old.error;
+      const oldIds = (old.data || []).map(x => x.id);
+      const ins = payload.length ? await T().insert(payload) : { error: null };
+      if (ins.error) throw ins.error;
+      if (oldIds.length) {
+        const del = await T().delete().in('id', oldIds);
+        if (del.error) throw del.error;
+      }
+      cloudSig[sigKey] = rowsSig(payload);
+    });
+  }
+
+  function periodKey() {
+    const preset = document.getElementById('calPeriodPreset')?.value || calPeriodPreset;
+    const n = new Date(), today = `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`;
+    if (preset === 'up_to_today') return 'today:' + today;      // 隔天就重新依行事曆算
+    if (preset === 'custom_end') return 'end:' + (document.getElementById('calCustomEndDate')?.value || '');
+    if (preset === 'single_month') return 'm:' + (document.getElementById('calSingleMonthSelect')?.value || '1');
+    if (preset === 'multi_months') return 'ms:' + calSelectedMonths.join(',');
+    return 'all_year';
+  }
+  const PERIOD_FIELDS = ['days', 'period_text'];
+  function ovKey(inst, plan, field) { return `${inst}|${plan}|${PERIOD_FIELDS.includes(field) ? periodKey() : '*'}`; }
+  function getOv(inst, plan, field) { return (overrides[ovKey(inst, plan, field)] || {})[field]; }
+  // value 為 undefined 表示取消手動
+  function setOv(inst, plan, field, value) {
+    if (!overridesOk) { setStatus('手動修改紀錄讀取失敗，這次修改沒有存檔，請重新整理頁面', true); return; }
+    const key = ovKey(inst, plan, field), year = currentYear, cur = { ...(overrides[key] || {}) };
+    if (value === undefined) delete cur[field]; else cur[field] = value;
+    overrides[key] = cur;
+    queueTask(`ov_${year}_${key}`, async () => {
+      const { error } = await supabaseClient.from('daily_work_checklists').upsert([{
+        roc_year: year, scope_type: OV_SCOPE, scope_key: key, task_key: 'row', task_label: '講師鐘點費手動修改',
+        is_done: Object.keys(cur).length > 0, note: JSON.stringify(cur), updated_at: new Date().toISOString()
+      }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+      if (error) throw error;
+    });
+  }
+  async function loadOverrides() {
+    overrides = {}; overridesOk = false;
+    if (!supabaseClient) return;
+    try {
+      const { data, error } = await supabaseClient.from('daily_work_checklists').select('scope_key, note')
+        .eq('roc_year', currentYear).eq('scope_type', OV_SCOPE);
+      if (error) return;
+      (data || []).forEach(x => { try { overrides[x.scope_key] = JSON.parse(x.note || '{}') || {}; } catch (e) {} });
+      overridesOk = true;
+    } catch (e) {}
+  }
+  // 全年的計算結果存雲端；其他計算期間只是查看，不覆蓋全年資料
+  function saveCalendarRows(instName) {
+    if (periodKey() !== 'all_year' || !schedulesOk || !overridesOk) return;
+    queueRows('calendar', instName, getActiveRowsForInstructor(instName));
+  }
+  function restoreOv(instName, plan, field) {
+    setOv(instName, plan, field, undefined);
+    calculateFromCalendar(false);
+  }
+  function ovHtml(instName, plan, field) {
+    if (getOv(instName, plan, field) === undefined) return '';
+    return `手動 <button type="button" onclick="restoreOv('${escapeAttr(instName)}', '${escapeAttr(plan)}', '${field}')">改回</button>`;
+  }
+  function deletedNoteHtml(instName) {
+    const names = Object.keys(overrides).filter(k => k.startsWith(instName + '|') && k.endsWith('|*') && overrides[k].deleted).map(k => k.split('|')[1]);
+    if (feeInputMode !== 'calendar' || !names.length) return '';
+    return `<div class="deleted-note no-print">已刪除、不計算：${names.map(n => `${escapeHtml(n)} <button type="button" class="link-back" onclick="restoreOv('${escapeAttr(instName)}', '${escapeAttr(n)}', 'deleted')">恢復</button>`).join('、')}</div>`;
+  }
+
+  function getModeStorageKey(mode, instName) {
+    return `lz_fee_${mode}_${currentYear}_${instName}`;
+  }
+
+  function getActiveRowsForInstructor(instName) {
+    if (feeInputMode === 'manual') {
+      if (showAllCheckedInstructorsInFee) {
+        if (!manualFeeMap[instName]) manualFeeMap[instName] = createBlankManualRows(instName);
+        return manualFeeMap[instName];
+      }
+      return singleManualRows;
+    } else {
+      if (showAllCheckedInstructorsInFee) {
+        if (!calendarFeeMap[instName]) calendarFeeMap[instName] = [];
+        return calendarFeeMap[instName];
+      }
+      return singleCalendarRows;
+    }
+  }
+
+  function setActiveRowsForInstructor(instName, rows) {
+    if (feeInputMode === 'manual') {
+      if (showAllCheckedInstructorsInFee) manualFeeMap[instName] = rows;
+      else singleManualRows = rows;
+    } else {
+      if (showAllCheckedInstructorsInFee) calendarFeeMap[instName] = rows;
+      else singleCalendarRows = rows;
+    }
+  }
+
+  function createBlankManualRow(instName = '') {
+    return {
+      id: 'man_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      course_name: '',
+      period_text: '',
+      days: '',
+      hours: '',
+      rate: '',
+      pay_mode: 'per_hour',
+      amount: 0,
+      remark: ''
+    };
+  }
+
+  function createBlankManualRows(instName = '') {
+    return [createBlankManualRow(instName)];
+  }
+
+  function persistModeLocal(mode, instName) {
+    if (!instName) return;
+    const list = (mode === 'manual')
+      ? (showAllCheckedInstructorsInFee ? (manualFeeMap[instName] || []) : singleManualRows)
+      : (showAllCheckedInstructorsInFee ? (calendarFeeMap[instName] || []) : singleCalendarRows);
+    localStorage.setItem(getModeStorageKey(mode, instName), JSON.stringify(list));
+  }
+
+  function initCalPeriodControls() {
+    const today = new Date();
+    const adYear = currentYear + 1911;
+    const defaultEnd = `${adYear}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const endInp = document.getElementById('calCustomEndDate');
+    if (endInp && !endInp.value) endInp.value = defaultEnd;
+
+    const singleSel = document.getElementById('calSingleMonthSelect');
+    if (singleSel) singleSel.value = String(calSingleMonth);
+
+    const multiWrap = document.getElementById('calMultiMonthWrap');
+    if (multiWrap) {
+      multiWrap.innerHTML = Array.from({ length: 12 }, (_, idx) => idx + 1).map(m => {
+        const checked = calSelectedMonths.includes(m) ? 'checked' : '';
+        return `
+          <label class="month-chk-pill">
+            <input type="checkbox" value="${m}" ${checked} onchange="onCalMultiMonthToggle()">
+            <span>${m}月</span>
+          </label>
+        `;
+      }).join('');
+    }
+    updateCalPeriodVisibility();
+  }
+
+  function updateCalPeriodVisibility() {
+    const preset = document.getElementById('calPeriodPreset')?.value || calPeriodPreset;
+    calPeriodPreset = preset;
+    const sWrap = document.getElementById('calSingleMonthWrap');
+    const cWrap = document.getElementById('calCustomEndWrap');
+    const mWrap = document.getElementById('calMultiMonthWrap');
+    if (sWrap) sWrap.style.display = (preset === 'single_month') ? 'inline-block' : 'none';
+    if (cWrap) cWrap.style.display = (preset === 'custom_end') ? 'inline-flex' : 'none';
+    if (mWrap) mWrap.style.display = (preset === 'multi_months') ? 'inline-flex' : 'none';
+  }
+
+  function onCalMultiMonthToggle() {
+    const checks = [...document.querySelectorAll('#calMultiMonthWrap input[type="checkbox"]:checked')];
+    calSelectedMonths = checks.map(c => parseInt(c.value, 10)).sort((a, b) => a - b);
+    applyCalendarPeriodFilter();
+  }
+
+  function onCalPeriodPresetChange() {
+    updateCalPeriodVisibility();
+    applyCalendarPeriodFilter();
+  }
+
+  function getFilteredSchedulesByPeriod(schedules) {
+    const preset = document.getElementById('calPeriodPreset')?.value || calPeriodPreset;
+    const adYear = currentYear + 1911;
+    const today = new Date();
+    const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+    return (schedules || []).filter(c => {
+      const pt = String(c.plan_type || '').trim();
+      if (pt === '提醒' || pt === '停課') return false; // 停課（颱風、請假）不計鐘點費
+      const dStr = String(c.course_date || '').slice(0, 10);
+      if (!dStr) return false;
+      const parts = dStr.split('-');
+      const m = parseInt(parts[1], 10) || 0;
+
+      if (preset === 'all_year') return true;
+      if (preset === 'up_to_today') {
+        if (today.getFullYear() === adYear) return dStr <= todayIso;
+        return dStr <= `${adYear}-12-31`;
+      }
+      if (preset === 'custom_end') {
+        const endVal = document.getElementById('calCustomEndDate')?.value || '';
+        if (!endVal) return true;
+        return dStr <= endVal;
+      }
+      if (preset === 'single_month') {
+        const selM = parseInt(document.getElementById('calSingleMonthSelect')?.value || '1', 10);
+        return m === selM;
+      }
+      if (preset === 'multi_months') {
+        if (!calSelectedMonths || calSelectedMonths.length === 0) return false;
+        return calSelectedMonths.includes(m);
+      }
+      return true;
+    });
+  }
+
+  function updateCalPeriodSummaryText(filteredCount) {
+    const bar = document.getElementById('calPeriodSummaryBar');
+    if (!bar) return;
+    if (feeInputMode !== 'calendar') {
+      bar.textContent = '手動輸入：與依行事曆的資料分開存檔。';
+      bar.style.color = '#92400e';
+      return;
+    }
+    bar.style.color = '#0f766e';
+    const preset = document.getElementById('calPeriodPreset')?.value || calPeriodPreset;
+    const today = new Date();
+    const todayStr = `${today.getMonth() + 1}/${today.getDate()}`;
+    let desc = '全年（1/1～12/31）';
+    if (preset === 'up_to_today') desc = `目前為止（1/1～${todayStr}）`;
+    else if (preset === 'custom_end') {
+      const endVal = document.getElementById('calCustomEndDate')?.value || '';
+      desc = endVal ? `1/1 算到 ${endVal}` : '自訂截止日';
+    } else if (preset === 'single_month') {
+      const selM = document.getElementById('calSingleMonthSelect')?.value || '1';
+      desc = `${selM}月`;
+    } else if (preset === 'multi_months') {
+      desc = calSelectedMonths.length > 0 ? calSelectedMonths.map(m => `${m}月`).join('、') : '未勾選月份';
+    }
+    bar.textContent = `目前依行事曆計算區間：${desc}（符合 ${filteredCount ?? 0} 筆排課紀錄）`;
+  }
+
+  async function applyCalendarPeriodFilter() {
+    if (feeInputMode !== 'calendar') return;
+    await calculateFromCalendar(false);
+  }
+
+  async function setFeeInputMode(mode) {
+    feeInputMode = (mode === 'manual') ? 'manual' : 'calendar';
+    const isManual = (feeInputMode === 'manual');
+    const calCtrl = document.getElementById('calendarPeriodControls');
+    const manCtrl = document.getElementById('manualModeControls');
+    const tCal = document.getElementById('tabFeeCal');
+    const tMan = document.getElementById('tabFeeMan');
+    const tSet = document.getElementById('tabSettings');
+
+    if (tSet) tSet.classList.remove('active');
+    if (tCal) tCal.classList.toggle('active', !isManual);
+    if (tMan) tMan.classList.toggle('active', isManual);
+
+    document.getElementById('cloudSyncNotice').style.display = isManual ? 'none' : '';
+    if (calCtrl) calCtrl.style.display = isManual ? 'none' : 'flex';
+    if (manCtrl) manCtrl.style.display = isManual ? 'inline-flex' : 'none';
+
+    await loadFeeDataForCurrentMode();
+  }
+
+  async function fetchSingleModeRows(mode, instName) {
+    if (!instName) return mode === 'manual' ? createBlankManualRows('') : [];
+    const failKey = `${mode}_${instName}`, sigKey = `${mode}_${currentYear}_${instName}`;
+    let cloudEmpty = false;
+    loadFailed.add(failKey);
+    delete cloudSig[sigKey];
+
+    if (supabaseClient) {
+      try {
+        const entryType = (mode === 'manual') ? 'manual' : 'actual';
+        const { data, error } = await supabaseClient
+          .from('instructor_fee_records')
+          .select('*')
+          .eq('roc_year', currentYear)
+          .eq('instructor_name', instName)
+          .eq('entry_type', entryType)
+          .order('sort_order', { ascending: true })
+          .order('id', { ascending: true });
+
+        if (!error && Array.isArray(data)) {
+          loadFailed.delete(failKey);
+          cloudSig[sigKey] = rowsSig(rowsToPayload(data, mode, currentYear, instName));
+          cloudEmpty = data.length === 0;
+        }
+        if (!error && Array.isArray(data) && data.length > 0) {
+          const localRaw = localStorage.getItem(getModeStorageKey(mode, instName));
+          let localArr = [];
+          if (localRaw) {
+            try { localArr = JSON.parse(localRaw) || []; } catch (e) { localArr = []; }
+          }
+          return data.map((r, idx) => {
+            let cname = r.course_name || '';
+            if (cname.includes('老幼同樂') || cname.includes('伯公')) cname = '伯公課程';
+            const matchLocal = localArr.find(x => String(x.id) === String(r.id)) || localArr[idx];
+            const isRem = Boolean(
+              (matchLocal && matchLocal.remitted === true) ||
+              String(r.remark || '').includes('已匯款') ||
+              (matchLocal && String(matchLocal.remark || '').includes('已匯款'))
+            );
+            return {
+              id: r.id,
+              course_name: cname,
+              period_text: r.period_text || '',
+              days: r.days ?? '',
+              hours: r.hours ?? '',
+              rate: r.rate ?? '',
+              amount: Number(r.amount || 0),
+              remark: r.remark || '',
+              remitted: isRem
+            };
+          });
+        }
+      } catch (e) {}
+    }
+
+    const raw = localStorage.getItem(getModeStorageKey(mode, instName));
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const rows = parsed.map(x => ({
+            ...x,
+            remitted: Boolean(x.remitted === true || x.remitted === 'true' || String(x.remark || '').includes('已匯款'))
+          }));
+          // 只存在這台電腦、雲端還沒有的手動資料：補存到雲端
+          if (mode === 'manual' && cloudEmpty && rows.some(r => r.course_name || r.days || r.rate || r.remark)) queueRows('manual', instName, rows);
+          return rows;
+        }
+      } catch (e) {}
+    }
+
+    if (mode === 'manual') {
+      return createBlankManualRows(instName);
+    }
+    return [];
+  }
+
+  async function loadFeeDataForCurrentMode() {
+    const targets = showAllCheckedInstructorsInFee
+      ? feeCheckedInstructors
+      : (currentFeeInstructor ? [currentFeeInstructor] : []);
+
+    if (feeInputMode === 'manual') {
+      if (showAllCheckedInstructorsInFee) {
+        for (const name of targets) {
+          manualFeeMap[name] = await fetchSingleModeRows('manual', name);
+        }
+      } else if (currentFeeInstructor) {
+        singleManualRows = await fetchSingleModeRows('manual', currentFeeInstructor);
+      }
+      updateCalPeriodSummaryText(0);
+      renderFeeTable();
+      return;
+    }
+
+    await loadOverrides();
+    if (showAllCheckedInstructorsInFee) {
+      for (const name of targets) {
+        calendarFeeMap[name] = await fetchSingleModeRows('calendar', name);
+      }
+    } else if (currentFeeInstructor) {
+      singleCalendarRows = await fetchSingleModeRows('calendar', currentFeeInstructor);
+    }
+
+    await calculateFromCalendar(false);
+  }
+
+  async function onFeeContextChange(fromDropdown = false) {
+    if (saveTasks.size) await flushTasks();
+    currentYear = parseInt(document.getElementById('feeYearSelect').value, 10) || 115;
+    loadCheckedInstructorsForYear();
+    initCalPeriodControls();
+    renderPickerPanels();
+    renderFeeInstructorSelect();
+    renderFeeCourseSelect();
+
+    if (fromDropdown) {
+      const selVal = document.getElementById('feeInstructorSelect').value;
+      if (selVal) currentFeeInstructor = selVal;
+      showAllCheckedInstructorsInFee = false;
+    } else if (feeCheckedInstructors.length > 0) {
+      showAllCheckedInstructorsInFee = true;
+    }
+
+    await loadFeeDataForCurrentMode();
+  }
+
+  function addFeeRowFromToolbar() {
+    const targetInst = currentFeeInstructor || feeCheckedInstructors[0] || '';
+    if (!targetInst) { alert('請先勾選講師'); return; }
+    currentFeeInstructor = targetInst;
+    const newRow = createBlankManualRow(targetInst);
+    if (showAllCheckedInstructorsInFee) {
+      if (!manualFeeMap[targetInst]) manualFeeMap[targetInst] = [];
+      manualFeeMap[targetInst].push(newRow);
+      persistModeLocal('manual', targetInst);
+    } else {
+      singleManualRows.push(newRow);
+      persistModeLocal('manual', targetInst);
+    }
+    renderFeeTable();
+  }
+
+  function addFeeRowForInstructor(instName) {
+    currentFeeInstructor = instName;
+    const sel = document.getElementById('feeInstructorSelect');
+    if (sel && [...sel.options].some(o => o.value === instName)) sel.value = instName;
+    const newRow = createBlankManualRow(instName);
+    if (!manualFeeMap[instName]) manualFeeMap[instName] = [];
+    manualFeeMap[instName].push(newRow);
+    persistModeLocal('manual', instName);
+    renderFeeTable();
+  }
+
+  function clearManualModeRows() {
+    const targets = showAllCheckedInstructorsInFee
+      ? feeCheckedInstructors
+      : (currentFeeInstructor ? [currentFeeInstructor] : []);
+    if (targets.length === 0) return;
+    if (!confirm('確定要將手動輸入的欄位全部清空嗎？雲端的手動輸入資料也會一起清空，無法復原。（不影響依行事曆的資料）')) return;
+
+    targets.forEach(instName => {
+      const blank = createBlankManualRows(instName);
+      if (showAllCheckedInstructorsInFee) manualFeeMap[instName] = blank;
+      else singleManualRows = blank;
+      localStorage.setItem(getModeStorageKey('manual', instName), JSON.stringify(blank));
+      queueRows('manual', instName, blank);
+    });
+    renderFeeTable();
+  }
+
+  function onFeeFieldChange(rowId, field, value, instOwner = null) {
+    const ownerName = instOwner || currentFeeInstructor;
+    let list = getActiveRowsForInstructor(ownerName);
+    const item = list.find(r => String(r.id) === String(rowId));
+    if (!item) return;
+    item[field] = value;
+
+    const tr = document.querySelector(`tr[data-fee-row-id="${rowId}"]`);
+
+    if (field === 'remitted') {
+      item.remitted = Boolean(value);
+      if (item.remitted && !String(item.remark || '').includes('已匯款')) {
+        item.remark = item.remark ? `${item.remark}（已匯款）` : '已匯款';
+      } else if (!item.remitted && String(item.remark || '').trim() === '已匯款') {
+        item.remark = '';
+      }
+      persistModeLocal(feeInputMode, ownerName);
+      queueRows('manual', ownerName, list);
+      renderFeeTable();
+      return;
+    }
+
+    if (['days', 'hours', 'rate', 'course_name'].includes(field)) {
+      item.amount = calcRowTotalByRule(item, ownerName);
+      if (tr) {
+        const amtCell = tr.querySelector('.row-amount-cell');
+        if (amtCell) amtCell.textContent = fmtNum(item.amount);
+      }
+      refreshFeeTotalsDom();
+    }
+    persistModeLocal(feeInputMode, ownerName);
+    if (feeInputMode === 'manual') { queueRows('manual', ownerName, list); return; }
+    setOv(ownerName, item.course_name, field, value);
+    if (tr) { const o = tr.querySelector(`.ov[data-f="${field}"]`); if (o) o.innerHTML = ovHtml(ownerName, item.course_name, field); }
+    saveCalendarRows(ownerName);
+  }
+
+  function isRowRemittedInManual(r) {
+    return feeInputMode === 'manual' && (r.remitted === true || r.remitted === 'true' || String(r.remark || '').includes('已匯款'));
+  }
+
+  function sumUnremittedAmount(rows) {
+    return (rows || []).reduce((s, r) => {
+      if (isRowRemittedInManual(r)) return s;
+      return s + (Number(r.amount) || 0);
+    }, 0);
+  }
+
+  function refreshFeeTotalsDom() {
+    if (showAllCheckedInstructorsInFee) {
+      let grandDays = 0;
+      let grandAmt = 0;
+      feeCheckedInstructors.forEach(name => {
+        const rows = getActiveRowsForInstructor(name);
+        const dSum = rows.reduce((s, r) => s + (Number(r.days) || 0), 0);
+        const aSum = sumUnremittedAmount(rows);
+        grandDays += dSum;
+        grandAmt += aSum;
+        const secTotal = document.getElementById(`inst_subtotal_${name}`);
+        if (secTotal) {
+          secTotal.querySelector('.sub-days-val').textContent = dSum > 0 ? fmtNum(dSum) : '';
+          secTotal.querySelector('.sub-amt-val').textContent = fmtNum(aSum);
+        }
+      });
+      const gRow = document.getElementById('fee_grand_total_row');
+      if (gRow) {
+        gRow.querySelector('.grand-days-val').textContent = grandDays > 0 ? fmtNum(grandDays) : '';
+        gRow.querySelector('.grand-amt-val').textContent = fmtNum(grandAmt);
+      }
+    } else {
+      const rows = getActiveRowsForInstructor(currentFeeInstructor);
+      const totalDays = rows.reduce((s, r) => s + (Number(r.days) || 0), 0);
+      const totalAmt = sumUnremittedAmount(rows);
+      const tRow = document.getElementById('fee_single_total_row');
+      if (tRow) {
+        tRow.querySelector('.single-days-val').textContent = totalDays > 0 ? fmtNum(totalDays) : '';
+        tRow.querySelector('.single-amt-val').textContent = fmtNum(totalAmt);
+      }
+    }
+  }
+
+  function deleteFeeRow(rowId, instOwner = null) {
+    const owner = instOwner || currentFeeInstructor;
+    const curList = getActiveRowsForInstructor(owner);
+    const target = curList.find(r => String(r.id) === String(rowId));
+    if (!target) return;
+    if (feeInputMode === 'calendar') {
+      if (!confirm(`確定不計算 ${owner} 的「${target.course_name}」嗎？\n（只是這裡不計算，行事曆不受影響，之後可以按「恢復」）`)) return;
+      setOv(owner, target.course_name, 'deleted', true);
+      calculateFromCalendar(false);
+      return;
+    }
+    if ((target.course_name || target.days || target.rate || target.remark) && !confirm(`確定刪除 ${owner} 的「${target.course_name || '未命名'}」這一列嗎？會直接從雲端刪除。`)) return;
+    const nextList = curList.filter(r => String(r.id) !== String(rowId));
+    if (feeInputMode === 'manual' && nextList.length === 0) {
+      nextList.push(createBlankManualRow(owner));
+    }
+    setActiveRowsForInstructor(owner, nextList);
+    persistModeLocal(feeInputMode, owner);
+    queueRows('manual', owner, nextList);
+    renderFeeTable();
+  }
+
+  function buildPlanGroupedRowsFromSchedules(instName, instSchedules, existingMapForInst = null) {
+    const map = new Map();
+    instSchedules.forEach(c => {
+      const planLabel = normalizePlanLabel(c);
+      if (!feeCourseOptions.includes(planLabel)) feeCourseOptions.push(planLabel);
+      if (!map.has(planLabel)) map.set(planLabel, []);
+      const p = String(c.course_date || '').split('-');
+      if (p.length === 3) map.get(planLabel).push(`${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`);
+    });
+
+    const prevByPlan = new Map();
+    if (Array.isArray(existingMapForInst)) {
+      existingMapForInst.forEach(pr => {
+        if (pr.course_name) prevByPlan.set(pr.course_name, pr);
+      });
+    }
+
+    const builtRows = [];
+    map.forEach((dates, cName) => {
+      if (getOv(instName, cName, 'deleted')) return;
+      const days = dates.length;
+      const period = dates.length > 1 ? `${dates[0]}-${dates[dates.length - 1]}` : (dates[0] || '');
+      const rule = getConfiguredPlanRule(instName, cName);
+      const prev = prevByPlan.get(cName);
+
+      const hrsVal = rule
+        ? (rule.mode === 'per_session' ? '' : rule.hours)
+        : (prev && prev.hours !== '' && prev.hours !== undefined ? prev.hours : 1);
+      const rateVal = rule
+        ? (rule.mode === 'none' ? '' : rule.rate)
+        : (prev && prev.rate !== '' && prev.rate !== undefined ? prev.rate : '');
+      const remarkVal = prev ? (prev.remark || '') : '';
+
+      const rowObj = {
+        id: (prev && prev.id) ? prev.id : ('cal_' + instName + '_' + cName + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5)),
+        course_name: cName,
+        period_text: period,
+        days,
+        hours: hrsVal,
+        rate: rateVal,
+        pay_mode: rule ? rule.mode : 'per_hour',
+        amount: 0,
+        remark: remarkVal
+      };
+      ['days', 'period_text', 'hours', 'rate', 'remark'].forEach(f => { const v = getOv(instName, cName, f); if (v !== undefined) rowObj[f] = v; });
+      rowObj.amount = calcRowTotalByRule(rowObj, instName);
+      builtRows.push(rowObj);
+    });
+    return builtRows;
+  }
+
+  async function calculateFromCalendar(showToast = false) {
+    if (feeInputMode === 'manual') return;
+    const targets = (showAllCheckedInstructorsInFee && feeCheckedInstructors.length > 0)
+      ? feeCheckedInstructors
+      : (currentFeeInstructor ? [currentFeeInstructor] : []);
+    if (targets.length === 0) {
+      updateCalPeriodSummaryText(0);
+      renderFeeTable();
+      return;
+    }
+
+    const adYear = currentYear + 1911, calcYear = currentYear;
+    schedulesOk = false;
+    if (supabaseClient) {
+      try {
+        const { data, error } = await supabaseClient
+          .from('course_schedules')
+          .select('*')
+          .gte('course_date', `${adYear}-01-01`)
+          .lte('course_date', `${adYear}-12-31`)
+          .in('instructor_name', targets)
+          .order('course_date', { ascending: true });
+        if (!error && Array.isArray(data)) {
+          // 行事曆「講師安排」：代課／照服員帶課、鐘點費是否算入薪資、是否列入核銷（daily_work_checklists, scope_type = 'course_teacher'）
+          const teacherFlags = {};
+          let flagsOk = true;
+          try {
+            const { data: tfRows, error: tfErr } = await supabaseClient.from('daily_work_checklists').select('scope_key,note').eq('roc_year', currentYear).eq('scope_type', 'course_teacher');
+            if (tfErr) flagsOk = false;
+            (tfRows || []).forEach(x => { try { teacherFlags[String(x.scope_key)] = JSON.parse(x.note || '{}') || {}; } catch (e) {} });
+          } catch (e) {}
+          const teacherSkip = (id) => { const f = teacherFlags[String(id)]; return !!f && (f.mode === 'none' || f.pay === false); };
+          // 代課那天設定「算給原講師」：把那堂改算到原講師名下（原講師在這次查詢的名單裡才會補進來）
+          const creditOrig = (c) => { const f = teacherFlags[String(c.id)]; return f && f.mode === 'sub' && f.credit === 'orig' ? String(f.orig || '').trim() : ''; };
+          const creditIds = Object.keys(teacherFlags).filter(k => { const o = creditOrig({ id: k }); return o && targets.includes(o); }).map(Number).filter(n => !isNaN(n));
+          let extraRows = [];
+          if (creditIds.length) {
+            try {
+              const r2 = await supabaseClient.from('course_schedules').select('*').in('id', creditIds)
+                .gte('course_date', `${adYear}-01-01`).lte('course_date', `${adYear}-12-31`);
+              if (r2.error) throw r2.error;
+              extraRows = r2.data || [];
+            } catch (e) { flagsOk = false; }
+          }
+          const seenIds = new Set();
+          cachedYearSchedules = data.concat(extraRows)
+            .filter(c => { if (seenIds.has(c.id)) return false; seenIds.add(c.id); return !teacherSkip(c.id); }) // 行事曆設定「鐘點費不算入薪資」或照服員帶課
+            .map(c => { const o = creditOrig(c); return o ? Object.assign({}, c, { instructor_name: o }) : c; })
+            .filter(c => targets.includes(String(c.instructor_name || '').trim()))
+            .sort((a, b) => String(a.course_date).localeCompare(String(b.course_date)));
+          schedulesOk = flagsOk;
+        }
+      } catch (e) {}
+    }
+
+    if (calcYear !== currentYear || feeInputMode !== 'calendar') return;   // 讀取途中換了年度或模式
+    if (!schedulesOk) setStatus('行事曆或講師安排讀取失敗，畫面可能不是最新，這次不會存檔，請重新整理', true);
+    const filtered = getFilteredSchedulesByPeriod(cachedYearSchedules);
+    updateCalPeriodSummaryText(filtered.length);
+
+    let totalRows = 0;
+    targets.forEach(instName => {
+      const instSchedules = filtered.filter(c => (c.instructor_name || '').trim() === instName);
+      const existingRows = showAllCheckedInstructorsInFee
+        ? (calendarFeeMap[instName] || [])
+        : singleCalendarRows;
+
+      if (instSchedules.length > 0) {
+        const built = buildPlanGroupedRowsFromSchedules(instName, instSchedules, existingRows);
+        totalRows += built.length;
+        if (showAllCheckedInstructorsInFee) calendarFeeMap[instName] = built;
+        if (instName === currentFeeInstructor || targets.length === 1) singleCalendarRows = built;
+        persistModeLocal('calendar', instName);
+        saveCalendarRows(instName);
+      } else if (schedulesOk && periodKey() !== 'all_year') {
+        // 這段期間沒有課：顯示空白，不要沿用全年資料
+        if (showAllCheckedInstructorsInFee) calendarFeeMap[instName] = []; else singleCalendarRows = [];
+      } else {
+        if (showAllCheckedInstructorsInFee && !calendarFeeMap[instName]) {
+          calendarFeeMap[instName] = [];
+        }
+      }
+    });
+
+    saveFeeCourseOptions();
+    renderFeeCourseSelect();
+    if (showToast) {
+      setStatus(`已依選定期間帶入 ${totalRows} 筆課程天數`);
+    }
+    renderFeeTable();
+  }
+
+  function buildManualCourseCell(rowId, currentVal, instOwner = null) {
+    const ownerArg = instOwner ? `'${escapeAttr(instOwner)}'` : 'null';
+    const listId = `manPlanList_${rowId}`;
+    const optsHtml = feeCourseOptions.map(c => `<option value="${escapeAttr(c)}"></option>`).join('');
+    return `
+      <input type="text" list="${listId}" value="${escapeAttr(currentVal || '')}" placeholder="選擇或手動輸入計畫" oninput="onFeeFieldChange('${rowId}', 'course_name', this.value, ${ownerArg})" onchange="onFeeFieldChange('${rowId}', 'course_name', this.value, ${ownerArg})">
+      <datalist id="${listId}">${optsHtml}</datalist>
+    `;
+  }
+
+  function buildFeeRowHtml(r, instOwner = null) {
+    const ownerArg = instOwner ? `'${escapeAttr(instOwner)}'` : 'null';
+    const isManual = (feeInputMode === 'manual');
+    const planCellHtml = isManual
+      ? buildManualCourseCell(r.id, r.course_name, instOwner)
+      : `<div class="plan-text">${escapeHtml(r.course_name)}</div>`;
+    const ov = f => isManual ? '' : `<div class="ov no-print" data-f="${f}">${ovHtml(instOwner || currentFeeInstructor, r.course_name, f)}</div>`;
+
+    const remittedChk = isManual ? (r.remitted === true || r.remitted === 'true' || String(r.remark || '').includes('已匯款')) : false;
+    const remittedCellHtml = isManual ? `
+      <td class="center-col" style="${remittedChk ? 'background:#dcfce7;' : ''}">
+        <label style="display:inline-flex; align-items:center; justify-content:center; gap:4px; cursor:pointer; font-size:0.84rem; font-weight:bold; color:${remittedChk ? '#166534' : '#475569'};">
+          <input type="checkbox" ${remittedChk ? 'checked' : ''} onchange="onFeeFieldChange('${r.id}', 'remitted', this.checked, ${ownerArg})" style="width:auto; margin:0; cursor:pointer;">
+          <span>已匯款</span>
+        </label>
+      </td>
+    ` : '';
+
+    const strikeStyle = (isManual && remittedChk) ? 'text-decoration:line-through; color:#64748b;' : 'font-weight:bold;';
+
+    return `
+      <tr data-fee-row-id="${r.id}">
+        <td>${planCellHtml}</td>
+        <td><textarea rows="1" class="auto-grow-period" oninput="autoResizeTextarea(this); onFeeFieldChange('${r.id}', 'period_text', this.value, ${ownerArg})" placeholder="${isManual ? '可輸入多日或期間，會自動換行' : '如：1/5-4/13'}">${escapeHtml(r.period_text || '')}</textarea>${ov('period_text')}</td>
+        <td><input type="text" inputmode="decimal" class="num-input" value="${r.days ?? ''}" oninput="onFeeFieldChange('${r.id}', 'days', this.value, ${ownerArg})" placeholder="輸入天數">${ov('days')}</td>
+        <td><input type="text" inputmode="decimal" class="num-input row-hours-input" value="${r.hours ?? ''}" oninput="onFeeFieldChange('${r.id}', 'hours', this.value, ${ownerArg})" placeholder="時數">${ov('hours')}</td>
+        <td><input type="text" inputmode="decimal" class="num-input row-rate-input" value="${r.rate ?? ''}" oninput="onFeeFieldChange('${r.id}', 'rate', this.value, ${ownerArg})" placeholder="費用">${ov('rate')}</td>
+        <td class="num-col row-amount-cell" style="${strikeStyle}">${fmtNum(r.amount)}</td>
+        ${remittedCellHtml}
+        <td><input type="text" value="${escapeAttr(r.remark || '')}" oninput="onFeeFieldChange('${r.id}', 'remark', this.value, ${ownerArg})"></td>
+        <td class="center-col no-print"><button type="button" class="link-del" onclick="deleteFeeRow('${r.id}', ${ownerArg})">刪除</button></td>
+      </tr>
+    `;
+  }
+
+  function buildFeeTableHeaderHtml() {
+    const isManual = (feeInputMode === 'manual');
+    if (isManual) {
+      return `
+        <thead>
+          <tr>
+            <th style="width:16%;">計畫名稱</th>
+            <th style="width:18%;">課程期間</th>
+            <th style="width:8%;">天數</th>
+            <th style="width:8%;">時數</th>
+            <th style="width:11%;">費用 / 1H</th>
+            <th style="width:12%;">合計</th>
+            <th style="width:9%;">已匯款</th>
+            <th style="width:11%;">備註</th>
+            <th class="no-print" style="width:7%;">操作</th>
+          </tr>
+        </thead>
+      `;
+    }
+    return `
+      <thead>
+        <tr>
+          <th style="width:18%;">計畫名稱</th>
+          <th style="width:19%;">課程期間</th>
+          <th style="width:9%;">天數</th>
+          <th style="width:9%;">時數</th>
+          <th style="width:12%;">費用 / 1H</th>
+          <th style="width:13%;">合計</th>
+          <th style="width:13%;">備註</th>
+          <th class="no-print" style="width:7%;">操作</th>
+        </tr>
+      </thead>
+    `;
+  }
+
+  function renderFeeTable() {
+    const container = document.getElementById('feeTablesContainer');
+    if (!container) return;
+    const isManual = (feeInputMode === 'manual');
+
+    if (showAllCheckedInstructorsInFee && feeCheckedInstructors.length > 0) {
+      let grandDays = 0;
+      let grandAmt = 0;
+
+      const blocksHtml = feeCheckedInstructors.map(instName => {
+        const rows = getActiveRowsForInstructor(instName);
+        const subDays = rows.reduce((s, r) => s + (Number(r.days) || 0), 0);
+        const subAmt = sumUnremittedAmount(rows);
+        grandDays += subDays;
+        grandAmt += subAmt;
+
+        return `
+          <div style="margin-bottom:22px;">
+            <div class="sheet-title-banner" style="display:flex; justify-content:center; align-items:center; gap:10px;">
+              <span>${currentYear}年度 ${escapeHtml(instName)} 講師鐘點費用</span>
+              ${isManual ? `
+                <button type="button" class="btn btn-blue btn-sm no-print" onclick="addFeeRowForInstructor('${escapeAttr(instName)}')" style="font-size:0.78rem;">＋ 加入一列</button>
+              ` : ''}
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="excel-table word-table">
+                ${buildFeeTableHeaderHtml()}
+                <tbody>
+                  ${rows.map(r => buildFeeRowHtml(r, instName)).join('')}
+                  <tr class="total-row" id="inst_subtotal_${escapeAttr(instName)}">
+                    <td class="center-col">總計</td>
+                    <td></td>
+                    <td class="num-col sub-days-val">${subDays > 0 ? fmtNum(subDays) : ''}</td>
+                    <td></td>
+                    <td></td>
+                    <td class="num-col sub-amt-val">${fmtNum(subAmt)}</td>
+                    ${isManual ? '<td></td>' : ''}
+                    <td></td>
+                    <td class="no-print"></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            ${deletedNoteHtml(instName)}
+          </div>
+        `;
+      }).join('');
+
+      const grandSummaryHtml = feeCheckedInstructors.length > 1 ? `
+        <div style="overflow-x:auto; margin-top:8px;">
+          <table class="excel-table">
+            <tbody>
+              <tr class="total-row" id="fee_grand_total_row" style="background:#cbd5e1;">
+                <td class="center-col" style="width:37%;">全部勾選講師合計（${feeCheckedInstructors.length} 位）</td>
+                <td class="num-col grand-days-val" style="width:9%;">${grandDays > 0 ? fmtNum(grandDays) : ''}</td>
+                <td style="width:21%;"></td>
+                <td class="num-col grand-amt-val" style="width:13%;">${fmtNum(grandAmt)}</td>
+                <td style="width:13%;"></td>
+                <td class="no-print" style="width:7%;"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      ` : '';
+
+      container.innerHTML = blocksHtml + grandSummaryHtml;
+      resizeAllPeriodTextareas();
+      return;
+    }
+
+    const rows = getActiveRowsForInstructor(currentFeeInstructor);
+    const totalDays = rows.reduce((s, r) => s + (Number(r.days) || 0), 0);
+    const totalAmt = rows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+
+    container.innerHTML = `
+      <div class="sheet-title-banner" style="display:flex; justify-content:center; align-items:center; gap:10px;">
+        <span>${currentYear}年度 ${escapeHtml(currentFeeInstructor || '')} 講師鐘點費用</span>
+        ${isManual ? `
+          <button type="button" class="btn btn-blue btn-sm no-print" onclick="addFeeRowFromToolbar()" style="font-size:0.78rem;">＋ 加入一列</button>
+        ` : ''}
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="excel-table word-table">
+          ${buildFeeTableHeaderHtml()}
+          <tbody>
+            ${rows.map(r => buildFeeRowHtml(r, null)).join('')}
+            <tr class="total-row" id="fee_single_total_row">
+              <td class="center-col">總計</td>
+              <td></td>
+              <td class="num-col single-days-val">${totalDays > 0 ? fmtNum(totalDays) : ''}</td>
+              <td></td>
+              <td></td>
+              <td class="num-col single-amt-val">${fmtNum(totalAmt)}</td>
+              ${isManual ? '<td></td>' : ''}
+              <td></td>
+              <td class="no-print"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      ${deletedNoteHtml(currentFeeInstructor)}
+    `;
+    resizeAllPeriodTextareas();
+  }
+
+  async function switchTab(tab) {
+    if (tab === 'settings') {
+      activeTab = 'settings';
+      document.getElementById('tabSettings')?.classList.add('active');
+      document.getElementById('tabFeeCal')?.classList.remove('active');
+      document.getElementById('tabFeeMan')?.classList.remove('active');
+      document.getElementById('panelSettings').style.display = 'block';
+      document.getElementById('panelFee').style.display = 'none';
+      await cfgReloadFromDatabase();
+      return;
+    }
+
+    activeTab = 'fee';
+    document.getElementById('panelSettings').style.display = 'none';
+    document.getElementById('panelFee').style.display = 'block';
+    document.getElementById('feeYearSelect').value = String(currentYear);
+    const targetMode = (tab === 'fee_man') ? 'manual' : 'calendar';
+    feeInputMode = targetMode;
+    await onFeeContextChange();
+    await setFeeInputMode(targetMode);
+  }
+
+  // ==================== 講師鐘點費設定 ====================
+  let cfgReimburseMap = {};
+  let salSelectedTeachers = [];
+  let rebSelectedTeachers = [];
+  const SAL_TEACHERS_KEY = 'lz_rate_cfg_sal_teachers';
+  const REB_TEACHERS_KEY = 'lz_rate_cfg_reb_teachers';
+
+  function cfgSortByMasterOrder(arr) {
+    const orderMap = new Map(masterInstructors.map((m, idx) => [m.name, idx]));
+    return [...new Set(arr)].sort((a, b) => (orderMap.get(a) ?? 999) - (orderMap.get(b) ?? 999));
+  }
+
+  function cfgInitSelectedTeacherLists() {
+    const activeNames = masterInstructors.filter(i => i.status === '服務中').map(i => i.name);
+    const salDbNames = Object.keys(instructorPlanRates);
+    const rebDbNames = Object.keys(cfgReimburseMap);
+
+    const savedSal = localStorage.getItem(SAL_TEACHERS_KEY);
+    if (savedSal) {
+      try {
+        const arr = JSON.parse(savedSal);
+        salSelectedTeachers = Array.isArray(arr) ? cfgSortByMasterOrder(arr) : [];
+      } catch (e) {
+        salSelectedTeachers = cfgSortByMasterOrder(salDbNames.length > 0 ? salDbNames : activeNames);
+      }
+    } else {
+      salSelectedTeachers = cfgSortByMasterOrder(salDbNames.length > 0 ? salDbNames : activeNames);
+      localStorage.setItem(SAL_TEACHERS_KEY, JSON.stringify(salSelectedTeachers));
+    }
+
+    const savedReb = localStorage.getItem(REB_TEACHERS_KEY);
+    if (savedReb) {
+      try {
+        const arr = JSON.parse(savedReb);
+        rebSelectedTeachers = Array.isArray(arr) ? cfgSortByMasterOrder(arr) : [];
+      } catch (e) {
+        rebSelectedTeachers = cfgSortByMasterOrder(rebDbNames.length > 0 ? rebDbNames : activeNames);
+      }
+    } else {
+      rebSelectedTeachers = cfgSortByMasterOrder(rebDbNames.length > 0 ? rebDbNames : activeNames);
+      localStorage.setItem(REB_TEACHERS_KEY, JSON.stringify(rebSelectedTeachers));
+    }
+  }
+
+  function cfgOnTeacherCheckChange(targetType, instName, isChecked) {
+    cfgSyncDomInputsToMemory();
+    if (targetType === 'sal') {
+      if (isChecked) {
+        if (!salSelectedTeachers.includes(instName)) salSelectedTeachers.push(instName);
+      } else {
+        salSelectedTeachers = salSelectedTeachers.filter(n => n !== instName);
+      }
+      salSelectedTeachers = cfgSortByMasterOrder(salSelectedTeachers);
+      localStorage.setItem(SAL_TEACHERS_KEY, JSON.stringify(salSelectedTeachers));
+    } else {
+      if (isChecked) {
+        if (!rebSelectedTeachers.includes(instName)) rebSelectedTeachers.push(instName);
+      } else {
+        rebSelectedTeachers = rebSelectedTeachers.filter(n => n !== instName);
+      }
+      rebSelectedTeachers = cfgSortByMasterOrder(rebSelectedTeachers);
+      localStorage.setItem(REB_TEACHERS_KEY, JSON.stringify(rebSelectedTeachers));
+    }
+    cfgRenderTeacherPickers();
+    cfgRenderBothTables();
+  }
+
+  function cfgRenderTeacherPickers() {
+    const salPanel = document.getElementById('salTeacherPickerPanel');
+    const rebPanel = document.getElementById('rebTeacherPickerPanel');
+    const salBtn = document.getElementById('salTeacherPickerBtn');
+    const rebBtn = document.getElementById('rebTeacherPickerBtn');
+
+    if (salPanel) {
+      salPanel.innerHTML = masterInstructors.map(inst => {
+        const checked = salSelectedTeachers.includes(inst.name);
+        return `
+          <label class="picker-item">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="cfgOnTeacherCheckChange('sal', '${escapeAttr(inst.name)}', this.checked)">
+            <span>${escapeHtml(inst.name)}</span>
+            <span style="font-size:0.75rem; color:#64748b; font-weight:normal;">(${escapeHtml(inst.status || '服務中')})</span>
+          </label>
+        `;
+      }).join('');
+    }
+    if (salBtn) salBtn.textContent = `勾選顯示講師 (${salSelectedTeachers.length}) ▾`;
+
+    if (rebPanel) {
+      rebPanel.innerHTML = masterInstructors.map(inst => {
+        const checked = rebSelectedTeachers.includes(inst.name);
+        return `
+          <label class="picker-item">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="cfgOnTeacherCheckChange('reb', '${escapeAttr(inst.name)}', this.checked)">
+            <span>${escapeHtml(inst.name)}</span>
+            <span style="font-size:0.75rem; color:#64748b; font-weight:normal;">(${escapeHtml(inst.status || '服務中')})</span>
+          </label>
+        `;
+      }).join('');
+    }
+    if (rebBtn) rebBtn.textContent = `勾選顯示講師 (${rebSelectedTeachers.length}) ▾`;
+  }
+
+  function cfgNormalizeRuleObj(raw) {
+    if (!raw) return { mode: 'per_hour', rate: '', hours: 1 };
+    if (typeof raw === 'number') return { mode: 'per_hour', rate: raw, hours: 1 };
+    const mode = (raw.mode === 'per_session' || raw.mode === 'none') ? raw.mode : 'per_hour';
+    return {
+      mode,
+      rate: (raw.rate !== null && raw.rate !== undefined && String(raw.rate).trim() !== '') ? Number(raw.rate) : '',
+      hours: (raw.hours !== null && raw.hours !== undefined && String(raw.hours).trim() !== '') ? Number(raw.hours) : 1
+    };
+  }
+
+  function cfgGetRule(mapObj, instName, planName) {
+    return cfgNormalizeRuleObj((mapObj[instName] || {})[planName]);
+  }
+
+  function cfgAddPlanColumn() {
+    const inp = document.getElementById('cfgNewPlanNameInput');
+    const val = (inp.value || '').trim();
+    if (!val) return;
+    cfgSyncDomInputsToMemory();
+    if (!feeCourseOptions.includes(val)) {
+      feeCourseOptions.push(val);
+      saveFeeCourseOptions();
+      renderFeeCourseSelect();
+    }
+    inp.value = '';
+    cfgRenderBothTables();
+  }
+
+  function cfgOnModeChange(selEl) {
+    const td = selEl.closest('td');
+    if (!td) return;
+    const isNone = selEl.value === 'none';
+    const amtInp = td.querySelector('.cfg-amt');
+    const hrsInp = td.querySelector('.cfg-hrs');
+    if (amtInp) {
+      amtInp.disabled = isNone;
+      if (isNone) amtInp.value = '';
+    }
+    if (hrsInp) {
+      hrsInp.disabled = isNone;
+      if (isNone) hrsInp.value = '';
+    }
+  }
+
+  function cfgBuildSalaryTableHtml() {
+    const selectedInstObjs = salSelectedTeachers.map(name => {
+      return masterInstructors.find(m => m.name === name) || { name, status: '服務中' };
+    });
+
+    if (selectedInstObjs.length === 0) {
+      return `<tbody><tr><td class="center-col" style="padding:18px; color:#64748b;">請點選上方「勾選顯示講師 ▾」選擇要設定的講師</td></tr></tbody>`;
+    }
+
+    const headCells = feeCourseOptions.map(p => `<th>${escapeHtml(p)}</th>`).join('');
+    const bodyRows = selectedInstObjs.map(inst => {
+      const instName = inst.name;
+      const tds = feeCourseOptions.map(plan => {
+        const rule = cfgGetRule(instructorPlanRates, instName, plan);
+        const isNone = rule.mode === 'none';
+        return `
+          <td style="min-width:165px;">
+            <select class="sal-mode" data-inst="${escapeAttr(instName)}" data-plan="${escapeAttr(plan)}" onchange="cfgOnModeChange(this)" style="width:100%; margin-bottom:4px;">
+              <option value="per_hour" ${rule.mode === 'per_hour' ? 'selected' : ''}>費用/1H</option>
+              <option value="per_session" ${rule.mode === 'per_session' ? 'selected' : ''}>費用/1堂</option>
+              <option value="none" ${rule.mode === 'none' ? 'selected' : ''}>無</option>
+            </select>
+            <div style="display:flex; gap:4px; align-items:center;">
+              <input type="text" inputmode="decimal" class="num-input cfg-amt sal-amt" data-inst="${escapeAttr(instName)}" data-plan="${escapeAttr(plan)}" value="${isNone ? '' : rule.rate}" placeholder="金額" ${isNone ? 'disabled' : ''} style="width:76px;">
+              <span style="font-size:0.76rem; color:#475569; white-space:nowrap;">時數</span>
+              <input type="text" inputmode="decimal" class="num-input cfg-hrs sal-hrs" data-inst="${escapeAttr(instName)}" data-plan="${escapeAttr(plan)}" value="${isNone ? '' : rule.hours}" placeholder="1" ${isNone ? 'disabled' : ''} style="width:42px;">
+            </div>
+          </td>
+        `;
+      }).join('');
+
+      return `
+        <tr>
+          <td class="center-col" style="font-weight:bold; background:#f8fafc;">
+            <div>${escapeHtml(instName)}</div>
+            <div style="font-size:0.74rem; color:#64748b; font-weight:normal;">(${escapeHtml(inst.status || '服務中')})</div>
+          </td>
+          ${tds}
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <thead>
+        <tr>
+          <th style="width:115px;">講師 \\ 計畫</th>
+          ${headCells}
+        </tr>
+      </thead>
+      <tbody>${bodyRows}</tbody>
+    `;
+  }
+
+  function cfgBuildReimburseTableHtml() {
+    const selectedInstObjs = rebSelectedTeachers.map(name => {
+      return masterInstructors.find(m => m.name === name) || { name, status: '服務中' };
+    });
+
+    if (selectedInstObjs.length === 0) {
+      return `<tbody><tr><td class="center-col" style="padding:18px; color:#64748b;">請點選上方「勾選顯示講師 ▾」選擇要設定的講師</td></tr></tbody>`;
+    }
+
+    const headCells = feeCourseOptions.map(p => `<th>${escapeHtml(p)}</th>`).join('');
+    const bodyRows = selectedInstObjs.map(inst => {
+      const instName = inst.name;
+      const tds = feeCourseOptions.map(plan => {
+        const rule = cfgGetRule(cfgReimburseMap, instName, plan);
+        const rateDisp = (rule.mode === 'none') ? '' : rule.rate;
+        const hrsDisp = (rule.mode === 'none') ? 1 : (rule.hours !== '' ? rule.hours : 1);
+        return `
+          <td style="min-width:165px;">
+            <div style="display:flex; gap:4px; align-items:center; justify-content:center;">
+              <input type="text" inputmode="decimal" class="num-input reb-amt" data-inst="${escapeAttr(instName)}" data-plan="${escapeAttr(plan)}" value="${rateDisp}" placeholder="費用" style="width:76px;">
+              <span style="font-size:0.76rem; color:#475569; white-space:nowrap;">時數</span>
+              <input type="text" inputmode="decimal" class="num-input reb-hrs" data-inst="${escapeAttr(instName)}" data-plan="${escapeAttr(plan)}" value="${hrsDisp}" placeholder="1" style="width:42px;">
+            </div>
+          </td>
+        `;
+      }).join('');
+
+      return `
+        <tr>
+          <td class="center-col" style="font-weight:bold; background:#f8fafc;">
+            <div>${escapeHtml(instName)}</div>
+            <div style="font-size:0.74rem; color:#64748b; font-weight:normal;">(${escapeHtml(inst.status || '服務中')})</div>
+          </td>
+          ${tds}
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <thead>
+        <tr>
+          <th style="width:115px;">講師 \\ 計畫</th>
+          ${headCells}
+        </tr>
+      </thead>
+      <tbody>${bodyRows}</tbody>
+    `;
+  }
+
+  function cfgRenderBothTables() {
+    const salTbl = document.getElementById('salaryRateTable');
+    const rebTbl = document.getElementById('reimburseRateTable');
+    if (salTbl) salTbl.innerHTML = cfgBuildSalaryTableHtml();
+    if (rebTbl) rebTbl.innerHTML = cfgBuildReimburseTableHtml();
+  }
+
+  function cfgSyncDomInputsToMemory() {
+    const sal = cfgCollectSalaryTableData();
+    Object.keys(sal.resultMap).forEach(inst => {
+      instructorPlanRates[inst] = { ...(instructorPlanRates[inst] || {}), ...sal.resultMap[inst] };
+    });
+    const reb = cfgCollectReimburseTableData();
+    Object.keys(reb.resultMap).forEach(inst => {
+      cfgReimburseMap[inst] = { ...(cfgReimburseMap[inst] || {}), ...reb.resultMap[inst] };
+    });
+  }
+
+  function cfgCollectSalaryTableData() {
+    const modeMap = new Map();
+    const amtMap = new Map();
+    const hrsMap = new Map();
+
+    document.querySelectorAll('.sal-mode').forEach(el => {
+      modeMap.set(`${el.dataset.inst}__${el.dataset.plan}`, el.value);
+    });
+    document.querySelectorAll('.sal-amt').forEach(el => {
+      amtMap.set(`${el.dataset.inst}__${el.dataset.plan}`, el.value.trim().replace(/,/g, ''));
+    });
+    document.querySelectorAll('.sal-hrs').forEach(el => {
+      hrsMap.set(`${el.dataset.inst}__${el.dataset.plan}`, el.value.trim().replace(/,/g, ''));
+    });
+
+    const resultMap = {};
+    const rowsToUpsert = [];
+
+    modeMap.forEach((mode, key) => {
+      const [inst, plan] = key.split('__');
+      const rawAmt = amtMap.get(key) || '';
+      const rawHrs = hrsMap.get(key) || '1';
+      if (!resultMap[inst]) resultMap[inst] = {};
+
+      if (mode === 'none') {
+        resultMap[inst][plan] = { mode: 'none', rate: '', hours: '' };
+        rowsToUpsert.push({
+          instructor_name: inst,
+          plan_name: plan,
+          pay_mode: 'none',
+          rate: null,
+          hours: null,
+          updated_at: new Date().toISOString()
+        });
+      } else if (rawAmt !== '' && Number.isFinite(Number(rawAmt))) {
+        const hrsNum = (rawHrs !== '' && Number.isFinite(Number(rawHrs))) ? Number(rawHrs) : 1;
+        resultMap[inst][plan] = { mode, rate: Number(rawAmt), hours: hrsNum };
+        rowsToUpsert.push({
+          instructor_name: inst,
+          plan_name: plan,
+          pay_mode: mode,
+          rate: Number(rawAmt),
+          hours: hrsNum,
+          updated_at: new Date().toISOString()
+        });
+      }
+    });
+
+    return { resultMap, rowsToUpsert };
+  }
+
+  function cfgCollectReimburseTableData() {
+    const amtMap = new Map();
+    const hrsMap = new Map();
+
+    document.querySelectorAll('.reb-amt').forEach(el => {
+      amtMap.set(`${el.dataset.inst}__${el.dataset.plan}`, el.value.trim().replace(/,/g, ''));
+    });
+    document.querySelectorAll('.reb-hrs').forEach(el => {
+      hrsMap.set(`${el.dataset.inst}__${el.dataset.plan}`, el.value.trim().replace(/,/g, ''));
+    });
+
+    const resultMap = {};
+    const rowsToUpsert = [];
+
+    amtMap.forEach((rawAmt, key) => {
+      const [inst, plan] = key.split('__');
+      const rawHrs = hrsMap.get(key) || '1';
+      if (!resultMap[inst]) resultMap[inst] = {};
+
+      if (rawAmt !== '' && Number.isFinite(Number(rawAmt))) {
+        const hrsNum = (rawHrs !== '' && Number.isFinite(Number(rawHrs))) ? Number(rawHrs) : 1;
+        resultMap[inst][plan] = { mode: 'per_hour', rate: Number(rawAmt), hours: hrsNum };
+        rowsToUpsert.push({
+          instructor_name: inst,
+          plan_name: plan,
+          pay_mode: 'per_hour',
+          rate: Number(rawAmt),
+          hours: hrsNum,
+          updated_at: new Date().toISOString()
+        });
+      } else {
+        resultMap[inst][plan] = { mode: 'per_hour', rate: '', hours: 1 };
+      }
+    });
+
+    return { resultMap, rowsToUpsert };
+  }
+
+  // 鐘點費設定：改哪一格就存哪一格
+  document.addEventListener('input', e => { if (e.target.matches && e.target.matches('.sal-amt, .sal-hrs')) cfgSaveCell(e.target); });
+  document.addEventListener('change', e => { if (e.target.matches && e.target.matches('.sal-mode')) cfgSaveCell(e.target); });
+  function cfgSaveCell(el) {
+    if (!cfgLoaded) { setStatus('設定讀取失敗，這次修改沒有存檔，請重新整理頁面', true); return; }
+    const inst = el.dataset.inst, plan = el.dataset.plan, td = el.closest('td');
+    const mode = td.querySelector('.sal-mode').value;
+    const n = v => { const t = String(v || '').trim().replace(/,/g, ''); return t !== '' && Number.isFinite(Number(t)) ? Number(t) : null; };
+    const rate = mode === 'none' ? null : n(td.querySelector('.sal-amt').value);
+    const hours = mode === 'none' ? null : (n(td.querySelector('.sal-hrs').value) ?? 1);
+    if (!instructorPlanRates[inst]) instructorPlanRates[inst] = {};
+    instructorPlanRates[inst][plan] = { mode, rate: rate ?? '', hours: hours ?? '' };
+    localStorage.setItem('lz_instructor_plan_rates_v2', JSON.stringify(instructorPlanRates));
+    queueTask(`cfg_${inst}_${plan}`, async () => {
+      const { error } = await supabaseClient.from('instructor_plan_rate_configs')
+        .upsert([{ instructor_name: inst, plan_name: plan, pay_mode: mode, rate, hours, updated_at: new Date().toISOString() }], { onConflict: 'instructor_name,plan_name' });
+      if (error) throw error;
+    });
+  }
+
+  let cfgLoaded = false;
+  async function cfgReloadFromDatabase() {
+    if (saveTasks.size) await flushTasks();
+    cfgLoaded = false;
+    setStatus('正在從資料庫讀取設定...');
+    cfgReimburseMap = {};
+
+    if (supabaseClient) {
+      try {
+        const salRes = await supabaseClient
+          .from('instructor_plan_rate_configs')
+          .select('instructor_name, plan_name, pay_mode, rate, hours');
+        if (!salRes.error && Array.isArray(salRes.data)) {
+          instructorPlanRates = {};
+          salRes.data.forEach(row => {
+            const inst = (row.instructor_name || '').trim();
+            const plan = (row.plan_name || '').trim();
+            if (!inst || !plan) return;
+            if (!feeCourseOptions.includes(plan)) feeCourseOptions.push(plan);
+            if (!instructorPlanRates[inst]) instructorPlanRates[inst] = {};
+            instructorPlanRates[inst][plan] = {
+              mode: row.pay_mode || 'per_hour',
+              rate: (row.rate !== null && row.rate !== undefined) ? Number(row.rate) : '',
+              hours: (row.hours !== null && row.hours !== undefined) ? Number(row.hours) : 1
+            };
+          });
+          localStorage.setItem('lz_instructor_plan_rates_v2', JSON.stringify(instructorPlanRates));
+          cfgLoaded = true;
+        }
+      } catch (e) {}
+    }
+
+    cfgInitSelectedTeacherLists();
+    cfgRenderTeacherPickers();
+    cfgRenderBothTables();
+    if (cfgLoaded) setStatus('設定已載入，修改後會即時存到雲端'); else setStatus('設定讀取失敗，請重新整理頁面', true);
+  }
+
+  (async function init() {
+    const ySel = document.getElementById('feeYearSelect'), thisYear = String(new Date().getFullYear() - 1911);
+    if ([...ySel.options].some(o => o.value === thisYear)) ySel.value = thisYear;
+    await loadInstructorsFromHr();
+    await syncPlanRatesFromCloud();
+    initCalPeriodControls();
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('tab') === 'settings') {
+      switchTab('settings');
+    } else {
+      await onFeeContextChange();
+    }
+  })();
+</script>
+
+</body>
+</html>

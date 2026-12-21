@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>關懷與長照食材費收據管理 - 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #2c5e4f;
+      --primary-dark: #1e4237;
+      --accent: #0284c7;
+      --bg: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #1e293b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    .container { max-width: 1220px; margin: 22px auto 60px auto; padding: 0 16px; }
+    .card {
+      background: #fff; border-radius: 12px; padding: 20px 24px;
+      border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0 0 6px 0; font-size: 1.4rem; color: var(--primary); }
+    .sub-note { font-size: 0.9rem; color: #475569; margin: 0; }
+    h2 {
+      margin: 0 0 14px 0; font-size: 1.12rem; color: var(--primary);
+      border-bottom: 2px solid var(--primary); padding-bottom: 6px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+
+    .toolbar {
+      display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+      background: #f8fafc; padding: 12px 15px; border-radius: 8px; border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    select, input[type="text"], textarea {
+      padding: 8px 11px; border: 1px solid #cbd5e1; border-radius: 6px;
+      font-size: 0.94rem; background: #fff;
+    }
+    textarea.import-box {
+      width: 100%; min-height: 170px; font-family: Consolas, "Microsoft JhengHei", monospace;
+      font-size: 0.88rem; line-height: 1.45; resize: vertical;
+    }
+
+    button.btn {
+      padding: 8px 15px; border: none; border-radius: 6px; font-weight: bold;
+      cursor: pointer; font-size: 0.92rem; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-blue { background: var(--accent); color: #fff; }
+    .btn-blue:hover { background: #0369a1; }
+    .btn-amber { background: #d97706; color: #fff; }
+    .btn-amber:hover { background: #b45309; }
+    .btn-gray { background: #64748b; color: #fff; }
+    .btn-gray:hover { background: #475569; }
+    .btn-danger { background: #dc2626; color: #fff; padding: 5px 10px; font-size: 0.82rem; }
+    .btn-danger:hover { background: #b91c1c; }
+
+    .food-tabs {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+      padding-bottom: 10px; border-bottom: 1px solid #e2e8f0;
+    }
+    .food-tab-btn {
+      padding: 8px 16px; border-radius: 7px; font-size: 0.94rem; font-weight: bold;
+      border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; cursor: pointer;
+    }
+    .food-tab-btn.active {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+    }
+
+    .summary-strip {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;
+      margin-bottom: 16px;
+    }
+    .sum-box {
+      background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px;
+    }
+    .sum-label { font-size: 0.82rem; color: #475569; margin-bottom: 4px; }
+    .sum-val { font-size: 1.22rem; font-weight: bold; color: var(--primary-dark); }
+    .sum-val.warn-over { color: #dc2626; }
+
+    .receipt-group {
+      border: 1.5px solid #000; background: #fff; margin-bottom: 18px;
+      color: #000;
+    }
+    table.receipt-table {
+      width: 100%; border-collapse: collapse; font-size: 0.93rem;
+    }
+    table.receipt-table th, table.receipt-table td {
+      border: 1px solid #000; padding: 7px 9px;
+    }
+    table.receipt-table th {
+      background: #e2e8f0; text-align: center; font-weight: bold;
+    }
+    .sheet-banner-title {
+      background: #e0f2fe; font-weight: bold; font-size: 1rem; padding: 8px 12px;
+      border-bottom: 1.5px solid #000; display: flex; justify-content: space-between; align-items: center;
+    }
+    .row-subtotal td {
+      background: #f8fafc; font-weight: bold;
+    }
+    .row-grandtotal td {
+      background: #fef9c3; font-weight: bold; font-size: 0.98rem;
+    }
+    .td-right { text-align: right; font-variant-numeric: tabular-nums; }
+    .td-center { text-align: center; }
+
+    .hint-text { font-size: 0.86rem; color: #475569; line-height: 1.5; margin-top: 6px; }
+    #syncStatus { font-size: 0.85rem; font-weight: bold; color: #0f766e; }
+
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; }
+      .container { max-width: 100%; margin: 0; padding: 0; }
+      .card { border: none; box-shadow: none; padding: 0; }
+    }
+  </style>
+  <script>
+    window.addEventListener('error', function(ev) {
+      const el = document.getElementById('syncStatus');
+      if (el) { el.style.color = '#dc2626'; el.textContent = '頁面腳本錯誤：' + (ev.message || '未知錯誤'); }
+    });
+  </script>
+  <script src="food-planner.js"></script>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="card no-print">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <div>
+        <h1>關懷與長照食材費收據管理</h1>
+        <p class="sub-note">由上往下做：看要開多少 → 複製指令給 Gemini → 貼回來匯入 → 核對收據。</p>
+      </div>
+      <div id="syncStatus">雲端同步準備中...</div>
+    </div>
+  </div>
+
+  <div class="card no-print">
+    <h2>
+      <span>一、食材收據要開多少（<span id="qTitle"></span>）</span>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <label style="font-size:0.88rem; color:#334155;">民國年：
+          <select id="rocYearSelect" onchange="onPeriodChange()">
+            <option value="115">115 年</option>
+            <option value="116">116 年</option>
+            <option value="117">117 年</option>
+          </select>
+        </label>
+        <label style="font-size:0.88rem; color:#334155;">月份：
+          <select id="monthSelect" onchange="onPeriodChange()">
+            <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option>
+            <option value="4">4 月</option><option value="5">5 月</option><option value="6">6 月</option>
+            <option value="7">7 月</option><option value="8">8 月</option><option value="9">9 月</option>
+            <option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
+          </select>
+        </label>
+      </div>
+    </h2>
+    <div id="plannerBox"></div>
+  </div>
+
+  <div class="card no-print">
+    <h2>
+      <span>二、匯入 Gemini 技能產生的每月食材費收據</span>
+    </h2>
+
+    <div class="toolbar">
+      <label><strong>匯入目標類別：</strong>
+        <select id="importTargetPlan">
+          <option value="auto">自動依內容辨識（關懷核銷食材費 / 長照核銷食材費）</option>
+          <option value="care">強制匯入：關懷核銷食材費</option>
+          <option value="ltc">強制匯入：長照核銷食材費</option>
+        </select>
+      </label>
+      <label><strong>匯入模式：</strong>
+        <select id="importMode">
+          <option value="replace">覆蓋當月該類別資料</option>
+          <option value="append">附加至當月該類別資料</option>
+        </select>
+      </label>
+    </div>
+
+    <textarea id="pasteInput" class="import-box" placeholder="請將 Gemini 產生的 TSV 表格或 Excel 複製內容貼到此處（支援【關懷核銷】與【長照核銷】雙區塊一次貼上，也支援單一區塊貼上；欄位支援：菜單日期、收據日期、品名、數量、單位、單價、總價、小計）..."></textarea>
+    <p class="hint-text">
+      支援格式：可直接貼上 Gemini 輸出的 TSV 文字（含「關懷核銷食材費」或「長照核銷食材費」標題列、「菜單日期 / 收據日期 / 品名 / 數量 / 單位 / 單價 / 總價 / 小計」與「小計 / 總計」列）。系統會自動略過「小計」「總計」彙整列，避免重複加總，並依「收據日期」重新分張計算每張小計與全月總計。
+    </p>
+
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+      <button type="button" class="btn btn-primary" onclick="parseAndImport()">解析並匯入收據資料</button>
+      <button type="button" class="btn btn-gray" onclick="document.getElementById('pasteInput').value = ''">清空貼上區</button>
+      <button type="button" class="btn btn-danger" onclick="clearCurrentMonthPlan()">清除本月目前類別資料</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="no-print">
+      <span>三、食材費收據資料表</span>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-amber" onclick="syncFromCloud().then(() => renderCurrentMonth())">重新同步雲端</button>
+        <button type="button" class="btn btn-blue" onclick="copyCurrentPlanTable()">一鍵複製目前收據表（貼上 Excel）</button>
+        <button type="button" class="btn btn-gray" onclick="window.print()">列印收據表</button>
+      </div>
+    </h2>
+
+    <div class="food-tabs" role="tablist">
+      <button type="button" class="food-tab-btn active" id="btnTabCare" onclick="switchPlanView('care')">關懷核銷食材費</button>
+      <button type="button" class="food-tab-btn" id="btnTabLtc" onclick="switchPlanView('ltc')">長照核銷食材費</button>
+    </div>
+
+    <div class="food-tabs no-print" id="monthTabs"></div>
+
+    <div class="summary-strip">
+      <div class="sum-box">
+        <div class="sum-label">目前檢視類別</div>
+        <div class="sum-val" id="sumPlanName">關懷核銷食材費</div>
+      </div>
+      <div class="sum-box">
+        <div class="sum-label">收據張數</div>
+        <div class="sum-val" id="sumReceiptCount">0 張</div>
+      </div>
+      <div class="sum-box">
+        <div class="sum-label">食材明細筆數</div>
+        <div class="sum-val" id="sumItemCount">0 筆</div>
+      </div>
+      <div class="sum-box">
+        <div class="sum-label">當月總計金額</div>
+        <div class="sum-val" id="sumGrandTotal">0 元</div>
+      </div>
+    </div>
+
+    <div id="receiptSheetsContainer">
+      <div style="text-align:center; color:#64748b; padding:24px;">尚無收據資料，請在上方貼上 Gemini 產生的收據內容並按「解析並匯入收據資料」。</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY_FOOD = 'laozhuang_food_receipts_v1';
+  let supabaseClient = null;
+  if (typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined' && window.supabase) {
+    try {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    } catch (e) {}
+  }
+
+  let allFoodRows = [];
+  let activePlan = 'care';
+
+  (function initYearMonth() {
+    const today = new Date();
+    const rocY = String(today.getFullYear() - 1911);
+    const m = String(today.getMonth() + 1);
+    const ySel = document.getElementById('rocYearSelect');
+    const mSel = document.getElementById('monthSelect');
+    if ([...ySel.options].some(o => o.value === rocY)) ySel.value = rocY;
+    mSel.value = m;
+  })();
+
+  function fmt(num) {
+    return Math.round(Number(num) || 0).toLocaleString('en-US');
+  }
+
+  function parseNumber(val) {
+    if (val === null || val === undefined) return 0;
+    const cleaned = String(val).replace(/[,，\s$元]/g, '');
+    const n = parseFloat(cleaned);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function onPeriodChange() { renderCurrentMonth(); window.LZ_FOOD.refresh(); }
+  function goMonth(m) { document.getElementById('monthSelect').value = String(m); onPeriodChange(); }
+  function renderMonthTabs(yr, m) {
+    const q = Math.floor((Number(m) - 1) / 3) * 3 + 1;
+    document.getElementById('monthTabs').innerHTML = [q, q + 1, q + 2].map(x => {
+      const sum = allFoodRows.filter(r => String(r.rocYear) === yr && Number(r.month) === x && r.plan === activePlan)
+        .reduce((s, r) => s + (Number(r.totalPrice) || 0), 0);
+      return `<button type="button" class="food-tab-btn ${x === Number(m) ? 'active' : ''}" onclick="goMonth(${x})">${x} 月（${sum ? fmt(sum) + ' 元' : '尚無收據'}）</button>`;
+    }).join('');
+  }
+
+  // 關懷收據有變動時，每月業務費記錄的食材費跟著更新（只更新已經有紀錄的月份）
+  async function syncCareFoodToExpenses(pairs) {
+    for (const [yr, m] of pairs) {
+      const sum = allFoodRows.filter(r => String(r.rocYear) === String(yr) && String(r.month) === String(m) && r.plan === 'care')
+        .reduce((s, r) => s + (Number(r.totalPrice) || 0), 0);
+      const { error } = await supabaseClient.from('monthly_business_expenses').update({ food_fee: Math.round(sum) })
+        .eq('program_type', '關懷').eq('roc_year', Number(yr)).eq('month', Number(m));
+      if (error) throw error;
+    }
+  }
+
+  function loadLocalData() {
+    try {
+      allFoodRows = JSON.parse(localStorage.getItem(STORAGE_KEY_FOOD) || '[]');
+    } catch (e) {
+      allFoodRows = [];
+    }
+  }
+
+  function saveLocalData() {
+    localStorage.setItem(STORAGE_KEY_FOOD, JSON.stringify(allFoodRows));
+  }
+
+  async function syncFromCloud() {
+    const statusEl = document.getElementById('syncStatus');
+    if (!supabaseClient) {
+      if (statusEl) { statusEl.style.color = '#dc2626'; statusEl.textContent = '未偵測到 config.js 連線設定（目前為本機儲存）'; }
+      return;
+    }
+    if (statusEl) { statusEl.style.color = '#0284c7'; statusEl.textContent = '正在連線雲端資料庫...'; }
+    try {
+      // 雲端一次最多回傳 1000 筆，分批讀完
+      let data = [], error = null;
+      for (let from = 0; ; from += 1000) {
+        const res = await supabaseClient.from('food_receipt_items').select('*')
+          .order('id', { ascending: true }).range(from, from + 999);
+        if (res.error) { error = res.error; break; }
+        data = data.concat(res.data || []);
+        if ((res.data || []).length < 1000) break;
+      }
+      if (error) {
+        if (statusEl) {
+          statusEl.style.color = '#dc2626';
+          statusEl.textContent = '雲端讀取失敗：' + (error.message || JSON.stringify(error));
+        }
+        return;
+      }
+      if (Array.isArray(data)) {
+        if (data.length > 0) {
+          allFoodRows = data.map(r => ({
+            id: String(r.id),
+            rocYear: String(r.roc_year || '115'),
+            month: String(r.month || '8'),
+            plan: r.plan_type === 'ltc' ? 'ltc' : 'care',
+            receiptDate: r.receipt_date || '',
+            menuDate: r.menu_date || '',
+            itemName: r.item_name || '',
+            qty: Number(r.qty) || 0,
+            unit: r.unit || '斤',
+            unitPrice: Number(r.unit_price) || 0,
+            totalPrice: Number(r.total_price) || 0
+          }));
+          saveLocalData();
+        }
+        if (statusEl) {
+          statusEl.style.color = '#0f766e';
+          statusEl.textContent = `已連線雲端資料庫同步（雲端共 ${data.length} 筆）`;
+        }
+      }
+    } catch (e) {
+      if (statusEl) {
+        statusEl.style.color = '#dc2626';
+        statusEl.textContent = '雲端連線例外：' + (e.message || e);
+      }
+    }
+  }
+
+  function switchPlanView(plan) {
+    activePlan = plan;
+    document.getElementById('btnTabCare').classList.toggle('active', plan === 'care');
+    document.getElementById('btnTabLtc').classList.toggle('active', plan === 'ltc');
+    renderCurrentMonth();
+  }
+
+  function detectMonthFromText(text) {
+    const mMatch = text.match(/(?:^|\s|\/)(\d{1,2})\/\d{1,2}(?:\s|$)/);
+    if (mMatch) {
+      const mNum = parseInt(mMatch[1], 10);
+      if (mNum >= 1 && mNum <= 12) return String(mNum);
+    }
+    const zhMatch = text.match(/(\d{1,2})\s*月\s*\d{1,2}\s*日?/);
+    if (zhMatch) {
+      const mNum = parseInt(zhMatch[1], 10);
+      if (mNum >= 1 && mNum <= 12) return String(mNum);
+    }
+    return null;
+  }
+
+  function normalizeDateKey(dStr, fallbackMonth) {
+    const s = String(dStr || '').trim();
+    if (!s) return `${fallbackMonth}/1`;
+    const parts = s.replace(/[年月]/g, '/').replace(/日/g, '').replace(/-/g, '/').split('/').map(p => p.trim()).filter(Boolean);
+    if (parts.length >= 3) {
+      const mo = parseInt(parts[1], 10) || parseInt(fallbackMonth, 10) || 1;
+      const da = parseInt(parts[2], 10) || 1;
+      return `${mo}/${da}`;
+    }
+    if (parts.length === 2) {
+      const mo = parseInt(parts[0], 10) || parseInt(fallbackMonth, 10) || 1;
+      const da = parseInt(parts[1], 10) || 1;
+      return `${mo}/${da}`;
+    }
+    return s;
+  }
+
+  async function parseAndImport() {
+    const rawText = document.getElementById('pasteInput').value;
+    if (!rawText || !rawText.trim()) {
+      alert('請先在輸入框貼上 Gemini 產生的食材費收據內容！');
+      return;
+    }
+
+    const defaultRocYear = document.getElementById('rocYearSelect').value;
+    const defaultMonth = document.getElementById('monthSelect').value;
+    const targetPlan = document.getElementById('importTargetPlan').value;
+    const importMode = document.getElementById('importMode').value;
+
+    const lines = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    let currentSectionPlan = targetPlan === 'auto' ? 'care' : targetPlan;
+    let currentReceiptDate = '';
+    const parsedItems = [];
+    // 欄位順序：Gemini 是「菜單日期、收據日期」；從本頁複製出去的長照表是「收據日期、菜單日期」，依標題列判斷
+    let receiptFirst = false;
+
+    for (let rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+
+      if (trimmed.includes('長照核銷食材費') || trimmed.includes('【長照核銷】')) {
+        if (targetPlan === 'auto') currentSectionPlan = 'ltc';
+        currentReceiptDate = '';
+        continue;
+      }
+      if (trimmed.includes('關懷核銷食材費') || trimmed.includes('【關懷核銷】')) {
+        if (targetPlan === 'auto') currentSectionPlan = 'care';
+        currentReceiptDate = '';
+        continue;
+      }
+
+      const cols = rawLine.split('\t').map(c => c.trim());
+      const firstCol = cols[0] || '';
+      const secondCol = cols[1] || '';
+      if (cols.includes('收據日期') && cols.includes('菜單日期')) {
+        receiptFirst = cols.indexOf('收據日期') < cols.indexOf('菜單日期');
+        continue;
+      }
+
+      if (firstCol === '收據日期' || firstCol === '菜單日期' || secondCol === '品名') {
+        continue;
+      }
+      if (firstCol.includes('總計') || secondCol.includes('總計') || cols.some(c => c === '總計')) {
+        continue;
+      }
+      if (firstCol.includes('小計') || secondCol.includes('小計') || cols.some(c => c === '小計')) {
+        continue;
+      }
+
+      let receiptDate = '';
+      let menuDate = '';
+      let itemName = '';
+      let qty = 0;
+      let unit = '斤';
+      let unitPrice = 0;
+      let totalPrice = 0;
+
+      const dateTokenRegex = /^(?:\d{2,4}[\/\-])?\d{1,2}[\/\-]\d{1,2}$/;
+      const zhDateTokenRegex = /^(?:\d{2,4}年)?\d{1,2}月\d{1,2}日?$/;
+      const isDateCell = v => dateTokenRegex.test(v) || zhDateTokenRegex.test(v);
+      const hasMenuDateCol = (
+        cols.length >= 8 ||
+        (cols.length === 7 && isDateCell(cols[1]) && !/^\d/.test(cols[2]))
+      );
+
+      if (hasMenuDateCol) {
+        const rCell = receiptFirst ? cols[0] : cols[1], mCell = receiptFirst ? cols[1] : cols[0];
+        if (isDateCell(rCell)) currentReceiptDate = rCell;
+        else if (isDateCell(mCell) && !currentReceiptDate) currentReceiptDate = mCell;
+        receiptDate = isDateCell(rCell) ? rCell : currentReceiptDate;
+        menuDate = mCell || receiptDate;
+        itemName = cols[2] || '';
+        qty = parseNumber(cols[3]);
+        unit = cols[4] || '斤';
+        unitPrice = parseNumber(cols[5]);
+        totalPrice = parseNumber(cols[6]);
+      } else {
+        if (isDateCell(cols[0])) {
+          currentReceiptDate = cols[0];
+        }
+        receiptDate = currentReceiptDate || '';
+        menuDate = receiptDate;
+        itemName = cols[1] || '';
+        qty = parseNumber(cols[2]);
+        unit = cols[3] || '斤';
+        unitPrice = parseNumber(cols[4]);
+        totalPrice = parseNumber(cols[5]);
+      }
+
+      if (!itemName) continue;
+      if (!totalPrice && qty && unitPrice) {
+        totalPrice = Math.round(qty * unitPrice);
+      }
+
+      const detectedMonth = detectMonthFromText(receiptDate || menuDate) || defaultMonth;
+      const normReceipt = normalizeDateKey(receiptDate, detectedMonth);
+      const normMenu = menuDate ? normalizeDateKey(menuDate, detectedMonth) : normReceipt;
+      parsedItems.push({
+        id: 'food_' + Date.now() + '_' + String(parsedItems.length).padStart(4, '0') + '_' + Math.random().toString(36).slice(2, 7),
+        rocYear: defaultRocYear,
+        month: detectedMonth,
+        plan: currentSectionPlan,
+        receiptDate: normReceipt,
+        menuDate: normMenu,
+        itemName,
+        qty,
+        unit,
+        unitPrice,
+        totalPrice
+      });
+    }
+
+    if (parsedItems.length === 0) {
+      alert('無法從貼上的內容解析出食材明細，請確認是否有「品名」與「數量/單價/總價」欄位。');
+      return;
+    }
+
+    if (importMode === 'replace') {
+      const hit = [...new Set(parsedItems.map(x => `${x.rocYear}_${x.month}_${x.plan}`))].map(k => {
+        const old = allFoodRows.filter(r => `${r.rocYear}_${r.month}_${r.plan}` === k);
+        const [, mo, pl] = k.split('_');
+        return old.length ? `${pl === 'ltc' ? '長照' : '關懷'} ${mo} 月：原有 ${fmt(old.reduce((s, r) => s + (Number(r.totalPrice) || 0), 0))} 元` : '';
+      }).filter(Boolean);
+      if (hit.length && !confirm(`匯入模式是「覆蓋」，以下原有收據會被刪除，換成這次貼上的內容：\n\n${hit.join('\n')}\n\n確定要覆蓋嗎？\n（要保留原有收據請按「取消」，把匯入模式改成「附加」再匯入）`)) return;
+    }
+
+    if (importMode === 'replace') {
+      const affectedPairs = new Set(parsedItems.map(x => `${x.rocYear}_${x.month}_${x.plan}`));
+      allFoodRows = allFoodRows.filter(r => !affectedPairs.has(`${r.rocYear}_${r.month}_${r.plan}`));
+    }
+
+    allFoodRows = allFoodRows.concat(parsedItems);
+    saveLocalData();
+
+    const firstImported = parsedItems[0];
+    document.getElementById('rocYearSelect').value = firstImported.rocYear;
+    document.getElementById('monthSelect').value = firstImported.month;
+    switchPlanView(firstImported.plan);
+
+    let cloudMsg = '（已存本機，尚未連線雲端）';
+    if (supabaseClient) {
+      const statusEl = document.getElementById('syncStatus');
+      if (statusEl) { statusEl.style.color = '#0284c7'; statusEl.textContent = '正在同步至雲端資料庫...'; }
+      try {
+        if (importMode === 'replace') {
+          const affectedPairs = [...new Set(parsedItems.map(x => `${x.rocYear}__${x.month}__${x.plan}`))];
+          for (const pair of affectedPairs) {
+            const [pYr, pMo, pPl] = pair.split('__');
+            const { error: delErr } = await supabaseClient
+              .from('food_receipt_items')
+              .delete()
+              .eq('roc_year', pYr)
+              .eq('month', pMo)
+              .eq('plan_type', pPl);
+            if (delErr) throw delErr;
+          }
+        }
+        const dbRows = parsedItems.map(p => ({
+          id: p.id,
+          roc_year: p.rocYear,
+          month: p.month,
+          plan_type: p.plan,
+          receipt_date: p.receiptDate,
+          menu_date: p.menuDate,
+          item_name: p.itemName,
+          qty: p.qty,
+          unit: p.unit,
+          unit_price: p.unitPrice,
+          total_price: p.totalPrice
+        }));
+        const { error: insErr } = await supabaseClient
+          .from('food_receipt_items')
+          .upsert(dbRows, { onConflict: 'id' });
+        if (insErr) throw insErr;
+        await syncCareFoodToExpenses([...new Set(parsedItems.filter(x => x.plan === 'care').map(x => `${x.rocYear}_${x.month}`))].map(k => k.split('_')));
+        const now = new Date();
+        const tStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+        cloudMsg = `（已同步雲端 ${tStr}）`;
+        if (statusEl) { statusEl.style.color = '#0f766e'; statusEl.textContent = `已同步雲端資料庫（${tStr}）`; }
+      } catch (e) {
+        cloudMsg = '（雲端同步失敗：' + (e.message || e) + '，請確認已建立 food_receipt_items 資料表）';
+        if (statusEl) { statusEl.style.color = '#dc2626'; statusEl.textContent = '雲端同步失敗：' + (e.message || e); }
+      }
+    }
+
+    await window.LZ_FOOD.refresh(true);
+    alert(`成功匯入 ${parsedItems.length} 筆食材費收據明細！${cloudMsg}`);
+  }
+
+  async function clearCurrentMonthPlan() {
+    const yr = document.getElementById('rocYearSelect').value;
+    const m = document.getElementById('monthSelect').value;
+    const label = activePlan === 'care' ? '關懷核銷食材費' : '長照核銷食材費';
+    if (!confirm(`確定要清除 ${yr} 年 ${m} 月的「${label}」資料嗎？`)) return;
+    allFoodRows = allFoodRows.filter(r => !(String(r.rocYear) === yr && String(r.month) === m && r.plan === activePlan));
+    saveLocalData();
+    renderCurrentMonth();
+    if (supabaseClient) {
+      const statusEl = document.getElementById('syncStatus');
+      try {
+        const { error } = await supabaseClient
+          .from('food_receipt_items')
+          .delete()
+          .eq('roc_year', yr)
+          .eq('month', m)
+          .eq('plan_type', activePlan);
+        if (error) throw error;
+        if (activePlan === 'care') await syncCareFoodToExpenses([[yr, m]]);
+        window.LZ_FOOD.refresh(true);
+        if (statusEl) { statusEl.style.color = '#0f766e'; statusEl.textContent = '已同步清除雲端資料'; }
+      } catch (e) {
+        if (statusEl) { statusEl.style.color = '#dc2626'; statusEl.textContent = '雲端清除失敗：' + (e.message || e); }
+      }
+    }
+  }
+
+  function renderCurrentMonth() {
+    const yr = document.getElementById('rocYearSelect').value;
+    const m = document.getElementById('monthSelect').value;
+    const isLtc = activePlan === 'ltc';
+    const planLabel = isLtc ? '長照核銷食材費' : '關懷核銷食材費';
+
+    document.getElementById('sumPlanName').textContent = planLabel;
+    renderMonthTabs(yr, m);
+
+    const rows = allFoodRows.filter(r => String(r.rocYear) === yr && String(r.month) === m && r.plan === activePlan);
+
+    function parseDateSortValue(dStr) {
+      const s = String(dStr || '').trim();
+      const parts = s.replace(/[年月]/g, '/').replace(/日/g, '').replace(/-/g, '/').split('/').map(p => p.trim()).filter(Boolean);
+      if (parts.length >= 3) {
+        let y = parseInt(parts[0], 10) || 0;
+        if (y < 1911) y += 1911;
+        const mo = parseInt(parts[1], 10) || 0;
+        const da = parseInt(parts[2], 10) || 0;
+        return y * 10000 + mo * 100 + da;
+      }
+      if (parts.length === 2) {
+        const mo = parseInt(parts[0], 10) || 0;
+        const da = parseInt(parts[1], 10) || 0;
+        return (parseInt(yr, 10) + 1911) * 10000 + mo * 100 + da;
+      }
+      return 99999999;
+    }
+
+    const groups = [];
+    const groupMap = new Map();
+    rows.forEach(item => {
+      const key = normalizeDateKey(item.receiptDate, m);
+      if (!groupMap.has(key)) {
+        const g = { receiptDate: key, items: [], subtotal: 0, sortVal: parseDateSortValue(key) };
+        groupMap.set(key, g);
+        groups.push(g);
+      }
+      const g = groupMap.get(key);
+      g.items.push(item);
+      g.subtotal += Number(item.totalPrice) || 0;
+    });
+
+    groups.sort((a, b) => a.sortVal - b.sortVal);
+    groups.forEach(g => {
+      g.items.sort((a, b) => parseDateSortValue(a.menuDate || a.receiptDate) - parseDateSortValue(b.menuDate || b.receiptDate));
+    });
+
+    const grandTotal = groups.reduce((acc, g) => acc + g.subtotal, 0);
+
+    document.getElementById('sumReceiptCount').textContent = `${groups.length} 張`;
+    document.getElementById('sumItemCount').textContent = `${rows.length} 筆`;
+    const totalEl = document.getElementById('sumGrandTotal');
+    totalEl.textContent = `${fmt(grandTotal)} 元`;
+    totalEl.classList.toggle('warn-over', isLtc && grandTotal > 48000);
+
+    const container = document.getElementById('receiptSheetsContainer');
+    if (groups.length === 0) {
+      container.innerHTML = `<div style="text-align:center; color:#64748b; padding:24px;">${yr} 年 ${m} 月尚無「${planLabel}」收據資料，請在上方匯入收據內容。</div>`;
+      return;
+    }
+
+    const sheetsHtml = groups.map((g, idx) => {
+      const bodyRows = g.items.map((it, rIdx) => {
+        if (isLtc) {
+          return `
+            <tr>
+              <td class="td-center">${rIdx === 0 ? g.receiptDate : ''}</td>
+              <td class="td-center">${it.menuDate || ''}</td>
+              <td>${it.itemName}</td>
+              <td class="td-right">${it.qty}</td>
+              <td class="td-center">${it.unit}</td>
+              <td class="td-right">${fmt(it.unitPrice)}</td>
+              <td class="td-right">${fmt(it.totalPrice)}</td>
+              <td></td>
+            </tr>
+          `;
+        }
+        return `
+          <tr>
+            <td class="td-center">${rIdx === 0 ? g.receiptDate : ''}</td>
+            <td>${it.itemName}</td>
+            <td class="td-right">${it.qty}</td>
+            <td class="td-center">${it.unit}</td>
+            <td class="td-right">${fmt(it.unitPrice)}</td>
+            <td class="td-right">${fmt(it.totalPrice)}</td>
+            <td></td>
+          </tr>
+        `;
+      }).join('');
+
+      const colSpanSub = isLtc ? 7 : 6;
+      const headerRow = isLtc
+        ? `<tr><th>收據日期</th><th>菜單日期</th><th>品名</th><th>數量</th><th>單位</th><th>單價</th><th>總價</th><th>小計</th></tr>`
+        : `<tr><th>收據日期</th><th>品名</th><th>數量</th><th>單位</th><th>單價</th><th>總價</th><th>小計</th></tr>`;
+
+      return `
+        <div class="receipt-group">
+          <div class="sheet-banner-title">
+            <span>${planLabel}（${yr}年${m}月）— 第 ${idx + 1} 張收據（收據日期：${g.receiptDate}）</span>
+            <span>小計：<strong>${fmt(g.subtotal)}</strong> 元</span>
+          </div>
+          <table class="receipt-table">
+            <thead>${headerRow}</thead>
+            <tbody>
+              ${bodyRows}
+              <tr class="row-subtotal">
+                <td colspan="${colSpanSub}" class="td-center">小計</td>
+                <td class="td-right">${fmt(g.subtotal)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      `;
+    }).join('');
+
+    const grandColSpan = isLtc ? 7 : 6;
+    const grandRowHtml = `
+      <div class="receipt-group">
+        <table class="receipt-table">
+          <tbody>
+            <tr class="row-grandtotal">
+              <td colspan="${grandColSpan}" class="td-center">${planLabel}（${yr}年${m}月）總計</td>
+              <td class="td-right">${fmt(grandTotal)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    container.innerHTML = sheetsHtml + grandRowHtml;
+  }
+
+  async function copyCurrentPlanTable() {
+    const container = document.getElementById('receiptSheetsContainer');
+    try {
+      const htmlBlob = new Blob([container.innerHTML], { type: 'text/html' });
+      const textBlob = new Blob([container.innerText], { type: 'text/plain' });
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob })
+      ]);
+      alert('已複製目前食材費收據表，可直接到 Excel 按 Ctrl+V 貼上！');
+    } catch (e) {
+      const range = document.createRange();
+      range.selectNode(container);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      document.execCommand('copy');
+      sel.removeAllRanges();
+      alert('已複製收據表內容，請至 Excel 按 Ctrl+V 貼上！');
+    }
+  }
+
+  (async function init() {
+    loadLocalData();
+    window.LZ_FOOD.mount(document.getElementById('plannerBox'), supabaseClient);
+    await syncFromCloud();
+    renderCurrentMonth();
+  })();
+</script>
+</body>
+</html>

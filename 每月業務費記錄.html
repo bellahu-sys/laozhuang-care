@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1. 每月業務費記錄 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #2c5e4f;
+      --primary-dark: #1e4237;
+      --accent: #0284c7;
+      --bg: #eef2f6;
+      --border: #cbd5e1;
+      --text: #1e293b;
+      --rose-main: #be123c;
+      --rose-dark: #9f1239;
+      --rose-bg: #fff1f2;
+      --rose-border: #fecdd3;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    .container {
+      max-width: 1420px; margin: 18px auto 50px auto; background: #fff;
+      padding: 24px; border-radius: 12px; box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+      border: 1px solid var(--border);
+    }
+    .header-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px; border-bottom: 2px solid var(--primary);
+      padding-bottom: 12px; margin-bottom: 16px;
+    }
+    h1 { color: var(--primary); font-size: 1.35rem; margin: 0; }
+
+    .toolbar {
+      display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+      margin-bottom: 14px; background: #f8fafc; padding: 12px 15px; border-radius: 6px; border: 1px solid var(--border);
+    }
+    select, input[type="number"], input[type="text"] {
+      padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: #fff;
+    }
+    button.btn {
+      padding: 7px 14px; border: none; border-radius: 5px; font-weight: bold;
+      cursor: pointer; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-rose { background: var(--rose-main); color: #fff; }
+    .btn-rose:hover { background: var(--rose-dark); }
+    .btn-outline { background: #fff; color: #1e293b; border: 1px solid #cbd5e1; }
+    .btn-outline:hover { background: #f1f5f9; }
+    .btn-sm { padding: 5px 10px; font-size: 0.84rem; }
+
+    .tip-box {
+      background: #f0fdfa; border: 1px solid #99f6e4; color: #115e59;
+      padding: 10px 14px; border-radius: 6px; font-size: 0.9rem; margin-bottom: 14px; line-height: 1.6;
+    }
+
+    .summary-banner {
+      background: #fff7ed; border: 1px solid #fdba74; border-radius: 8px;
+      padding: 14px 18px; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 24px; align-items: center;
+    }
+    .summary-banner .item { font-size: 1rem; }
+    .summary-banner .val { font-size: 1.25rem; font-weight: bold; color: #c2410c; }
+
+    table.expense-table {
+      width: 100%; border-collapse: collapse; margin-top: 8px;
+      font-size: clamp(0.76rem, 0.95vw, 0.94rem);
+    }
+    table.expense-table th, table.expense-table td {
+      border: 1px solid #94a3b8; padding: 7px 6px; text-align: center;
+      vertical-align: top; word-break: break-word;
+    }
+    table.expense-table th {
+      background: #fed7aa; color: #1e293b; font-weight: bold;
+      vertical-align: middle; font-size: clamp(0.78rem, 0.92vw, 0.92rem);
+    }
+    table.expense-table tr:nth-child(even) { background: #f8fafc; }
+
+    .auto-fit-input {
+      width: 100%; min-width: 0; text-align: right; padding: 6px 6px;
+      border: 1px solid #cbd5e1; border-radius: 4px; background: #fff;
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(0.74rem, 0.88vw, 0.92rem);
+      transition: font-size 0.12s ease;
+    }
+    .auto-fit-input.compact-1 { font-size: 0.82rem; letter-spacing: -0.2px; }
+    .auto-fit-input.compact-2 { font-size: 0.75rem; letter-spacing: -0.4px; }
+    .auto-fit-input.compact-3 { font-size: 0.69rem; letter-spacing: -0.5px; }
+
+    .linked-food-display {
+      padding: 0 4px; text-align: right; font-weight: bold; color: #0369a1;
+      font-size: clamp(0.8rem, 0.92vw, 0.95rem);
+      font-variant-numeric: tabular-nums;
+    }
+    .linked-food-sub {
+      font-size: clamp(0.68rem, 0.78vw, 0.78rem); color: #0284c7; font-weight: normal; margin-top: 2px;
+    }
+
+    .formula-meta {
+      font-size: clamp(0.7rem, 0.82vw, 0.8rem); color: #166534; font-weight: bold;
+      text-align: right; padding: 0 4px; line-height: 1.3;
+    }
+    .formula-meta.multi {
+      padding: 0 4px 2px;
+    }
+    .total-col {
+      font-weight: bold; color: var(--primary); background: #f0fdf4;
+      text-align: right !important; vertical-align: middle !important;
+      font-size: clamp(0.8rem, 0.95vw, 0.96rem);
+    }
+    .grand-row td {
+      background: #e2e8f0 !important; font-weight: bold; vertical-align: middle;
+      font-size: clamp(0.78rem, 0.92vw, 0.96rem);
+    }
+
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; }
+      .container { max-width: 100%; margin: 0; padding: 0; border: none; box-shadow: none; }
+      .auto-fit-input { border: none; background: transparent; padding: 2px 0; }
+    }
+  </style>
+  <script src="word-table.js"></script>
+  <script src="nav.js" defer></script>
+  <script src="print.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="header-bar">
+    <h1>【關懷核銷】每月業務費記錄</h1>
+    <div class="no-print" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <span id="statusText" style="font-weight:bold; color:#166534;"></span>
+      <a href="關懷每季核銷統計.html" class="btn btn-rose btn-sm" style="text-decoration:none;">前往 4. 關懷每季核銷統計 →</a>
+      <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">列印</button>
+    </div>
+  </div>
+
+  <div class="toolbar no-print">
+    <label><strong>民國年：</strong>
+      <select id="rocYearSelect" onchange="changeYear()">
+        <option value="115">115 年 (2026)</option>
+        <option value="116">116 年 (2027)</option>
+        <option value="117">117 年 (2028)</option>
+      </select>
+    </label>
+    <label><strong>檢視區間：</strong>
+      <select id="quarterSelect" onchange="renderTable()">
+        <option value="all">全年 1～12 月</option>
+        <option value="1">第 1 季（1～3 月）</option>
+        <option value="2">第 2 季（4～6 月）</option>
+        <option value="3">第 3 季（7～9 月）</option>
+        <option value="4" selected>第 4 季（10～12 月）</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="tip-box no-print">
+    1. <strong>食材費自動連動</strong>：「食材費」直接讀取「<a href="關懷核銷食材費.html" style="color:#0369a1; text-decoration:underline;">關懷核銷食材費</a>」當月收據總計，無需手動輸入；收據或臨時人員時數有修改時，回到本頁會自動更新。<br>
+    <strong>自動儲存</strong>：每一格輸入後約 1 秒自動存到雲端，右上角會顯示「已自動儲存」；看到「尚未儲存」或「儲存失敗」時請先不要離開本頁。<br>
+    2. <strong>多筆金額算式與字級自適應</strong>：在<strong>「瓦斯費、電話費、電費、水費」</strong>欄位中可輸入如 <strong><code>214+2148+2603</code></strong> 或 <strong><code>=315+256+110</code></strong>，算式較長時系統會自動縮小字級完整顯示全部金額與筆數。<br>
+    3. <strong>臨時酬勞費自動連動</strong>：每月「臨時酬勞費」會自動讀取並連動<strong>「<a href="臨時人員時數記錄.html" style="color:#0f766e; text-decoration:underline;">3. 臨時人員時數記錄</a>」</strong>的單月實領金額總計。
+  </div>
+
+  <div class="summary-banner">
+    <div class="item">本區間關懷業務費合計：<span class="val" id="periodTotalNum">0 元</span></div>
+    <div class="item">大寫：<span class="val" id="periodTotalChinese">零元整</span></div>
+  </div>
+
+  <table class="expense-table word-table" id="expenseMainTable" data-print="care-biz-expense" data-print-title="關懷每月業務費記錄">
+    <thead>
+      <tr>
+        <th style="width:68px;">月份</th>
+        <th style="width:118px;">食材費<br><span style="font-size:0.74rem; font-weight:normal; color:#0369a1;">(自動連動收據)</span></th>
+        <th style="width:155px;">瓦斯費<br><span style="font-size:0.76rem; font-weight:normal;">(可輸入 + 算式)</span></th>
+        <th style="width:105px;">網路費</th>
+        <th style="width:165px;">電話費<br><span style="font-size:0.76rem; font-weight:normal;">(可輸入 + 算式)</span></th>
+        <th style="width:155px;">電費<br><span style="font-size:0.76rem; font-weight:normal;">(可輸入 + 算式)</span></th>
+        <th style="width:155px;">水費<br><span style="font-size:0.76rem; font-weight:normal;">(可輸入 + 算式)</span></th>
+        <th style="width:120px;">臨時酬勞費<br><span style="font-size:0.74rem; font-weight:normal; color:#0f766e;">(連動時數記錄)</span></th>
+        <th style="width:110px;">單月合計</th>
+        <th>備註</th>
+      </tr>
+    </thead>
+    <tbody id="expenseBody"></tbody>
+    <tfoot id="expenseFoot"></tfoot>
+  </table>
+</div>
+
+<script>
+  const supabaseClient = (typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined' && window.supabase)
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
+  const ALL_FIELDS = ['food_fee', 'gas_fee', 'internet_fee', 'phone_fee', 'electricity_fee', 'water_fee', 'temp_labor_fee'];
+  const MULTI_FIELDS = ['gas_fee', 'phone_fee', 'electricity_fee', 'water_fee'];
+  let monthDataMap = {};
+  let foodTotalsByMonth = {};
+  let loadedRows = {};          // 雲端目前的資料（比對用）
+  let dirtyMonths = new Set();  // 已修改、還沒存到雲端的月份
+  let autoTimer = null, saving = false, loadedYear = null;
+
+  function setStatus(text, color) {
+    const el = document.getElementById('statusText');
+    el.style.color = color || '#166534';
+    el.textContent = text;
+  }
+  function hhmm() { const d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+
+  function buildPayloadRow(m, rocYear) {
+    const r = monthDataMap[m];
+    return {
+      program_type: '關懷',
+      roc_year: rocYear,
+      month: m,
+      food_fee: Math.round(Number(foodTotalsByMonth[m] ?? r.food_fee) || 0),
+      gas_fee: Number(r.gas_fee) || 0,
+      internet_fee: Number(r.internet_fee) || 0,
+      phone_fee: Number(r.phone_fee) || 0,
+      electricity_fee: Number(r.electricity_fee) || 0,
+      water_fee: Number(r.water_fee) || 0,
+      temp_labor_fee: Number(r.temp_labor_fee) || 0,
+      remark: r.remark || null,
+      detail_formulas: r.detail_formulas || {}
+    };
+  }
+
+  // 標記某月已修改，1 秒後自動存雲端
+  function markDirty(m) {
+    if (!monthDataMap[m]) return;
+    dirtyMonths.add(m);
+    setStatus('尚未儲存…', '#b45309');
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(autoSave, 1000);
+  }
+
+  async function autoSave() {
+    autoTimer = null;
+    if (saving || !dirtyMonths.size || !supabaseClient || loadedYear == null) return;
+    saving = true;
+    const months = Array.from(dirtyMonths);
+    dirtyMonths.clear();
+    const payload = months.map(m => buildPayloadRow(m, loadedYear));
+    setStatus('儲存到雲端中…');
+    const { error } = await supabaseClient
+      .from('monthly_business_expenses')
+      .upsert(payload, { onConflict: 'program_type,roc_year,month' });
+    saving = false;
+    if (error) {
+      months.forEach(m => dirtyMonths.add(m));
+      setStatus('儲存失敗：' + error.message + '（10 秒後自動重試）', '#dc2626');
+      clearTimeout(autoTimer);
+      autoTimer = setTimeout(autoSave, 10000);
+      return;
+    }
+    payload.forEach(r => { loadedRows[r.month] = JSON.stringify(r); });
+    if (dirtyMonths.size) { autoTimer = setTimeout(autoSave, 300); return; }
+    setStatus('已自動儲存到雲端 ' + hhmm());
+  }
+
+  // 關閉或離開頁面時，還沒存的資料用瀏覽器背景請求送出
+  function flushOnLeave() {
+    if (!dirtyMonths.size || typeof SUPABASE_URL === 'undefined' || loadedYear == null) return;
+    clearTimeout(autoTimer);
+    let token = SUPABASE_ANON_KEY;
+    try {
+      const ref = new URL(SUPABASE_URL).hostname.split('.')[0];
+      const sess = JSON.parse(localStorage.getItem('sb-' + ref + '-auth-token') || 'null');
+      if (sess && sess.access_token) token = sess.access_token;
+    } catch (e) {}
+    const payload = Array.from(dirtyMonths).map(m => buildPayloadRow(m, loadedYear));
+    try {
+      fetch(String(SUPABASE_URL).replace(/\/+$/, '') + '/rest/v1/monthly_business_expenses?on_conflict=program_type,roc_year,month', {
+        method: 'POST', keepalive: true,
+        headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
+                   'Prefer': 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify(payload)
+      });
+    } catch (e) {}
+  }
+  window.addEventListener('pagehide', flushOnLeave);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushOnLeave(); });
+  window.addEventListener('beforeunload', e => {
+    if (dirtyMonths.size || saving) { e.preventDefault(); e.returnValue = '還有資料正在儲存，確定要離開嗎？'; }
+  });
+
+  async function changeYear() {
+    if (dirtyMonths.size) { clearTimeout(autoTimer); await autoSave(); }
+    loadExpenses();
+  }
+
+  function getCompactFontClass(str) {
+    const len = String(str ?? '').trim().length;
+    if (len >= 16) return 'compact-3';
+    if (len >= 12) return 'compact-2';
+    if (len >= 9) return 'compact-1';
+    return '';
+  }
+
+  function applyAutoFontSizes() {
+    document.querySelectorAll('.auto-fit-input').forEach(inp => {
+      inp.classList.remove('compact-1', 'compact-2', 'compact-3');
+      const cls = getCompactFontClass(inp.value);
+      if (cls) inp.classList.add(cls);
+      const clientW = inp.clientWidth || 120;
+      const textLen = String(inp.value || '').length;
+      if (textLen > 0 && clientW > 0) {
+        const estimatedPx = Math.floor((clientW - 12) / (textLen * 0.62));
+        const clampedPx = Math.max(10, Math.min(15, estimatedPx));
+        inp.style.fontSize = clampedPx + 'px';
+      } else {
+        inp.style.fontSize = '';
+      }
+    });
+  }
+
+  window.addEventListener('resize', applyAutoFontSizes);
+
+  function parseFormulaExpression(rawStr) {
+    const str = String(rawStr ?? '').trim();
+    if (!str) return { sum: 0, count: 0, cleanExpr: '' };
+    const withoutEq = str.startsWith('=') ? str.slice(1).trim() : str;
+    const parts = withoutEq.split('+').map(s => s.trim()).filter(s => s !== '');
+    let sum = 0;
+    let validCount = 0;
+    parts.forEach(p => {
+      const num = parseFloat(p.replace(/,/g, ''));
+      if (!isNaN(num)) {
+        sum += num;
+        if (num !== 0) validCount++;
+      }
+    });
+    return { sum: Math.round(sum), count: validCount, cleanExpr: str };
+  }
+
+  function numberToChineseCurrency(n) {
+    n = Math.round(Number(n) || 0);
+    if (n === 0) return '零元整';
+    const digits = ['零', '壹', '貳', '參', '肆', '伍', '陸', '柒', '捌', '玖'];
+    const units = ['', '拾', '佰', '仟'];
+    const bigUnits = ['', '萬', '億'];
+    let str = '';
+    let zeroFlag = false;
+    const s = String(Math.abs(n));
+    const len = s.length;
+    for (let i = 0; i < len; i++) {
+      const num = parseInt(s[i], 10);
+      const pos = len - 1 - i;
+      const unitIdx = pos % 4;
+      const bigIdx = Math.floor(pos / 4);
+      if (num === 0) {
+        zeroFlag = true;
+      } else {
+        if (zeroFlag) {
+          str += '零';
+          zeroFlag = false;
+        }
+        str += digits[num] + units[unitIdx];
+      }
+      if (unitIdx === 0 && bigIdx > 0) {
+        str += bigUnits[bigIdx];
+        zeroFlag = false;
+      }
+    }
+    return (n < 0 ? '負' : '') + str + '元整';
+  }
+
+  // 關懷食材收據各月合計；讀取失敗回傳 null（保留雲端原本金額，不可當成 0 存回去）
+  async function queryFoodTotalsMap(rocYear) {
+    if (!supabaseClient) return null;
+    const map = {};
+    for (let m = 1; m <= 12; m++) map[m] = 0;
+    try {
+      for (let from = 0; ; from += 1000) {   // 雲端一次最多回傳 1000 筆，分批讀完
+        const { data, error } = await supabaseClient
+          .from('food_receipt_items')
+          .select('id, month, total_price')
+          .eq('roc_year', String(rocYear))
+          .eq('plan_type', 'care')
+          .order('id', { ascending: true })
+          .range(from, from + 999);
+        if (error || !Array.isArray(data)) return null;
+        data.forEach(r => {
+          const mo = parseInt(r.month, 10);
+          if (mo >= 1 && mo <= 12) map[mo] += Number(r.total_price) || 0;
+        });
+        if (data.length < 1000) return map;
+      }
+    } catch (e) { return null; }
+  }
+
+  async function loadExpenses() {
+    const rocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
+    const statusEl = document.getElementById('statusText');
+    statusEl.style.color = '#166534';
+    statusEl.textContent = '載入中...';
+
+    if (!supabaseClient) {
+      statusEl.style.color = '#dc2626';
+      statusEl.textContent = '未設定 Supabase 連線';
+      return;
+    }
+
+    const [expRes, hoursRes, foodMap] = await Promise.all([
+      supabaseClient
+        .from('monthly_business_expenses')
+        .select('*')
+        .eq('program_type', '關懷')
+        .eq('roc_year', rocYear),
+      supabaseClient
+        .from('temp_staff_hours')
+        .select('month, role_label, staff_name, work_days, hours_per_day, hourly_rate')
+        .eq('roc_year', rocYear),
+      queryFoodTotalsMap(rocYear)
+    ]);
+
+    foodTotalsByMonth = foodMap || {};
+
+    if (expRes.error) {
+      statusEl.style.color = '#dc2626';
+      statusEl.textContent = '讀取失敗：' + expRes.error.message;
+      return;
+    }
+
+    const linkedTempLaborMap = {};
+    const linkedTempDetailMap = {};
+    for (let m = 1; m <= 12; m++) {
+      linkedTempLaborMap[m] = 0;
+      linkedTempDetailMap[m] = [];
+    }
+    if (!hoursRes.error && hoursRes.data) {
+      hoursRes.data.forEach(h => {
+        const days = Number(h.work_days) || 0;
+        const hrs = days * (Number(h.hours_per_day) || 3);
+        const rate = Number(h.hourly_rate) || 196;
+        const pay = Math.round(hrs * rate);
+        linkedTempLaborMap[h.month] = (linkedTempLaborMap[h.month] || 0) + pay;
+        if (pay > 0) {
+          linkedTempDetailMap[h.month].push(`${h.role_label || ''}${h.staff_name ? '(' + h.staff_name + ')' : ''} ${pay.toLocaleString()}`);
+        }
+      });
+    }
+
+    monthDataMap = {};
+    loadedRows = {};
+    dirtyMonths.clear();
+    for (let m = 1; m <= 12; m++) {
+      monthDataMap[m] = {
+        program_type: '關懷', roc_year: rocYear, month: m,
+        food_fee: Math.round(Number(foodTotalsByMonth[m] || 0)),
+        gas_fee: 0, internet_fee: 0, phone_fee: 0,
+        electricity_fee: 0, water_fee: 0,
+        temp_labor_fee: linkedTempLaborMap[m] || 0,
+        linked_temp_detail: linkedTempDetailMap[m].join(' + '),
+        remark: '', detail_formulas: {}
+      };
+    }
+
+    (expRes.data || []).forEach(r => {
+      const formulas = r.detail_formulas || {};
+      MULTI_FIELDS.forEach(f => {
+        if (!formulas[f] && Number(r[f]) > 0) {
+          formulas[f] = String(r[f]);
+        }
+      });
+      const syncedTempFee = (hoursRes.data && hoursRes.data.some(h => h.month === r.month))
+        ? (linkedTempLaborMap[r.month] || 0)
+        : (Number(r.temp_labor_fee) || 0);
+
+      const syncedFoodFee = Math.round(Number(foodTotalsByMonth[r.month] ?? r.food_fee) || 0);
+
+      monthDataMap[r.month] = {
+        ...monthDataMap[r.month],
+        ...r,
+        food_fee: syncedFoodFee,
+        temp_labor_fee: syncedTempFee,
+        linked_temp_detail: linkedTempDetailMap[r.month].join(' + '),
+        detail_formulas: formulas
+      };
+    });
+
+    loadedYear = rocYear;
+    (expRes.data || []).forEach(r => { loadedRows[r.month] = JSON.stringify(buildPayloadRow(r.month, rocYear)); });
+    // 連動來的食材費、臨時酬勞費和雲端存的不一樣 → 自動補存，讓其他頁讀到最新數字
+    const stale = [];
+    (expRes.data || []).forEach(r => {
+      if (Number(r.food_fee) !== Number(monthDataMap[r.month].food_fee) ||
+          Number(r.temp_labor_fee) !== Number(monthDataMap[r.month].temp_labor_fee)) stale.push(r.month);
+    });
+    // 還沒有業務費紀錄、但已有連動金額的月份也存一筆
+    for (let m = 1; m <= 12; m++) {
+      if (!loadedRows[m] && (monthDataMap[m].food_fee || monthDataMap[m].temp_labor_fee)) stale.push(m);
+    }
+    renderTable();
+    if (stale.length) { stale.forEach(m => dirtyMonths.add(m)); autoSave(); }
+    else if (!foodMap || hoursRes.error) setStatus('食材費或臨時酬勞費暫時讀不到，先顯示上次存的金額', '#b45309');
+    else setStatus('資料已載入（每一格修改後會自動存雲端）');
+  }
+
+  // 回到本頁時自動更新連動金額（食材收據、臨時人員時數在別頁改過也會跟著變）
+  let linkBusy = false;
+  async function refreshLinked() {
+    if (linkBusy || !supabaseClient || loadedYear == null) return;
+    linkBusy = true;
+    const year = loadedYear;
+    try {
+      const [foodMap, hoursRes] = await Promise.all([
+        queryFoodTotalsMap(year),
+        supabaseClient.from('temp_staff_hours')
+          .select('month, role_label, staff_name, work_days, hours_per_day, hourly_rate').eq('roc_year', year)
+      ]);
+      if (year !== loadedYear) return;
+      const pay = {}, detail = {};
+      if (!hoursRes.error) (hoursRes.data || []).forEach(h => {
+        const v = Math.round((Number(h.work_days) || 0) * (Number(h.hours_per_day) || 3) * (Number(h.hourly_rate) || 196));
+        pay[h.month] = (pay[h.month] || 0) + v;
+        if (v > 0) (detail[h.month] = detail[h.month] || []).push(`${h.role_label || ''}${h.staff_name ? '(' + h.staff_name + ')' : ''} ${v.toLocaleString()}`);
+      });
+      const changed = [];
+      for (let m = 1; m <= 12; m++) {
+        const r = monthDataMap[m];
+        const food = foodMap ? Math.round(foodMap[m]) : r.food_fee;
+        const temp = pay[m] !== undefined ? pay[m] : r.temp_labor_fee;
+        if (Number(food) === Number(r.food_fee) && Number(temp) === Number(r.temp_labor_fee)) continue;
+        r.food_fee = food; r.temp_labor_fee = temp;
+        r.linked_temp_detail = (detail[m] || []).join(' + ');
+        changed.push(m);
+      }
+      if (foodMap) foodTotalsByMonth = foodMap;
+      if (changed.length) {
+        renderTable();
+        changed.forEach(m => dirtyMonths.add(m));
+        await autoSave();
+      }
+    } catch (e) {} finally { linkBusy = false; }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshLinked(); });
+  window.addEventListener('focus', refreshLinked);
+  window.addEventListener('online', () => { if (dirtyMonths.size) autoSave(); });
+
+  function getVisibleMonths() {
+    const q = document.getElementById('quarterSelect').value;
+    if (q === '1') return [1, 2, 3];
+    if (q === '2') return [4, 5, 6];
+    if (q === '3') return [7, 8, 9];
+    if (q === '4') return [10, 11, 12];
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  }
+
+  function onSingleFieldChange(m, field, val) {
+    if (field === 'remark') {
+      monthDataMap[m].remark = val;
+    } else {
+      monthDataMap[m][field] = parseFormulaExpression(val).sum;
+    }
+    recalcTotals();
+    applyAutoFontSizes();
+    markDirty(m);
+  }
+
+  function onFormulaFieldChange(m, field, rawVal) {
+    const parsed = parseFormulaExpression(rawVal);
+    monthDataMap[m][field] = parsed.sum;
+    monthDataMap[m].detail_formulas[field] = parsed.cleanExpr;
+
+    const metaEl = document.getElementById(`meta-${m}-${field}`);
+    if (metaEl) {
+      if (parsed.count > 1) {
+        metaEl.className = 'formula-meta multi';
+        metaEl.textContent = `= ${parsed.sum.toLocaleString()} 元（共 ${parsed.count} 筆）`;
+      } else if (parsed.count === 1) {
+        metaEl.className = 'formula-meta';
+        metaEl.textContent = '';
+      } else {
+        metaEl.className = 'formula-meta';
+        metaEl.textContent = '';
+      }
+    }
+    recalcTotals();
+    applyAutoFontSizes();
+    markDirty(m);
+  }
+
+  function recalcTotals() {
+    const months = getVisibleMonths();
+    const colTotals = { food_fee: 0, gas_fee: 0, internet_fee: 0, phone_fee: 0, electricity_fee: 0, water_fee: 0, temp_labor_fee: 0 };
+    let grandTotal = 0;
+
+    months.forEach(m => {
+      const row = monthDataMap[m];
+      let rowSum = 0;
+      ALL_FIELDS.forEach(f => {
+        const v = Number(row[f]) || 0;
+        rowSum += v;
+        colTotals[f] += v;
+      });
+      grandTotal += rowSum;
+      const cell = document.getElementById(`row-sum-${m}`);
+      if (cell) cell.textContent = rowSum.toLocaleString();
+    });
+
+    ALL_FIELDS.forEach(f => {
+      const fCell = document.getElementById(`col-sum-${f}`);
+      if (fCell) fCell.textContent = colTotals[f].toLocaleString();
+    });
+    const gCell = document.getElementById('grand-sum-cell');
+    if (gCell) gCell.textContent = grandTotal.toLocaleString();
+
+    document.getElementById('periodTotalNum').textContent = `${grandTotal.toLocaleString()} 元`;
+    document.getElementById('periodTotalChinese').textContent = numberToChineseCurrency(grandTotal);
+  }
+
+  function renderTable() {
+    const months = getVisibleMonths();
+    const tbody = document.getElementById('expenseBody');
+    tbody.innerHTML = months.map(m => {
+      const r = monthDataMap[m];
+      const cellsHtml = ALL_FIELDS.map(f => {
+        if (f === 'food_fee') {
+          const linkedFood = Math.round(Number(foodTotalsByMonth[m] ?? r.food_fee) || 0);
+          return `
+            <td>
+              <div class="linked-food-display" title="自動連動關懷核銷食材費當月總計">
+                ${linkedFood.toLocaleString()}
+                <div class="linked-food-sub">${linkedFood > 0 ? '收據總計連動' : '收據總計 0'}</div>
+              </div>
+            </td>
+          `;
+        } else if (MULTI_FIELDS.includes(f)) {
+          const expr = r.detail_formulas[f] || (Number(r[f]) > 0 ? String(r[f]) : '');
+          const parsed = parseFormulaExpression(expr);
+          let metaHtml = '';
+          if (parsed.count > 1) {
+            metaHtml = `<div class="formula-meta multi" id="meta-${m}-${f}">= ${parsed.sum.toLocaleString()} 元（共 ${parsed.count} 筆）</div>`;
+          } else if (parsed.count === 1) {
+            metaHtml = `<div class="formula-meta" id="meta-${m}-${f}"></div>`;
+          } else {
+            metaHtml = `<div class="formula-meta" id="meta-${m}-${f}"></div>`;
+          }
+          return `
+            <td>
+              <input type="text" class="auto-fit-input" value="${expr.replace(/"/g, '&quot;')}" placeholder="0 或 315+256" oninput="onFormulaFieldChange(${m}, '${f}', this.value)">
+              ${metaHtml}
+            </td>
+          `;
+        } else if (f === 'temp_labor_fee') {
+          const val = Number(r[f]) || 0;
+          const detailTip = r.linked_temp_detail ? `連動：${r.linked_temp_detail}` : '連動時數記錄';
+          return `
+            <td style="background:#f0fdfa;">
+              <input type="number" class="auto-fit-input" id="input-temp-${m}" value="${val === 0 ? '' : val}" placeholder="0" style="font-weight:bold; color:#0f766e;" oninput="onSingleFieldChange(${m}, '${f}', this.value)" title="${detailTip.replace(/"/g, '&quot;')}">
+              <div class="formula-meta" style="color:#0f766e; font-size:0.75rem;">${val > 0 ? '已連動時數表' : '時數表為 0'}</div>
+            </td>
+          `;
+        } else {
+          const val = Number(r[f]) || 0;
+          return `<td><input type="number" class="auto-fit-input" value="${val === 0 ? '' : val}" placeholder="0" oninput="onSingleFieldChange(${m}, '${f}', this.value)"></td>`;
+        }
+      }).join('');
+
+      return `
+        <tr>
+          <td style="vertical-align:middle;"><strong>${m} 月</strong></td>
+          ${cellsHtml}
+          <td class="total-col" id="row-sum-${m}">0</td>
+          <td><input type="text" class="auto-fit-input" value="${(r.remark || '').replace(/"/g, '&quot;')}" placeholder="備註" style="text-align:left;" oninput="onSingleFieldChange(${m}, 'remark', this.value)"></td>
+        </tr>
+      `;
+    }).join('');
+
+    const tfoot = document.getElementById('expenseFoot');
+    tfoot.innerHTML = `
+      <tr class="grand-row">
+        <td>合計</td>
+        ${ALL_FIELDS.map(f => `<td id="col-sum-${f}" style="text-align:right;">0</td>`).join('')}
+        <td id="grand-sum-cell" style="text-align:right; color:#b91c1c;">0</td>
+        <td></td>
+      </tr>
+    `;
+    recalcTotals();
+    applyAutoFontSizes();
+  }
+
+  loadExpenses();
+</script>
+</body>
+</html>

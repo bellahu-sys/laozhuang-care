@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>唯讀分享 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #1e293b; }
+    .wrap { max-width: 1400px; margin: 16px auto 40px auto; padding: 0 14px; }
+    .paper { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    .org { font-size: 0.86rem; color: #64748b; font-weight: bold; }
+    h1 { margin: 2px 0 0 0; font-size: 1.3rem; color: #2c5e4f; }
+    .meta { font-size: 0.82rem; color: #64748b; margin-top: 4px; }
+    .ro-tag { display: inline-block; background: #f1f5f9; border: 1px solid #cbd5e1; color: #475569; border-radius: 999px; padding: 2px 10px; font-size: 0.78rem; font-weight: bold; margin-left: 6px; vertical-align: middle; }
+    .btn { padding: 7px 14px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; font-weight: bold; font-size: 0.88rem; cursor: pointer; }
+    .btn:hover { background: #f8fafc; }
+    .msg-box { text-align: center; padding: 60px 16px; color: #475569; font-size: 1.05rem; font-weight: bold; }
+    .msg-box.err { color: #b91c1c; }
+    .warn-line { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 6px; padding: 6px 10px; font-size: 0.85rem; font-weight: bold; margin-bottom: 10px; }
+
+    /* 行事曆 */
+    .month-tabs { display: grid; grid-template-columns: repeat(13, 1fr); gap: 4px; margin-bottom: 10px; }
+    @media (max-width: 900px) { .month-tabs { grid-template-columns: repeat(7, 1fr); } }
+    .month-tab { padding: 6px 2px; text-align: center; border-radius: 6px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font-weight: bold; cursor: pointer; font-size: 0.88rem; }
+    .month-tab.active { background: #2c5e4f; color: #fff; border-color: #2c5e4f; }
+    .month-block + .month-block { margin-top: 18px; }
+    .month-title { font-weight: bold; font-size: 1.05rem; color: #2c5e4f; margin: 0 0 6px 0; }
+    .cal { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .cal th { background: #2c5e4f; color: #fff; padding: 7px 4px; font-size: 0.88rem; border: 1px solid #1e4237; }
+    .cal th.we { background: #475569; }
+    .cal td { border: 1px solid #cbd5e1; vertical-align: top; height: 96px; padding: 5px; background: #fff; }
+    .cal td.other { background: #f8fafc; }
+    .cal td.weekend { background: #f8fafc; }
+    .cal td.holiday { background: #fef2f2; }
+    .cal td.makeup { background: #eff6ff; }
+    .day-num { font-weight: bold; font-size: 0.92rem; }
+    .cal td.holiday .day-num { color: #b91c1c; }
+    .cal td.makeup .day-num { color: #1d4ed8; }
+    .tag { font-size: 0.7rem; padding: 1px 5px; border-radius: 4px; font-weight: bold; margin-left: 3px; }
+    .tag.h { background: #fee2e2; color: #b91c1c; }
+    .tag.m { background: #dbeafe; color: #1d4ed8; }
+    .tag.o { background: #fff; color: #166534; border: 1px dashed #86efac; }
+    .chip { border-radius: 5px; padding: 4px 6px; margin-top: 4px; font-size: 0.8rem; line-height: 1.32; border-left: 4px solid #16a34a; background: #f0fdf4; }
+    .chip .badge { display: inline-block; font-size: 0.68rem; font-weight: bold; padding: 0 4px; border-radius: 3px; background: rgba(0,0,0,0.07); margin-right: 3px; }
+    .chip .t { font-weight: bold; }
+    .chip .tp { font-weight: bold; }
+    .chip .time { font-size: 0.76rem; font-weight: bold; color: #1e3a8a; }
+    .chip .actual { font-size: 0.72rem; color: #94a3b8; }
+    .chip .inst { font-size: 0.74rem; color: #475569; }
+    .chip.cancel { background: #f1f5f9 !important; border-left-color: #94a3b8 !important; }
+    .chip.cancel .t, .chip.cancel .tp, .chip.cancel .time, .chip.cancel .inst, .chip.cancel .actual { color: #94a3b8; text-decoration: line-through; }
+    .chip .cancel-badge { display: inline-block; font-size: 0.68rem; font-weight: bold; padding: 0 4px; border-radius: 3px; background: #475569; color: #fff; margin-right: 3px; }
+    .chip .reason { font-size: 0.72rem; font-weight: bold; color: #b91c1c; }
+    .rem { border-radius: 5px; padding: 3px 6px; margin-top: 4px; font-size: 0.76rem; font-weight: bold; border-left: 4px solid #e11d48; }
+
+    /* 所得稅 */
+    .section { border: 1px solid #c7d2fe; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; }
+    .section-title { font-weight: bold; font-size: 1.02rem; margin-bottom: 8px; }
+    .tax { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    .tax th { background: #e0e7ff; color: #312e81; border: 1px solid #94a3b8; padding: 7px 8px; text-align: center; white-space: nowrap; }
+    .tax td { border: 1px solid #94a3b8; padding: 6px 8px; }
+    .tax td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .tax tr.total td { background: #c7d2fe; font-weight: bold; color: #312e81; }
+    .tax tr.sub td { background: #eef2ff; font-weight: bold; color: #3730a3; }
+    .tax td.lbl { font-weight: bold; }
+    .tax td.center { text-align: center; }
+
+    @media print {
+      @page { size: A4 landscape; margin: 8mm; }
+      body { background: #fff; }
+      .no-print { display: none !important; }
+      .wrap { max-width: 100%; margin: 0; padding: 0; }
+      .paper { border: none; box-shadow: none; padding: 0; }
+      .month-block { break-after: page; }
+      .month-block:last-child { break-after: auto; }
+      .cal td { height: auto; min-height: 70px; break-inside: avoid; }
+      .section { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="paper" id="paper">
+    <div class="msg-box">讀取中…</div>
+  </div>
+</div>
+
+<script>
+  // 唯讀分享頁：不需要登入，只能透過分享碼呼叫 get_shared_report 讀取，沒有任何寫入功能
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+  });
+  const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+  const PLAN_COLORS = { '關懷': '#16a34a', '多元': '#2563eb', '長照': '#0284c7', '伯公': '#d97706', '樂齡': '#7c3aed' };
+  let shared = null;
+  let viewMonth = new Date().getMonth() + 1; // 0 = 全年
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function p2(n) { return String(n).padStart(2, '0'); }
+  function fmtNum(n) { const v = Number(n || 0); return Number.isFinite(v) ? v.toLocaleString('en-US') : '0'; }
+  function fmtTime(t) {
+    if (!t) return '';
+    const d = new Date(t);
+    return `${d.getFullYear() - 1911}/${p2(d.getMonth() + 1)}/${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  }
+  function hexBg(hex, a) {
+    const c = String(hex || '').replace('#', '');
+    if (c.length !== 6) return `rgba(22,163,74,${a})`;
+    return `rgba(${parseInt(c.slice(0, 2), 16)},${parseInt(c.slice(2, 4), 16)},${parseInt(c.slice(4, 6), 16)},${a})`;
+  }
+  function showMessage(text, isErr) {
+    document.getElementById('paper').innerHTML = `<div class="msg-box ${isErr ? 'err' : ''}">${esc(text)}</div>`;
+  }
+
+  function headerHtml(title, metaText) {
+    const exp = shared.expires_at ? `・連結有效至 ${fmtTime(shared.expires_at)}` : '';
+    return `
+      <div class="top">
+        <div>
+          <div class="org">苗栗縣卓蘭鎮老庄社區照顧關懷據點</div>
+          <h1>${esc(title)}<span class="ro-tag no-print">唯讀</span></h1>
+          <div class="meta">${esc(metaText)}${esc(exp)}</div>
+        </div>
+        <div class="no-print"><button type="button" class="btn" onclick="window.print()">列印</button></div>
+      </div>`;
+  }
+
+  // ---------------- 年度課程安排行事曆 ----------------
+  function buildCalendarIndex() {
+    const d = shared.data || {};
+    const idx = { byDate: {}, changes: {}, holidays: {}, makeups: {}, opens: new Set(d.opens || []) };
+    (d.courses || []).forEach(c => { (idx.byDate[c.course_date] = idx.byDate[c.course_date] || []).push(c); });
+    (d.changes || []).forEach(r => { try { idx.changes[String(r.id)] = JSON.parse(r.note || '{}'); } catch (e) {} });
+    (d.office_days || []).forEach(o => { if (o.is_holiday) idx.holidays[o.date] = o; else idx.makeups[o.date] = o; });
+    return idx;
+  }
+
+  function chipHtml(c, idx) {
+    const pType = c.plan_type || '關懷';
+    if (pType === '提醒') {
+      const col = (c.actual_time_slot && String(c.actual_time_slot).startsWith('#')) ? c.actual_time_slot : '#e11d48';
+      return `<div class="rem" style="border-left-color:${esc(col)}; background:${hexBg(col, 0.12)};">提醒：${esc(c.course_name)}${c.time_slot ? `<div style="font-weight:normal; font-size:0.72rem;">${esc(c.time_slot)}</div>` : ''}</div>`;
+    }
+    const cancelled = pType === '停課';
+    const ch = idx.changes[String(c.id)] || null;
+    const plan = cancelled ? ((ch && ch.origPlan) || '關懷') : pType;
+    const color = PLAN_COLORS[plan] || '#0f766e';
+    const name = String(c.course_name || '');
+    const sep = name.indexOf('｜');
+    const cat = sep >= 0 ? name.slice(0, sep) : name;
+    const topic = sep >= 0 ? name.slice(sep + 1) : '';
+    return `
+      <div class="chip ${cancelled ? 'cancel' : ''}" style="border-left-color:${color}; background:${hexBg(color, 0.1)};">
+        <div>${cancelled ? '<span class="cancel-badge">停課</span>' : ''}<span class="badge">${esc(plan)}</span><span class="t">${esc(cat)}</span></div>
+        ${topic ? `<div class="tp">${esc(topic)}</div>` : ''}
+        ${c.time_slot ? `<div class="time">${esc(c.time_slot)}</div>` : ''}
+        ${c.actual_time_slot ? `<div class="actual">實際：${esc(c.actual_time_slot)}</div>` : ''}
+        ${c.instructor_name ? `<div class="inst">${esc(c.instructor_name)}</div>` : ''}
+        ${cancelled ? `<div class="reason">${esc((ch && ch.reason) || '停課')}</div>` : ''}
+      </div>`;
+  }
+
+  function monthTableHtml(adYear, month, idx) {
+    const first = new Date(adYear, month - 1, 1);
+    const days = new Date(adYear, month, 0).getDate();
+    const offset = (first.getDay() + 6) % 7;
+    const cells = Math.ceil((offset + days) / 7) * 7;
+    let rows = '';
+    for (let i = 0; i < cells; i++) {
+      if (i % 7 === 0) rows += '<tr>';
+      const dn = i - offset + 1;
+      if (dn < 1 || dn > days) {
+        rows += '<td class="other"></td>';
+      } else {
+        const iso = `${adYear}-${p2(month)}-${p2(dn)}`;
+        const h = idx.holidays[iso], m = idx.makeups[iso];
+        const open = idx.opens.has(iso);
+        const cls = [i % 7 >= 5 ? 'weekend' : '', h && !open ? 'holiday' : '', m && !open ? 'makeup' : ''].filter(Boolean).join(' ');
+        let tag = '';
+        if (h) tag = open ? `<span class="tag o">${esc(h.note || '放假')}・照常服務</span>` : `<span class="tag h">${esc(h.note || '放假')}</span>`;
+        else if (m) tag = open ? '<span class="tag o">補行上班・照常服務</span>' : '<span class="tag m">補行上班・據點不開</span>';
+        const chips = (idx.byDate[iso] || []).map(c => chipHtml(c, idx)).join('');
+        rows += `<td class="${cls}"><span class="day-num">${dn}</span>${tag}${chips}</td>`;
+      }
+      if (i % 7 === 6) rows += '</tr>';
+    }
+    return `
+      <div class="month-block">
+        <div class="month-title">${adYear - 1911} 年 ${month} 月</div>
+        <table class="cal">
+          <thead><tr><th>星期一</th><th>星期二</th><th>星期三</th><th>星期四</th><th>星期五</th><th class="we">星期六</th><th class="we">星期日</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderCalendar() {
+    const roc = shared.roc_year;
+    const adYear = roc + 1911;
+    const idx = buildCalendarIndex();
+    const nowY = new Date().getFullYear();
+    if (viewMonth !== 0 && adYear !== nowY && !renderCalendar._init) viewMonth = 1;
+    renderCalendar._init = true;
+    const tabs = ['<button type="button" class="month-tab ' + (viewMonth === 0 ? 'active' : '') + '" onclick="setMonth(0)">全年</button>']
+      .concat([...Array(12)].map((_, i) => `<button type="button" class="month-tab ${viewMonth === i + 1 ? 'active' : ''}" onclick="setMonth(${i + 1})">${i + 1} 月</button>`)).join('');
+    const months = viewMonth === 0 ? [...Array(12)].map((_, i) => i + 1) : [viewMonth];
+    const warn = (shared.data && shared.data.office_year_imported === false)
+      ? `<div class="warn-line no-print">${roc} 年政府辦公日曆尚未匯入，國定假日未標示。</div>` : '';
+    document.getElementById('paper').innerHTML =
+      headerHtml(`${roc} 年度課程安排行事曆`, `資料時間：${fmtTime(shared.generated_at)}（據點更新課表後，重新整理即可看到最新內容）`) +
+      warn +
+      `<div class="month-tabs no-print">${tabs}</div>` +
+      months.map(m => monthTableHtml(adYear, m, idx)).join('');
+  }
+  function setMonth(m) { viewMonth = m; renderCalendar(); }
+
+  // ---------------- 個人所得稅彙總 ----------------
+  const MAIN_ORDER = ['LTC_Q1', 'LTC_Q2', 'LTC_Q3', 'LTC_Q4', 'DELAY_T1', 'DELAY_T2', 'MULTI', 'BOGONG_MAIN'];
+  const TEMP_ORDER = ['CARE_Q1', 'CARE_Q2', 'CARE_7_8', 'CARE_9', 'CARE_Q4'];
+
+  function groupRows(group) {
+    const rows = ((shared.data && shared.data.rows) || []).filter(r => r.section_group === group);
+    rows.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+    const people = [];
+    const labels = {};
+    const cell = {};
+    rows.forEach(r => {
+      if (!people.includes(r.person_name)) people.push(r.person_name);
+      labels[r.row_key] = r.row_label || r.row_key;
+      cell[`${r.row_key}__${r.person_name}`] = r;
+    });
+    return { people, labels, cell, count: rows.length };
+  }
+  function orderedKeys(labels, order) {
+    const keys = order.filter(k => labels[k] !== undefined);
+    Object.keys(labels).forEach(k => { if (!keys.includes(k)) keys.push(k); });
+    return keys;
+  }
+
+  function mainTableHtml(g, firstHeader) {
+    if (!g.people.length) return '<div style="color:#64748b; padding:8px;">無資料</div>';
+    const keys = orderedKeys(g.labels, MAIN_ORDER);
+    const tot = {}, sess = {};
+    g.people.forEach(p => { tot[p] = 0; sess[p] = 0; });
+    const body = keys.map(k => `<tr><td class="lbl">${esc(g.labels[k])}</td>${g.people.map(p => {
+      const r = g.cell[`${k}__${p}`];
+      const a = r ? Number(r.amount || 0) : 0;
+      tot[p] += a; sess[p] += r ? Number(r.sessions || 0) : 0;
+      return `<td class="num">${fmtNum(a)}</td>`;
+    }).join('')}</tr>`).join('');
+    return `<table class="tax"><thead><tr><th style="width:165px;">${esc(firstHeader)}</th>${g.people.map(p => `<th>${esc(p)}</th>`).join('')}</tr></thead>
+      <tbody>${body}
+        <tr class="total"><td class="center">核銷金額</td>${g.people.map(p => `<td class="num">${fmtNum(tot[p])}</td>`).join('')}</tr>
+        <tr class="sub"><td class="center">上課次數</td>${g.people.map(p => `<td class="num">${fmtNum(sess[p])}</td>`).join('')}</tr>
+      </tbody></table>`;
+  }
+
+  function bogongTableHtml(g) {
+    if (!g.people.length) return '<div style="color:#64748b; padding:8px;">無資料</div>';
+    const val = p => { const r = g.cell[`BOGONG_SECOND__${p}`]; return r || { amount: 0, sessions: 0 }; };
+    return `<table class="tax"><thead><tr><th style="width:165px;">項目</th>${g.people.map(p => `<th>${esc(p)}</th>`).join('')}</tr></thead>
+      <tbody>
+        <tr><td class="lbl">伯公</td>${g.people.map(p => `<td class="num">${fmtNum(val(p).amount)}</td>`).join('')}</tr>
+        <tr class="total"><td class="center">核銷金額</td>${g.people.map(p => `<td class="num">${fmtNum(val(p).amount)}</td>`).join('')}</tr>
+        <tr class="sub"><td class="center">上課次數</td>${g.people.map(p => `<td class="num">${fmtNum(val(p).sessions)}</td>`).join('')}</tr>
+      </tbody></table>`;
+  }
+
+  function tempTableHtml(g, roc) {
+    if (!g.people.length) return '<div style="color:#64748b; padding:8px;">無資料</div>';
+    const keys = orderedKeys(g.labels, TEMP_ORDER);
+    const tot = {};
+    g.people.forEach(p => { tot[p] = 0; });
+    const body = keys.map(k => `<tr><td class="lbl">${esc(g.labels[k])}</td>${g.people.map(p => {
+      const r = g.cell[`${k}__${p}`];
+      const a = r ? Number(r.amount || 0) : 0;
+      tot[p] += a;
+      return `<td class="num">${fmtNum(a)}</td>`;
+    }).join('')}</tr>`).join('');
+    return `<table class="tax"><thead><tr><th style="width:165px;">${roc}年度廚房臨時人員</th>${g.people.map(p => `<th>${esc(p)}</th>`).join('')}</tr></thead>
+      <tbody>${body}
+        <tr class="total"><td class="center">核銷金額</td>${g.people.map(p => `<td class="num">${fmtNum(tot[p])}</td>`).join('')}</tr>
+      </tbody></table>`;
+  }
+
+  function renderIncomeTax() {
+    const roc = shared.roc_year;
+    const main = groupRows('MAIN_INSTRUCTOR');
+    const bogong = groupRows('BOGONG_INSTRUCTOR');
+    const temp = groupRows('TEMP_STAFF');
+    const lastSaved = shared.data && shared.data.last_saved;
+    let html = headerHtml(`${roc} 年度個人所得稅彙總`, lastSaved ? `最後儲存：${fmtTime(lastSaved)}` : '尚無儲存資料');
+    if (!main.count && !bogong.count && !temp.count) {
+      html += '<div class="msg-box">據點尚未儲存這一年的所得稅資料。</div>';
+    } else {
+      html += `
+        <div class="section"><div class="section-title">${roc}年度個人所得稅彙總</div><div style="overflow-x:auto;">${mainTableHtml(main, '期別／項目')}</div></div>
+        <div class="section"><div class="section-title">${roc}年度伯公計畫講師個人所得稅</div><div style="overflow-x:auto;">${bogongTableHtml(bogong)}</div></div>
+        <div class="section"><div class="section-title">${roc}年度廚房臨時人員</div><div style="overflow-x:auto;">${tempTableHtml(temp, roc)}</div></div>`;
+    }
+    document.getElementById('paper').innerHTML = html;
+  }
+
+  // ---------------- 載入 ----------------
+  (async function init() {
+    const token = new URLSearchParams(location.search).get('k') || '';
+    if (!token) { showMessage('連結不完整，請向據點索取正確的分享連結。', true); return; }
+    const { data, error } = await sb.rpc('get_shared_report', { p_token: token });
+    if (error) { showMessage('讀取失敗，請稍後再試。（' + error.message + '）', true); return; }
+    if (!data || !data.ok) { showMessage((data && data.error) || '無法開啟這個分享連結', true); return; }
+    shared = data;
+    document.title = (data.report === 'calendar' ? `${data.roc_year} 年度課程安排行事曆` : `${data.roc_year} 年度個人所得稅彙總`) + ' ｜ 老庄社區照顧關懷據點';
+    if (data.report === 'calendar') renderCalendar();
+    else if (data.report === 'income_tax') renderIncomeTax();
+    else showMessage('不支援的報表類型', true);
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="財產設備.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#3b5f80">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="app-icon-192.png">
+  <script src="pwa.js" data-lz-pwa="1"></script>
+  <title>財產設備</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet">
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="pages.js"></script>
+  <script src="nav.js" defer></script>
+  <style>
+    :root {
+      --bg: #dfe5eb; --paper: #eaeff3; --card: #f4f7f9;
+      --line: #cfd8e1; --line-soft: #dde4eb;
+      --ink: #23303d; --ink-soft: #4a5866; --muted: #7c8a98;
+      --cream: #f5ecd9;
+      --main: #a7804f; --dark: #7a5a33; --main-bg: #f8f2e8; --main-border: #eadcc6; --badge-bg: #f2e8d8;
+      --warn: #b0646e; --warn-bg: #f9eff0; --ok: #5e8370; --ok-bg: #eef4f0; --info: #3b5f80; --info-bg: #edf2f7;
+      --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+      --sans: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+    .container { max-width: 1320px; margin: 20px auto 40px auto; padding: 0 20px; }
+
+    .page-head {
+      background: var(--dark); color: var(--cream); border-radius: 18px; padding: 22px 28px; margin-bottom: 14px;
+      display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px;
+      box-shadow: 0 10px 26px rgba(122,90,51,0.18);
+    }
+    .page-head h1 { margin: 0; font-family: var(--serif); font-size: 1.6rem; letter-spacing: 0.12em; }
+    .page-head p { margin: 6px 0 0 0; font-size: 0.9rem; color: #efe3cf; letter-spacing: 0.03em; line-height: 1.7; }
+    .status { font-size: 0.82rem; color: #efe3cf; white-space: nowrap; }
+    .status.err { color: #ffd9dd; font-weight: 700; }
+
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+    .stat .k { font-size: 0.8rem; color: var(--muted); letter-spacing: 0.06em; }
+    .stat .v { font-size: 1.35rem; font-weight: 700; margin-top: 2px; color: var(--ink); }
+    .stat .v small { font-size: 0.8rem; font-weight: 500; color: var(--muted); margin-left: 4px; }
+    .stat.warn .v { color: var(--warn); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .tab-btn {
+      padding: 7px 18px; border-radius: 999px; font: 500 0.9rem var(--sans); letter-spacing: 0.04em;
+      border: 1px solid var(--line); background: var(--card); color: var(--ink-soft); cursor: pointer;
+    }
+    .tab-btn:hover { border-color: var(--main); color: var(--dark); }
+    .tab-btn.active { background: var(--dark); color: var(--cream); border-color: var(--dark); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .block { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px 18px 18px; margin-bottom: 14px; }
+    .block h2 { margin: 0 0 12px 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-family: var(--serif); font-size: 1.12rem; letter-spacing: 0.1em; }
+    .hint { font-size: 0.84rem; color: var(--ink-soft); line-height: 1.8; margin: 0 0 10px 0; }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .toolbar input[type="search"], .toolbar select, .toolbar input[type="text"], .toolbar input[type="number"] {
+      padding: 7px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font: inherit; font-size: 0.88rem; color: var(--ink);
+    }
+    .toolbar input[type="search"] { flex: 1 1 200px; min-width: 160px; }
+    .toolbar label { font-size: 0.86rem; color: var(--ink-soft); display: inline-flex; align-items: center; gap: 6px; }
+    .btn {
+      padding: 7px 15px; border-radius: 999px; font: 500 0.88rem var(--sans); letter-spacing: 0.03em;
+      border: 1px solid var(--line); background: var(--card); color: var(--ink-soft); cursor: pointer; white-space: nowrap;
+    }
+    .btn:hover { border-color: var(--main); color: var(--dark); }
+    .btn.primary { background: var(--main); color: #fff; border-color: var(--main); }
+    .btn.primary:hover { background: var(--dark); border-color: var(--dark); }
+    .btn.small { padding: 3px 10px; font-size: 0.8rem; }
+    .btn.danger:hover { border-color: var(--warn); color: var(--warn); }
+
+    /* 清冊表格（可直接輸入） */
+    .grid-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+    table.grid { border-collapse: collapse; width: 100%; font-size: 0.86rem; min-width: 1900px; }
+    table.grid th {
+      position: sticky; top: 0; background: #efe6d6; color: var(--dark); font-weight: 700; font-size: 0.8rem;
+      padding: 7px 6px; border-bottom: 1px solid var(--main-border); white-space: nowrap; text-align: center; z-index: 1;
+    }
+    table.grid td { border-bottom: 1px solid var(--line-soft); padding: 3px 4px; vertical-align: middle; }
+    table.grid tr:hover td { background: #fbf8f2; }
+    table.grid input, table.grid select {
+      width: 100%; border: 1px solid transparent; background: transparent; border-radius: 6px;
+      padding: 5px 6px; font: inherit; color: var(--ink);
+    }
+    table.grid input:hover, table.grid select:hover { border-color: var(--line); }
+    table.grid input:focus, table.grid select:focus { outline: none; border-color: var(--main); background: #fff; }
+    table.grid input.num { text-align: right; }
+    table.grid td.calc { text-align: center; color: var(--ink-soft); white-space: nowrap; font-size: 0.82rem; }
+    table.grid td.calc.r { text-align: right; }
+    table.grid tr.scrapped td { opacity: 0.55; }
+    table.grid [data-f="code_start"], table.grid [data-f="code_end"] { min-width: 86px; }
+    table.grid [data-f="name"] { min-width: 160px; } table.grid [data-f="brand_model"] { min-width: 150px; }
+    table.grid [data-f="purchase_date"] { min-width: 100px; } table.grid [data-f="unit"] { min-width: 52px; }
+    table.grid [data-f="qty"] { min-width: 64px; } table.grid [data-f="amount"] { min-width: 96px; }
+    table.grid [data-f="fund_source"] { min-width: 140px; } table.grid [data-f="life_years"] { min-width: 60px; }
+    table.grid [data-f="category"] { min-width: 108px; } table.grid [data-f="location"] { min-width: 110px; }
+    table.grid [data-f="keeper"] { min-width: 86px; } table.grid [data-f="status"] { min-width: 92px; }
+    table.grid [data-f="note"] { min-width: 180px; }
+    .pill.asset { background: var(--badge-bg); color: var(--dark); }
+    .pill.item { background: var(--info-bg); color: var(--info); }
+    .chk { font-size: 0.76rem; line-height: 1.5; white-space: normal; min-width: 120px; text-align: left !important; }
+    .chk .w { color: var(--warn); display: block; }
+    .chk .i { color: var(--muted); display: block; }
+    .chk .o { color: var(--ok); display: block; }
+
+    /* 標籤 */
+    .pick-list { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 6px 10px; }
+    .pick-row { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px dashed var(--line-soft); font-size: 0.88rem; }
+    .pick-row:last-child { border-bottom: none; }
+    .pick-row .code { width: 140px; color: var(--dark); font-weight: 700; }
+    .pick-row .meta { color: var(--muted); font-size: 0.8rem; margin-left: auto; }
+    .label-preview { margin-top: 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px; overflow: auto; }
+
+    .sheet { display: grid; gap: 0; }
+    .sheet.small { grid-template-columns: repeat(3, 64mm); grid-auto-rows: 34mm; }
+    .sheet.large { grid-template-columns: repeat(2, 95mm); grid-auto-rows: 54mm; }
+    .lbl {
+      border: 1px dashed #b9a98f; padding: 2mm 3mm; overflow: hidden; display: flex; flex-direction: column;
+      font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; color: #000; background: #fff;
+    }
+    .lbl.blank { border-color: transparent; }
+    .lbl .org { font-size: 7pt; text-align: center; letter-spacing: 0.05em; }
+    .lbl .ttl { font-size: 10pt; font-weight: 700; text-align: center; letter-spacing: 0.3em; border-bottom: 0.3mm solid #000; padding-bottom: 0.6mm; margin-bottom: 0.8mm; }
+    .lbl .code { font-size: 11pt; font-weight: 700; letter-spacing: 0.06em; }
+    .lbl .row { font-size: 7.5pt; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sheet.large .lbl { padding: 3mm 4mm; }
+    .sheet.large .lbl .org { font-size: 9pt; }
+    .sheet.large .lbl .ttl { font-size: 14pt; }
+    .sheet.large .lbl .code { font-size: 15pt; }
+    .sheet.large .lbl .row { font-size: 10pt; line-height: 1.5; }
+
+    /* 財產清單（列印／複製） */
+    .doc { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; overflow-x: auto; }
+    .doc-inner { font-family: "標楷體", "DFKai-SB", "BiauKai", serif; color: #000; min-width: 700px; }
+    .doc-inner h3 { margin: 0; text-align: center; font-size: 15pt; line-height: 1.45; font-weight: 700; }
+    .doc-inner h3 .red { color: #c00000; }
+    .doc-inner .keeper { font-size: 14pt; font-weight: 700; margin: 4px 0 2px 0; }
+    .doc-inner .dateline { text-align: right; font-size: 11pt; margin-bottom: 4px; }
+    .doc-inner table { border-collapse: collapse; width: 100%; font-size: 11pt; }
+    .doc-inner th, .doc-inner td { border: 1px solid #000; padding: 4px 4px; text-align: center; vertical-align: middle; }
+    .doc-inner .sign { display: flex; justify-content: space-around; font-size: 12pt; margin: 6px 0 18px 0; }
+    .doc-inner .notes { font-size: 11pt; line-height: 1.8; }
+    .doc-inner .total td { font-weight: 700; }
+
+    /* 參考表 */
+    table.ref { border-collapse: collapse; width: 100%; font-size: 0.88rem; background: var(--card); }
+    table.ref th, table.ref td { border: 1px solid var(--line); padding: 6px 8px; }
+    table.ref th { background: #efe6d6; color: var(--dark); font-size: 0.8rem; }
+    table.ref td.n { text-align: right; }
+    table.ref td.c { text-align: center; }
+
+    .setup-box { background: var(--warn-bg); border: 1px solid #ecd4d7; color: #86434d; border-radius: 14px; padding: 14px 18px; margin-bottom: 14px; line-height: 1.8; font-size: 0.9rem; }
+    .empty { text-align: center; padding: 30px 20px; color: var(--muted); line-height: 1.8; }
+
+    @media print {
+      @page { size: A4; margin: 8mm; }
+      body { background: #fff; }
+      #lz-nav, .page-head, .stats, .tabs, .setup-box, .no-print { display: none !important; }
+      .container { max-width: none; margin: 0; padding: 0; }
+      .panel { display: none !important; }
+      body[data-print="labels"] #panel-labels, body[data-print="list"] #panel-doc { display: block !important; }
+      body[data-print] .block { background: none; border: none; padding: 0; margin: 0; }
+      .label-preview, .doc { border: none; padding: 0; margin: 0; border-radius: 0; overflow: visible; }
+      .doc-inner { min-width: 0; }
+      .lbl { border-color: #999; }
+      .lbl.blank { border-color: transparent; }
+      .doc-inner tr { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <header class="page-head">
+    <div>
+      <h1>財產設備</h1>
+      <p>據點財產與物品清冊、財產標籤列印、年底核銷附件「財產清單」，並對照縣府設施設備單價標準。內容自動存雲端。</p>
+    </div>
+    <span class="status" id="status">連線中…</span>
+  </header>
+
+  <div id="setupBox" class="setup-box" style="display:none"></div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab-btn active" data-tab="list">一、財產清冊</button>
+    <button type="button" class="tab-btn" data-tab="labels">二、財產標籤列印</button>
+    <button type="button" class="tab-btn" data-tab="doc">三、財產清單（核銷附件）</button>
+    <button type="button" class="tab-btn" data-tab="ref">四、設施設備單價標準</button>
+  </div>
+
+  <!-- 一、財產清冊 -->
+  <section class="panel active" id="panel-list">
+    <div class="block">
+      <h2>財產清冊</h2>
+      <p class="hint">表格可以像 Excel 一樣直接輸入，改完會自動存雲端。購置日期輸入民國年即可（例如 115/3/2 或 115.03.02）。單價、財產／物品、可用至、檢核會自動計算。<br>
+        依縣府附表 3 備註：單價超過 1 萬元且使用年限 2 年以上列為「財產」，其餘列為「物品」。</p>
+      <div class="toolbar">
+        <input type="search" id="q" placeholder="搜尋編號、名稱、廠牌、地點…">
+        <select id="fFund"><option value="">全部預算來源</option></select>
+        <select id="fCat"><option value="">全部類別</option></select>
+        <select id="fStatus"><option value="">全部狀態</option></select>
+        <select id="fYear"><option value="">全部購置年度</option></select>
+        <button type="button" class="btn primary" id="addBtn">＋ 新增一筆</button>
+      </div>
+      <div class="grid-wrap">
+        <table class="grid">
+          <thead>
+            <tr>
+              <th class="w-code">財產編號（起）</th><th class="w-code">編號（迄）</th><th class="w-name">財產名稱</th><th class="w-brand">廠牌型號</th>
+              <th class="w-date">購置日期</th><th class="w-unit">單位</th><th class="w-qty">數量</th><th class="w-amt">金額</th><th>單價</th>
+              <th class="w-fund">預算來源</th><th class="w-life">年限</th><th class="w-cat">類別</th><th>財產／物品</th><th>可用至</th>
+              <th class="w-loc">放置地點</th><th class="w-keep">保管人</th><th class="w-status">狀態</th><th class="w-note">備註</th><th>檢核</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="gridBody"></tbody>
+        </table>
+      </div>
+      <div id="listEmpty"></div>
+    </div>
+  </section>
+
+  <!-- 二、財產標籤列印 -->
+  <section class="panel" id="panel-labels">
+    <div class="block" id="printLabels">
+      <h2 class="no-print">財產標籤列印</h2>
+      <p class="hint no-print">勾選要印的項目，編號是區間的（例如 109001～109012）會自動拆成一件一張。可以印在 A4 貼紙或一般紙張剪下護貝。<br>
+        「從第幾格開始」可以接著印用過一半的貼紙。</p>
+      <div class="toolbar no-print">
+        <label>標籤大小
+          <select id="lblSize">
+            <option value="small">小（每頁 3×8＝24 張，64×34mm）</option>
+            <option value="large">大（每頁 2×5＝10 張，95×54mm）</option>
+          </select>
+        </label>
+        <label>從第 <input type="number" id="lblSkip" min="1" value="1" style="width:70px"> 格開始</label>
+        <label><input type="checkbox" id="lblHideScrapped" checked> 不含已報廢</label>
+        <button type="button" class="btn" id="pickAll">全選</button>
+        <button type="button" class="btn" id="pickNone">全不選</button>
+        <button type="button" class="btn primary" id="printLblBtn">列印標籤</button>
+      </div>
+      <div class="pick-list no-print" id="pickList"></div>
+      <p class="hint no-print" id="lblCount" style="margin-top:10px"></p>
+      <div class="label-preview" id="labelPreview"></div>
+    </div>
+  </section>
+
+  <!-- 三、財產清單（核銷附件） -->
+  <section class="panel" id="panel-doc">
+    <div class="block" id="printList">
+      <h2 class="no-print">財產清單（年底核銷附件）</h2>
+      <p class="hint no-print">依原「財產清單」格式產生，年底核銷時附上。可直接列印，或複製表格貼到 Word。</p>
+      <div class="toolbar no-print">
+        <label>計畫年度 <input type="number" id="docYear" style="width:80px"></label>
+        <label>製表日期 <input type="text" id="docDate" style="width:120px" placeholder="115/06/30"></label>
+        <label>預算來源
+          <select id="docFund"><option value="">全部</option></select>
+        </label>
+        <label><input type="checkbox" id="docHideScrapped" checked> 不含已報廢</label>
+        <label><input type="checkbox" id="docOnlyAsset"> 只列「財產」</label>
+        <button type="button" class="btn" id="copyDocBtn">複製表格（貼 Word）</button>
+        <button type="button" class="btn primary" id="printDocBtn">列印</button>
+      </div>
+      <div class="doc"><div class="doc-inner" id="docInner"></div></div>
+    </div>
+  </section>
+
+  <!-- 四、設施設備單價標準 -->
+  <section class="panel" id="panel-ref">
+    <div class="block">
+      <h2>苗栗縣政府建立社區照顧關懷據點設施設備單價標準參考表（附表 3）</h2>
+      <p class="hint">在清冊輸入財產名稱時，會自動對照本表帶入類別、單位與使用年限，單價高於補助上限時會在「檢核」欄提醒。單位：元。</p>
+      <div style="overflow-x:auto"><table class="ref" id="refTable"></table></div>
+      <p class="hint" style="margin-top:10px">備註：（1）以老人可使用之設備為優先補助項目。（2）單價超過 1 萬元以上且使用年限 2 年以上列「財產」，其餘列「物品」。（3）核定獎助之設施設備未見於本表，請據點自行檢附估價單並經縣府核可，使用年限參考中央財物標準分類。（4）補助上限均含安裝費用。</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const TABLE = 'property_items';
+  const ORG = '苗栗縣卓蘭鎮老庄社區發展協會';
+  const FUNDS = ['社家署補助', '苗栗縣政府補助', '自籌'];
+  const CATS = ['醫護設備', '康樂設備', '辦公設備', '廚房設備', '其他'];
+  const STATUSES = ['使用中', '報修中', '閒置', '已報廢'];
+
+  // 附表 3：[名稱, 單位, 補助上限, 使用年限, 備註, 對照關鍵字]
+  const REF = [
+    { cat: '醫護設備', items: [
+      ['血壓計', '台', 3000, 2, '', ['血壓計']],
+      ['隧道式血壓計', '台', 8500, 2, '', ['隧道式血壓']],
+      ['額溫槍／耳溫槍', '個', 3000, 2, '擇一補助', ['額溫', '耳溫', '溫度計']],
+      ['體重計／體脂計', '個', 2000, 2, '擇一補助', ['體重', '體脂']],
+    ] },
+    { cat: '康樂設備', items: [
+      ['電視機', '台', 30000, 6, '', ['電視', '顯示器']],
+      ['卡拉OK組', '組', 50000, 10, '', ['卡拉', '點歌機', 'OK']],
+      ['投影機', '組', 30000, 8, '', ['投影機']],
+      ['投影布幕', '組', 6000, 6, '', ['布幕']],
+      ['手提音響、藍芽音箱', '台', 6000, 4, '', ['音響', '音箱', '喇叭']],
+      ['麥克風', '組', 6000, 3, '', ['麥克風']],
+    ] },
+    { cat: '辦公設備', items: [
+      ['筆電／桌上電腦', '組', 35000, 5, '含獨立主機、螢幕、作業系統', ['電腦', '筆電']],
+      ['多功能事務機', '台', 10000, 5, '', ['事務機', '複合機', '影印機']],
+      ['印表機', '台', 8000, 5, '', ['印表機']],
+      ['辦公桌', '張', 3000, 5, '', ['辦公桌']],
+      ['辦公椅', '張', 2000, 5, '', ['辦公椅']],
+      ['長條桌', '張', 3000, 5, '', ['長條桌', '會議桌']],
+      ['折疊椅／椅子', '張', 800, 5, '', ['折疊椅', '靠背椅', '椅子']],
+      ['公文櫃', '架', 5000, 5, '', ['公文櫃', '檔案櫃']],
+      ['電話機', '台', 1000, 4, '', ['電話']],
+      ['開飲機', '台', 6000, 3, '', ['開飲機']],
+      ['飲水機', '台', 25000, 3, '大型直立式', ['飲水機']],
+    ] },
+    { cat: '廚房設備', items: [
+      ['電冰箱／冷凍櫃', '台', 50000, 8, '', ['冰箱', '冷凍櫃']],
+      ['抽油煙機', '台', 15000, 5, '', ['油煙機']],
+      ['烘碗機', '台', 5000, 3, '', ['烘碗機']],
+      ['烤箱', '台', 5000, 3, '', ['烤箱']],
+      ['多人用電鍋', '個', 6000, 5, '', ['電鍋']],
+    ] },
+    { cat: '其他', items: [
+      ['冷氣機', '台', 50000, 5, '', ['冷氣']],
+      ['電風扇', '台', 2000, 3, '', ['電風扇', '電扇']],
+      ['吊扇', '台', 3500, 5, '', ['吊扇']],
+    ] },
+  ];
+
+  // 115 年財產清冊（第一次使用時可一鍵匯入）
+  const SEED = [
+    ['109001', '109012', '長條桌', '五福家具', '2020-04-20', '張', 12, 36000, '社家署補助', 5, '辦公設備', ''],
+    ['109015', '', '烤箱', 'PANASONIC', '2020-04-30', '台', 1, 3290, '社家署補助', 5, '廚房設備', ''],
+    ['109020', '109059', '靠背椅', '五福家具', '2020-06-22', '張', 40, 20000, '苗栗縣政府補助', 5, '辦公設備', ''],
+    ['109062', '', '排油煙機', '林口', '2020-07-10', '台', 1, 6825, '苗栗縣政府補助', 3, '廚房設備', ''],
+    ['109063', '', '快速爐組', '開心', '2020-07-03', '組', 1, 4480, '苗栗縣政府補助', 3, '廚房設備', ''],
+    ['109064', '', '投影機', 'PANASONIC', '2020-07-27', '台', 1, 17000, '苗栗縣政府補助', 8, '康樂設備', ''],
+    ['110001', '', '電腦', 'ASUS', '2021-11-02', '台', 1, 28000, '社家署補助', 5, '辦公設備', ''],
+    ['110002', '', '連續供墨複合機', 'EPSON', '2021-11-02', '台', 1, 4762, '社家署補助', 5, '辦公設備', ''],
+    ['110004', '', '32 吋液晶電視', '國際牌', '2021-11-02', '台', 1, 14800, '社家署補助', 6, '康樂設備', ''],
+    ['112001', '112004', '吊扇', '金吉利古典吊扇', '2023-05-26', '台', 4, 20000, '社家署補助', 2, '其他', '原清冊編號寫「112001~001」，已依數量 4 台改為 112001～112004，請核對'],
+    ['112005', '112014', '會議桌', '180cm×60cm', '2023-07-19', '張', 10, 35000, '社家署補助', 10, '辦公設備', ''],
+    ['113001', '', '音圓點歌機', 'N2-350', '2024-11-06', '台', 1, 42000, '社家署補助', 10, '康樂設備', ''],
+    ['113002', '', '無線麥克風', 'FPRO ok-37', '2024-11-06', '組', 1, 10000, '社家署補助', 10, '康樂設備', ''],
+    ['114001', '', '鋁合金輪椅', 'EC02 康揚飛揚 100.5', '2025-03-24', '台', 1, 4800, '社家署補助', 5, '醫護設備', ''],
+    ['114002', '', '大同 75 型液晶顯示器', 'CH-75*T500', '2025-03-27', '台', 1, 29900, '社家署補助', 6, '康樂設備', ''],
+  ];
+
+  let sb = null;
+  let items = [];
+  const timers = {};
+  const picked = {};
+  const $ = id => document.getElementById(id);
+
+  /* ---------- 共用工具 ---------- */
+  function mk(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function pick() { for (let i = 0; i < arguments.length; i++) if (arguments[i]) return arguments[i]; return null; }
+  function money(v) { const n = Number(v) || 0; return n.toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }
+  function pad(v, n) { return String(v).padStart(n || 2, '0'); }
+  function rocNowYear() { return new Date().getFullYear() - 1911; }
+  function todayRoc() { const d = new Date(); return (d.getFullYear() - 1911) + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()); }
+
+  // 民國或西元日期字串 → 'YYYY-MM-DD'
+  function parseDate(s) {
+    s = String(s || '').trim();
+    if (!s) return null;
+    const m = s.match(/^(\d{2,4})\D+(\d{1,2})\D+(\d{1,2})/);
+    if (!m) return undefined;
+    let y = Number(m[1]);
+    if (y < 1000) y += 1911;
+    const mo = Number(m[2]), d = Number(m[3]);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return undefined;
+    return y + '-' + pad(mo) + '-' + pad(d);
+  }
+  function toRoc(iso) {
+    if (!iso) return '';
+    const p = String(iso).slice(0, 10).split('-');
+    if (p.length < 3) return '';
+    return (Number(p[0]) - 1911) + '/' + p[1] + '/' + p[2];
+  }
+  function rocYear(iso) { return iso ? Number(String(iso).slice(0, 4)) - 1911 : null; }
+
+  function unitPrice(n) { const q = Number(n.qty) || 0; return q ? (Number(n.amount) || 0) / q : 0; }
+  function isAsset(n) { return unitPrice(n) >= 10000 && (Number(n.life_years) || 0) >= 2; }
+  function expiry(n) {
+    if (!n.purchase_date || !n.life_years) return null;
+    const d = new Date(n.purchase_date + 'T00:00:00');
+    const y = Number(n.life_years);
+    d.setMonth(d.getMonth() + Math.round(y * 12));
+    return d;
+  }
+  function expiryRoc(n) { const d = expiry(n); return d ? (d.getFullYear() - 1911) + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) : ''; }
+  function isExpired(n) { const d = expiry(n); return d ? d <= new Date() : false; }
+  function codeText(n) {
+    const a = (n.code_start || '').trim(), b = (n.code_end || '').trim();
+    return (b && b !== a) ? a + '～' + b : a;
+  }
+  // 編號區間拆成一件一號
+  function expandCodes(n) {
+    const a = (n.code_start || '').trim(), b = (n.code_end || '').trim();
+    if (!a) return [];
+    if (!b || b === a) return [a];
+    if (/^\d+$/.test(a) && /^\d+$/.test(b) && Number(b) > Number(a) && Number(b) - Number(a) < 1000) {
+      const out = [];
+      for (let i = Number(a); i <= Number(b); i++) out.push(pad(i, a.length));
+      return out;
+    }
+    return [a, b];
+  }
+  function findRef(name) {
+    const s = String(name || '').replace(/\s/g, '');
+    if (!s) return null;
+    for (const g of REF) for (const it of g.items) {
+      if (it[5].some(k => s.indexOf(k) >= 0)) return { cat: g.cat, name: it[0], unit: it[1], limit: it[2], life: it[3], note: it[4] };
+    }
+    return null;
+  }
+  function checks(n) {
+    const out = [];
+    const codes = expandCodes(n);
+    const qty = Number(n.qty) || 0;
+    if (!n.code_start) out.push(['w', '未填財產編號']);
+    else if (n.code_end && codes.length > 2 && qty && codes.length !== qty) out.push(['w', '編號區間 ' + codes.length + ' 件，數量 ' + qty]);
+    const ref = findRef(n.name);
+    if (ref) {
+      if (unitPrice(n) > ref.limit) out.push(['w', '單價高於附表3上限 ' + money(ref.limit)]);
+      else out.push(['o', '附表3：' + ref.name]);
+      if (ref.note) out.push(['i', ref.note]);
+    } else if (n.name) out.push(['i', '附表3未列，需估價單']);
+    if (n.status !== '已報廢' && isExpired(n)) out.push(['i', '已達使用年限']);
+    return out;
+  }
+
+  /* ---------- 雲端 ---------- */
+  function getClient() {
+    const shared = pick(window.supabaseClient, window.sbClient, window.LZ_SB, window.sb);
+    if (shared && typeof shared.from === 'function') return shared;
+    if (!window.supabase || !window.supabase.createClient) return null;
+    const url = pick(typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : null, window.SUPABASE_URL, window.CONFIG && window.CONFIG.SUPABASE_URL);
+    const key = pick(
+      typeof SUPABASE_ANON_KEY !== 'undefined' ? SUPABASE_ANON_KEY : null,
+      typeof SUPABASE_KEY !== 'undefined' ? SUPABASE_KEY : null,
+      window.SUPABASE_ANON_KEY, window.SUPABASE_KEY,
+      window.CONFIG && (window.CONFIG.SUPABASE_ANON_KEY || window.CONFIG.SUPABASE_KEY)
+    );
+    if (!url || !key) return null;
+    return window.supabase.createClient(url, key);
+  }
+  function setStatus(t, err) { const s = $('status'); s.textContent = t; s.classList.toggle('err', !!err); }
+  function showSetup(t) { const b = $('setupBox'); b.style.display = 'block'; b.textContent = t; }
+
+  async function load() {
+    sb = getClient();
+    if (!sb) { setStatus('無法連線雲端', true); showSetup('找不到 Supabase 連線設定，請確認 config.js 和本頁放在同一個資料夾。'); renderAll(); return; }
+    const { data, error } = await sb.from(TABLE).select('*').order('code_start', { ascending: true });
+    if (error) {
+      setStatus('讀取失敗', true);
+      const m = (error.message || '') + ' ' + (error.code || '');
+      showSetup(/42P01|PGRST205|does not exist|Could not find the table/i.test(m)
+        ? '雲端還沒有「property_items」資料表，請先到 Supabase SQL Editor 執行建表 SQL，再重新整理本頁。'
+        : '讀取雲端資料失敗：' + error.message);
+      renderAll();
+      return;
+    }
+    items = data || [];
+    setStatus('已同步雲端（' + items.length + ' 筆）');
+    renderAll();
+  }
+  function payload(n) {
+    return {
+      code_start: n.code_start || '', code_end: n.code_end || '', name: n.name || '', brand_model: n.brand_model || '',
+      purchase_date: n.purchase_date || null, unit: n.unit || '', qty: Number(n.qty) || 0, amount: Number(n.amount) || 0,
+      fund_source: n.fund_source || '', life_years: n.life_years === '' || n.life_years == null ? null : Number(n.life_years),
+      category: n.category || '', location: n.location || '', keeper: n.keeper || '', status: n.status || '使用中',
+      note: n.note || '', updated_at: new Date().toISOString()
+    };
+  }
+  function queueSave(id) {
+    clearTimeout(timers[id]);
+    setStatus('儲存中…');
+    timers[id] = setTimeout(() => saveItem(id), 600);
+  }
+  async function saveItem(id) {
+    delete timers[id];
+    const n = items.find(x => x.id === id);
+    if (!n || !sb) return;
+    const { error } = await sb.from(TABLE).update(payload(n)).eq('id', id);
+    if (error) setStatus('儲存失敗：' + error.message, true);
+    else setStatus('已存雲端');
+  }
+  function flushAll() { Object.keys(timers).forEach(id => { clearTimeout(timers[id]); saveItem(id); }); }
+
+  function nextCode() {
+    const y = String(rocNowYear());
+    let max = 0;
+    items.forEach(n => [n.code_start, n.code_end].forEach(c => {
+      c = String(c || '');
+      if (c.indexOf(y) === 0 && /^\d+$/.test(c)) max = Math.max(max, Number(c.slice(y.length)));
+    }));
+    return y + pad(max + 1, 3);
+  }
+  async function addItem() {
+    if (!sb) { alert('尚未連線雲端，無法新增。'); return; }
+    const row = payload({ code_start: nextCode(), qty: 1, amount: 0, fund_source: FUNDS[0], status: '使用中', purchase_date: parseDate(todayRoc()) });
+    const { data, error } = await sb.from(TABLE).insert(row).select().single();
+    if (error) { setStatus('新增失敗：' + error.message, true); return; }
+    items.push(data);
+    clearFilters();
+    renderAll();
+    const tr = document.querySelector('tr[data-id="' + data.id + '"]');
+    if (tr) { tr.scrollIntoView({ behavior: 'smooth', block: 'center' }); const inp = tr.querySelector('input[data-f="name"]'); if (inp) inp.focus(); }
+    setStatus('已新增，請填寫內容');
+  }
+  async function importSeed() {
+    if (!sb) return;
+    if (!confirm('要匯入 115 年財產清冊的 15 筆資料嗎？')) return;
+    const rows = SEED.map(r => payload({
+      code_start: r[0], code_end: r[1], name: r[2], brand_model: r[3], purchase_date: r[4], unit: r[5], qty: r[6], amount: r[7],
+      fund_source: r[8], life_years: r[9], category: r[10], status: '使用中', note: r[11]
+    }));
+    const { data, error } = await sb.from(TABLE).insert(rows).select();
+    if (error) { setStatus('匯入失敗：' + error.message, true); return; }
+    items = items.concat(data || []);
+    setStatus('已匯入 ' + (data || []).length + ' 筆');
+    renderAll();
+  }
+  async function deleteItem(id) {
+    const n = items.find(x => x.id === id);
+    if (!n) return;
+    if (!confirm('確定刪除「' + codeText(n) + ' ' + (n.name || '') + '」？\n如果設備只是不用了，建議把狀態改成「已報廢」保留記錄。')) return;
+    clearTimeout(timers[id]); delete timers[id];
+    const { error } = await sb.from(TABLE).delete().eq('id', id);
+    if (error) { setStatus('刪除失敗：' + error.message, true); return; }
+    items = items.filter(x => x.id !== id);
+    setStatus('已刪除');
+    renderAll();
+  }
+
+  /* ---------- 統計 ---------- */
+  function renderStats() {
+    const box = $('stats'); box.innerHTML = '';
+    const live = items.filter(n => n.status !== '已報廢');
+    const assets = live.filter(isAsset);
+    const pieces = live.reduce((s, n) => s + (Number(n.qty) || 0), 0);
+    const total = live.reduce((s, n) => s + (Number(n.amount) || 0), 0);
+    const expired = live.filter(isExpired).length;
+    const repairing = live.filter(n => n.status === '報修中').length;
+    const add = (k, v, unit, warn) => {
+      const d = mk('div', 'stat' + (warn ? ' warn' : ''));
+      d.appendChild(mk('div', 'k', k));
+      const vv = mk('div', 'v', v); if (unit) vv.appendChild(mk('small', '', unit));
+      d.appendChild(vv); box.appendChild(d);
+    };
+    add('使用中項目', live.length, '筆／' + pieces + ' 件');
+    add('財產總金額', money(total), '元');
+    add('列為「財產」', assets.length, '筆');
+    add('已達使用年限', expired, '筆', expired > 0);
+    add('報修中', repairing, '筆', repairing > 0);
+  }
+
+  /* ---------- 一、清冊 ---------- */
+  function fillSelect(sel, values, keepFirst) {
+    const cur = sel.value;
+    while (sel.options.length > (keepFirst ? 1 : 0)) sel.remove(keepFirst ? 1 : 0);
+    values.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
+    if (values.indexOf(cur) >= 0 || cur === '') sel.value = cur;
+  }
+  function refreshFilters() {
+    fillSelect($('fFund'), FUNDS, true);
+    fillSelect($('fCat'), CATS, true);
+    fillSelect($('fStatus'), STATUSES, true);
+    const years = Array.from(new Set(items.map(n => rocYear(n.purchase_date)).filter(Boolean))).sort((a, b) => a - b).map(String);
+    fillSelect($('fYear'), years, true);
+    fillSelect($('docFund'), FUNDS, true);
+  }
+  function clearFilters() { ['q', 'fFund', 'fCat', 'fStatus', 'fYear'].forEach(id => { $(id).value = ''; }); }
+  function sortedItems(arr) {
+    return arr.slice().sort((a, b) => String(a.code_start || '').localeCompare(String(b.code_start || ''), 'zh-Hant', { numeric: true }));
+  }
+  function filtered() {
+    const q = $('q').value.trim().toLowerCase();
+    const f = $('fFund').value, c = $('fCat').value, s = $('fStatus').value, y = $('fYear').value;
+    return sortedItems(items.filter(n => {
+      if (f && n.fund_source !== f) return false;
+      if (c && n.category !== c) return false;
+      if (s && (n.status || '使用中') !== s) return false;
+      if (y && String(rocYear(n.purchase_date)) !== y) return false;
+      if (q) {
+        const t = [n.code_start, n.code_end, n.name, n.brand_model, n.location, n.keeper, n.note].join(' ').toLowerCase();
+        if (t.indexOf(q) < 0) return false;
+      }
+      return true;
+    }));
+  }
+
+  function cellInput(n, f, cls, type) {
+    const td = mk('td');
+    const inp = mk('input', cls || '');
+    inp.dataset.f = f;
+    if (type) inp.type = type;
+    inp.value = f === 'purchase_date' ? toRoc(n.purchase_date) : (n[f] == null ? '' : n[f]);
+    if (f === 'purchase_date') inp.placeholder = '115/01/01';
+    inp.addEventListener('input', () => {
+      if (f === 'purchase_date') return;
+      n[f] = inp.value;
+      if (f === 'name') applyRef(n, inp.closest('tr'));
+      updateCalc(n, inp.closest('tr'));
+      queueSave(n.id);
+    });
+    if (f === 'purchase_date') {
+      inp.addEventListener('change', () => {
+        const v = parseDate(inp.value);
+        if (v === undefined) { alert('日期看不懂，請用民國年格式，例如 115/03/02'); inp.value = toRoc(n.purchase_date); return; }
+        n.purchase_date = v; inp.value = toRoc(v);
+        updateCalc(n, inp.closest('tr')); saveItem(n.id); refreshFilters(); renderStats();
+      });
+    }
+    if (f === 'qty' || f === 'amount') inp.addEventListener('change', renderStats);
+    td.appendChild(inp);
+    return td;
+  }
+  function cellSelect(n, f, options, allowBlank) {
+    const td = mk('td');
+    const sel = mk('select');
+    sel.dataset.f = f;
+    if (allowBlank) { const o = document.createElement('option'); o.value = ''; o.textContent = ''; sel.appendChild(o); }
+    const vals = options.slice();
+    if (n[f] && vals.indexOf(n[f]) < 0) vals.push(n[f]);
+    vals.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
+    sel.value = n[f] || (allowBlank ? '' : options[0]);
+    sel.addEventListener('change', () => {
+      n[f] = sel.value;
+      const tr = sel.closest('tr');
+      if (f === 'status') tr.classList.toggle('scrapped', n.status === '已報廢');
+      updateCalc(n, tr); saveItem(n.id); renderStats();
+    });
+    td.appendChild(sel);
+    return td;
+  }
+  // 依名稱對照附表3，空白欄位才自動帶入
+  function applyRef(n, tr) {
+    const ref = findRef(n.name);
+    if (!ref || !tr) return;
+    const setIf = (f, v) => {
+      if (n[f] !== '' && n[f] != null) return;
+      n[f] = v;
+      const el = tr.querySelector('[data-f="' + f + '"]');
+      if (el) el.value = v;
+    };
+    setIf('unit', ref.unit);
+    setIf('life_years', ref.life);
+    setIf('category', ref.cat);
+  }
+  function updateCalc(n, tr) {
+    if (!tr) return;
+    tr.querySelector('.c-price').textContent = unitPrice(n) ? money(unitPrice(n)) : '';
+    const k = tr.querySelector('.c-kind'); k.innerHTML = '';
+    if (n.amount) k.appendChild(mk('span', 'pill ' + (isAsset(n) ? 'asset' : 'item'), isAsset(n) ? '財產' : '物品'));
+    tr.querySelector('.c-exp').textContent = expiryRoc(n);
+    const c = tr.querySelector('.c-chk'); c.innerHTML = '';
+    checks(n).forEach(x => c.appendChild(mk('span', x[0], x[1])));
+  }
+  function renderGrid() {
+    const body = $('gridBody'); body.innerHTML = '';
+    const empty = $('listEmpty'); empty.innerHTML = '';
+    if (!items.length) {
+      const e = mk('div', 'empty');
+      e.appendChild(mk('div', '', '還沒有任何財產資料。'));
+      if (sb) {
+        const b = mk('button', 'btn primary', '匯入 115 年財產清冊（15 筆）');
+        b.type = 'button'; b.style.marginTop = '10px'; b.addEventListener('click', importSeed);
+        e.appendChild(b);
+      }
+      empty.appendChild(e);
+      return;
+    }
+    const list = filtered();
+    if (!list.length) { empty.appendChild(mk('div', 'empty', '找不到符合條件的資料。')); return; }
+    list.forEach(n => {
+      const tr = mk('tr' , n.status === '已報廢' ? 'scrapped' : '');
+      tr.dataset.id = n.id;
+      tr.appendChild(cellInput(n, 'code_start'));
+      tr.appendChild(cellInput(n, 'code_end'));
+      tr.appendChild(cellInput(n, 'name'));
+      tr.appendChild(cellInput(n, 'brand_model'));
+      tr.appendChild(cellInput(n, 'purchase_date'));
+      tr.appendChild(cellInput(n, 'unit'));
+      tr.appendChild(cellInput(n, 'qty', 'num', 'number'));
+      tr.appendChild(cellInput(n, 'amount', 'num', 'number'));
+      tr.appendChild(mk('td', 'calc r c-price'));
+      tr.appendChild(cellSelect(n, 'fund_source', FUNDS, true));
+      tr.appendChild(cellInput(n, 'life_years', 'num', 'number'));
+      tr.appendChild(cellSelect(n, 'category', CATS, true));
+      tr.appendChild(mk('td', 'calc c-kind'));
+      tr.appendChild(mk('td', 'calc c-exp'));
+      tr.appendChild(cellInput(n, 'location'));
+      tr.appendChild(cellInput(n, 'keeper'));
+      tr.appendChild(cellSelect(n, 'status', STATUSES, false));
+      tr.appendChild(cellInput(n, 'note'));
+      tr.appendChild(mk('td', 'calc chk c-chk'));
+      const tdDel = mk('td');
+      const del = mk('button', 'btn small danger', '刪除'); del.type = 'button';
+      del.addEventListener('click', () => deleteItem(n.id));
+      tdDel.appendChild(del); tr.appendChild(tdDel);
+      body.appendChild(tr);
+      updateCalc(n, tr);
+    });
+  }
+
+  /* ---------- 二、標籤 ---------- */
+  function labelItems() {
+    const hide = $('lblHideScrapped').checked;
+    return sortedItems(items.filter(n => !(hide && n.status === '已報廢')));
+  }
+  function renderPickList() {
+    const box = $('pickList'); box.innerHTML = '';
+    const list = labelItems();
+    if (!list.length) { box.appendChild(mk('div', 'empty', '清冊還沒有資料。')); return; }
+    list.forEach(n => {
+      const row = mk('label', 'pick-row');
+      const cb = mk('input'); cb.type = 'checkbox'; cb.checked = !!picked[n.id];
+      cb.addEventListener('change', () => { picked[n.id] = cb.checked; renderLabels(); });
+      row.appendChild(cb);
+      row.appendChild(mk('span', 'code', codeText(n)));
+      row.appendChild(mk('span', '', n.name || '（未命名）'));
+      row.appendChild(mk('span', 'meta', expandCodes(n).length + ' 張・' + toRoc(n.purchase_date)));
+      box.appendChild(row);
+    });
+  }
+  function buildLabel(n, code) {
+    const d = mk('div', 'lbl');
+    d.appendChild(mk('div', 'org', ORG));
+    d.appendChild(mk('div', 'ttl', isAsset(n) ? '財產標籤' : '物品標籤'));
+    d.appendChild(mk('div', 'code', code));
+    d.appendChild(mk('div', 'row', '名稱：' + (n.name || '')));
+    d.appendChild(mk('div', 'row', '廠牌型號：' + (n.brand_model || '')));
+    d.appendChild(mk('div', 'row', '購置：' + toRoc(n.purchase_date) + '　年限：' + (n.life_years ? n.life_years + ' 年' : '')));
+    d.appendChild(mk('div', 'row', '單價：' + money(unitPrice(n)) + ' 元　' + (n.fund_source || '')));
+    if (n.keeper) d.appendChild(mk('div', 'row', '保管人：' + n.keeper));
+    return d;
+  }
+  function renderLabels() {
+    const prev = $('labelPreview'); prev.innerHTML = '';
+    const size = $('lblSize').value;
+    const perPage = size === 'small' ? 24 : 10;
+    const skip = Math.max(0, (parseInt($('lblSkip').value, 10) || 1) - 1) % perPage;
+    const cells = [];
+    for (let i = 0; i < skip; i++) cells.push(null);
+    labelItems().filter(n => picked[n.id]).forEach(n => expandCodes(n).forEach(c => cells.push([n, c])));
+    const count = cells.length - skip;
+    $('lblCount').textContent = count ? '共 ' + count + ' 張標籤，約 ' + Math.ceil(cells.length / perPage) + ' 頁 A4。' : '請先勾選要印標籤的項目。';
+    if (!count) return;
+    for (let p = 0; p < cells.length; p += perPage) {
+      const sheet = mk('div', 'sheet ' + size);
+      if (p > 0) sheet.style.breakBefore = 'page';
+      cells.slice(p, p + perPage).forEach(c => sheet.appendChild(c ? buildLabel(c[0], c[1]) : mk('div', 'lbl blank')));
+      prev.appendChild(sheet);
+      if (p + perPage < cells.length) { const gap = mk('div', 'no-print'); gap.style.height = '14px'; prev.appendChild(gap); }
+    }
+  }
+
+  /* ---------- 三、財產清單 ---------- */
+  function renderDoc() {
+    const box = $('docInner'); box.innerHTML = '';
+    const year = $('docYear').value || (rocNowYear() + 1);
+    const hide = $('docHideScrapped').checked, onlyAsset = $('docOnlyAsset').checked, fund = $('docFund').value;
+    const list = sortedItems(items.filter(n => !(hide && n.status === '已報廢') && !(onlyAsset && !isAsset(n)) && !(fund && n.fund_source !== fund)));
+
+    const h = mk('h3');
+    h.appendChild(document.createTextNode('苗栗縣政府補助' + ORG + '辦理'));
+    h.appendChild(document.createElement('br'));
+    h.appendChild(document.createTextNode(year + ' 年社區照顧關懷據點充實設備計畫'));
+    h.appendChild(mk('span', 'red', '財產清單'));
+    box.appendChild(h);
+    box.appendChild(mk('div', 'keeper', '財產保管單位：' + ORG));
+    const dp = ($('docDate').value || todayRoc()).split(/\D+/).filter(Boolean);
+    box.appendChild(mk('div', 'dateline', '中華民國 ' + (dp[0] || '') + ' 年 ' + pad(dp[1] || '') + ' 月 ' + pad(dp[2] || '') + ' 日'));
+
+    const t = mk('table');
+    const thead = mk('thead'); const hr = mk('tr');
+    ['財產編號', '財產名稱', '廠牌型號', '購置日期', '單位', '數量', '金額', '預算來源', '年限'].forEach(x => hr.appendChild(mk('th', '', x)));
+    thead.appendChild(hr); t.appendChild(thead);
+    const tb = mk('tbody');
+    let qty = 0, total = 0;
+    list.forEach(n => {
+      const r = mk('tr');
+      const code = (n.code_end && n.code_end !== n.code_start) ? n.code_start + '~' + n.code_end : (n.code_start || '');
+      [code, n.name, n.brand_model, toRoc(n.purchase_date), n.unit, n.qty, money(n.amount), n.fund_source, n.life_years ? n.life_years + ' 年' : '']
+        .forEach(v => r.appendChild(mk('td', '', v == null ? '' : String(v))));
+      tb.appendChild(r);
+      qty += Number(n.qty) || 0; total += Number(n.amount) || 0;
+    });
+    const tr = mk('tr', 'total');
+    const td0 = mk('td', '', '合計'); td0.colSpan = 5; tr.appendChild(td0);
+    tr.appendChild(mk('td', '', String(qty)));
+    tr.appendChild(mk('td', '', money(total)));
+    const tdE = mk('td', ''); tdE.colSpan = 2; tr.appendChild(tdE);
+    tb.appendChild(tr);
+    t.appendChild(tb);
+    box.appendChild(t);
+
+    const sign = mk('div', 'sign');
+    ['製表：', '會計：', '保管人：', '單位主管：'].forEach(x => sign.appendChild(mk('span', '', x)));
+    box.appendChild(sign);
+    const notes = mk('div', 'notes');
+    ['說明：1.本表須經製表、會計、保管人及單位主管蓋章。',
+     '　　　2.「型式廠牌來源」請詳填購買設備相關資料。',
+     '　　　3.「預算來源」請分衛生福利部社會及家庭署補助、苗栗縣政府補助、自籌三種。'].forEach(x => notes.appendChild(mk('div', '', x)));
+    box.appendChild(notes);
+  }
+  function copyDoc() {
+    const node = $('docInner');
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    sel.removeAllRanges();
+    setStatus(ok ? '已複製，可直接貼到 Word' : '複製失敗，請手動選取後按 Ctrl+C', !ok);
+  }
+
+  /* ---------- 四、參考表 ---------- */
+  function renderRef() {
+    const t = $('refTable'); t.innerHTML = '';
+    const hr = mk('tr');
+    ['類別', '項次', '財物名稱', '單位', '數量', '補助上限', '使用年限（參考用）', '備註'].forEach(x => hr.appendChild(mk('th', '', x)));
+    t.appendChild(hr);
+    REF.forEach(g => g.items.forEach((it, i) => {
+      const r = mk('tr');
+      if (i === 0) { const c = mk('td', 'c', g.cat); c.rowSpan = g.items.length; r.appendChild(c); }
+      r.appendChild(mk('td', 'c', String(i + 1)));
+      r.appendChild(mk('td', '', it[0]));
+      r.appendChild(mk('td', 'c', it[1]));
+      r.appendChild(mk('td', 'c', '1'));
+      r.appendChild(mk('td', 'n', money(it[2])));
+      r.appendChild(mk('td', 'c', String(it[3])));
+      r.appendChild(mk('td', '', it[4]));
+      t.appendChild(r);
+    }));
+  }
+
+  /* ---------- 整體 ---------- */
+  function renderAll() {
+    refreshFilters();
+    renderStats();
+    renderGrid();
+    renderPickList();
+    renderLabels();
+    renderDoc();
+  }
+  function switchTab(key) {
+    flushAll();
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
+    document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + key));
+    if (key === 'labels') { renderPickList(); renderLabels(); }
+    if (key === 'doc') renderDoc();
+  }
+  function printPart(part) {
+    flushAll();
+    document.body.dataset.print = part;
+    setTimeout(() => { window.print(); delete document.body.dataset.print; }, 50);
+  }
+
+  document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  ['q', 'fFund', 'fCat', 'fStatus', 'fYear'].forEach(id => $(id).addEventListener(id === 'q' ? 'input' : 'change', renderGrid));
+  $('addBtn').addEventListener('click', addItem);
+  ['lblSize', 'lblSkip'].forEach(id => $(id).addEventListener('input', renderLabels));
+  $('lblHideScrapped').addEventListener('change', () => { renderPickList(); renderLabels(); });
+  $('pickAll').addEventListener('click', () => { labelItems().forEach(n => { picked[n.id] = true; }); renderPickList(); renderLabels(); });
+  $('pickNone').addEventListener('click', () => { Object.keys(picked).forEach(k => { picked[k] = false; }); renderPickList(); renderLabels(); });
+  $('printLblBtn').addEventListener('click', () => {
+    if (!labelItems().some(n => picked[n.id])) { alert('請先勾選要印標籤的項目。'); return; }
+    printPart('labels');
+  });
+  $('docYear').value = rocNowYear() + 1;
+  $('docDate').value = todayRoc();
+  ['docYear', 'docDate'].forEach(id => $(id).addEventListener('input', renderDoc));
+  ['docFund', 'docHideScrapped', 'docOnlyAsset'].forEach(id => $(id).addEventListener('change', renderDoc));
+  $('copyDocBtn').addEventListener('click', copyDoc);
+  $('printDocBtn').addEventListener('click', () => printPart('list'));
+  window.addEventListener('beforeunload', flushAll);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll(); });
+
+  renderRef();
+  load();
+})();
+</script>
+</body>
+</html>

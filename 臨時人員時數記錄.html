@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="臨時人員時數記錄.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>臨時人員時數記錄 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root { --primary: #2c5e4f; --bg: #f1f5f9; --border: #cbd5e1; --text: #1e293b; }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    .container {
+      max-width: 1220px; margin: 0 auto 30px auto; background: #fff;
+      padding: 24px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    }
+    h1 { color: var(--primary); font-size: 1.38rem; margin: 0 0 16px 0; border-bottom: 2px solid var(--primary); padding-bottom: 10px; }
+
+    .toolbar {
+      display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+      margin-bottom: 14px; background: #f8fafc; padding: 12px 15px; border-radius: 6px; border: 1px solid var(--border);
+    }
+    select, input[type="number"], input[type="text"] {
+      padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 0.93rem;
+    }
+    button.btn {
+      padding: 8px 15px; border: none; border-radius: 5px; font-weight: bold;
+      cursor: pointer; font-size: 0.94rem;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: #1e4237; }
+    .btn-blue { background: #2563eb; color: #fff; }
+    .btn-blue:hover { background: #1d4ed8; }
+
+    .tip-box {
+      background: #f0fdfa; border: 1px solid #99f6e4; color: #115e59;
+      padding: 9px 14px; border-radius: 6px; font-size: 0.9rem; margin-bottom: 16px; line-height: 1.5;
+    }
+
+    table.hours-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    table.hours-table th, table.hours-table td { border: 1px solid #475569; padding: 7px 8px; text-align: center; font-size: 0.93rem; }
+    table.hours-table th { background: #f1f5f9; color: #1e293b; font-weight: bold; }
+    th.gray-th { background: #e2e8f0 !important; }
+    th.peach-th { background: #fed7aa !important; }
+    td.peach-cell { background: #ffedd5; font-weight: bold; text-align: right !important; padding-right: 12px !important; }
+    td.num-cell { text-align: right !important; padding-right: 12px !important; font-weight: bold; }
+    tr.month-divider td { border-top: 2px solid #1e293b; }
+    table.hours-table input[type="number"] { text-align: center; padding: 5px 6px; color: #dc2626; font-weight: bold; }
+
+    .grand-row td { background: #e2e8f0 !important; font-weight: bold; font-size: 1rem; border-top: 2px solid #1e293b; }
+
+    .section-divider { margin-top: 32px; padding-top: 22px; border-top: 2px solid var(--primary); }
+    .sub-header-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
+    }
+    .sub-header-bar h2 { margin: 0; font-size: 1.18rem; color: var(--primary); }
+    .btn-sm { padding: 5px 10px; font-size: 0.84rem; }
+    .sheet-title-banner {
+      text-align: center; font-size: 1.16rem; font-weight: bold;
+      color: #0f172a; padding: 6px 0 10px 0;
+    }
+    .day-link { background: none; border: 0; padding: 0; font: inherit; color: #1d4ed8; cursor: pointer; }
+    .day-link:hover { text-decoration: underline; }
+    tr.tax-total-row td {
+      background: #f1f5f9 !important; font-weight: bold; font-size: 0.98rem; color: #0f172a;
+    }
+
+  </style>
+  <script src="word-table.js"></script>
+  <script src="temp-hours-auto.js"></script>
+  <script src="nav.js" defer></script>
+  <script src="print.js" defer></script>
+</head>
+<body>
+
+<div class="container">
+  <h1>臨時人員時數記錄</h1>
+
+  <div class="toolbar">
+    <label><strong>民國年：</strong>
+      <select id="rocYearSelect" onchange="loadHoursRecords()">
+        <option value="115">115 年 (2026)</option>
+        <option value="116">116 年 (2027)</option>
+        <option value="117">117 年 (2028)</option>
+      </select>
+    </label>
+    <label><strong>檢視區間：</strong>
+      <select id="quarterSelect" onchange="renderTable()">
+        <option value="all">全年 1～12 月</option>
+        <option value="1">第 1 季（1～3 月）</option>
+        <option value="2">第 2 季（4～6 月）</option>
+        <option value="3">第 3 季（7～9 月）</option>
+        <option value="4" selected>第 4 季（10～12 月）</option>
+      </select>
+    </label>
+    <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:bold; color:#1e293b;">
+      <input type="checkbox" id="syncDaysCheckbox" checked> 同月主廚與助手天數同步連動
+    </label>
+    <span id="statusText" style="font-weight:bold; color:#166534;"></span>
+  </div>
+
+  <div class="tip-box">
+    說明：1. <strong>自動計算、即時存檔</strong>：當月天數每天第一次打開系統（任何一頁）就會更新並存到雲端；修改任何一格也會自動存檔，不用按儲存。系統從「月行事曆」統計截至今日（<span id="todayLabel"></span>）為止的實際上班日數（例如當月截至今日上班 14 天即自動顯示 14，未來尚未到的月份顯示 0），您也可以隨時手動修改天數；手動改過的月份會標示「手動」，系統就不再更動；想恢復就點天數下方的「改回自動」。<br>
+    2. <strong>姓名選擇或自行輸入</strong>：點姓名格就能從名冊挑選；名冊沒有的人，選最下面的「其他（自行輸入）」。
+  </div>
+
+  <table class="hours-table word-table">
+    <thead>
+      <tr>
+        <th style="width:65px;">月份</th>
+        <th style="width:65px;">職務</th>
+        <th style="width:150px;">姓名</th>
+        <th style="width:90px;">天數</th>
+        <th class="gray-th">時數<br><span style="font-size:0.82rem; font-weight:normal;">＝天數 × 3H（09:00-12:00）</span></th>
+        <th class="gray-th" style="width:90px; color:#dc2626;">單價</th>
+        <th class="gray-th" style="width:110px;">應領金額</th>
+        <th class="gray-th" style="width:110px;">實領金額</th>
+        <th class="peach-th" style="width:115px;">單月合計</th>
+      </tr>
+    </thead>
+    <tbody id="hoursBody"></tbody>
+    <tfoot id="hoursFoot"></tfoot>
+  </table>
+
+  <!-- 個人所得稅計算_臨時人員：連動本頁全年度 1-12 月時數記錄 -->
+  <div class="section-divider">
+    <div class="sub-header-bar">
+      <h2>個人所得稅計算_臨時人員</h2>
+      <button type="button" class="btn btn-primary btn-sm" onclick="copyTempTaxTable()">複製所得稅統計表</button>
+    </div>
+
+    <div class="sheet-title-banner" id="tempTaxTitle">115年度廚房臨時人員</div>
+    <div style="overflow-x:auto;">
+      <table class="hours-table word-table" data-print="temp-staff-hours" data-print-title="臨時人員時數記錄">
+        <thead id="tempTaxHead"></thead>
+        <tbody id="tempTaxBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const ROLES = ['主廚', '助手'];
+  let monthRoleMap = {}; // key: `${month}-${role}`
+  let tempStaffList = [];
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function getTodayIso() {
+    const now = new Date();
+    return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+  }
+
+  (function showTodayInfo() {
+    const now = new Date();
+    const rocY = now.getFullYear() - 1911;
+    document.getElementById('todayLabel').textContent = `${rocY}年${now.getMonth() + 1}月${now.getDate()}日`;
+    const ySel = document.getElementById('rocYearSelect');
+    if ([...ySel.options].some(o => o.value === String(rocY))) {
+      ySel.value = String(rocY);
+    }
+  })();
+
+  async function loadTempStaffOptions() {
+    const { data } = await supabaseClient
+      .from('temp_staff')
+      .select('name, status')
+      .order('staff_number', { ascending: true });
+    tempStaffList = data || [];
+  }
+
+  // 各月「截至今日為止」的上班日數：與每天自動更新共用同一套算法（temp-hours-auto.js）
+  function getWorkdaysUpToToday(rocYear) { return window.LZ_TEMP_HOURS.workdays(supabaseClient, rocYear); }
+
+  /* ================= 即時存檔 =================
+     dayMode['月-職務']：auto＝系統自動計算（當月每次打開都重算）、fixed＝月份已結束並定案、manual＝手動改過不再更動。
+     存在 daily_work_checklists（scope_type = 'temp_hours_mode'，scope_key = '月-職務'，note = 模式）。 */
+  const MODE_SCOPE = 'temp_hours_mode';
+  let dayMode = {};
+  let calDays = {};        // 各月截至今天的行事曆上班日數
+  let saveQueue = {};      // key: 年-月-職務 → 待存的列
+  let saveTimer = null, savePromise = Promise.resolve(true), loadSeq = 0;
+
+  function toRow(rec) {
+    return {
+      roc_year: rec.roc_year, month: rec.month, role_label: rec.role_label, staff_name: rec.staff_name || '',
+      work_days: Number(rec.work_days) || 0, hours_per_day: 3, hourly_rate: Number(rec.hourly_rate) || 196
+    };
+  }
+  function setStatus(text, color) {
+    const el = document.getElementById('statusText');
+    el.style.color = color; el.textContent = text;
+  }
+  function queueSave(m, role, mode) {
+    const key = `${m}-${role}`, rec = monthRoleMap[key];
+    if (mode) dayMode[key] = mode;
+    const qk = `${rec.roc_year}-${key}`, old = saveQueue[qk];
+    saveQueue[qk] = { row: toRow(rec), mode: mode || (old && old.mode) || '' };
+    setStatus('儲存中…', '#b45309');
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 700);
+  }
+  function flushSave() {
+    clearTimeout(saveTimer);
+    savePromise = savePromise.then(async () => {
+      const batch = saveQueue, items = Object.values(batch);
+      if (!items.length) return true;
+      saveQueue = {};
+      let err = null;
+      try {
+        const r1 = await supabaseClient.from('temp_staff_hours')
+          .upsert(items.map(x => x.row), { onConflict: 'roc_year,month,role_label' });
+        err = r1.error;
+        const modes = items.filter(x => x.mode);
+        if (!err && modes.length) {
+          const r2 = await supabaseClient.from('daily_work_checklists').upsert(modes.map(x => ({
+            roc_year: x.row.roc_year, scope_type: MODE_SCOPE, scope_key: `${x.row.month}-${x.row.role_label}`, task_key: 'days',
+            task_label: '臨時人員天數計算方式', is_done: true, note: x.mode, updated_at: new Date().toISOString()
+          })), { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+          err = r2.error;
+        }
+      } catch (e) { err = e; }
+      if (err) {
+        saveQueue = { ...batch, ...saveQueue };   // 沒存成功的留著，下次再存
+        setStatus('還沒存到雲端，系統會自動重試，請先不要關閉本頁：' + (err.message || err), '#dc2626');
+        saveTimer = setTimeout(flushSave, 10000);
+        return false;
+      }
+      if (!Object.keys(saveQueue).length) {
+        const now = new Date();
+        setStatus(`已自動存到雲端（${pad2(now.getHours())}:${pad2(now.getMinutes())}）`, '#166534');
+      }
+      return true;
+    });
+    return savePromise;
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
+  window.addEventListener('online', () => flushSave());
+  window.addEventListener('beforeunload', e => {
+    if (Object.keys(saveQueue).length) { flushSave(); e.preventDefault(); e.returnValue = ''; }
+  });
+
+  async function loadHoursRecords() {
+    const seq = ++loadSeq;
+    if (Object.keys(saveQueue).length) await flushSave();
+    const rocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
+    const statusEl = document.getElementById('statusText');
+    statusEl.textContent = '載入中...';
+
+    if (tempStaffList.length === 0) {
+      await loadTempStaffOptions();
+    }
+
+    const [hoursRes, calDaysMap, modeRes] = await Promise.all([
+      supabaseClient.from('temp_staff_hours').select('*').eq('roc_year', rocYear),
+      getWorkdaysUpToToday(rocYear),
+      supabaseClient.from('daily_work_checklists').select('scope_key, note').eq('roc_year', rocYear).eq('scope_type', MODE_SCOPE)
+    ]);
+    if (seq !== loadSeq) return;
+
+    if (hoursRes.error) {
+      statusEl.style.color = '#dc2626';
+      statusEl.textContent = '讀取失敗：' + hoursRes.error.message;
+      return;
+    }
+
+    calDays = calDaysMap;
+    dayMode = {};
+    (modeRes.data || []).forEach(r => { dayMode[r.scope_key] = r.note; });
+    monthRoleMap = {};
+    for (let m = 1; m <= 12; m++) {
+      ROLES.forEach(role => {
+        monthRoleMap[`${m}-${role}`] = {
+          roc_year: rocYear,
+          month: m,
+          role_label: role,
+          staff_name: '',
+          work_days: 0,
+          hours_per_day: 3,
+          hourly_rate: 196
+        };
+      });
+    }
+
+    const now = new Date();
+    const curRocYear = now.getFullYear() - 1911;
+    const curMonth = now.getMonth() + 1;
+
+    (hoursRes.data || []).forEach(r => {
+      const role = ROLES.includes(r.role_label) ? r.role_label : '主廚';
+      const days = Number(r.work_days) || 0;
+      monthRoleMap[`${r.month}-${role}`] = {
+        ...monthRoleMap[`${r.month}-${role}`],
+        ...r,
+        role_label: role,
+        work_days: days
+      };
+    });
+
+    const savedKeys = new Set((hoursRes.data || []).map(r => `${r.month}-${ROLES.includes(r.role_label) ? r.role_label : '主廚'}`));
+    const isSaved = m => ROLES.some(role => savedKeys.has(`${m}-${role}`));
+    const nowIdx = curRocYear * 12 + curMonth;
+    const autoSaved = [], noCal = [];
+    for (let m = 1; m <= 12; m++) {
+      const idx = rocYear * 12 + m;
+      if (idx > nowIdx) continue;                       // 還沒到的月份不算、不存
+      const isCur = idx === nowIdx;
+      const recs = ROLES.map(role => monthRoleMap[`${m}-${role}`]);
+      const allZero = !isSaved(m) || recs.every((r, i) => !savedKeys.has(`${m}-${ROLES[i]}`) || !Number(r.work_days));
+      const hasMode = ROLES.some(role => dayMode[`${m}-${role}`]);
+      const canCalc = calDaysMap.reliable && calDaysMap[m] > 0 && !modeRes.error;
+
+      if (!hasMode && !isCur) {
+        // 過去的月份、沒有自動計算紀錄：照雲端原樣；是 0 天的，天數下方會有「帶入 N 天」可點
+        continue;
+      }
+      ROLES.forEach((role, i) => {
+        const key = `${m}-${role}`, rec = recs[i];
+        let mode = dayMode[key];
+        if (!mode) {
+          // 當月第一次啟用：沒存過、是 0，或主廚助手同天數且不超過行事曆 → 視為自動
+          const same = recs.every(r => Number(r.work_days) === Number(rec.work_days));
+          mode = (allZero || (same && Number(rec.work_days) <= calDaysMap[m])) ? 'auto' : 'manual';
+          if (!isCur) mode = 'fixed';
+        }
+        if (mode !== 'auto') return;
+        if (!canCalc) { if (!noCal.includes(`${m}月`)) noCal.push(`${m}月`); return; }
+        const changed = !savedKeys.has(key) || Number(rec.work_days) !== calDaysMap[m] || !dayMode[key];
+        rec.work_days = calDaysMap[m];
+        if (changed || !isCur) {
+          queueSave(m, role, isCur ? 'auto' : 'fixed');  // 月份結束後補足到月底並定案
+          if (!autoSaved.includes(`${m}月`)) autoSaved.push(`${m}月`);
+        }
+      });
+    }
+
+    if (Object.keys(saveQueue).length) await flushSave();
+    if (seq !== loadSeq) return;
+    if (!Object.keys(saveQueue).length) {
+      const parts = [];
+      if (autoSaved.length) parts.push(`${autoSaved.join('、')}天數已自動更新並存到雲端`);
+      if (noCal.length) parts.push(`${noCal.join('、')}讀不到行事曆上班日，沒有自動計算，請手動填天數`);
+      setStatus(parts.join('；') || '資料已同步', noCal.length ? '#b45309' : '#166534');
+    }
+    renderTable();
+  }
+
+  function getVisibleMonths() {
+    const q = document.getElementById('quarterSelect').value;
+    if (q === '1') return [1, 2, 3];
+    if (q === '2') return [4, 5, 6];
+    if (q === '3') return [7, 8, 9];
+    if (q === '4') return [10, 11, 12];
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  }
+
+  function onSelectStaffDropdown(m, role, selectedName, sel) {
+    const rec = monthRoleMap[`${m}-${role}`];
+    if (selectedName === '__other__') {
+      const typed = prompt(`${m} 月${role}的姓名：`, '');
+      if (typed === null || !typed.trim()) { sel.value = rec.staff_name || ''; return; }
+      selectedName = typed.trim();
+      if (![...sel.options].some(o => o.value === selectedName)) {
+        sel.add(new Option(selectedName, selectedName), sel.options.length - 1);
+      }
+      sel.value = selectedName;
+    }
+    rec.staff_name = selectedName;
+    sel.classList.toggle('blank', !selectedName);
+    queueSave(m, role);
+    renderTempTaxSection();
+  }
+
+  function onDaysChange(m, role, val) {
+    const days = parseFloat(val) || 0;
+    const syncBoth = document.getElementById('syncDaysCheckbox').checked;
+    if (syncBoth) {
+      ROLES.forEach(r => {
+        monthRoleMap[`${m}-${r}`].work_days = days;
+        const inp = document.getElementById(`days-${m}-${r}`);
+        if (inp && inp.value !== String(val)) {
+          inp.value = days === 0 ? '' : days;
+        }
+        queueSave(m, r, 'manual');
+      });
+    } else {
+      monthRoleMap[`${m}-${role}`].work_days = days;
+      queueSave(m, role, 'manual');
+    }
+    refreshModeLabels(m);
+    recalcAll();
+  }
+
+  function onRateChange(m, role, val) {
+    const rate = parseFloat(val) || 0;
+    monthRoleMap[`${m}-${role}`].hourly_rate = rate;
+    queueSave(m, role);
+    recalcAll();
+  }
+
+  // 天數下方的連結：手動 → 改回自動；過去月份是 0 天 → 帶入行事曆天數
+  function useCalendarDays(m, role) {
+    const cal = calDays[m];
+    if (!cal) return;
+    const both = document.getElementById('syncDaysCheckbox').checked;
+    const rec0 = monthRoleMap[`${m}-${role}`];
+    const isCur = monthIndex(rec0.roc_year, m) === currentIndex();
+    (both ? ROLES : [role]).forEach(r => {
+      monthRoleMap[`${m}-${r}`].work_days = cal;
+      queueSave(m, r, isCur ? 'auto' : 'fixed');
+    });
+    renderTable();
+  }
+
+  function monthIndex(rocYear, m) { return rocYear * 12 + m; }
+  function currentIndex() { const n = new Date(); return monthIndex(n.getFullYear() - 1911, n.getMonth() + 1); }
+  function modeLabel(m, role) {
+    const mode = dayMode[`${m}-${role}`], rec = monthRoleMap[`${m}-${role}`];
+    const arrived = monthIndex(rec.roc_year, m) <= currentIndex();
+    const can = arrived && calDays.reliable && calDays[m] > 0;
+    const link = text => `<button type="button" class="day-link" onclick="useCalendarDays(${m}, '${role}')">${text}</button>`;
+    if (mode === 'auto') return '自動';
+    if (mode === 'fixed') return '已定案';
+    if (mode === 'manual') return can && Number(rec.work_days) !== calDays[m] ? `手動 ${link('改回自動')}` : '手動';
+    return can && !Number(rec.work_days) ? link(`帶入 ${calDays[m]} 天`) : '';
+  }
+  function refreshModeLabels(m) {
+    ROLES.forEach(role => {
+      const el = document.getElementById(`mode-${m}-${role}`);
+      if (el) el.innerHTML = modeLabel(m, role);
+    });
+  }
+
+  function recalcAll() {
+    const months = getVisibleMonths();
+    let grandHours = 0;
+    let grandPay = 0;
+
+    months.forEach(m => {
+      let mTotal = 0;
+      ROLES.forEach(role => {
+        const rec = monthRoleMap[`${m}-${role}`];
+        const days = Number(rec.work_days) || 0;
+        const hrs = days * (Number(rec.hours_per_day) || 3);
+        const rate = Number(rec.hourly_rate) || 196;
+        const pay = Math.round(hrs * rate);
+
+        grandHours += hrs;
+        grandPay += pay;
+        mTotal += pay;
+
+        const hrsEl = document.getElementById(`hrs-${m}-${role}`);
+        const dueEl = document.getElementById(`due-${m}-${role}`);
+        const actEl = document.getElementById(`act-${m}-${role}`);
+        if (hrsEl) hrsEl.textContent = hrs > 0 ? hrs : '-';
+        if (dueEl) dueEl.textContent = pay > 0 ? pay.toLocaleString() : '-';
+        if (actEl) actEl.textContent = pay > 0 ? pay.toLocaleString() : '-';
+      });
+
+      const mTotEl = document.getElementById(`mtot-${m}`);
+      if (mTotEl) mTotEl.textContent = mTotal > 0 ? mTotal.toLocaleString() : '-';
+    });
+
+    document.getElementById('grand-hours').textContent = grandHours > 0 ? grandHours : '-';
+    document.getElementById('grand-due').textContent = grandPay > 0 ? grandPay.toLocaleString() : '-';
+    document.getElementById('grand-act').textContent = grandPay > 0 ? grandPay.toLocaleString() : '-';
+    document.getElementById('grand-mtot').textContent = grandPay > 0 ? grandPay.toLocaleString() : '-';
+    renderTempTaxSection();
+  }
+
+  function renderTable() {
+    const months = getVisibleMonths();
+    const tbody = document.getElementById('hoursBody');
+    const rows = [];
+
+    months.forEach((m, mIdx) => {
+      ROLES.forEach((role, rIdx) => {
+        const rec = monthRoleMap[`${m}-${role}`];
+        const isFirstRole = (rIdx === 0);
+        const isLastRole = (rIdx === ROLES.length - 1);
+        const trClass = (mIdx > 0 && isFirstRole) ? 'month-divider' : '';
+        const daysVal = Number(rec.work_days) || 0;
+        const rateVal = Number(rec.hourly_rate) || 196;
+        const curName = rec.staff_name || '';
+
+        const inList = tempStaffList.some(x => x.name === curName);
+        const optionsHtml = '<option value="">點選姓名</option>'
+          + tempStaffList.map(x => {
+            const statusTag = x.status && x.status !== '服務中' ? `(${x.status})` : '';
+            return `<option value="${escapeAttr(x.name)}" ${x.name === curName ? 'selected' : ''}>${escapeHtml(x.name)}${escapeHtml(statusTag)}</option>`;
+          }).join('')
+          + (curName && !inList ? `<option value="${escapeAttr(curName)}" selected>${escapeHtml(curName)}</option>` : '')
+          + '<option value="__other__">其他（自行輸入）</option>';
+
+        rows.push(`
+          <tr class="${trClass}">
+            <td><strong>${m}月</strong></td>
+            <td style="color:#475569; font-weight:bold;">${role}</td>
+            <td>
+              <select id="name-sel-${m}-${role}" class="${curName ? '' : 'blank'}" onchange="onSelectStaffDropdown(${m}, '${role}', this.value, this)">${optionsHtml}</select>
+            </td>
+            <td>
+              <input type="number" id="days-${m}-${role}" value="${daysVal === 0 ? '' : daysVal}" placeholder="0" min="0" max="31" oninput="onDaysChange(${m}, '${role}', this.value)">
+              <div id="mode-${m}-${role}" style="font-size:0.78rem; color:#64748b;">${modeLabel(m, role)}</div>
+            </td>
+            <td id="hrs-${m}-${role}" style="color:#dc2626; font-weight:bold;">-</td>
+            <td>
+              <input type="number" value="${rateVal}" style="color:#1e293b;" oninput="onRateChange(${m}, '${role}', this.value)">
+            </td>
+            <td class="peach-cell" id="due-${m}-${role}">-</td>
+            <td class="peach-cell" id="act-${m}-${role}">-</td>
+            <td class="num-cell" ${isLastRole ? `id="mtot-${m}"` : ''}></td>
+          </tr>
+        `);
+      });
+    });
+
+    tbody.innerHTML = rows.join('');
+    document.getElementById('hoursFoot').innerHTML = `
+      <tr class="grand-row">
+        <td colspan="4">合計</td>
+        <td id="grand-hours">-</td>
+        <td>196</td>
+        <td style="text-align:right; padding-right:12px;" id="grand-due">-</td>
+        <td style="text-align:right; padding-right:12px;" id="grand-act">-</td>
+        <td style="text-align:right; padding-right:12px; color:#b91c1c;" id="grand-mtot">-</td>
+      </tr>
+    `;
+    recalcAll();
+  }
+
+  function fmtNum(n) {
+    const num = Math.round(Number(n || 0));
+    return Number.isFinite(num) ? num.toLocaleString('en-US') : '0';
+  }
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+  function escapeAttr(s) {
+    return String(s || '').replace(/"/g, '&quot;');
+  }
+
+  function getSelectedRocYear() {
+    return parseInt(document.getElementById('rocYearSelect')?.value, 10) || 115;
+  }
+
+  function getAutoTaxStaffCols() {
+    const fromMaster = tempStaffList.map(s => (s.name || '').trim()).filter(Boolean);
+    const fromRecords = Object.values(monthRoleMap)
+      .map(r => (r.staff_name || '').trim())
+      .filter(Boolean);
+    const merged = [...new Set([...fromMaster, ...fromRecords])];
+    return merged;
+  }
+
+  function renderTempTaxSection() {
+    const yr = getSelectedRocYear();
+    const titleEl = document.getElementById('tempTaxTitle');
+    const headEl = document.getElementById('tempTaxHead');
+    const bodyEl = document.getElementById('tempTaxBody');
+    if (!headEl || !bodyEl) return;
+
+    titleEl.textContent = `${yr}年度廚房臨時人員`;
+    const cols = getAutoTaxStaffCols();
+    headEl.innerHTML = `
+      <tr>
+        <th style="width:150px;">關懷季別</th>
+        ${cols.map(n => `<th>${escapeHtml(n)}</th>`).join('')}
+      </tr>
+    `;
+
+    const quarters = [
+      { label: '關懷1-3月', months: [1, 2, 3] },
+      { label: '關懷4-6月', months: [4, 5, 6] },
+      { label: '關懷7-9月', months: [7, 8, 9] },
+      { label: '關懷10-12月', months: [10, 11, 12] }
+    ];
+
+    const colGrandTotals = {};
+    cols.forEach(n => { colGrandTotals[n] = 0; });
+
+    const allRecs = Object.values(monthRoleMap);
+    const rowsHtml = quarters.map(q => {
+      const tds = cols.map(name => {
+        const sum = allRecs
+          .filter(r => (r.staff_name || '').trim() === name && q.months.includes(Number(r.month)))
+          .reduce((acc, r) => {
+            const days = Number(r.work_days) || 0;
+            const hrs = days * (Number(r.hours_per_day) || 3);
+            const rate = Number(r.hourly_rate) || 196;
+            return acc + Math.round(hrs * rate);
+          }, 0);
+        colGrandTotals[name] += sum;
+        return `<td class="num-cell">${sum > 0 ? fmtNum(sum) : ''}</td>`;
+      }).join('');
+      return `
+        <tr>
+          <td style="font-weight:bold;">${q.label}</td>
+          ${tds}
+        </tr>
+      `;
+    }).join('');
+
+    const totalTds = cols.map(n => `<td class="num-cell">${colGrandTotals[n] > 0 ? fmtNum(colGrandTotals[n]) : ''}</td>`).join('');
+
+    bodyEl.innerHTML = `
+      ${rowsHtml}
+      <tr class="tax-total-row">
+        <td>核銷金額</td>
+        ${totalTds}
+      </tr>
+    `;
+  }
+
+  function copyTempTaxTable() {
+    const lines = [];
+    const cols = getAutoTaxStaffCols();
+    lines.push(['關懷季別', ...cols].join('\t'));
+    const quarters = [
+      { label: '關懷1-3月', months: [1, 2, 3] },
+      { label: '關懷4-6月', months: [4, 5, 6] },
+      { label: '關懷7-9月', months: [7, 8, 9] },
+      { label: '關懷10-12月', months: [10, 11, 12] }
+    ];
+    const colGrandTotals = {};
+    cols.forEach(n => { colGrandTotals[n] = 0; });
+    const allRecs = Object.values(monthRoleMap);
+    quarters.forEach(q => {
+      const vals = cols.map(name => {
+        const sum = allRecs
+          .filter(r => (r.staff_name || '').trim() === name && q.months.includes(Number(r.month)))
+          .reduce((acc, r) => acc + Math.round((Number(r.work_days) || 0) * (Number(r.hours_per_day) || 3) * (Number(r.hourly_rate) || 196)), 0);
+        colGrandTotals[name] += sum;
+        return sum > 0 ? fmtNum(sum) : '';
+      });
+      lines.push([q.label, ...vals].join('\t'));
+    });
+    lines.push(['核銷金額', ...cols.map(n => colGrandTotals[n] > 0 ? fmtNum(colGrandTotals[n]) : '')].join('\t'));
+    const text = lines.join('\n');
+    const statusEl = document.getElementById('statusText');
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => {
+        if (statusEl) { statusEl.style.color = '#166534'; statusEl.textContent = '已複製《個人所得稅計算_臨時人員》表格數據！'; }
+      });
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (statusEl) { statusEl.style.color = '#166534'; statusEl.textContent = '已複製《個人所得稅計算_臨時人員》表格數據！'; }
+    }
+  }
+
+  loadHoursRecords();
+</script>
+</body>
+</html>
