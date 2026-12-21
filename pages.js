@@ -43,6 +43,7 @@ window.LZ_REGISTRY = {
     dailyCheck: { inHub: true, file: '工作檢核.html', name: '工作檢核', desc: '每日、每週、每月、每年與週期工作的檢核表，工作事項可像 Excel 一樣直接輸入，勾「跳出提醒」到期前自動提醒。', badge: '工作檢核 ＋ 跳出提醒', hot: true, js: ['reminders.js'] },
     remindMgr: { inHub: true, file: '提醒管理.html', name: '提醒管理', desc: '所有提醒集中在一張表：接下來哪一天會跳出什麼、每種提醒的規則與提前天數、要到哪裡新增或修改。', badge: '提醒總表 ＋ 天數設定', hot: true, js: ['reminders.js'] },
     memo: { inHub: true, file: '備忘錄.html', name: '備忘錄', desc: '備忘、工作清單與靈感筆記：每天排今天要做的事，到了指定日期或時間會列入提醒；導覽列可隨時記一筆，手機可在通知列一按就記靈感。', badge: '備忘 ＋ 工作清單 ＋ 靈感', hot: true, js: ['reminders.js'] },
+    lineNotice: { inHub: true, file: 'LINE通知.html', name: 'LINE通知', desc: '在手機把政府 LINE 群組的通知貼進來，自動找出期限，存成必辦提醒：從現在起閃爍到完成為止，可同時存到老庄與全人。', badge: '手機貼上 → 上班閃爍', hot: true, js: ['reminders.js'] },
     workNotes: { inHub: true, file: '工作注意事項.html', name: '工作注意事項', desc: '代班與請假、開關門與鑰匙、外出上課等據點日常要注意的事，依分類記錄並即時存雲端；可一鍵排進某天的必辦提醒，或複製給代班同事。', badge: '注意事項 ＋ 排進提醒', hot: true, js: ['reminders.js'] },
     notesHub: { file: '注意事項.html', name: '注意事項', desc: '工作檢核、備忘錄、工作注意事項、核銷注意事項集中在同一頁，用上方分頁切換；導覽列「提醒」按鈕也能直接查看所有要做的事。', badge: '隨手記 ＋ 提醒 ＋ 注意事項', hot: true, js: ['reminders.js'] },
     pettyCash: { file: '零用金管理中心.html', name: '零用金管理中心', desc: '記錄每日餐費收入、支出、現鈔硬幣盤點與月底結算列印。', badge: '每日記錄' },
@@ -255,6 +256,7 @@ window.LZ_REGISTRY = {
       { key: 'check', page: 'dailyCheck' },
       { key: 'remind', page: 'remindMgr' },
       { key: 'memo', page: 'memo' },
+      { key: 'line', page: 'lineNotice' },
       { key: 'work', page: 'workNotes' },
       { key: 'reimburse', page: 'reimburseNotes' }
     ]
