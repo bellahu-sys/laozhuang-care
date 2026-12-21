@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="index.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#3b5f80">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="老庄據點">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="app-icon-192.png">
+  <script src="pwa.js" data-lz-pwa="1"></script>
+  <title>老庄社區照顧關懷據點 ｜ 雲端系統首頁</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet">
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="pages.js"></script>
+  <script src="nav.js" defer></script>
+  <style>
+    /* ===== 視覺基調：小清新、韓式簡約（米白／暖灰／霧藍） ===== */
+    :root {
+      /* 60-30-10：60% 霧藍灰（同色相分三層明度）、30% 深藍、10% 米色＋萊姆點綴 */
+      --bg: #dfe5eb;          /* 頁面底：霧藍灰（最深） */
+      --paper: #eaeff3;       /* 區塊：淺霧藍 */
+      --card: #f4f7f9;        /* 卡片：最亮的霧白 */
+      --line: #cfd8e1;
+      --line-soft: #dde4eb;
+      --ink: #23303d;
+      --ink-soft: #4a5866;
+      --muted: #7c8a98;
+      --cream: #f5ecd9;
+      --sand: #e7e1da;
+      --navy: #3b5f80;
+      --navy-deep: #2f4d69;
+      --lime: #e4f06e;
+      --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+      --sans: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+
+      /* 五大區塊色系（實際顏色由 pages.js 的 colors 覆寫） */
+      --sec1-main: #5e8370; --sec1-dark: #3f5e4f; --sec1-bg: #eef4f0; --sec1-border: #d3e2d8; --sec1-badge-bg: #e3ede6; --sec1-badge-text: #3f5e4f;
+      --sec2-main: #a7804f; --sec2-dark: #7a5a33; --sec2-bg: #f8f2e8; --sec2-border: #eadcc6; --sec2-badge-bg: #f2e8d8; --sec2-badge-text: #7a5a33;
+      --sec3-main: #3b5f80; --sec3-dark: #284763; --sec3-bg: #edf2f7; --sec3-border: #d2dde8; --sec3-badge-bg: #e2eaf2; --sec3-badge-text: #284763;
+      --sec-print-main: #7b6f98; --sec-print-dark: #574d73; --sec-print-bg: #f3f1f7; --sec-print-border: #dcd7e8; --sec-print-badge-bg: #e9e5f1; --sec-print-badge-text: #574d73;
+      --sec4-main: #b0646e; --sec4-dark: #86434d; --sec4-bg: #f9eff0; --sec4-border: #ecd4d7; --sec4-badge-bg: #f4e2e4; --sec4-badge-text: #86434d;
+      --sec5-main: #64707d; --sec5-dark: #454f5a; --sec5-bg: #f0f2f4; --sec5-border: #d6dbe0; --sec5-badge-bg: #e5e8eb; --sec5-badge-text: #454f5a;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font-family: var(--sans); -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+    /* 背景柔光圓形 */
+    body::before {
+      content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background:
+        radial-gradient(circle at 92% 4%, rgba(238,242,246,0.9) 0, rgba(238,242,246,0) 32%),
+        radial-gradient(circle at 4% 96%, rgba(238,242,246,0.8) 0, rgba(238,242,246,0) 30%),
+        radial-gradient(circle at 70% 78%, rgba(196,208,220,0.45) 0, rgba(196,208,220,0) 34%);
+    }
+
+    .container { max-width: 1240px; margin: 22px auto 40px auto; padding: 0 20px; }
+
+    /* ===== 首頁標頭 ===== */
+    .hero {
+      position: relative; overflow: hidden;
+      background: var(--navy); border-radius: 20px; padding: 30px 36px;
+      box-shadow: 0 12px 30px rgba(47,77,105,0.18);
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 18px; margin-bottom: 16px;
+    }
+    /* 右側米色、沙色大圓，延伸參考圖的三色圓點 */
+    .hero::before, .hero::after {
+      content: ""; position: absolute; border-radius: 50%; pointer-events: none;
+    }
+    .hero::before { width: 260px; height: 260px; right: 120px; top: -150px; background: var(--sand); opacity: 0.16; }
+    .hero::after { width: 220px; height: 220px; right: -60px; bottom: -120px; background: var(--cream); opacity: 0.22; }
+    .hero-main, .hero-side { position: relative; z-index: 1; }
+    .hero-eyebrow { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .pill-dark {
+      display: inline-block; background: var(--cream); color: var(--navy-deep);
+      font-size: 0.78rem; font-weight: 500; letter-spacing: 0.08em;
+      padding: 4px 12px; border-radius: 999px;
+    }
+    .hero-eyebrow-text { font-size: 0.76rem; letter-spacing: 0.2em; color: #b9c8d6; text-transform: uppercase; }
+    .hero-title {
+      margin: 0; font-family: var(--serif); font-weight: 700;
+      font-size: 1.95rem; letter-spacing: 0.12em; color: var(--cream); line-height: 1.3;
+    }
+    .hero-sub { margin: 8px 0 0 0; font-size: 0.92rem; color: #d6dee6; letter-spacing: 0.04em; }
+
+    .hero-side { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+    .swatches { display: flex; gap: 8px; }
+    .swatches span { width: 30px; height: 30px; border-radius: 50%; display: block; }
+    .swatches span:nth-child(1) { background: var(--cream); }
+    .swatches span:nth-child(2) { background: var(--sand); }
+    .swatches span:nth-child(3) { background: var(--navy-deep); box-shadow: inset 0 0 0 1.5px rgba(245,236,217,0.55); }
+
+    .density-btn {
+      padding: 7px 16px; border-radius: 999px; font: 700 0.84rem var(--sans);
+      letter-spacing: 0.04em; border: 1px solid transparent;
+      background: var(--lime); color: var(--ink); cursor: pointer;
+      transition: filter 0.15s, transform 0.15s;
+    }
+    .density-btn:hover { filter: brightness(0.96); transform: translateY(-1px); }
+
+    /* ===== 區塊跳轉列 ===== */
+    .jump-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      margin: 0 0 18px 0;
+    }
+    .jump-chip {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; background: var(--paper);
+      border: 1px solid var(--line); color: var(--ink-soft);
+      font-size: 0.86rem; font-weight: 500; text-decoration: none; letter-spacing: 0.04em;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+    }
+    .jump-chip:hover { border-color: var(--navy); color: var(--navy-deep); background: var(--card); }
+    .jump-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .jump-legend { margin-left: auto; font-size: 0.78rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+    .jump-legend .jump-dot { background: var(--navy); width: 7px; height: 7px; }
+
+    /* ===== 區塊 ===== */
+    .section-block {
+      background: var(--paper); border-radius: 18px;
+      padding: 22px 26px 24px 26px; margin-bottom: 16px;
+      border: 1px solid var(--line);
+      box-shadow: 0 1px 2px rgba(35,48,61,0.04), 0 8px 22px rgba(35,48,61,0.06);
+      scroll-margin-top: 70px;
+    }
+    .section-1 { --c-main: var(--sec1-main); --c-dark: var(--sec1-dark); --c-bg: var(--sec1-bg); --c-border: var(--sec1-border); --c-badge-bg: var(--sec1-badge-bg); --c-badge-text: var(--sec1-badge-text); }
+    .section-2 { --c-main: var(--sec2-main); --c-dark: var(--sec2-dark); --c-bg: var(--sec2-bg); --c-border: var(--sec2-border); --c-badge-bg: var(--sec2-badge-bg); --c-badge-text: var(--sec2-badge-text); }
+    .section-3 { --c-main: var(--sec3-main); --c-dark: var(--sec3-dark); --c-bg: var(--sec3-bg); --c-border: var(--sec3-border); --c-badge-bg: var(--sec3-badge-bg); --c-badge-text: var(--sec3-badge-text); }
+    .section-print { --c-main: var(--sec-print-main); --c-dark: var(--sec-print-dark); --c-bg: var(--sec-print-bg); --c-border: var(--sec-print-border); --c-badge-bg: var(--sec-print-badge-bg); --c-badge-text: var(--sec-print-badge-text); }
+    .section-4 { --c-main: var(--sec4-main); --c-dark: var(--sec4-dark); --c-bg: var(--sec4-bg); --c-border: var(--sec4-border); --c-badge-bg: var(--sec4-badge-bg); --c-badge-text: var(--sec4-badge-text); }
+    .section-5 { --c-main: var(--sec5-main); --c-dark: var(--sec5-dark); --c-bg: var(--sec5-bg); --c-border: var(--sec5-border); --c-badge-bg: var(--sec5-badge-bg); --c-badge-text: var(--sec5-badge-text); }
+
+    .section-title {
+      margin: 0 0 16px 0; padding-bottom: 14px; border-bottom: 1px solid var(--line);
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+      font-weight: normal;
+    }
+    .section-heading { display: flex; align-items: center; gap: 16px; }
+    .section-num {
+      font-family: var(--serif); font-weight: 500; font-size: 1.9rem; line-height: 1;
+      color: var(--c-main); letter-spacing: 0.02em;
+    }
+    .section-name-wrap { display: flex; flex-direction: column; gap: 3px; }
+    .section-tag { font-size: 0.7rem; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); }
+    .section-name { font-family: var(--serif); font-weight: 700; font-size: 1.22rem; letter-spacing: 0.12em; color: var(--ink); }
+    .section-count { font-size: 0.8rem; color: var(--muted); letter-spacing: 0.06em; white-space: nowrap; }
+
+    /* ===== 分頁（黑色膠囊） ===== */
+    .personnel-tabs, .print-tabs, .reimburse-tabs {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px;
+    }
+    .personnel-tab-btn, .print-tab-btn, .reimburse-tab-btn {
+      padding: 6px 16px; border-radius: 999px; font: 500 0.88rem var(--sans);
+      letter-spacing: 0.04em; border: 1px solid var(--line); background: var(--card);
+      color: var(--ink-soft); cursor: pointer; transition: all 0.15s;
+    }
+    .personnel-tab-btn:hover, .print-tab-btn:hover, .reimburse-tab-btn:hover {
+      border-color: var(--navy); color: var(--navy-deep);
+    }
+    .personnel-tab-btn.active, .print-tab-btn.active, .reimburse-tab-btn.active {
+      background: var(--navy); color: var(--cream); border-color: var(--navy);
+    }
+    .personnel-panel, .print-panel, .reimburse-panel { display: none; }
+    .personnel-panel.active, .print-panel.active, .reimburse-panel.active { display: block; }
+
+    /* ===== 卡片 ===== */
+    .card-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px;
+    }
+    .module-card {
+      position: relative;
+      display: flex; flex-direction: column; justify-content: space-between;
+      border: 1px solid var(--line-soft); border-radius: 12px; padding: 16px 18px;
+      background: var(--card); text-decoration: none; color: var(--ink);
+      transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s, background-color 0.15s;
+    }
+    .module-card:hover {
+      transform: translateY(-2px); border-color: var(--c-main); background: var(--c-bg);
+      box-shadow: 0 10px 22px rgba(35,48,61,0.10);
+    }
+    .module-name { font-weight: 700; font-size: 0.98rem; letter-spacing: 0.03em; margin-bottom: 6px; color: var(--ink); }
+    .module-desc { font-size: 0.84rem; color: var(--ink-soft); line-height: 1.7; }
+    .module-badge {
+      display: inline-block; margin-top: 12px; font-size: 0.74rem; font-weight: 500;
+      padding: 3px 10px; border-radius: 999px; align-self: flex-start;
+      background: var(--c-badge-bg); color: var(--c-badge-text);
+    }
+    .module-badge:empty { display: none; }
+
+    /* 重點功能：右上角小圓點 */
+    .module-card.highlight-fee .module-name { padding-right: 16px; }
+    .module-card.highlight-fee::after {
+      content: ""; position: absolute; top: 14px; right: 14px;
+      width: 7px; height: 7px; border-radius: 50%; background: var(--c-main);
+    }
+
+    /* 長照／延緩卡片：左側細色條區分 */
+    .module-card.ltc-card { box-shadow: inset 3px 0 0 var(--sec4-main); }
+    .module-card.delay-card { box-shadow: inset 3px 0 0 var(--sec3-main); }
+    .module-card.delay-card .module-name { color: var(--sec3-dark); }
+    .module-card.delay-card .module-badge { background: var(--sec3-badge-bg); color: var(--sec3-badge-text); }
+    .module-card.delay-card:hover { background: var(--sec3-bg); border-color: var(--sec3-main); }
+    .module-card.ltc-card:hover,
+    .module-card.delay-card:hover { box-shadow: inset 3px 0 0 var(--c-main), 0 10px 24px rgba(35,48,61,0.10); }
+    .module-card.delay-card:hover { box-shadow: inset 3px 0 0 var(--sec3-main), 0 10px 22px rgba(35,48,61,0.10); }
+
+    /* ===== 精簡卡片模式 ===== */
+    body.compact-mode .section-block { padding: 16px 20px 18px 20px; margin-bottom: 12px; }
+    body.compact-mode .section-title { margin-bottom: 12px; padding-bottom: 10px; }
+    body.compact-mode .section-num { font-size: 1.5rem; }
+    body.compact-mode .section-name { font-size: 1.08rem; }
+    body.compact-mode .personnel-tabs,
+    body.compact-mode .print-tabs,
+    body.compact-mode .reimburse-tabs { margin-bottom: 12px; }
+    body.compact-mode .personnel-tab-btn,
+    body.compact-mode .print-tab-btn,
+    body.compact-mode .reimburse-tab-btn { padding: 5px 14px; font-size: 0.85rem; }
+    body.compact-mode .card-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+    body.compact-mode .module-card { padding: 11px 14px; border-radius: 10px; justify-content: center; }
+    body.compact-mode .module-name { font-size: 0.92rem; margin-bottom: 0; }
+    body.compact-mode .module-card.highlight-fee::after { top: 50%; margin-top: -3px; right: 12px; }
+    body.compact-mode .module-desc,
+    body.compact-mode .module-badge { display: none; }
+
+    /* ===== 檔名對照表（放在「系統設定」區塊內，依首頁位置分頁） ===== */
+    .file-index {
+      margin: 14px 0 0 0; background: var(--card); border: 1px solid var(--line-soft);
+      border-radius: 12px; overflow: hidden;
+    }
+    .file-index > summary {
+      cursor: pointer; padding: 11px 16px; font-weight: 700; font-size: 0.95rem;
+      letter-spacing: 0.06em; color: var(--ink);
+    }
+    .file-index > summary small { font-weight: 400; color: var(--muted); margin-left: 8px; font-size: 0.8rem; }
+    .file-index[open] > summary { border-bottom: 1px solid var(--line-soft); }
+    .file-index-body { padding: 10px 14px 14px 14px; overflow-x: auto; }
+    .fi-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+    .fi-tab {
+      padding: 5px 13px; border-radius: 999px; font: 500 0.84rem var(--sans); letter-spacing: 0.03em;
+      border: 1px solid var(--line); background: var(--paper); color: var(--ink-soft); cursor: pointer;
+    }
+    .fi-tab:hover { border-color: var(--navy); color: var(--navy-deep); }
+    .fi-tab.active { background: var(--navy); border-color: var(--navy); color: var(--cream); }
+    .fi-tab .n { font-size: 0.74rem; opacity: 0.8; margin-left: 4px; }
+    .fi-tab.js-tab { border-style: dashed; }
+    .fi-search { margin-left: auto; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: #f8fafb; font: 400 0.85rem var(--sans); min-width: 180px; }
+    .fi-tip { font-size: 0.8rem; color: var(--ink-soft); background: var(--paper); border: 1px solid var(--line-soft); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; line-height: 1.7; }
+    .fi-js { display: inline-block; font-size: 0.74rem; padding: 0 7px; margin: 1px 3px 1px 0; border-radius: 999px; background: #e2eaf2; color: #284763; white-space: nowrap; }
+    .file-index-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    .file-index-table th, .file-index-table td { border-bottom: 1px solid var(--line-soft); padding: 8px 10px; text-align: left; vertical-align: top; }
+    .file-index-table th { color: var(--muted); font-weight: 500; font-size: 0.78rem; letter-spacing: 0.12em; white-space: nowrap; }
+    .file-index-table td:first-child { white-space: nowrap; font-weight: 700; }
+    .file-index-table td:first-child a { color: var(--navy); text-decoration: none; }
+    .file-index-table td:first-child a:hover { text-decoration: underline; }
+    .file-index-table td:nth-child(2) { white-space: nowrap; color: var(--ink-soft); }
+    .file-index-table .fi-desc { color: var(--muted); line-height: 1.6; }
+
+    /* ===== 頁尾 ===== */
+    .site-footer {
+      display: flex; align-items: center; gap: 14px; padding: 6px 4px;
+      font-size: 0.8rem; color: var(--muted); letter-spacing: 0.06em;
+    }
+    .footer-mark {
+      width: 34px; height: 34px; border-radius: 50%; background: var(--navy); color: #fff;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-family: var(--serif); font-weight: 700; font-size: 0.95rem; flex-shrink: 0;
+    }
+    .footer-label { font-weight: 700; color: var(--ink-soft); }
+    .footer-line { flex: 1; height: 1px; background: #c3ced9; }
+
+    @media (max-width: 640px) {
+      .hero { padding: 20px; }
+      .hero-title { font-size: 1.5rem; letter-spacing: 0.08em; }
+      .section-block { padding: 18px; }
+      .jump-legend { margin-left: 0; }
+      .footer-line { display: none; }
+    }
+  </style>
+</head>
+<body class="compact-mode">
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <header class="hero">
+    <div class="hero-main">
+      <div class="hero-eyebrow">
+        <span class="pill-dark">雲端管理系統</span>
+        <span class="hero-eyebrow-text">Community Care Station</span>
+      </div>
+      <h1 class="hero-title">老庄社區照顧關懷據點</h1>
+      <p class="hero-sub">人事、行政、課程、報表與核銷，在同一個地方整理。</p>
+    </div>
+    <div class="hero-side">
+      <div class="swatches" aria-hidden="true"><span></span><span></span><span></span></div>
+      <button type="button" id="densityToggleBtn" class="density-btn is-compact" onclick="toggleCardDensity()">顯示完整說明</button>
+    </div>
+  </header>
+
+  <!-- 區塊跳轉列：由 pages.js 自動產生 -->
+  <nav class="jump-row" id="jumpRow" aria-label="首頁區塊"></nav>
+
+  <!-- 六個區塊的卡片與分頁，全部由 pages.js 的清單自動產生（要改名稱、說明、順序請改 pages.js） -->
+  <div id="sec-personnel" class="section-block section-1"></div>
+  <div id="sec-admin" class="section-block section-2"></div>
+  <div id="sec-course" class="section-block section-3"></div>
+  <div id="sec-print" class="section-block section-print"></div>
+  <div id="sec-reimburse" class="section-block section-4"></div>
+  <div id="sec-system" class="section-block section-5"></div>
+
+
+  <footer class="site-footer">
+    <span class="footer-mark">庄</span>
+    <span class="footer-label">Laozhuang Care Station</span>
+    <span class="footer-line"></span>
+    <span>老庄社區照顧關懷據點 ｜ 雲端管理系統</span>
+  </footer>
+</div>
+
+<script>
+  const DENSITY_TEXT = { compact: '顯示完整說明', full: '切換精簡卡片' };
+
+  function toggleCardDensity() {
+    const body = document.body;
+    const btn = document.getElementById('densityToggleBtn');
+    const isCompact = body.classList.toggle('compact-mode');
+    if (btn) {
+      btn.classList.toggle('is-compact', isCompact);
+      btn.textContent = isCompact ? DENSITY_TEXT.compact : DENSITY_TEXT.full;
+    }
+    try {
+      localStorage.setItem('laozhuang_card_density', isCompact ? 'compact' : 'full');
+    } catch (e) {}
+  }
+
+  // 以 pages.js 的清單產生首頁各區塊（標題、分頁、卡片、顏色）
+  const TAB_PREFIX = { personnel: 'personnel', print: 'print', reimburse: 'reimburse' };   // 分頁按鈕／面板的 CSS 類別前綴
+  function panelId(secKey, tabKey) {
+    return secKey === 'personnel' ? 'tab-personnel-' + tabKey : secKey === 'print' ? 'tab-print-' + tabKey : 'tab-' + tabKey;
+  }
+  function mk(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function buildCard(r) {
+    const a = mk('a', 'module-card' + (r.hot ? ' highlight-fee' : '') + (r.variant === 'ltc' ? ' ltc-card' : r.variant === 'delay' ? ' delay-card' : ''));
+    a.href = r.file;
+    if (r.desc) a.title = r.desc;
+    const box = mk('div');
+    box.appendChild(mk('div', 'module-name', r.name));
+    box.appendChild(mk('div', 'module-desc', r.desc || ''));
+    a.appendChild(box);
+    a.appendChild(mk('span', 'module-badge' + (r.hot ? ' fee-badge' : ''), r.badge || ''));
+    return a;
+  }
+  function buildGrid(items) {
+    const g = mk('div', 'card-grid');
+    items.map(LZ_REGISTRY.resolve).filter(r => r && !r.homeHidden).forEach(r => g.appendChild(buildCard(r)));
+    return g;
+  }
+  function switchTab(secKey, tabKey, btnEl) {
+    const sec = document.getElementById('sec-' + secKey);
+    if (!sec) return;
+    const pre = TAB_PREFIX[secKey];
+    sec.querySelectorAll('.' + pre + '-tab-btn').forEach(b => b.classList.remove('active'));
+    sec.querySelectorAll('.' + pre + '-panel').forEach(p => p.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    const panel = document.getElementById(panelId(secKey, tabKey));
+    if (panel) panel.classList.add('active');
+  }
+  // 計算區塊內（不含首頁篩選分頁）的頁面數
+  function countPages(sec) {
+    const seen = {};
+    sec.tabs.filter(t => !t.navHide).forEach(t => t.items.map(LZ_REGISTRY.resolve).forEach(r => { if (r && !r.homeHidden) seen[r.file] = 1; }));
+    return Object.keys(seen).length;
+  }
+  function renderHome() {
+    const R = window.LZ_REGISTRY;
+    if (!R) { const c = document.querySelector('.container'); if (c) c.appendChild(mk('p', '', '找不到 pages.js，請確認它和首頁放在同一個資料夾。')); return; }
+    // 顏色：由 pages.js 的 colors 寫入首頁使用的 CSS 變數
+    const varName = { personnel: 'sec1', admin: 'sec2', course: 'sec3', print: 'sec-print', reimburse: 'sec4', system: 'sec5' };
+    const root = document.documentElement.style;
+    Object.keys(varName).forEach(k => {
+      const c = R.colors[k]; if (!c) return;
+      const v = '--' + varName[k];
+      root.setProperty(v + '-main', c.main); root.setProperty(v + '-dark', c.dark);
+      root.setProperty(v + '-bg', c.bg); root.setProperty(v + '-border', c.border);
+      root.setProperty(v + '-badge-bg', c.badgeBg); root.setProperty(v + '-badge-text', c.badgeText);
+    });
+
+    // 區塊跳轉列
+    const jump = document.getElementById('jumpRow');
+    if (jump) {
+      R.sections.forEach(sec => {
+        const a = mk('a', 'jump-chip');
+        a.href = '#sec-' + sec.key;
+        const dot = mk('span', 'jump-dot');
+        if (R.colors[sec.key]) dot.style.background = R.colors[sec.key].main;
+        a.appendChild(dot);
+        a.appendChild(document.createTextNode(sec.short || sec.title));
+        jump.appendChild(a);
+      });
+      const lg = mk('span', 'jump-legend');
+      lg.appendChild(mk('span', 'jump-dot'));
+      lg.appendChild(document.createTextNode('重點功能'));
+      jump.appendChild(lg);
+    }
+
+    R.sections.forEach((sec, idx) => {
+      const box = document.getElementById('sec-' + sec.key);
+      if (!box) return;
+      const h = mk('h2', 'section-title');
+      const head = mk('div', 'section-heading');
+      head.appendChild(mk('span', 'section-num', String(idx + 1).padStart(2, '0')));
+      const nameWrap = mk('div', 'section-name-wrap');
+      if (sec.tag) nameWrap.appendChild(mk('span', 'section-tag', sec.tag));
+      nameWrap.appendChild(mk('span', 'section-name', sec.short || sec.title));
+      head.appendChild(nameWrap);
+      h.appendChild(head);
+      h.appendChild(mk('span', 'section-count', '共 ' + countPages(sec) + ' 頁'));
+      box.appendChild(h);
+      const pre = TAB_PREFIX[sec.key];
+      if (!pre) { box.appendChild(buildGrid(sec.tabs[0].items)); return; }
+      const bar = mk('div', pre + '-tabs'); bar.setAttribute('role', 'tablist');
+      sec.tabs.forEach((t, i) => {
+        const b = mk('button', pre + '-tab-btn' + (i === 0 ? ' active' : ''), t.title);
+        b.type = 'button';
+        b.addEventListener('click', () => switchTab(sec.key, t.key, b));
+        bar.appendChild(b);
+      });
+      box.appendChild(bar);
+      sec.tabs.forEach((t, i) => {
+        const p = mk('div', pre + '-panel' + (i === 0 ? ' active' : ''));
+        p.id = panelId(sec.key, t.key);
+        p.appendChild(buildGrid(t.items));
+        box.appendChild(p);
+      });
+    });
+  }
+  renderHome();
+
+  // 檔名對照表：放在「系統設定」區塊內，依首頁位置分頁；另有「共用程式 .js」分頁（資料都來自 pages.js）
+  (function renderFileIndex() {
+    const R = window.LZ_REGISTRY;
+    if (!R || !R.fileIndex) return;
+    const pages = R.fileIndex();
+    const scripts = R.scripts || [];
+    const host = document.getElementById('sec-system') || document.querySelector('.container');
+    const det = mk('details', 'file-index');
+    det.id = 'fileIndex';
+    const sum = mk('summary', '', '檔名對照表');
+    sum.appendChild(mk('small', '', `${pages.length} 個頁面（.html）・${scripts.length} 個共用程式（.js）`));
+    det.appendChild(sum);
+    const body = mk('div', 'file-index-body');
+    det.appendChild(body);
+    host.appendChild(det);
+
+    // 分頁：首頁各區塊 → 未放在首頁 → 共用程式 .js
+    const tabs = [];
+    R.sections.forEach(sec => {
+      const n = pages.filter(x => x.section === sec.key).length;
+      if (n) tabs.push({ key: sec.key, label: sec.short || sec.title, n });
+    });
+    const hidden = pages.filter(x => !x.section).length;
+    if (hidden) tabs.push({ key: '_hidden', label: '未放在首頁', n: hidden });
+    const core = scripts.filter(x => x.group !== 'phone');
+    const phone = scripts.filter(x => x.group === 'phone');
+    tabs.push({ key: '_js', label: '共用程式 .js', n: core.length, js: true });
+    if (phone.length) tabs.push({ key: '_phone', label: '手機 App', n: phone.length, js: true });
+    let cur = sessionStorage.getItem('lz_fileindex_tab') || tabs[0].key;
+    if (!tabs.some(t => t.key === cur)) cur = tabs[0].key;
+
+    const bar = mk('div', 'fi-bar');
+    const search = mk('input', 'fi-search');
+    search.type = 'search';
+    search.placeholder = '搜尋檔名或說明…';
+    const tip = mk('div', 'fi-tip');
+    tip.textContent = '請 Claude 修改時：給「該頁 .html」＋表中「相關 .js」。新增頁面、改首頁卡片或導覽列選單內容，另附 pages.js；改首頁版面附 index.html；改導覽列外觀附 nav.js；改提醒附 reminders.js。';
+    const wrap = mk('div');
+    body.appendChild(bar); body.appendChild(tip); body.appendChild(wrap);
+
+    function link(file) { const a = mk('a', '', file); a.href = file; return a; }
+    function jsChips(list) { const td = mk('td'); (list || []).forEach(f => td.appendChild(mk('span', 'fi-js', f))); return td; }
+
+    function draw() {
+      const q = search.value.trim().toLowerCase();
+      bar.querySelectorAll('.fi-tab').forEach(b => b.classList.toggle('active', !q && b.dataset.k === cur));
+      wrap.textContent = '';
+      const tbl = mk('table', 'file-index-table');
+      const thead = mk('thead'); const tb = mk('tbody');
+      tbl.appendChild(thead); tbl.appendChild(tb); wrap.appendChild(tbl);
+      const head = cols => { const tr = mk('tr'); cols.forEach(c => tr.appendChild(mk('th', '', c))); thead.appendChild(tr); };
+      const hit = (...t) => !q || t.join(' ').toLowerCase().includes(q);
+
+      const isJs = cur === '_js' || cur === '_phone';
+      const showJs = q ? scripts.filter(x => hit(x.file, x.role, x.desc, x.usedBy, x.sendWhen)) : (cur === '_js' ? core : cur === '_phone' ? phone : []);
+      const showPages = q ? pages.filter(x => hit(x.file, x.where, x.desc, (x.js || []).join(' ')))
+        : isJs ? [] : pages.filter(x => cur === '_hidden' ? !x.section : x.section === cur);
+
+      if (showPages.length) {
+        head(['檔名', q ? '首頁位置' : '分頁', '說明', '相關 .js']);
+        showPages.forEach(x => {
+          const tr = mk('tr');
+          const td1 = mk('td'); td1.appendChild(link(x.file)); tr.appendChild(td1);
+          tr.appendChild(mk('td', '', q ? x.where : (x.tab || '—')));
+          tr.appendChild(mk('td', 'fi-desc', x.desc));
+          tr.appendChild(jsChips(x.js));
+          tb.appendChild(tr);
+        });
+      }
+      if (showJs.length) {
+        if (cur === '_phone' && !q) { const tr = mk('tr'); const td = mk('td', 'fi-desc', '這些檔都放在網站最上層資料夾（和 index.html 同一層）。手機安裝 App：Android 用 Chrome 開首頁 → 選單「安裝應用程式」；iPhone 用 Safari 開首頁 → 分享 →「加入主畫面」。'); td.colSpan = 4; td.style.cssText = 'white-space:normal;font-weight:400;padding:10px 12px'; tr.appendChild(td); tb.appendChild(tr); }
+        if (showPages.length) { const tr = mk('tr'); const td = mk('td', '', '共用程式（.js）'); td.colSpan = 4; td.style.paddingTop = '14px'; tr.appendChild(td); tb.appendChild(tr); }
+        else head(['檔名', '用途', '說明與用到的頁面', '要改這些時一起給 Claude']);
+        showJs.forEach(x => {
+          const tr = mk('tr');
+          tr.appendChild(mk('td', '', x.file));
+          tr.appendChild(mk('td', '', x.role));
+          const d = mk('td', 'fi-desc', x.desc);
+          d.appendChild(mk('div', '', '用到：' + x.usedBy));
+          tr.appendChild(d);
+          tr.appendChild(mk('td', 'fi-desc', x.sendWhen));
+          tb.appendChild(tr);
+        });
+      }
+      if (!showPages.length && !showJs.length) {
+        const tr = mk('tr'); const td = mk('td', 'fi-desc', '找不到符合的檔案'); tr.appendChild(td); tb.appendChild(tr);
+      }
+    }
+    tabs.forEach(t => {
+      const b = mk('button', 'fi-tab' + (t.js ? ' js-tab' : ''), t.label);
+      b.type = 'button'; b.dataset.k = t.key;
+      b.appendChild(mk('span', 'n', String(t.n)));
+      b.addEventListener('click', () => { cur = t.key; search.value = ''; try { sessionStorage.setItem('lz_fileindex_tab', cur); } catch (e) {} draw(); });
+      bar.appendChild(b);
+    });
+    bar.appendChild(search);
+    search.addEventListener('input', draw);
+    draw();
+  })();
+
+  (function initDensityPreference() {
+    try {
+      const saved = localStorage.getItem('laozhuang_card_density');
+      const btn = document.getElementById('densityToggleBtn');
+      if (saved === 'full') {
+        document.body.classList.remove('compact-mode');
+        if (btn) {
+          btn.classList.remove('is-compact');
+          btn.textContent = DENSITY_TEXT.full;
+        }
+      }
+    } catch (e) {}
+  })();
+</script>
+</body>
+</html>

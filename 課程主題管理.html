@@ -1,0 +1,1491 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>課程主題管理</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="cloud-store.js"></script>
+<script src="private-data.js"></script>
+<script src="nav.js" defer></script>
+<style>
+:root{
+  --bg:#e8ecf1; --panel:#f3f5f8; --panel2:#e6ebf1; --line:#c3ccd8; --field:#fbfcfd;
+  --text:#1f2a37; --muted:#4a5565; --accent:#284763; --accent-soft:#dbe5ef;
+  --warn:#a8402b; --warn-soft:#f6e0da; --ok:#2f6b4f; --ok-soft:#d9ebe1;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Microsoft JhengHei","微軟正黑體","PingFang TC",sans-serif;line-height:1.6}
+.wrap{max-width:1280px;margin:20px auto 50px;padding:0 16px}
+.page-head{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+h1{font-size:1.4rem;margin:0 0 6px;color:var(--accent);font-weight:bold}
+.sync{font-size:0.86rem;color:var(--muted)}
+.sync.err{color:var(--warn);font-weight:bold}
+.sync.ok{color:var(--ok);font-weight:bold}
+.lead{color:var(--muted);margin:2px 0 16px;font-size:0.9rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:18px}
+.panel h2{font-size:1.15rem;margin:0 0 12px;color:var(--accent);font-weight:bold}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.panel-head h2{margin:0}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+button{font-family:inherit;font-size:0.9rem;border:1px solid #aab5c3;background:var(--field);color:var(--text);border-radius:7px;padding:6px 14px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:bold}
+button.primary:hover{opacity:.9;color:#fff;background:var(--accent)}
+button.link{background:none;border:none;color:var(--muted);padding:2px 4px;white-space:nowrap;font-size:0.86rem;text-decoration:underline}
+button.link:hover{color:var(--warn);background:none}
+button.danger:hover{border-color:var(--warn);color:var(--warn);background:var(--warn-soft)}
+input[type=text],textarea,select{font-family:inherit;font-size:0.9rem;background:var(--field);border:1px solid #aab5c3;border-radius:6px;padding:7px 10px;color:var(--text);width:100%;line-height:1.6}
+textarea{resize:vertical;overflow:hidden}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);background:#fff}
+input[type=checkbox]{width:18px;height:18px;vertical-align:middle}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tab{font-size:0.95rem;padding:8px 18px;background:var(--panel2);border-radius:8px 8px 0 0;border:1px solid var(--line);border-bottom:3px solid transparent}
+.tab.on{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:bold}
+.tab.on:hover{color:#fff;background:var(--accent)}
+.grid-settings{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 14px}
+.grid-settings label{font-size:0.86rem;color:var(--muted);display:block;font-weight:bold;margin-bottom:2px}
+.grid-settings .span2{grid-column:span 2}
+.grid-settings .span4{grid-column:span 4}
+.rulebar{margin-top:14px;padding:10px 14px;border-radius:8px;background:var(--panel2);font-size:0.95rem;display:flex;gap:22px;flex-wrap:wrap;align-items:center}
+.rulebar .bad{color:var(--warn);font-weight:bold}
+.rulebar .good{color:var(--ok);font-weight:bold}
+.course{border:1px solid var(--line);border-radius:10px;margin-bottom:12px;background:var(--field)}
+.course.off{opacity:.55}
+.course-head{display:flex;align-items:center;gap:16px;padding:10px 16px;cursor:pointer;flex-wrap:wrap;font-size:1rem}
+.course-head:hover{background:var(--accent-soft);border-radius:10px}
+.course.open .course-head{background:var(--accent-soft);border-radius:10px 10px 0 0}
+.course-head .en{font-size:0.86rem;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer}
+.c-day{font-weight:bold;min-width:170px}
+.c-teacher{min-width:90px;font-weight:bold}
+.c-cat{background:var(--accent);color:#fff;border-radius:14px;padding:2px 12px;font-size:0.86rem}
+.c-theme{color:var(--muted);flex:1;text-align:right;font-size:0.95rem}
+.c-theme b{color:var(--ok)}
+.head-del{font-size:0.8rem;padding:2px 10px;color:var(--muted)}
+.head-del:hover{color:var(--warn);border-color:var(--warn);background:var(--warn-soft)}
+.course-body{display:none;padding:6px 18px 18px;border-top:1px solid var(--line);background:var(--panel)}
+.course.open .course-body{display:grid;grid-template-columns:1.6fr 1fr;gap:22px}
+.course-body h3{font-size:1rem;margin:14px 0 8px;color:var(--accent);font-weight:bold;border-left:4px solid var(--accent);padding-left:8px}
+.row3{display:grid;grid-template-columns:100px 1fr 1fr;gap:10px}
+.row3 label,.field label{font-size:0.86rem;color:var(--muted);font-weight:bold}
+.field{margin-bottom:10px}
+table.themes{width:100%;border-collapse:collapse;font-size:0.9rem}
+table.themes th{font-size:0.86rem;color:var(--muted);text-align:left;font-weight:bold;padding:4px}
+table.themes td{padding:4px;vertical-align:middle}
+table.themes tr.chosen td{background:var(--ok-soft)}
+table.themes tr.chosen td:first-child{border-radius:6px 0 0 6px}
+table.themes tr.chosen td:last-child{border-radius:0 6px 6px 0}
+.choose{font-size:0.86rem;padding:5px 10px;white-space:nowrap}
+tr.chosen .choose{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:bold}
+.tags:empty{display:none}
+.tags{margin-top:3px}
+.tags span{display:inline-block;font-size:0.8rem;border-radius:10px;padding:1px 8px;margin:1px 2px;white-space:nowrap}
+.tag-used{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+.tag-dup{background:var(--warn-soft);color:var(--warn);font-weight:bold}
+.addbox{display:flex;gap:8px;margin-top:8px;align-items:flex-start}
+.addbox textarea,.addbox input{flex:1}
+.addbox button{white-space:nowrap}
+.copyrow{display:flex;gap:8px;margin-top:12px;align-items:center}
+.copyrow select{flex:1}
+.course-foot{grid-column:1 / -1;display:flex;gap:8px;justify-content:flex-end;border-top:1px dashed var(--line);padding-top:10px}
+.hint{font-size:0.86rem;color:var(--muted);margin:4px 0 10px}
+.preview{background:#fff;border:1px solid var(--line);border-radius:8px;padding:24px 28px;max-height:760px;overflow:auto;color:#111}
+.pv-title{font-size:1.15rem;font-weight:bold;text-align:center;margin-bottom:16px}
+.pv-course{margin-bottom:26px;page-break-inside:avoid}
+.pv-h{font-weight:bold;margin:8px 0;font-size:0.95rem}
+table.pv{border-collapse:collapse;width:100%;font-size:0.9rem}
+table.pv th,table.pv td{border:1px solid #555;padding:8px 10px;vertical-align:top}
+table.pv th{width:130px;text-align:left;background:#eef1f5;font-weight:bold}
+table.sched th,table.sched td{text-align:center;vertical-align:middle}
+table.sched th{width:auto}
+.muted{color:var(--muted)}
+.no-copy{font-size:0.86rem;color:var(--accent);margin-bottom:4px}
+.cat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+.cat-box{background:var(--field);border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:0.9rem}
+.cat-box b{color:var(--accent);font-size:0.95rem}
+.cat-box.self b{color:var(--ok)}
+details summary{font-size:1.06rem}
+.plan-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px;background:var(--panel2);border-radius:8px;margin-bottom:10px}
+.plan-summary span{flex:1;color:var(--muted)}
+.plan-summary b{color:var(--text)}
+#planSettingsWrap{margin-bottom:6px}
+.subpanel{border:1px solid var(--line);border-radius:10px;background:var(--field);padding:14px 16px;margin:10px 0}
+.bk-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:16px}
+.bk-box h3{font-size:1rem;margin:0 0 8px;color:var(--accent);border-left:4px solid var(--accent);padding-left:8px}
+.bk-side .bk-box+.bk-box{margin-top:16px}
+.bk-btns{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.bk-list{max-height:360px;overflow:auto}
+table.bk{width:100%;border-collapse:collapse;font-size:0.86rem}
+table.bk th{text-align:left;color:var(--muted);font-weight:bold;padding:4px 6px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--field)}
+table.bk td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+table.bk td.ops{white-space:nowrap}
+table.bk td.ops button{font-size:0.8rem;padding:3px 8px;margin:1px 0}
+.bk-type{display:inline-block;border-radius:10px;padding:0 8px;font-size:0.8rem;background:var(--panel2)}
+.bk-type.manual{background:var(--accent);color:#fff}
+/* ===== 計畫類型配色：關懷＝青綠、多元＝紫 ===== */
+body.kind-care{--accent:#1f6f66;--accent-soft:#d8ece8}
+body.kind-multi{--accent:#6a4a9a;--accent-soft:#e9e1f4}
+body.kind-other{--accent:#284763;--accent-soft:#dbe5ef}
+.kind-banner{position:sticky;top:var(--lz-nav-h,90px);z-index:50;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--accent);color:#fff;border-radius:10px;padding:10px 16px;margin:0 0 16px;box-shadow:0 4px 12px rgba(0,0,0,.12)}
+.kind-banner b{font-size:1.1rem}
+.kb-kind{background:#fff;color:var(--accent);font-weight:bold;border-radius:6px;padding:2px 12px;font-size:1.05rem}
+.kb-hint{margin-left:auto;font-size:0.86rem;opacity:.9}
+.kind-tag{color:var(--accent);font-size:0.95rem}
+.year-pick{display:flex;align-items:center;gap:8px;font-weight:bold;color:var(--muted);flex:1;flex-wrap:wrap}
+.panel-head .year-pick{margin-left:14px}
+details.pm-more{position:relative}
+details.pm-more>summary{list-style:none;cursor:pointer;font-size:0.9rem;border:1px solid #aab5c3;background:var(--field);color:var(--text);border-radius:7px;padding:6px 14px;white-space:nowrap}
+details.pm-more>summary::-webkit-details-marker{display:none}
+details.pm-more>summary:hover,details.pm-more[open]>summary{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.pm-menu{position:absolute;right:0;top:100%;margin-top:4px;z-index:60;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 24px rgba(0,0,0,.16);padding:6px;min-width:210px;display:flex;flex-direction:column;gap:2px}
+.pm-menu button{border:none;background:none;text-align:left;padding:8px 10px;border-radius:6px;font-weight:bold}
+.pm-menu button:hover{background:var(--accent-soft)}
+.pm-menu small{display:block;font-weight:normal;color:var(--muted);font-size:0.78rem}
+.year-pick select{width:auto;min-width:150px;font-weight:bold;color:var(--text)}
+.year-pick .hint{margin:0;font-weight:normal}
+.tab-arch{font-size:0.78rem;font-weight:normal;opacity:.8;margin-left:4px}
+.arch-bar{background:var(--panel2);border:1px dashed var(--line);border-radius:8px;padding:8px 14px;margin:-6px 0 16px;font-size:0.9rem;color:var(--muted)}
+.care-link{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--accent-soft);border:1px solid var(--accent);border-radius:8px;padding:8px 14px;margin:-6px 0 16px;font-size:0.9rem}
+.care-link[hidden]{display:none}
+.care-link .cl-main{flex:1 1 420px}
+.care-link .cl-msg{font-weight:bold;color:var(--muted)}
+.care-link .cl-msg.ok{color:var(--ok)}
+.care-link .cl-msg.err{color:var(--warn)}
+.care-link a{color:var(--accent);font-weight:bold;white-space:nowrap}
+.c-actual{font-weight:normal;color:var(--muted);font-size:0.86rem}
+.tab-kind{display:inline-block;font-size:0.8rem;font-weight:bold;border-radius:5px;padding:0 7px;margin-right:8px;color:#fff}
+.tab-care .tab-kind{background:#1f6f66}
+.tab-multi .tab-kind{background:#6a4a9a}
+.tab-other .tab-kind{background:#284763}
+.tab.on .tab-kind{background:#fff}
+.tab-care.on{background:#1f6f66;border-color:#1f6f66}.tab-care.on .tab-kind{color:#1f6f66}
+.tab-multi.on{background:#6a4a9a;border-color:#6a4a9a}.tab-multi.on .tab-kind{color:#6a4a9a}
+.tab-other.on .tab-kind{color:#284763}
+.course{border-left:5px solid var(--accent)}
+.panel{border-top:4px solid var(--accent)}
+@media (max-width:900px){
+  .bk-grid{grid-template-columns:1fr}
+  .course.open .course-body{grid-template-columns:1fr}
+  .grid-settings{grid-template-columns:1fr 1fr}
+  .cat-grid{grid-template-columns:1fr}
+}
+@media print{
+  body{background:#fff}
+  body *{visibility:hidden}
+  #preview,#preview *{visibility:visible}
+  #preview{position:absolute;left:0;top:0;width:100%;max-height:none;overflow:visible;border:none;background:#fff;padding:0}
+  .no-copy{display:none}
+  table.pv th{background:#fff}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="page-head">
+    <h1>課程主題管理</h1>
+    <span id="syncStatus" class="sync">載入中…</span>
+  </div>
+  <p class="lead">同一批講師在不同計畫使用不同的主題名稱與課程說明。關懷計畫與多元創新方案各自保存，名稱重複或往年用過會自動標示。</p>
+  <div id="kindBanner" class="kind-banner"></div>
+  <div id="careLinkBar" class="care-link" hidden></div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>一、計畫</h2>
+      <div class="year-pick"><label for="yearPick">顯示年度</label><select id="yearPick" title="只顯示該年度的計畫；舊年度的計畫保留作為記錄"></select></div>
+      <details class="pm-more" id="pmMore">
+        <summary>計畫管理 ▾</summary>
+        <div class="pm-menu">
+          <button id="btnAddPlan">新增計畫<small>建立其他類型的計畫</small></button>
+          <button id="btnBackup">備份與預設<small>備份、還原、預設範本</small></button>
+          <button id="btnReload">重新從雲端載入<small>其他電腦改過時使用</small></button>
+        </div>
+      </details>
+    </div>
+    <div id="planTabs" class="tabs"></div>
+    <div class="plan-summary">
+      <span id="planSummary"></span>
+      <button id="btnToggleSettings">展開計畫設定</button>
+    </div>
+    <div id="planSettingsWrap" hidden><div id="planSettings" class="grid-settings"></div></div>
+    <div id="backupPanel" class="subpanel" hidden>
+      <div class="bk-grid">
+        <div class="bk-box">
+          <h3>備份</h3>
+          <div class="addbox"><input type="text" id="bkNote" placeholder="備註，例如：116年多元計畫送件版"><button id="bkNow" class="primary">立即備份</button></div>
+          <p class="hint">每天第一次開啟本頁會自動備份一次（保留最近 30 份）；複製成下一年度、刪除計畫、還原或套用範本前，也會先自動備份。</p>
+          <div id="bkList" class="bk-list">讀取中…</div>
+        </div>
+        <div class="bk-side">
+          <div class="bk-box">
+            <h3>預設範本（依計畫類型）</h3>
+            <div id="tplInfo" class="hint">讀取中…</div>
+            <div class="bk-btns">
+              <button data-bk="tplSave">把目前計畫存為預設範本</button>
+              <button data-bk="tplNew">用預設範本建立新年度計畫</button>
+              <button data-bk="tplApply">目前計畫改回預設範本</button>
+              <button data-bk="factory" class="danger">目前計畫改回系統原始內容</button>
+            </div>
+          </div>
+          <div class="bk-box">
+            <h3>備份檔（存在自己電腦）</h3>
+            <div class="bk-btns">
+              <button data-bk="fileOut">下載備份檔</button>
+              <button data-bk="fileIn">從備份檔還原</button>
+              <input type="file" id="bkFile" accept=".json,application/json" hidden>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="ruleBar" class="rulebar"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>二、各講師課程主題與說明 <span class="kind-tag"></span></h2>
+      <div class="btns">
+        <button id="btnFillDrafts" class="primary">填入建議課程說明</button>
+        <button id="btnAddCourse">新增講師課程</button>
+        <button id="btnExpandAll">全部展開</button>
+        <button id="btnCollapseAll">全部收合</button>
+      </div>
+    </div>
+    <p class="hint">每位講師可放多個候選主題名稱，按「設為本期」即成為本計畫該年度的課程名稱，並自動記入已用年度。候選名稱可一次貼上多行（多元方案可寫「名稱｜子項目」）。</p>
+    <div id="courseList"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>三、說明文件預覽與輸出 <span class="kind-tag"></span></h2>
+      <div class="btns">
+        <button id="btnCopyDoc" class="primary">複製（貼到 Word）</button>
+        <button id="btnPrint">列印</button>
+        <button id="btnCopyAI">複製給 AI 命名用資料</button>
+      </div>
+    </div>
+    <p class="hint">只輸出「本期開課」的課程。灰色小字的類型說明不會被複製或列印。</p>
+    <div id="preview" class="preview"></div>
+  </section>
+
+  <section class="panel" id="catSection">
+    <details>
+      <summary style="cursor:pointer;color:var(--accent);font-weight:bold">四、多元創新方案課程類型參考（8–10 時段：核心最多 4 門、自主規劃最多 1 門）</summary>
+      <div id="catRef"></div>
+    </details>
+  </section>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ===== 多元創新方案課程類型 ===== */
+const CORE_LIMIT = 4, SELF_LIMIT = 1;
+const MULTI_CATS = {
+  core: {
+    '生活智慧': ['理財規劃','數位資訊','生活法律','消防安全','預防詐騙','交通安全','用藥安全','其他'],
+    '食農教育': ['飲食健康','食品安全','農業永續','農事體驗','其他'],
+    '多元文化': ['多元文化語言（客語、台語、原住民、新住民等語言）','多元族群文化','其他'],
+    '靈性照顧': ['生命教育','靈性教育','高齡善終','圓夢人生','其他'],
+    '據點培力': ['社區自助與互助','社區資源共生','家庭志工','其他'],
+    '老幼共學': ['語文類','藝文類','律動舞蹈','美食製作','園藝植物','遊戲類','其他']
+  },
+  self: {
+    '環境生態': ['生態之旅','有機人生','綠色消費','環保手工皂','其他'],
+    '人文藝術': ['茶陶美學','生活花藝','粉彩創作','世代童玩','傳統戲劇','書法藝術','其他'],
+    '運動保健': ['健腦防失智','運動養生','經絡按摩','營養保健','老年疾病','其他']
+  }
+};
+function catGroup(cat){ if(MULTI_CATS.core[cat]) return 'core'; if(MULTI_CATS.self[cat]) return 'self'; return ''; }
+function subsOf(cat){ return MULTI_CATS.core[cat] || MULTI_CATS.self[cat] || []; }
+const DAYS = ['週一','週二','週三','週四','週五','週六','週日'];
+const KIND_SHORT = { care:'關懷', multi:'多元', other:'其他' };
+const KIND_LABEL = { care:'關懷計畫（固定分類）', multi:'多元創新方案（依課程類型）', other:'其他計畫' };
+
+/* ===== 雲端設定 ===== */
+const TABLE = 'course_theme_store', STORE_KEY = 'main', LS_KEY = 'lz_course_theme_store_backup';
+let state = null, client = null, saveTimer = null;
+const openSet = new Set();
+
+let uidN = 0;
+function uid(){ return 'c' + Date.now().toString(36) + (uidN++).toString(36) + Math.random().toString(36).slice(2,6); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+function nl(s){ return esc(s).replace(/\n/g,'<br>'); }
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+
+function getClient(){
+  try { if (typeof supabaseClient !== 'undefined' && supabaseClient && typeof supabaseClient.from === 'function') return supabaseClient; } catch(e){}
+  const names = ['sb','db','supabaseClient','client','_supabase','supa'];
+  for (const n of names){ try { if (window[n] && typeof window[n].from === 'function') return window[n]; } catch(e){} }
+  try { if (typeof supabase !== 'undefined' && supabase && typeof supabase.from === 'function') return supabase; } catch(e){}
+  let url = '', key = '';
+  try { if (typeof SUPABASE_URL !== 'undefined') url = SUPABASE_URL; } catch(e){}
+  try { if (typeof SUPABASE_ANON_KEY !== 'undefined') key = SUPABASE_ANON_KEY; } catch(e){}
+  try { if (!key && typeof SUPABASE_KEY !== 'undefined') key = SUPABASE_KEY; } catch(e){}
+  const cfgs = [window.CONFIG, window.APP_CONFIG, window.SUPABASE_CONFIG, window.LZ_CONFIG, window.config];
+  for (const c of cfgs){
+    if (c && !url) url = c.SUPABASE_URL || c.supabaseUrl || c.url || '';
+    if (c && !key) key = c.SUPABASE_ANON_KEY || c.SUPABASE_KEY || c.supabaseKey || c.anonKey || c.key || '';
+  }
+  if (!url) url = window.SUPABASE_URL || '';
+  if (!key) key = window.SUPABASE_ANON_KEY || window.SUPABASE_KEY || '';
+  const lib = (window.supabase && typeof window.supabase.createClient === 'function') ? window.supabase : null;
+  if (lib && url && key) return lib.createClient(url, key);
+  return null;
+}
+
+function setStatus(msg, cls){
+  const el = document.getElementById('syncStatus');
+  el.textContent = msg; el.className = 'sync ' + (cls || '');
+}
+
+/* ===== 預設資料 ===== */
+const REMARK_MULTI = '1.每門課程(活動)均需填寫本表。\n2.課程、師資如有調整，請函報本府備查。';
+function T(name, sub, years){ return { name, sub: sub || '', years: years || [] }; }
+function mkCourse(o){
+  return Object.assign({
+    id: uid(), enabled: true, day: '週一', time: '', actualTime: '', instructor: '', category: '', courseName: '',
+    themes: [], period: '', outline: '', bio: '', quota: '預計20人', fee: '無', benefit: '', remark: ''
+  }, o);
+}
+function defaultState(){
+  const unit = '苗栗縣卓蘭鎮老庄社區發展協會', place = '苗栗縣卓蘭鎮老庄里信義路15號';
+  return {
+    version: 1,
+    activePlan: 'care',
+    plans: [
+      {
+        id: 'care', name: '關懷據點計畫（長照核銷）', kind: 'care', year: '116', period: '', unit, place,
+        note: '上午固定課程，由長照核銷。每年同一批講師，只換主題名稱；課程說明與多元創新方案分開填寫。',
+        courses: [
+          mkCourse({ day:'週一', time:'08:30-10:30', instructor:LZPrivate.get('課程主題管理#1'), category:'肌力訓練',
+            themes:[T('音樂趣味肌力訓練','',['115']),T('音樂肌力樂活操'),T('懷舊金曲肌力伸展'),T('節奏彈力帶訓練'),T('樂齡律動肌耐力'),T('歌聲伴我動筋骨')] }),
+          mkCourse({ day:'週二', time:'09:30-11:30', instructor:LZPrivate.get('課程主題管理#2'), category:'環境教育',
+            themes:[T('環境教育','',['115']),T('綠色餐桌好生活'),T('惜食愛地球'),T('小農園地樂耕趣'),T('節氣與在地生活'),T('低碳生活小達人')] }),
+          mkCourse({ day:'週三', time:'09:30-11:30', instructor:LZPrivate.get('課程主題管理#3'), category:'手作DIY',
+            themes:[T('活躍老化','',['115']),T('環保再生創意手作'),T('舊物新生樂手作'),T('巧手生活小物'),T('指尖上的活躍老化'),T('四季節慶手作樂')] }),
+          mkCourse({ day:'週四', time:'09:30-10:30', instructor:LZPrivate.get('課程主題管理#4'), category:'舞蹈運動',
+            themes:[T('運動有夠讚','',['115']),T('快樂律動舞'),T('歡唱舞動好精神'),T('社區健康舞'),T('樂齡排舞趣'),T('節奏舞動身心靈')] }),
+          mkCourse({ day:'週五', time:'09:00-10:00', instructor:LZPrivate.get('課程主題管理#5'), category:'繪畫勞作',
+            themes:[T('手作課程','',['115']),T('彩繪生活美學'),T('繽紛色彩創作'),T('樂齡塗鴉趣'),T('拼貼藝術樂'),T('四季彩繪手作')] })
+        ]
+      },
+      {
+        id: 'multi', name: '多元創新方案', kind: 'multi', year: '116', period: '', unit, place,
+        note: '8–10 時段：核心課程最多 4 門、自主規劃課程最多 1 門（合計 5 門）。下列說明沿用 115 年版本，請依新期程修改。',
+        courses: [
+          mkCourse({ day:'週一', time:'09:30-11:30', instructor:LZPrivate.get('課程主題管理#6'), category:'靈性照顧',
+            themes:[T('跟著音樂放鬆伸展','靈性教育',['115']),T('老歌憶當年：生命故事音樂伸展','生命教育'),T('心靈音樂放鬆伸展','靈性教育'),T('感恩歌聲・身心舒展','靈性教育'),T('圓夢金曲：唱回年輕的夢想','圓夢人生'),T('安心自在：音樂呼吸與放鬆','高齡善終')],
+            period:'115/4/20-115/06/22\n4/20、4/27、5/4、5/11、5/18、5/25、6/1、6/8、6/15、6/22\n每週一上午09:30-11:30(每堂2小時)',
+            outline:'結合音療、溫和伸展與正念冥想的多元靈性音樂放鬆課程大綱，透過自然音樂與能量音樂，搭配流動舒展動作，幫助學員釋放身體深層緊張、平靜心靈、提升靈性修養，適用於身心舒壓、心靈成長課程。',
+            bio:LZPrivate.get('課程主題管理#7'),
+            benefit:'1.參加人數：40人次/月。\n2.預期效益為深度緩解身心壓力、提升身體柔軟度與平衡感、促進情緒流動與正向表達、增強自我覺察能力，以及達成身心靈的和諧共融。',
+            remark: REMARK_MULTI }),
+          mkCourse({ day:'週二', time:'14:00-16:00', instructor:LZPrivate.get('課程主題管理#8'), category:'食農教育',
+            themes:[T('農業文化','農業永續',['115']),T('從產地到餐桌：卓蘭好食材','農業永續'),T('看懂食品標示，安心吃好物','食品安全'),T('盆栽小農：香草種植體驗','農事體驗'),T('四季蔬果與健康飲食','飲食健康'),T('古早味米食DIY','其他')],
+            period:'115/4/21-115/07/07\n4/21、4/28、5/19、5/26、6/2、6/9、6/16、6/23、6/30、7/7\n每週二下午14:00-16:00 (每堂2小時)',
+            outline:'農業文化課程旨在探討農業與人類社會、生態環境的互動關係，內容涵蓋食農教育、文化傳承、永續農業及生態景觀。',
+            bio:LZPrivate.get('課程主題管理#9'),
+            benefit:'1.參加人數：40人次/月。\n2.透過推動休閒農業、農村再生及精緻農業，達成增加農民收益、促進農村經濟活力、保存文化景觀與實現環境永續發展的目標，進而縮短城鄉差距，創造具吸引力的綠色農村環境。',
+            remark: REMARK_MULTI }),
+          mkCourse({ day:'週三', time:'08:30-11:30', instructor:LZPrivate.get('課程主題管理#10'), category:'生活智慧',
+            themes:[T('創意環保DIY','其他',['115']),T('防詐小錦囊吊飾DIY','預防詐騙'),T('回收再生存錢筒','理財規劃'),T('夜行安全反光小物','交通安全'),T('居家防火安全手作','消防安全'),T('一週用藥提醒盒DIY','用藥安全')],
+            period:'115/4/22-115/09/16\n4/22、4/29、5/6、5/13、5/20、5/27、6/3、6/10、6/17、6/24、9/2、9/9、9/16\n每週三上午08:30-11:30(每堂3小時)',
+            outline:'DIY課程旨在將廢棄物轉化為實用或裝飾物品，強調資源重複利用，廢物再生原理。',
+            bio:LZPrivate.get('課程主題管理#11'),
+            benefit:'1.參加人數：40人次/月。\n2.藉由活動讓社區長輩透過廢物再生原理，透過手作互相幫忙合作增進情感交流，訓練手部精細動作與創造力。',
+            remark: REMARK_MULTI }),
+          mkCourse({ day:'週四', time:'08:30-11:30', instructor:LZPrivate.get('課程主題管理#12'), category:'多元文化',
+            themes:[T('運動有GO讚','',['115']),T('客家山歌律動舞','多元文化語言（客語、台語、原住民、新住民等語言）'),T('台灣歌謠懷舊舞步','多元文化語言（客語、台語、原住民、新住民等語言）'),T('原民歡樂豐年舞','多元文化語言（客語、台語、原住民、新住民等語言）'),T('南洋風情舞：越南、印尼歌舞','多元文化語言（客語、台語、原住民、新住民等語言）'),T('世界民族舞蹈之旅','多元族群文化')],
+            period:'115/04/23-115/07/16\n4/23、4/30、5/7、5/14、5/21、5/28、6/4、6/11、6/18、6/25、7/2、7/9、7/16\n每週四上午08:30-11:30 (每堂3小時)',
+            outline:'結合流行舞蹈與健康舞而設計的心肺有氧運動，搭配快慢節奏的音樂與舞蹈，提升心肺功能。',
+            bio:LZPrivate.get('課程主題管理#13'),
+            benefit:'1.參加人數：40人次/月。\n2.藉由活動讓長輩增強心肺功能、提升肢體協調、平衡感與柔軟度，長期參與更可紓解壓力、提升自信，並在日常生活中改善體態、達到運動保健的效益。',
+            remark: REMARK_MULTI }),
+          mkCourse({ day:'週五', time:'', instructor:'（待聘運動老師）', category:'運動保健',
+            themes:[T('健腦律動：手腳協調動動腦','健腦防失智'),T('邊動邊算：雙重任務健腦操','健腦防失智'),T('記憶接龍體能遊戲','健腦防失智'),T('彈力帶養生肌力操','運動養生'),T('椅子上的有氧養生','運動養生')],
+            remark: REMARK_MULTI }),
+          mkCourse({ enabled:false, day:'週五', time:'09:00-11:00', instructor:LZPrivate.get('課程主題管理#14'), category:'人文藝術',
+            themes:[T('多元手作創作','其他',['115'])],
+            period:'115/04/24-115/07/10\n4/24、5/8、5/15、5/22、5/29、6/5、6/12、6/26、7/3、7/17\n每週五上午09:00-11:00(每堂2小時)',
+            outline:'多元文化手作創作大綱旨在透過體驗式教學，融入文化元素（如節慶、在地工藝），引導創作者認識多元族群，培養尊重與欣賞態度。課程架構為「文化引入→實作體驗→整合分享」，強調透過DIY將傳統文化轉化為生活小物，例如飾品設計。',
+            bio:LZPrivate.get('課程主題管理#15'),
+            benefit:'1.參加人數：40人次/月。\n2.藉由活動動手操作的過程（如工藝、DIY）能激發想像力，提升藝術欣賞與美感素養。',
+            remark: REMARK_MULTI })
+        ]
+      }
+    ]
+  };
+}
+
+function normalize(){
+  if (!state || !Array.isArray(state.plans) || !state.plans.length) state = defaultState();
+  state.plans.forEach(p => {
+    p.courses = Array.isArray(p.courses) ? p.courses : [];
+    p.courses.forEach(c => {
+      const d = mkCourse({});
+      Object.keys(d).forEach(k => { if (c[k] === undefined) c[k] = (k === 'id') ? uid() : d[k]; });
+      c.themes = (c.themes || []).map(t => ({ name: t.name || '', sub: t.sub || '', years: Array.isArray(t.years) ? t.years : [] }));
+    });
+  });
+  if (!state.plans.some(p => p.id === state.activePlan)) state.activePlan = state.plans[0].id;
+}
+
+/* ===== 115 年關懷計畫（實際核銷用的課程名稱與說明）：只新增一次，不動其他年度 ===== */
+const CARE115 = LZPrivate.get('課程主題管理#16');
+async function ensureCare115(){
+  if (!state) return false;
+  // 115 年關懷計畫改為「只保留記錄」：不和行事曆連動，並把被行事曆蓋掉的名稱、時間、講師改回原本內容（說明不動）
+  if (state.seedCare115 && !state.care115Archived){
+    const p = state.plans.find(x => x.kind === 'care' && String(x.year) === '115');
+    state.care115Archived = true;
+    if (!p) return true;
+    p.archived = true;
+    CARE115.forEach(o => {
+      const c = p.courses.find(x => x.day === o.day); if (!c) return;
+      c.time = o.time; c.actualTime = ''; c.instructor = o.instructor; c.category = o.category;
+      if (!c.themes.some(t => t.name === o.courseName)) c.themes.unshift(T(o.courseName, '', ['115']));
+      c.themes.forEach(t => { t.years = t.name === o.courseName ? (t.years.indexOf('115') < 0 ? t.years.concat('115') : t.years) : t.years.filter(v => v !== '115'); });
+      c.courseName = o.courseName;
+    });
+    return true;
+  }
+  if (state.seedCare115) return false;
+  if (state.plans.some(p => p.kind === 'care' && String(p.year) === '115')){ state.seedCare115 = true; return true; }
+  await makeBackup('新增前', '加入 115 年關懷計畫前');
+  const ref = state.plans.find(p => p.kind === 'care') || state.plans[0] || {};
+  const plan = {
+    id: uid(), name: '關懷據點計畫（長照核銷）', kind: 'care', year: '115', period: '115年1月至12月', archived: true,
+    unit: ref.unit || '', place: ref.place || '',
+    note: '115 年實際核銷用的課程名稱與說明（由系統加入，可自行修改）。',
+    courses: CARE115.map(o => mkCourse({
+      day: o.day, time: o.time, instructor: o.instructor, category: o.category, courseName: o.courseName,
+      themes: [T(o.courseName, '', ['115'])], outline: o.outline,
+      period: '115年1月至12月\n每' + o.day + '上午' + o.time + '，遇國定假日停課',
+      bio: KNOWN_BIO[o.instructor] || o.instructor, remark: CARE_REMARK
+    }))
+  };
+  const idx = state.plans.findIndex(p => p.kind === 'care');
+  state.plans.splice(idx >= 0 ? idx : 0, 0, plan);   // 放在 116 年關懷計畫前面，目前編輯的計畫不變
+  state.seedCare115 = true; state.care115Archived = true;
+  return true;
+}
+
+/* ===== 讀寫 ===== */
+function readLocal(){ try { const s = localStorage.getItem(LS_KEY); return s ? JSON.parse(s) : null; } catch(e){ return null; } }
+function writeLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e){} }
+
+async function load(){
+  client = getClient();
+  if (client){
+    try {
+      const { data, error } = await client.from(TABLE).select('data').eq('store_key', STORE_KEY).maybeSingle();
+      if (error) throw error;
+      if (data && data.data){ state = data.data; normalize(); setStatus('已從雲端載入', 'ok'); }
+      else { state = defaultState(); normalize(); await saveNow(); }
+      if (await ensureCare115()) await saveNow();
+    } catch(e){
+      console.error(e);
+      state = readLocal() || defaultState(); normalize();
+      setStatus('雲端讀取失敗：' + (e.message || e) + '（請確認已執行建表 SQL，目前先暫存本機）', 'err');
+    }
+  } else {
+    state = readLocal() || defaultState(); normalize();
+    setStatus('找不到 config.js 的雲端連線設定，目前暫存在本機', 'err');
+  }
+  renderAll();
+  autoBackup();
+  careSyncAll();
+}
+
+async function saveNow(){
+  writeLocal();
+  if (!client){ setStatus('已暫存本機（未連線雲端）', 'err'); return; }
+  setStatus('儲存中…');
+  try {
+    const { error } = await client.from(TABLE).upsert({ store_key: STORE_KEY, data: state, updated_at: new Date().toISOString() }, { onConflict: 'store_key' });
+    if (error) throw error;
+    const t = new Date();
+    setStatus('已儲存到雲端 ' + String(t.getHours()).padStart(2,'0') + ':' + String(t.getMinutes()).padStart(2,'0') + ':' + String(t.getSeconds()).padStart(2,'0'), 'ok');
+  } catch(e){
+    console.error(e);
+    setStatus('雲端儲存失敗：' + (e.message || e) + '（已暫存本機）', 'err');
+  }
+}
+function scheduleSave(){ clearTimeout(saveTimer); setStatus('有變更，準備儲存…'); saveTimer = setTimeout(saveNow, 800); }
+
+/* ===== 工具 ===== */
+function curPlan(){ return state.plans.find(p => p.id === state.activePlan) || state.plans[0]; }
+function findCourse(id){ for (const p of state.plans){ const c = p.courses.find(x => x.id === id); if (c) return { p, c }; } return null; }
+function parseYears(s){ return String(s || '').split(/[、,，\s]+/).map(x => x.trim()).filter(Boolean); }
+function startHour(time){ const m = String(time || '').match(/(\d{1,2})\s*[:：]/); return m ? parseInt(m[1], 10) : 9; }
+function themeOf(c){ return c.themes.find(t => t.name && t.name === c.courseName) || null; }
+
+function themeTags(name, years, c, plan){
+  if (!name) return '';
+  const out = [];
+  const past = (years || []).filter(y => y !== String(plan.year));
+  if (past.length) out.push('<span class="tag-used">用過 ' + esc(past.join('、')) + '</span>');
+  state.plans.forEach(p => {
+    if (String(p.year) !== String(plan.year)) return;
+    p.courses.forEach(o => {
+      if (o.id === c.id || !o.courseName || o.courseName !== name) return;
+      out.push('<span class="tag-dup">' + (p.id === plan.id ? '與本計畫' + esc(o.instructor) + '重複' : '與「' + esc(p.name) + '」重複') + '</span>');
+    });
+  });
+  return out.join('');
+}
+
+function autosize(root){
+  (root || document).querySelectorAll('.course.open textarea[data-f]').forEach(t => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; });
+}
+
+/* ===== 畫面：計畫 ===== */
+function planYears(){
+  const ys = [];
+  state.plans.forEach(p => { const y = String(p.year || '').trim(); if (y && ys.indexOf(y) < 0) ys.push(y); });
+  return ys.sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0));
+}
+function viewYear(){
+  const ys = planYears();
+  let v = ''; try { v = localStorage.getItem('lz_cts_view_year') || ''; } catch(e){}
+  if (v === 'all' || ys.indexOf(v) >= 0) return v;
+  return ys[0] || 'all';   // 預設：最新年度
+}
+function plansInView(){ const v = viewYear(); return state.plans.filter(p => v === 'all' || String(p.year) === v); }
+function renderYearPick(){
+  const sel = document.getElementById('yearPick'), v = viewYear();
+  sel.innerHTML = planYears().map(y => '<option value="' + esc(y) + '"' + (y === v ? ' selected' : '') + '>' + esc(y) + ' 年（' + state.plans.filter(p => String(p.year) === y).length + ' 個計畫）</option>').join('') +
+    '<option value="all"' + (v === 'all' ? ' selected' : '') + '>全部年度</option>';
+}
+// 目前計畫不在顯示年度時，改選該年度第一個計畫
+function fixActiveForView(){
+  const list = plansInView();
+  if (list.length && !list.some(p => p.id === state.activePlan)) state.activePlan = list[0].id;
+}
+function renderTabs(){
+  renderYearPick();
+  const el = document.getElementById('planTabs');
+  el.innerHTML = plansInView().map(p =>
+    '<button class="tab tab-' + esc(p.kind) + (p.id === state.activePlan ? ' on' : '') + '" data-plan="' + esc(p.id) + '"><span class="tab-kind">' + esc(KIND_SHORT[p.kind] || '其他') + '</span>' + esc(p.name) + '｜' + esc(p.year) + '年' + (p.archived ? '<span class="tab-arch">記錄</span>' : '') + '</button>'
+  ).join('');
+}
+
+function settingsOpen(){ try { return localStorage.getItem('lz_cts_settings_open') === '1'; } catch(e){ return false; } }
+function renderSummary(){
+  const p = curPlan();
+  document.getElementById('planSummary').innerHTML =
+    '<b>' + esc(p.name) + '</b>｜' + esc(p.year) + '年｜' + esc(KIND_LABEL[p.kind] || p.kind) + '｜期程：' + (p.period ? esc(p.period) : '未填');
+  const open = settingsOpen();
+  document.getElementById('planSettingsWrap').hidden = !open;
+  document.getElementById('btnToggleSettings').textContent = open ? '收合計畫設定' : '展開計畫設定';
+}
+function renderSettings(){
+  renderSummary();
+  const p = curPlan();
+  const kindOpts = Object.keys(KIND_LABEL).map(k => '<option value="' + k + '"' + (p.kind === k ? ' selected' : '') + '>' + KIND_LABEL[k] + '</option>').join('');
+  document.getElementById('planSettings').innerHTML =
+    '<div class="span2"><label>計畫名稱</label><input type="text" data-pf="name" value="' + esc(p.name) + '"></div>' +
+    '<div><label>計畫類型</label><select data-pf="kind">' + kindOpts + '</select></div>' +
+    '<div><label>年度（民國）</label><input type="text" data-pf="year" value="' + esc(p.year) + '"></div>' +
+    '<div class="span2"><label>單位</label><input type="text" data-pf="unit" value="' + esc(p.unit) + '"></div>' +
+    '<div class="span2"><label>地點</label><input type="text" data-pf="place" value="' + esc(p.place) + '"></div>' +
+    '<div class="span2"><label>期程（課程表用）</label><input type="text" data-pf="period" value="' + esc(p.period) + '" placeholder="例如 116/04/20-116/9/16"></div>' +
+    '<div class="span2"><label>備註</label><input type="text" data-pf="note" value="' + esc(p.note) + '"></div>' +
+    (p.kind === 'care' ? '<div class="span4"><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-pf="archived"' + (p.archived ? ' checked' : '') + '>只保留記錄（不和行事曆「設定關懷課表」連動）</label></div>' : '') +
+    '<div class="span4 btns"><button data-act="dupPlan">複製成下一年度計畫</button><button data-act="delPlan" class="danger">刪除此計畫</button></div>';
+}
+
+function renderRules(){
+  const p = curPlan(), el = document.getElementById('ruleBar');
+  const on = p.courses.filter(c => c.enabled);
+  const unnamed = on.filter(c => !c.courseName).length;
+  let h = '<span>本期開課 <b>' + on.length + '</b> 門</span>';
+  if (p.kind === 'multi'){
+    const core = on.filter(c => catGroup(c.category) === 'core').length;
+    const self = on.filter(c => catGroup(c.category) === 'self').length;
+    const none = on.filter(c => !catGroup(c.category)).length;
+    h += '<span>核心課程 <b class="' + (core > CORE_LIMIT ? 'bad' : 'good') + '">' + core + ' / ' + CORE_LIMIT + '</b></span>';
+    h += '<span>自主規劃 <b class="' + (self > SELF_LIMIT ? 'bad' : 'good') + '">' + self + ' / ' + SELF_LIMIT + '</b></span>';
+    if (none) h += '<span class="bad">' + none + ' 門未選課程類型</span>';
+    const noSub = on.filter(c => { const t = themeOf(c); return c.courseName && (!t || !t.sub); }).length;
+    if (noSub) h += '<span class="bad">' + noSub + ' 門本期主題未選子項目</span>';
+  }
+  if (unnamed) h += '<span class="bad">' + unnamed + ' 門尚未選定本期主題</span>';
+  let dup = 0;
+  on.forEach(c => { if (c.courseName && /tag-dup/.test(themeTags(c.courseName, [], c, p))) dup++; });
+  if (dup) h += '<span class="bad">' + dup + ' 門名稱與其他課程重複</span>';
+  el.innerHTML = h;
+}
+
+/* ===== 畫面：課程 ===== */
+function catControl(c, p){
+  if (p.kind === 'multi'){
+    let o = '<option value="">（請選擇）</option><optgroup label="據點核心課程">';
+    Object.keys(MULTI_CATS.core).forEach(k => { o += '<option' + (c.category === k ? ' selected' : '') + '>' + k + '</option>'; });
+    o += '</optgroup><optgroup label="其他自主規劃課程">';
+    Object.keys(MULTI_CATS.self).forEach(k => { o += '<option' + (c.category === k ? ' selected' : '') + '>' + k + '</option>'; });
+    o += '</optgroup>';
+    if (c.category && !catGroup(c.category)) o += '<option selected>' + esc(c.category) + '</option>';
+    return '<label>課程類型</label><select data-f="category">' + o + '</select>';
+  }
+  return '<label>固定分類</label><input type="text" data-f="category" value="' + esc(c.category) + '" placeholder="例如：肌力訓練">';
+}
+
+function headHTML(c, p){
+  const grp = p.kind === 'multi' ? (catGroup(c.category) === 'core' ? '核心｜' : catGroup(c.category) === 'self' ? '自主｜' : '') : '';
+  return '<label class="en"><input type="checkbox" data-f="enabled"' + (c.enabled ? ' checked' : '') + '>本期開課</label>' +
+    '<span class="c-day">' + esc(c.day) + ' ' + esc(c.time || '時間未定') + (p.kind === 'care' && c.actualTime ? ' <span class="c-actual">（實際 ' + esc(c.actualTime) + '）</span>' : '') + '</span>' +
+    '<span class="c-teacher">' + esc(c.instructor || '（未填講師）') + '</span>' +
+    (c.category ? '<span class="c-cat">' + esc(grp + c.category) + '</span>' : '') +
+    '<span class="c-theme">' + (c.courseName ? '本期主題：<b>' + esc(c.courseName) + '</b>' : '尚未選定本期主題') + '</span>' +
+    '<button class="head-del" data-act="delCourse" title="刪除這門課程">刪除</button>';
+}
+
+function themeRows(c, p){
+  const isMulti = p.kind === 'multi';
+  const subs = subsOf(c.category);
+  return c.themes.map((t, i) => {
+    const chosen = t.name && t.name === c.courseName;
+    let subSel = '';
+    if (isMulti){
+      let o = '<option value="">（子項目）</option>' + subs.map(s => '<option' + (t.sub === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
+      if (t.sub && subs.indexOf(t.sub) < 0) o += '<option selected>' + esc(t.sub) + '</option>';
+      subSel = '<td style="width:140px"><select data-tf="sub" data-ti="' + i + '">' + o + '</select></td>';
+    }
+    return '<tr data-ti="' + i + '" class="' + (chosen ? 'chosen' : '') + '">' +
+      '<td style="width:90px"><button class="choose" data-act="choose" data-ti="' + i + '">' + (chosen ? '本期使用' : '設為本期') + '</button></td>' +
+      '<td><input type="text" data-tf="name" data-ti="' + i + '" value="' + esc(t.name) + '"><div class="tags">' + themeTags(t.name, t.years, c, p) + '</div></td>' + subSel +
+      '<td style="width:70px"><input type="text" data-tf="years" data-ti="' + i + '" value="' + esc(t.years.join('、')) + '" placeholder="年度"></td>' +
+      '<td style="width:50px"><button class="link" data-act="delTheme" data-ti="' + i + '">刪除</button></td></tr>';
+  }).join('');
+}
+
+const DESC_FIELDS = [
+  ['courseName','課程名稱',1], ['period','開課期程',3], ['outline','授課內容大綱',4], ['bio','講師/簡歷',4],
+  ['quota','招收名額',1], ['fee','收費情形',1], ['benefit','預期效益',3], ['remark','備註',2]
+];
+
+function copySourceOptions(c, p){
+  let o = '<option value="">從其他計畫帶入說明（大綱、簡歷、效益等）</option>';
+  state.plans.forEach(pp => {
+    pp.courses.forEach(oc => {
+      if (oc.id === c.id) return;
+      const same = oc.instructor && oc.instructor === c.instructor;
+      if (pp.id === p.id && !same) return;
+      o += '<option value="' + esc(oc.id) + '">' + (same ? '同講師｜' : '') + esc(pp.name) + ' ' + esc(pp.year) + '年｜' + esc(oc.instructor) + '｜' + esc(oc.courseName || '未定名') + '</option>';
+    });
+  });
+  return o;
+}
+
+function courseHTML(c, p){
+  const isMulti = p.kind === 'multi', isCare = p.kind === 'care';
+  const dayOpts = DAYS.map(d => '<option' + (c.day === d ? ' selected' : '') + '>' + d + '</option>').join('');
+  let desc = '';
+  DESC_FIELDS.forEach(([k, label, rows]) => {
+    desc += '<div class="field"><label>' + label + '</label>' +
+      (rows > 1 ? '<textarea data-f="' + k + '" rows="' + rows + '">' + esc(c[k]) + '</textarea>'
+                : '<input type="text" data-f="' + k + '" value="' + esc(c[k]) + '">') + '</div>';
+  });
+  return '<div class="course' + (openSet.has(c.id) ? ' open' : '') + (c.enabled ? '' : ' off') + '" data-cid="' + esc(c.id) + '">' +
+    '<div class="course-head" data-act="toggle">' + headHTML(c, p) + '</div>' +
+    '<div class="course-body">' +
+      '<div>' +
+        '<h3>基本設定</h3>' +
+        '<div class="row3"><div><label>星期</label><select data-f="day">' + dayOpts + '</select></div>' +
+        '<div><label>' + (isCare ? '核銷時間' : '上課時間') + '</label><input type="text" data-f="time" value="' + esc(c.time) + '" placeholder="09:30-11:30"></div>' +
+        '<div><label>講師</label><input type="text" data-f="instructor" value="' + esc(c.instructor) + '"></div></div>' +
+        (isCare ? '<div class="field" style="margin-top:7px"><label>實際上課時間（選填，行事曆上灰字）</label><input type="text" data-f="actualTime" value="' + esc(c.actualTime) + '" placeholder="例如 08:30-10:30"></div>' +
+          '<p class="hint">週一～週五的本期主題、核銷時間、實際上課時間、講師，和行事曆「設定關懷課表」是同一份資料。</p>' : '') +
+        '<div class="field" style="margin-top:7px">' + catControl(c, p) + '</div>' +
+        '<h3>主題名稱候選</h3>' +
+        '<table class="themes"><tr><th></th><th>主題名稱</th>' + (isMulti ? '<th>對應子項目</th>' : '') + '<th>已用年度</th><th></th></tr>' + themeRows(c, p) + '</table>' +
+        '<div class="addbox"><textarea data-role="newThemes" rows="2" placeholder="一行一個名稱' + (isMulti ? '；可寫「名稱｜子項目」' : '') + '"></textarea><button data-act="addThemes">加入</button></div>' +
+      '</div>' +
+      '<div>' +
+        '<h3>課程說明（' + esc(p.name) + '專用）</h3>' + desc +
+        '<div class="copyrow"><select data-role="copySrc">' + copySourceOptions(c, p) + '</select><button data-act="copyDesc">帶入</button></div>' +
+      '</div>' +
+      '<div class="course-foot"><button data-act="up">上移</button><button data-act="down">下移</button><button data-act="delCourse" class="danger">刪除此課程</button></div>' +
+    '</div></div>';
+}
+
+function renderCourses(){
+  const p = curPlan();
+  document.getElementById('courseList').innerHTML = p.courses.length
+    ? p.courses.map(c => courseHTML(c, p)).join('')
+    : '<p class="muted">尚無課程，請按「新增講師課程」。</p>';
+  autosize();
+}
+function rerenderCourse(id){
+  const p = curPlan(), c = p.courses.find(x => x.id === id);
+  const old = document.querySelector('.course[data-cid="' + id + '"]');
+  if (!c || !old){ renderCourses(); return; }
+  const tmp = document.createElement('div'); tmp.innerHTML = courseHTML(c, p);
+  const nc = tmp.firstChild; old.replaceWith(nc); autosize(nc.parentNode);
+}
+function refreshHead(card, c){
+  card.querySelector('.course-head').innerHTML = headHTML(c, curPlan());
+  card.classList.toggle('off', !c.enabled);
+}
+function refreshAllTags(){
+  const p = curPlan();
+  document.querySelectorAll('.course').forEach(card => {
+    const c = p.courses.find(x => x.id === card.dataset.cid); if (!c) return;
+    card.querySelectorAll('tr[data-ti]').forEach(tr => {
+      const t = c.themes[+tr.dataset.ti]; if (!t) return;
+      tr.querySelector('.tags').innerHTML = themeTags(t.name, t.years, c, p);
+    });
+  });
+}
+
+/* ===== 畫面：預覽 ===== */
+const TB = ' border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%"';
+function previewHTML(){
+  const p = curPlan(), on = p.courses.filter(c => c.enabled);
+  let h = '<div class="pv-title">' + esc(p.name) + '　' + esc(p.year) + '年　課程(活動)資訊</div>';
+  if (!on.length) return h + '<p class="muted">本計畫沒有勾選「本期開課」的課程。</p>';
+  on.forEach(c => {
+    const t = themeOf(c);
+    let typeLine = '';
+    if (p.kind === 'multi'){
+      const g = catGroup(c.category) === 'core' ? '據點核心課程' : catGroup(c.category) === 'self' ? '其他自主規劃課程' : '未分類';
+      typeLine = '<div class="no-copy">類型：' + g + '｜' + esc(c.category || '未選') + (t && t.sub ? '－' + esc(t.sub) : '') + '</div>';
+    } else if (c.category){
+      typeLine = '<div class="no-copy">固定分類：' + esc(c.category) + '</div>';
+    }
+    const rows = [
+      ['課程名稱', c.courseName ? nl(c.courseName) : '<span class="muted">（尚未選定主題）</span>'],
+      ['開課期程', nl(c.period)], ['授課內容大綱', nl(c.outline)], ['講師/簡歷', nl(c.bio || c.instructor)],
+      ['招收名額', nl(c.quota)], ['收費情形', nl(c.fee)], ['預期效益', nl(c.benefit)], ['備註', nl(c.remark)]
+    ];
+    h += '<div class="pv-course"><div class="pv-h">課程(活動)資訊：</div>' + typeLine +
+      '<table class="pv"' + TB + '>' + rows.map(r => '<tr><th style="width:120px">' + r[0] + '</th><td>' + r[1] + '</td></tr>').join('') + '</table></div>';
+  });
+  const usedDays = DAYS.filter((d, i) => i < 5 || on.some(c => c.day === d));
+  const cell = (d, am) => on.filter(c => c.day === d && (startHour(c.time) < 12) === am)
+    .map(c => esc(c.time) + '<br>' + esc(c.courseName || '（未定名）')).join('<br><br>');
+  h += '<div class="pv-course"><div class="pv-h">課程表</div>' +
+    '<div>單位：' + esc(p.unit) + '</div><div>地點：' + esc(p.place) + '</div><div>期程：' + esc(p.period) + '</div>' +
+    '<table class="pv sched"' + TB + '><tr><th>時間</th>' + usedDays.map(d => '<th>星期' + d.slice(1) + '</th>').join('') + '</tr>' +
+    '<tr><th>上午</th>' + usedDays.map(d => '<td>' + cell(d, true) + '</td>').join('') + '</tr>' +
+    '<tr><th>午餐</th>' + usedDays.map(() => '<td>V</td>').join('') + '</tr>' +
+    '<tr><th>下午</th>' + usedDays.map(d => '<td>' + cell(d, false) + '</td>').join('') + '</tr></table></div>';
+  return h;
+}
+function renderPreview(){ document.getElementById('preview').innerHTML = previewHTML(); }
+
+function renderCatRef(){
+  let h = '<div class="cat-grid">';
+  ['core','self'].forEach(g => {
+    Object.keys(MULTI_CATS[g]).forEach(k => {
+      h += '<div class="cat-box ' + g + '"><b>' + (g === 'core' ? '核心｜' : '自主｜') + k + '</b><br>' +
+        MULTI_CATS[g][k].map((s, i) => (i + 1) + '. ' + esc(s)).join('<br>') + '</div>';
+    });
+  });
+  document.getElementById('catRef').innerHTML = h + '</div>';
+}
+
+function renderKind(){
+  const p = curPlan(), k = p.kind || 'other';
+  document.body.classList.remove('kind-care','kind-multi','kind-other'); document.body.classList.add('kind-' + k);
+  document.getElementById('kindBanner').innerHTML =
+    '<span class="kb-kind">' + esc(KIND_SHORT[k] || '其他') + '</span>正在編輯：<b>' + esc(p.name) + '</b>　' + esc(p.year) + '年' +
+    '<span class="kb-hint">' + (k === 'care' ? '關懷課程（長照核銷）：本期主題與核銷時間＝行事曆「設定關懷課表」' : k === 'multi' ? '多元創新方案：依課程類型與子項目，核心最多 4 門、自主最多 1 門' : '其他計畫') + '</span>';
+  document.querySelectorAll('.kind-tag').forEach(el => { el.textContent = '｜' + (KIND_LABEL[k] || '其他計畫').replace(/（.*?）/, ''); });
+}
+function renderAll(){ fixActiveForView(); renderKind(); renderCareLink(); document.getElementById('catSection').hidden = curPlan().kind !== 'multi'; renderTabs(); renderSettings(); renderRules(); renderCourses(); renderPreview(); renderCatRef(); }
+function softRefresh(){ renderRules(); renderPreview(); }
+
+/* ===== 備份與預設範本 ===== */
+const LOCAL_KV = 'lz_cts:';
+function nowISO(){ return new Date().toISOString(); }
+function fmtTime(iso){
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const p2 = n => String(n).padStart(2, '0');
+  return (d.getFullYear() - 1911) + '/' + p2(d.getMonth() + 1) + '/' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+}
+function todayKey(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+async function kvPut(key, data){
+  if (client){
+    const { error } = await client.from(TABLE).upsert({ store_key: key, data, updated_at: nowISO() }, { onConflict: 'store_key' });
+    if (error) throw error;
+  } else localStorage.setItem(LOCAL_KV + key, JSON.stringify(data));
+}
+async function kvGet(key){
+  if (client){
+    const { data, error } = await client.from(TABLE).select('data').eq('store_key', key).maybeSingle();
+    if (error) throw error;
+    return data ? data.data : null;
+  }
+  const s = localStorage.getItem(LOCAL_KV + key); return s ? JSON.parse(s) : null;
+}
+async function kvDel(key){
+  if (client){ const { error } = await client.from(TABLE).delete().eq('store_key', key); if (error) throw error; }
+  else localStorage.removeItem(LOCAL_KV + key);
+}
+async function kvList(prefix){
+  if (client){
+    const { data, error } = await client.from(TABLE).select('store_key,meta:data->meta').like('store_key', prefix + '%');
+    if (error) throw error;
+    return (data || []).map(r => ({ key: r.store_key, meta: r.meta || {} }));
+  }
+  const out = [];
+  for (let i = 0; i < localStorage.length; i++){
+    const k = localStorage.key(i);
+    if (k && k.indexOf(LOCAL_KV + prefix) === 0){
+      try { out.push({ key: k.slice(LOCAL_KV.length), meta: (JSON.parse(localStorage.getItem(k)) || {}).meta || {} }); } catch(e){}
+    }
+  }
+  return out;
+}
+
+async function makeBackup(type, note, key){
+  try {
+    const t = nowISO();
+    const meta = { type, note: note || '', time: t, plans: state.plans.map(p => p.name + ' ' + p.year + '年') };
+    await kvPut(key || ('backup:' + t), { meta, state: clone(state) });
+    return true;
+  } catch(e){ console.error(e); alert('備份失敗：' + (e.message || e)); return false; }
+}
+
+async function autoBackup(){
+  const day = todayKey();
+  try {
+    if (localStorage.getItem('lz_cts_auto_day') === day) return;
+    const key = 'backup:auto-' + day;
+    if (await kvGet(key)) { localStorage.setItem('lz_cts_auto_day', day); return; }
+    if (await makeBackup('每日自動', '開啟頁面時的內容', key)){
+      localStorage.setItem('lz_cts_auto_day', day);
+      const autos = (await kvList('backup:auto-')).sort((a, b) => a.key < b.key ? 1 : -1);
+      for (const x of autos.slice(30)) await kvDel(x.key);
+    }
+  } catch(e){ console.warn('自動備份略過', e); }
+}
+
+let bkCache = [];
+async function renderBackupList(){
+  const box = document.getElementById('bkList');
+  box.textContent = '讀取中…';
+  try {
+    bkCache = (await kvList('backup:')).sort((a, b) => String(b.meta.time || '').localeCompare(String(a.meta.time || '')));
+    if (!bkCache.length){ box.innerHTML = '<p class="muted">還沒有備份。</p>'; return; }
+    box.innerHTML = '<table class="bk"><tr><th>時間</th><th>類型</th><th>備註／內容</th><th></th></tr>' +
+      bkCache.map((b, i) => '<tr><td>' + esc(fmtTime(b.meta.time)) + '</td>' +
+        '<td><span class="bk-type' + (b.meta.type === '手動' ? ' manual' : '') + '">' + esc(b.meta.type || '') + '</span></td>' +
+        '<td>' + (b.meta.note ? '<b>' + esc(b.meta.note) + '</b><br>' : '') + '<span class="muted">' + esc((b.meta.plans || []).join('、')) + '</span></td>' +
+        '<td class="ops"><button data-bk="restorePlan" data-i="' + i + '">還原目前計畫</button><br>' +
+        '<button data-bk="restoreAll" data-i="' + i + '">還原全部</button><br>' +
+        '<button data-bk="del" data-i="' + i + '" class="link">刪除</button></td></tr>').join('') + '</table>';
+  } catch(e){ box.innerHTML = '<p class="sync err">讀取備份失敗：' + esc(e.message || e) + '</p>'; }
+}
+
+async function renderTplInfo(){
+  const el = document.getElementById('tplInfo'), p = curPlan();
+  try {
+    const t = await kvGet('template:' + p.kind);
+    el.innerHTML = '目前計畫類型：<b>' + esc(KIND_LABEL[p.kind] || p.kind) + '</b><br>' +
+      (t ? '預設範本：' + esc(t.plan.name) + ' ' + esc(t.plan.year) + '年（' + t.plan.courses.length + ' 門課，存於 ' + esc(fmtTime(t.meta.time)) + '）'
+         : '這個類型還沒有存預設範本。');
+  } catch(e){ el.textContent = '讀取範本失敗：' + (e.message || e); }
+}
+
+function freshCourses(courses, keepName){
+  return clone(courses).map(c => { c.id = uid(); if (!keepName) c.courseName = ''; return c; });
+}
+function afterStateChange(msg){
+  normalize(); renderAll(); scheduleSave(); renderBackupList(); renderTplInfo();
+  careQueuePush(curPlan());
+  if (msg) setTimeout(() => alert(msg), 50);
+}
+
+// 計畫管理下拉：點選項目或點外面就收起
+const pmMore = document.getElementById('pmMore');
+pmMore.addEventListener('click', e => { if (e.target.closest('.pm-menu button')) pmMore.open = false; });
+document.addEventListener('click', e => { if (pmMore.open && !pmMore.contains(e.target)) pmMore.open = false; });
+document.getElementById('btnBackup').addEventListener('click', () => {
+  const pn = document.getElementById('backupPanel');
+  pn.hidden = !pn.hidden;
+  if (!pn.hidden){ renderBackupList(); renderTplInfo(); }
+});
+document.getElementById('bkNow').addEventListener('click', async e => {
+  const inp = document.getElementById('bkNote');
+  if (await makeBackup('手動', inp.value.trim())){ inp.value = ''; flash(e.target, '已備份'); renderBackupList(); }
+});
+document.getElementById('bkFile').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = async () => {
+    try {
+      const obj = JSON.parse(rd.result);
+      const st = obj && obj.state ? obj.state : obj;
+      if (!st || !Array.isArray(st.plans)) throw new Error('不是課程主題管理的備份檔');
+      if (!confirm('用備份檔「' + f.name + '」覆蓋目前全部計畫？（覆蓋前會先自動備份）')) return;
+      await makeBackup('匯入前', '從檔案還原前');
+      state = st; afterStateChange('已從備份檔還原。');
+    } catch(err){ alert('讀取備份檔失敗：' + err.message); }
+    e.target.value = '';
+  };
+  rd.readAsText(f, 'utf-8');
+});
+document.getElementById('backupPanel').addEventListener('click', async e => {
+  const b = e.target.closest('[data-bk]'); if (!b) return;
+  const act = b.dataset.bk, p = curPlan();
+  try {
+    if (act === 'restoreAll' || act === 'restorePlan' || act === 'del'){
+      const item = bkCache[+b.dataset.i]; if (!item) return;
+      if (act === 'del'){
+        if (!confirm('刪除 ' + fmtTime(item.meta.time) + ' 的備份？')) return;
+        await kvDel(item.key); renderBackupList(); return;
+      }
+      const data = await kvGet(item.key);
+      if (!data || !data.state){ alert('備份內容讀取不到。'); return; }
+      if (act === 'restoreAll'){
+        if (!confirm('用 ' + fmtTime(item.meta.time) + ' 的備份覆蓋「全部計畫」？（覆蓋前會先自動備份）')) return;
+        await makeBackup('還原前', '還原全部前');
+        state = data.state; afterStateChange('已還原全部計畫。');
+      } else {
+        const src = data.state.plans.find(x => x.id === p.id) || data.state.plans.find(x => x.kind === p.kind && String(x.year) === String(p.year));
+        if (!src){ alert('這份備份裡沒有「' + p.name + ' ' + p.year + '年」。可改用「還原全部」。'); return; }
+        if (!confirm('用 ' + fmtTime(item.meta.time) + ' 的備份覆蓋目前計畫「' + p.name + ' ' + p.year + '年」？其他計畫不變。')) return;
+        await makeBackup('還原前', '還原 ' + p.name + ' ' + p.year + '年 前');
+        const np = clone(src); np.id = p.id;
+        state.plans[state.plans.indexOf(p)] = np;
+        afterStateChange('已還原「' + np.name + ' ' + np.year + '年」。');
+      }
+    } else if (act === 'tplSave'){
+      if (!confirm('把「' + p.name + ' ' + p.year + '年」存成「' + (KIND_LABEL[p.kind] || p.kind) + '」的預設範本？（會取代舊範本）')) return;
+      await kvPut('template:' + p.kind, { meta: { time: nowISO() }, plan: clone(p) });
+      renderTplInfo(); flash(b, '已存為預設範本');
+    } else if (act === 'tplNew' || act === 'tplApply'){
+      const t = await kvGet('template:' + p.kind);
+      if (!t){ alert('「' + (KIND_LABEL[p.kind] || p.kind) + '」還沒有預設範本，請先按「把目前計畫存為預設範本」。'); return; }
+      if (act === 'tplNew'){
+        const maxY = Math.max(0, ...state.plans.filter(x => x.kind === p.kind).map(x => parseInt(x.year, 10) || 0));
+        const y = prompt('新計畫的年度（民國）', String(maxY + 1)); if (!y) return;
+        const np = clone(t.plan); np.id = uid(); np.year = y.trim(); np.period = '';
+        np.courses = freshCourses(t.plan.courses, false);
+        state.plans.push(np); state.activePlan = np.id; delete np.archived;
+        try { localStorage.setItem('lz_cts_view_year', String(np.year)); } catch(err){}
+        afterStateChange('已用預設範本建立「' + np.name + ' ' + np.year + '年」。');
+      } else {
+        if (!confirm('把目前計畫「' + p.name + ' ' + p.year + '年」的課程全部換成預設範本內容？（會先自動備份）')) return;
+        await makeBackup('套用範本前', p.name + ' ' + p.year + '年 套用範本前');
+        p.courses = freshCourses(t.plan.courses, String(t.plan.year) === String(p.year));
+        afterStateChange('已改回預設範本內容。');
+      }
+    } else if (act === 'factory'){
+      const d = defaultState().plans.find(x => x.kind === p.kind);
+      if (!d){ alert('「其他計畫」沒有系統原始內容。'); return; }
+      if (!confirm('把目前計畫的課程改回系統原始內容（關懷／多元的 5 位講師與候選名稱）？（會先自動備份）')) return;
+      await makeBackup('套用範本前', p.name + ' ' + p.year + '年 改回原始內容前');
+      p.courses = freshCourses(d.courses, String(d.year) === String(p.year));
+      afterStateChange('已改回系統原始內容。');
+    } else if (act === 'fileOut'){
+      const blob = new Blob([JSON.stringify({ meta: { type: '檔案', time: nowISO() }, state }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      const d = new Date();
+      a.href = URL.createObjectURL(blob);
+      a.download = '課程主題管理備份_' + (d.getFullYear() - 1911) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } else if (act === 'fileIn'){
+      document.getElementById('bkFile').click();
+    }
+  } catch(err){ console.error(err); alert('操作失敗：' + (err.message || err)); }
+});
+
+
+/* ===== 建議課程說明（依各講師實際上課內容撰寫） ===== */
+const CARE_REMARK = '遇國定假日或颱風停課；課程內容依長輩體能與狀況彈性調整。';
+const DRAFTS = LZPrivate.get('課程主題管理#17');
+const KNOWN_BIO = LZPrivate.get('課程主題管理#18');
+function hoursOf(time){
+  const m = String(time || '').match(/(\d{1,2})\s*[:：]\s*(\d{2})\s*[-－~～至]\s*(\d{1,2})\s*[:：]\s*(\d{2})/);
+  if (!m) return '';
+  const h = ((+m[3]) * 60 + (+m[4]) - (+m[1]) * 60 - (+m[2])) / 60;
+  return h > 0 ? String(Math.round(h * 10) / 10) : '';
+}
+function draftPeriod(c, p){
+  const ap = startHour(c.time) < 12 ? '上午' : '下午', h = hoursOf(c.time);
+  const when = '每' + c.day + (c.time ? ap + c.time : '（時間待定）') + (h ? '（每堂' + h + '小時）' : '');
+  return p.kind === 'multi'
+    ? p.year + '年（開課日期依計畫核定後排定），共12堂\n' + when
+    : p.year + '年1月至12月\n' + when + '，遇國定假日停課';
+}
+function setTheme(c, p, name, sub){
+  const y = String(p.year);
+  let t = c.themes.find(x => x.name === name);
+  if (!t){ t = T(name, sub || ''); c.themes.unshift(t); }
+  c.themes.forEach(o => { if (o !== t) o.years = o.years.filter(v => v !== y); });
+  if (t.years.indexOf(y) < 0) t.years.push(y);
+  c.courseName = name;
+}
+function addThemes(c, list){ list.forEach(([n, sub]) => { if (!c.themes.some(t => t.name === n)) c.themes.push(T(n, sub)); }); }
+
+function fillDrafts(p){
+  const set = DRAFTS[p.kind];
+  if (!set) return { done: [], skipped: p.courses.map(c => c.instructor) };
+  const done = [], skipped = [];
+  if (p.kind === 'multi' && !p.courses.some(c => c.category === '人文藝術' && /待聘/.test(c.instructor))){
+    const c = mkCourse({ enabled: false, day: '週五', time: '09:00-11:00', instructor: '（待聘藝術老師）', category: '人文藝術', remark: REMARK_MULTI });
+    addThemes(c, [['繽紛彩繪手作坊','粉彩創作'],['樂齡粉彩花果','粉彩創作'],['家鄉風景彩繪趣','其他'],['節慶拼貼創意坊','其他'],['紙藝巧手生活家','其他']]);
+    setTheme(c, p, '繽紛彩繪手作坊', '粉彩創作');
+    p.courses.push(c);
+  }
+  p.courses.forEach(c => {
+    if (c.instructor === LZPrivate.get('課程主題管理#19')) c.instructor = LZPrivate.get('課程主題管理#20');
+    let key = c.instructor;
+    if (/待聘/.test(c.instructor)) key = c.category === '人文藝術' ? '_art' : (c.category === '運動保健' ? '_sport' : '');
+    const d = set[key];
+    if (!d){ skipped.push(c.instructor || '（未填講師）'); return; }
+    if (p.kind === 'multi' && key === LZPrivate.get('課程主題管理#21')){
+      addThemes(c, [['安心生活巧手坊','預防詐騙'],['生活智慧創意手作','其他'],['巧手顧安全：防詐防火手作趣','消防安全'],['平安出門手作課','交通安全'],['樂齡理財與防詐手作','理財規劃']]);
+      setTheme(c, p, '安心生活巧手坊', '預防詐騙');
+    }
+    c.period = draftPeriod(c, p);
+    c.outline = d.outline;
+    c.benefit = d.benefit;
+    const bio = KNOWN_BIO[c.instructor];
+    if (bio && (!c.bio || c.bio.trim() === c.instructor || c.bio.includes(LZPrivate.get('課程主題管理#19')))) c.bio = bio;
+    if (!c.bio) c.bio = /待聘/.test(c.instructor) ? '（待聘，確定後填入講師姓名與經歷）' : c.instructor;
+    if (!c.quota) c.quota = '預計20人';
+    if (!c.fee) c.fee = '無';
+    if (!c.remark) c.remark = p.kind === 'multi' ? REMARK_MULTI : CARE_REMARK;
+    done.push(c.instructor);
+  });
+  return { done, skipped };
+}
+document.getElementById('btnFillDrafts').addEventListener('click', async () => {
+  const p = curPlan();
+  if (!DRAFTS[p.kind]){ alert('建議說明只提供「關懷計畫」與「多元創新方案」兩種類型。'); return; }
+  if (!confirm('依各講師實際上課內容，把「' + p.name + ' ' + p.year + '年」的開課期程、授課內容大綱、預期效益填入建議文字（會覆蓋這三欄；簡歷、名額、收費、備註只補空白）。\n覆蓋前會先自動備份，不滿意可到「備份與預設」還原。')) return;
+  await makeBackup('套用範本前', p.name + ' ' + p.year + '年 填入建議說明前');
+  const r = fillDrafts(p);
+  afterStateChange('已填入：' + r.done.join('、') + (r.skipped.length ? '\n未處理（沒有對應的建議文字）：' + r.skipped.join('、') : '') + '\n請展開各課程檢查，再依實際情況微調。');
+});
+
+/* ===== 與行事曆「設定關懷課表」連動 =====
+   關懷計畫週一～週五的「本期主題、核銷時間、實際上課時間、講師」＝行事曆「設定關懷課表」，是同一份資料。
+   存在 daily_work_checklists（roc_year=0, scope_type='calendar_setting', scope_key='lz_care_weekday_config_v1'）
+   內容：{ years: { '116': { 1~5: {course_name, instructor_name, time_slot, actual_time_slot} } }, 1~5: 今年（舊格式，相容用） } */
+const CARE_KEY = 'lz_care_weekday_config_v1', CARE_NAME = '關懷常態活動', CARE_TIME = '09:00-11:00';
+const CARE_DAYS = ['', '週一', '週二', '週三', '週四', '週五'];
+const CARE_DOWS = [1, 2, 3, 4, 5];
+const careBase = {};   // 各年度：行事曆上已排入的課「原本」的設定（用來找出還沒更新的課）
+let careInfo = { cls: '', msg: '', pending: null };
+let carePushTimer = null, careBusy = false;
+
+function realRoc(){ return new Date().getFullYear() - 1911; }
+function cnorm(v, def){ return String(v == null ? '' : v).trim() || (def || ''); }
+function isoToday(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function hms(){ const t = new Date(); return [t.getHours(), t.getMinutes()].map(n => String(n).padStart(2, '0')).join(':'); }
+function careTop(store){
+  if (!store || !store[1]) return null;
+  const t = {}; CARE_DOWS.forEach(d => { if (store[d]) t[d] = store[d]; }); return t;
+}
+function careKey(t){
+  return JSON.stringify(CARE_DOWS.map(d => { const r = (t && t[d]) || {};
+    return [cnorm(r.course_name, CARE_NAME), cnorm(r.time_slot, CARE_TIME), cnorm(r.actual_time_slot), cnorm(r.instructor_name)]; }));
+}
+// 同年度只有第一個關懷計畫和行事曆連動
+function isCareLinked(p){ return !!p && p.kind === 'care' && !p.archived && state.plans.filter(x => !x.archived).find(x => x.kind === 'care' && String(x.year) === String(p.year)) === p; }
+function careCourse(p, d){ return p.courses.find(x => x.enabled && x.day === CARE_DAYS[d]) || null; }
+
+async function careRead(){
+  const { data, error } = await client.from('daily_work_checklists').select('note')
+    .eq('roc_year', 0).eq('scope_type', 'calendar_setting').eq('scope_key', CARE_KEY).eq('task_key', 'data').maybeSingle();
+  if (error) throw error;
+  let s = {};
+  try { s = JSON.parse((data && data.note) || '{}') || {}; } catch(e){}
+  return (s && typeof s === 'object') ? s : {};
+}
+async function careWrite(store){
+  const str = JSON.stringify(store);
+  const { error } = await client.from('daily_work_checklists').upsert([{
+    roc_year: 0, scope_type: 'calendar_setting', scope_key: CARE_KEY, task_key: 'data',
+    task_label: '週一至週五固定關懷課', is_done: true, note: str, updated_at: new Date().toISOString()
+  }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+  if (error) throw error;
+  try { localStorage.setItem(CARE_KEY, str); } catch(e){}   // 同一台電腦的行事曆也立即看到
+}
+
+// 該年度還沒有關懷課表時建立：主題用本頁選好的，核銷時間、講師、實際時間沿用行事曆目前的設定
+function careResolve(store, p){
+  const y = String(p.year);
+  if (store.years && store.years[y]) return { t: store.years[y], base: null, created: false };
+  const top = careTop(store);
+  let t;
+  if (y === String(realRoc()) && top) t = clone(top);
+  else {
+    t = {};
+    CARE_DOWS.forEach(d => {
+      const b = (top && top[d]) || {}, c = careCourse(p, d);
+      t[d] = {
+        course_name: (c && c.courseName) || CARE_NAME,
+        instructor_name: cnorm(b.instructor_name) || (c ? c.instructor : ''),
+        time_slot: cnorm(b.time_slot) || (c && c.time) || CARE_TIME,
+        actual_time_slot: cnorm(b.actual_time_slot) || (c ? (c.actualTime || '') : '')
+      };
+    });
+  }
+  store.years = Object.assign({}, store.years || {});
+  store.years[y] = t;
+  return { t, base: top, created: true };
+}
+function careFromPlan(p, old){
+  const t = {};
+  CARE_DOWS.forEach(d => {
+    const c = careCourse(p, d), o = (old && old[d]) || {};
+    t[d] = c
+      ? { course_name: c.courseName || CARE_NAME, instructor_name: c.instructor || '', time_slot: c.time || CARE_TIME, actual_time_slot: c.actualTime || '' }
+      : { course_name: cnorm(o.course_name, CARE_NAME), instructor_name: cnorm(o.instructor_name), time_slot: cnorm(o.time_slot, CARE_TIME), actual_time_slot: cnorm(o.actual_time_slot) };
+  });
+  return t;
+}
+// 行事曆的設定 → 本頁關懷計畫
+function careApplyToPlan(p, t){
+  let changed = false;
+  const y = String(p.year);
+  CARE_DOWS.forEach(d => {
+    const r = t[d]; if (!r) return;
+    const nm = cnorm(r.course_name), name = nm === CARE_NAME ? '' : nm;
+    const inst = cnorm(r.instructor_name), time = cnorm(r.time_slot, CARE_TIME), act = cnorm(r.actual_time_slot);
+    let c = careCourse(p, d);
+    if (!c){
+      if (p.courses.some(x => x.day === CARE_DAYS[d])) return;   // 本頁把這天的課設為不開課：不動
+      if (!name && !inst) return;
+      c = mkCourse({ day: CARE_DAYS[d] }); p.courses.push(c); changed = true;
+    }
+    if (c.time !== time){ c.time = time; changed = true; }
+    if ((c.actualTime || '') !== act){ c.actualTime = act; changed = true; }
+    if (inst && c.instructor !== inst){ c.instructor = inst; changed = true; }
+    if ((c.courseName || '') !== name){
+      if (name) setTheme(c, p, name, '');
+      else { c.courseName = ''; c.themes.forEach(o => { o.years = o.years.filter(v => v !== y); }); }
+      changed = true;
+    }
+  });
+  return changed;
+}
+
+// 行事曆上今天以後已排入、仍是舊設定的關懷課
+function carePatches(rows, oldT, newT){
+  const groups = new Map(); let n = 0;
+  const FIELDS = [['course_name', CARE_NAME], ['time_slot', CARE_TIME], ['actual_time_slot', ''], ['instructor_name', '']];
+  rows.forEach(r => {
+    const a = String(r.course_date).split('-').map(Number);
+    const d = new Date(a[0], a[1] - 1, a[2]).getDay();
+    const o = oldT[d], w = newT[d]; if (!o || !w) return;
+    if (cnorm(r.course_name, CARE_NAME) !== cnorm(o.course_name, CARE_NAME)) return;
+    const patch = {};
+    FIELDS.forEach(([f, def]) => {
+      const ov = cnorm(o[f], def), nv = cnorm(w[f], def);
+      if (ov !== nv && cnorm(r[f], def) === ov) patch[f] = nv || null;
+    });
+    const k = JSON.stringify(patch); if (k === '{}') return;
+    if (!groups.has(k)) groups.set(k, { patch, ids: [] });
+    groups.get(k).ids.push(r.id); n++;
+  });
+  return { n, groups: [...groups.values()] };
+}
+async function careCheckPlaced(p, cur){
+  const y = String(p.year), base = careBase[y];
+  if (careInfo.pending && careInfo.pending.year === y) careInfo.pending = null;
+  if (!base || !cur || careKey(base) === careKey(cur)) return;
+  const ad = (parseInt(y, 10) || 0) + 1911, today = isoToday();
+  const from = (ad + '-01-01') > today ? ad + '-01-01' : today;
+  const { data, error } = await client.from('course_schedules')
+    .select('id,course_date,course_name,time_slot,actual_time_slot,instructor_name')
+    .eq('plan_type', '關懷').gte('course_date', from).lte('course_date', ad + '-12-31');
+  if (error) throw error;
+  const r = carePatches(data || [], base, cur);
+  if (r.n) careInfo.pending = { year: y, n: r.n, groups: r.groups, cur: clone(cur) };
+}
+async function careApplyPending(){
+  const pd = careInfo.pending; if (!pd) return;
+  if (!confirm('把行事曆 ' + pd.year + ' 年今天以後已排入的 ' + pd.n + ' 堂關懷課，改成目前的課程名稱／核銷時間／講師？\n（只改仍是舊設定的部分，手動改過的課不動）')) return;
+  try {
+    for (const g of pd.groups){
+      const { error } = await client.from('course_schedules').update(g.patch).in('id', g.ids);
+      if (error) throw error;
+    }
+    careBase[pd.year] = clone(pd.cur); careInfo.pending = null;
+    careSet('ok', '已更新行事曆 ' + pd.n + ' 堂關懷課');
+  } catch(e){ alert('更新行事曆失敗：' + (e.message || e)); }
+}
+
+function careSet(cls, msg){ careInfo.cls = cls; careInfo.msg = msg; renderCareLink(); }
+function renderCareLink(){
+  const el = document.getElementById('careLinkBar'); if (!el || !state) return;
+  const p = curPlan();
+  if (!p || p.kind !== 'care'){ el.hidden = true; return; }
+  el.hidden = false;
+  if (p.archived){
+    el.innerHTML = '<span class="cl-main">這是 ' + esc(p.year) + ' 年的記錄：保留課程名稱與說明，不和行事曆連動，修改行事曆也不會改到這裡。課程活動表 ' + esc(p.year) + ' 年的課程說明取自這裡。</span>';
+    return;
+  }
+  if (!isCareLinked(p)){
+    el.innerHTML = '<span class="cl-main">同一年度已有另一個關懷計畫和行事曆連動，這個計畫不會同步到「設定關懷課表」。</span>';
+    return;
+  }
+  const pd = careInfo.pending && careInfo.pending.year === String(p.year) ? careInfo.pending : null;
+  el.innerHTML = '<span class="cl-main">與行事曆「設定關懷課表」連動（' + esc(p.year) + ' 年）：本期主題＝課程名稱、上課時間＝核銷時間，講師與實際上課時間也同步，兩邊改任一邊都會更新。</span>' +
+    (careInfo.msg ? '<span class="cl-msg ' + esc(careInfo.cls) + '">' + esc(careInfo.msg) + '</span>' : '') +
+    (pd ? '<button class="primary" data-care="apply">行事曆已排入的 ' + pd.n + ' 堂也一起更新</button>' : '') +
+    '<a href="年度課程安排行事曆.html?roc=' + encodeURIComponent(p.year) + '">開啟行事曆</a>';
+}
+document.getElementById('careLinkBar').addEventListener('click', e => {
+  if (e.target.closest('[data-care="apply"]')) careApplyPending();
+});
+
+// 開頁、重新載入、回到本分頁時：讀行事曆的關懷課表帶入本頁
+async function careSyncAll(){
+  if (!state || !state.plans.some(isCareLinked)){ renderCareLink(); return; }
+  if (!client){ careSet('err', '未連線雲端，無法和行事曆連動'); return; }
+  if (carePushTimer || careBusy) return;
+  careBusy = true;
+  try {
+    const store = await careRead();
+    let created = [], changed = false;
+    state.plans.filter(isCareLinked).forEach(p => {
+      const y = String(p.year), r = careResolve(store, p);
+      if (r.created) created.push(y);
+      if (!careBase[y]) careBase[y] = clone(r.base || r.t);
+      if (careApplyToPlan(p, r.t)) changed = true;
+    });
+    if (created.length) await careWrite(store);
+    if (changed){ renderAll(); scheduleSave(); }
+    careSet('ok', created.length ? '已建立 ' + created.join('、') + ' 年行事曆關懷課表' : '已讀取行事曆關懷課表 ' + hms());
+    const p = curPlan();
+    if (isCareLinked(p)) await careCheckPlaced(p, store.years[String(p.year)]);
+  } catch(e){ console.error(e); careInfo.cls = 'err'; careInfo.msg = '讀取行事曆「設定關懷課表」失敗：' + (e.message || e); }
+  careBusy = false;
+  renderCareLink();
+}
+// 本頁修改後：寫回行事曆的關懷課表
+function careQueuePush(p){
+  if (!client || !state || !isCareLinked(p)) return;
+  clearTimeout(carePushTimer);
+  careSet('', '準備同步到行事曆…');
+  carePushTimer = setTimeout(() => { carePushTimer = null; carePush(p); }, 900);
+}
+async function carePush(p){
+  if (careBusy){ careQueuePush(p); return; }
+  careBusy = true;
+  try {
+    const store = await careRead();
+    const y = String(p.year), r = careResolve(store, p);
+    if (!careBase[y]) careBase[y] = clone(r.base || r.t);
+    const t = r.created ? r.t : careFromPlan(p, r.t);
+    store.years[y] = t;
+    if (y === String(realRoc())) CARE_DOWS.forEach(d => { store[d] = t[d]; });
+    await careWrite(store);
+    if (careApplyToPlan(p, t)){ renderCourses(); softRefresh(); scheduleSave(); }
+    careInfo.cls = 'ok'; careInfo.msg = '已同步到行事曆 ' + hms();
+    await careCheckPlaced(p, t);
+  } catch(e){ console.error(e); careInfo.cls = 'err'; careInfo.msg = '同步到行事曆失敗：' + (e.message || e); }
+  careBusy = false;
+  renderCareLink();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state && !carePushTimer && !careBusy) careSyncAll();
+});
+
+/* ===== 事件：計畫 ===== */
+document.getElementById('yearPick').addEventListener('change', e => {
+  try { localStorage.setItem('lz_cts_view_year', e.target.value); } catch(err){}
+  const list = plansInView();
+  if (list.length && !list.some(p => p.id === state.activePlan)) state.activePlan = (list.find(p => p.kind === curPlan().kind) || list[0]).id;
+  renderAll(); scheduleSave();
+  if (!document.getElementById('backupPanel').hidden) renderTplInfo();
+});
+document.getElementById('planTabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-plan]'); if (!b) return;
+  state.activePlan = b.dataset.plan; renderAll(); scheduleSave();
+  if (!document.getElementById('backupPanel').hidden) renderTplInfo();
+});
+document.getElementById('planSettings').addEventListener('input', e => {
+  const f = e.target.dataset.pf; if (!f) return;
+  const p = curPlan(); p[f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  if (f === 'archived'){ renderAll(); scheduleSave(); careSyncAll(); return; }
+  if (f === 'kind'){ renderAll(); }
+  else { renderTabs(); renderSummary(); if (f === 'year'){ refreshAllTags(); } softRefresh(); }
+  scheduleSave();
+});
+document.getElementById('planSettings').addEventListener('change', e => {
+  const f = e.target.dataset.pf;
+  if (f === 'year' || f === 'kind'){ if (f === 'year'){ try { localStorage.setItem('lz_cts_view_year', String(curPlan().year)); } catch(err){} renderAll(); } careSyncAll(); }
+});
+document.getElementById('btnToggleSettings').addEventListener('click', () => {
+  try { localStorage.setItem('lz_cts_settings_open', settingsOpen() ? '0' : '1'); } catch(e){}
+  renderSummary();
+});
+document.getElementById('planSettings').addEventListener('click', async e => {
+  const a = e.target.dataset.act, p = curPlan();
+  if (a === 'dupPlan'){
+    await makeBackup('換年前', p.name + ' ' + p.year + '年 複製前');
+    const np = clone(p);
+    np.id = uid(); np.year = String((parseInt(p.year, 10) || 0) + 1); delete np.archived;
+    try { localStorage.setItem('lz_cts_view_year', np.year); } catch(err){}
+    np.courses.forEach(c => { c.id = uid(); c.courseName = ''; });
+    state.plans.push(np); state.activePlan = np.id; renderAll(); scheduleSave(); careSyncAll();
+  } else if (a === 'delPlan'){
+    if (state.plans.length <= 1){ alert('至少要保留一個計畫。'); return; }
+    if (!confirm('確定刪除「' + p.name + '｜' + p.year + '年」及其所有課程？（刪除前會先自動備份）')) return;
+    await makeBackup('刪除前', '刪除 ' + p.name + ' ' + p.year + '年 前');
+    state.plans = state.plans.filter(x => x.id !== p.id); state.activePlan = (plansInView()[0] || state.plans[0]).id;
+    renderAll(); scheduleSave();
+  }
+});
+document.getElementById('btnAddPlan').addEventListener('click', () => {
+  const name = prompt('新計畫名稱', ''); if (!name) return;
+  const base = curPlan();
+  const np = { id: uid(), name, kind: 'other', year: base.year, period: '', unit: base.unit, place: base.place, note: '', courses: [] };
+  state.plans.push(np); state.activePlan = np.id; renderAll(); scheduleSave();
+});
+document.getElementById('btnReload').addEventListener('click', () => { setStatus('重新載入中…'); load(); });
+
+/* ===== 事件：課程 ===== */
+const list = document.getElementById('courseList');
+list.addEventListener('input', e => {
+  const el = e.target, card = el.closest('.course'); if (!card) return;
+  if (el.tagName === 'TEXTAREA' && el.dataset.f){ el.style.height = 'auto'; el.style.height = (el.scrollHeight + 2) + 'px'; }
+  const p = curPlan(), c = p.courses.find(x => x.id === card.dataset.cid); if (!c) return;
+  if (el.dataset.f){
+    const f = el.dataset.f;
+    c[f] = el.type === 'checkbox' ? el.checked : el.value;
+    if (f === 'category'){ rerenderCourse(c.id); }
+    else if (['enabled','day','time','actualTime','instructor','courseName'].indexOf(f) >= 0){ refreshHead(card, c); }
+  } else if (el.dataset.tf){
+    const t = c.themes[+el.dataset.ti]; if (!t) return;
+    const old = t.name;
+    if (el.dataset.tf === 'years') t.years = parseYears(el.value); else t[el.dataset.tf] = el.value;
+    if (el.dataset.tf === 'name' && c.courseName && c.courseName === old){
+      c.courseName = t.name;
+      const cn = card.querySelector('[data-f="courseName"]'); if (cn) cn.value = t.name;
+      refreshHead(card, c);
+    }
+  } else return;
+  softRefresh(); scheduleSave();
+  if (['enabled','day','time','actualTime','instructor','courseName'].indexOf(el.dataset.f) >= 0 || el.dataset.tf === 'name') careQueuePush(p);
+});
+list.addEventListener('change', e => { if (e.target.dataset.tf === 'name' || e.target.dataset.tf === 'years' || e.target.dataset.f === 'courseName') { refreshAllTags(); renderRules(); } });
+list.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-act]'); if (!btn) return;
+  const card = btn.closest('.course'); if (!card) return;
+  const act = btn.dataset.act, p = curPlan(), idx = p.courses.findIndex(x => x.id === card.dataset.cid), c = p.courses[idx];
+  if (!c) return;
+  if (act === 'toggle'){
+    if (e.target.closest('label.en') || e.target.tagName === 'INPUT') return;
+    if (openSet.has(c.id)) openSet.delete(c.id); else openSet.add(c.id);
+    card.classList.toggle('open'); autosize(card); return;
+  }
+  if (act === 'choose'){
+    const t = c.themes[+btn.dataset.ti]; if (!t || !t.name) return;
+    const y = String(p.year);
+    if (c.courseName === t.name){
+      c.courseName = ''; t.years = t.years.filter(v => v !== y);
+    } else {
+      c.themes.forEach(o => { if (o !== t) o.years = o.years.filter(v => v !== y); });
+      c.courseName = t.name; if (t.years.indexOf(y) < 0) t.years.push(y);
+    }
+    renderCourses(); softRefresh(); scheduleSave(); careQueuePush(p); return;
+  }
+  if (act === 'delTheme'){
+    const t = c.themes[+btn.dataset.ti]; if (!t) return;
+    if (t.name && !confirm('刪除候選名稱「' + t.name + '」？')) return;
+    if (c.courseName === t.name) c.courseName = '';
+    c.themes.splice(+btn.dataset.ti, 1);
+  } else if (act === 'addThemes'){
+    const ta = card.querySelector('[data-role="newThemes"]');
+    const lines = ta.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (!lines.length) return;
+    lines.forEach(line => {
+      const parts = line.replace(/^\d+[\.、．)\s]+/, '').split(/[｜|]/);
+      const name = (parts[0] || '').trim(); if (!name) return;
+      if (c.themes.some(t => t.name === name)) return;
+      c.themes.push(T(name, (parts[1] || '').trim()));
+    });
+  } else if (act === 'copyDesc'){
+    const sel = card.querySelector('[data-role="copySrc"]'); const src = sel.value && findCourse(sel.value);
+    if (!src) return;
+    if (!confirm('以「' + src.p.name + '｜' + src.c.instructor + '」的說明覆蓋本課程的大綱、簡歷、名額、收費、效益與備註？（課程名稱與期程不變）')) return;
+    ['outline','bio','quota','fee','benefit','remark'].forEach(k => { c[k] = src.c[k]; });
+  } else if (act === 'up' && idx > 0){
+    p.courses.splice(idx - 1, 0, p.courses.splice(idx, 1)[0]);
+  } else if (act === 'down' && idx < p.courses.length - 1){
+    p.courses.splice(idx + 1, 0, p.courses.splice(idx, 1)[0]);
+  } else if (act === 'delCourse'){
+    if (!confirm('確定刪除「' + (c.instructor || '未填講師') + '」這門課程（含候選名稱與課程說明）？\n刪除前會先自動備份，誤刪可到「備份與預設」還原。')) return;
+    await makeBackup('刪除前', '刪除 ' + p.name + ' ' + p.year + '年 ' + (c.instructor || '') + ' 課程前');
+    p.courses.splice(idx, 1);
+  } else return;
+  renderCourses(); softRefresh(); scheduleSave(); careQueuePush(p);
+});
+
+document.getElementById('btnAddCourse').addEventListener('click', () => {
+  const p = curPlan(), c = mkCourse({ remark: p.kind === 'multi' ? REMARK_MULTI : '' });
+  p.courses.push(c); openSet.add(c.id); renderCourses(); softRefresh(); scheduleSave(); careQueuePush(p);
+});
+document.getElementById('btnExpandAll').addEventListener('click', () => { curPlan().courses.forEach(c => openSet.add(c.id)); renderCourses(); });
+document.getElementById('btnCollapseAll').addEventListener('click', () => { openSet.clear(); renderCourses(); });
+
+/* ===== 輸出 ===== */
+function flash(btn, msg){ const o = btn.textContent; btn.textContent = msg; setTimeout(() => { btn.textContent = o; }, 1600); }
+
+document.getElementById('btnCopyDoc').addEventListener('click', async e => {
+  const box = document.createElement('div'); box.innerHTML = previewHTML();
+  box.querySelectorAll('.no-copy').forEach(x => x.remove());
+  box.querySelectorAll('.muted').forEach(x => x.remove());
+  const html = '<div style="font-family:標楷體,\'DFKai-SB\',serif;font-size:12pt">' + box.innerHTML + '</div>';
+  const text = box.innerText;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+    flash(e.target, '已複製，可貼到 Word');
+  } catch(err){
+    box.style.position = 'fixed'; box.style.left = '-9999px'; box.innerHTML = html; document.body.appendChild(box);
+    const r = document.createRange(); r.selectNodeContents(box); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    try { document.execCommand('copy'); flash(e.target, '已複製，可貼到 Word'); } catch(x){ alert('複製失敗，請改用列印。'); }
+    s.removeAllRanges(); box.remove();
+  }
+});
+document.getElementById('btnPrint').addEventListener('click', () => window.print());
+
+function aiText(){
+  const p = curPlan();
+  const lines = [];
+  lines.push('請依「據點課程主題命名」規則，為下列每位講師各想 5 個新的主題名稱。');
+  lines.push('計畫：' + p.name + '（' + (KIND_LABEL[p.kind] || p.kind) + '），年度：' + p.year + '年');
+  if (p.kind === 'multi') lines.push('規則：每個名稱要對應課程類型的子項目，核心課程最多 4 門、自主規劃最多 1 門。');
+  lines.push('');
+  p.courses.filter(c => c.enabled).forEach((c, i) => {
+    const used = c.themes.filter(t => t.years.some(y => y !== String(p.year))).map(t => t.name);
+    const cand = c.themes.map(t => t.name + (t.sub ? '（' + t.sub + '）' : ''));
+    lines.push((i + 1) + '. 講師：' + c.instructor + '｜' + c.day + ' ' + (c.time || '時間未定') + '｜' + (p.kind === 'multi' ? '課程類型：' : '固定分類：') + (c.category || '未定'));
+    if (c.outline) lines.push('   課程內容：' + c.outline.replace(/\s*\n\s*/g, ' '));
+    if (used.length) lines.push('   往年用過（不要重複）：' + used.join('、'));
+    if (cand.length) lines.push('   目前候選：' + cand.join('、'));
+  });
+  const others = [];
+  state.plans.forEach(pp => { if (pp.id !== p.id && String(pp.year) === String(p.year)) pp.courses.forEach(c => { if (c.courseName) others.push(c.courseName); }); });
+  if (others.length){ lines.push(''); lines.push('同年度其他計畫已使用（請避開）：' + others.join('、')); }
+  lines.push('');
+  lines.push('輸出格式：每位講師一段，一行一個名稱' + (p.kind === 'multi' ? '，寫成「名稱｜子項目」' : '') + '，方便直接貼回課程主題管理。');
+  return lines.join('\n');
+}
+document.getElementById('btnCopyAI').addEventListener('click', async e => {
+  const t = aiText();
+  try { await navigator.clipboard.writeText(t); flash(e.target, '已複製'); }
+  catch(err){ prompt('請手動複製：', t); }
+});
+
+load();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>長輩健康管理表批次套印 - 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/pizzip@3.1.4/dist/pizzip.js"></script>
+  <script src="print.js?v=20261216e"></script>
+  <style>
+    :root { --primary: #2c5e4f; --bg: #f1f5f9; --border: #cbd5e1; --text: #1e293b; }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .container { max-width: 960px; margin: 0 auto 30px auto; background: #fff; padding: 25px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    h1 { color: var(--primary); font-size: 1.4rem; border-bottom: 2px solid var(--primary); padding-bottom: 12px; margin-top: 0; }
+    .step-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 15px; margin-bottom: 20px; }
+    .step-title { font-weight: bold; color: var(--primary); margin-bottom: 8px; font-size: 1.05rem; }
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+    input[type="text"], select { padding: 8px 12px; border: 1px solid var(--border); border-radius: 5px; font-size: 0.95rem; }
+    button { padding: 9px 18px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 0.95rem; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: #1e4237; }
+    .btn-secondary { background: #64748b; color: white; }
+    .btn-secondary:hover { background: #475569; }
+    .btn-generate { background: #0284c7; color: white; font-size: 1.05rem; padding: 12px 24px; display: block; width: 100%; max-width: 380px; margin: 20px auto 0 auto; }
+    .btn-generate:hover { background: #0369a1; }
+    .table-box { max-height: 400px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid var(--border); padding: 10px; text-align: left; font-size: 0.95rem; }
+    th { background: #e2e8f0; position: sticky; top: 0; z-index: 5; }
+    tr:hover { background: #f1f5f9; }
+    .check-col { width: 50px; text-align: center; }
+    input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
+    .st-pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.8rem; font-weight: bold; }
+    .st-ok { background: #dcfce7; color: #166534; }
+    .st-stop { background: #fee2e2; color: #991b1b; }
+    #templateStatus { font-size: 0.9rem; margin-top: 6px; font-weight: bold; }
+
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<div class="container">
+  <h1>據點長輩健康管理表｜Word 批次套印（一人一頁）</h1>
+
+  <div class="step-box">
+    <div class="step-title">步驟 1：確認 Word 範本檔（上傳後存雲端並設為預設，換電腦也一樣）</div>
+    <div id="templateStatus" style="color: #64748b;"></div>
+    <div id="ffHealthForm"></div>
+  </div>
+
+  <div class="step-box">
+    <div class="step-title">步驟 2：勾選要印出表格的長輩名單</div>
+    <div class="toolbar">
+      <input type="text" id="searchInput" placeholder="輸入姓名或編號篩選..." onkeyup="filterTable()">
+      <label style="font-size:0.93rem; display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+        <input type="checkbox" id="activeOnlyCheck" checked onchange="filterTable()"> 只顯示「服務中」長輩（自動排除暫停／結案）
+      </label>
+      <button type="button" class="btn-secondary" onclick="toggleAll(true)">全選目前名單</button>
+      <button type="button" class="btn-secondary" onclick="toggleAll(false)">全不選</button>
+      <button type="button" class="btn-primary" onclick="loadCases()">重新載入名單</button>
+    </div>
+
+    <div class="table-box">
+      <table>
+        <thead>
+          <tr>
+            <th class="check-col"><input type="checkbox" id="masterCheck" onclick="toggleAll(this.checked)"></th>
+            <th>個案編號</th>
+            <th>服務狀況</th>
+            <th>姓名</th>
+            <th>性別</th>
+            <th>生日</th>
+            <th>地址</th>
+          </tr>
+        </thead>
+        <tbody id="caseList">
+          <tr><td colspan="7" style="text-align:center; padding:20px;">載入雲端名單中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <button type="button" class="btn-generate" onclick="generateWord()">
+    產生並下載 Word 檔案（已選 <span id="selectedCount">0</span> 人）
+  </button>
+  <div style="display:flex; gap:10px; margin-top:10px; flex-wrap:wrap;">
+    <button type="button" class="btn-secondary" onclick="generateWord('print')">直接列印（照 Word 範本版面）</button>
+    <button type="button" class="btn-secondary" onclick="generateWord('pdf')">下載 1 份 PDF</button>
+  </div>
+</div>
+
+<script>
+  const passcode = (typeof STATION_PASSCODE !== 'undefined') ? STATION_PASSCODE : 'laozhuang2026';
+  const authSaved = localStorage.getItem('care_auth') === 'true' || sessionStorage.getItem('care_auth') === 'true';
+  if (!authSaved) {
+    const input = prompt('請輸入老庄據點系統通行密碼：');
+    if (input === passcode) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<div style="text-align:center;margin-top:80px;font-family:sans-serif;"><h2>密碼錯誤，無法存取系統</h2><button onclick="location.reload()" style="padding:10px 20px;font-size:1rem;">重新輸入</button></div>';
+    }
+  }
+
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  let allCases = [];
+  let filteredCases = [];
+  let latestStatusMap = {};
+  let selectedIds = new Set();
+  let cachedTemplateBuffer = null;
+
+  // 範本：有上傳就用您上傳的（存雲端 print_templates，name = health_form），沒有就用系統公版
+  function tryAutoLoadTemplate() {
+    if (!window.LZ_PRINT || !window.LZ_PRINT.fixedForm) return;
+    window.LZ_PRINT.fixedForm({
+      key: 'health_form',
+      title: '健康管理表',
+      defaultFile: '健康管理表_套印範本.docx',
+      pageFile: '健康管理表套印.html',
+      mount: 'ffHealthForm',
+      hint: '表格改版時上傳新檔即可；新檔要保留原本的 {{變數}}（可先按「下載目前範本」看變數放在哪裡）。',
+      onChange: () => { cachedTemplateBuffer = null; }
+    });
+  }
+
+  async function ensureHealthTemplate() {
+    if (cachedTemplateBuffer) return cachedTemplateBuffer;
+    if (window.LZ_PRINT && window.LZ_PRINT.formBuffer) {
+      cachedTemplateBuffer = await window.LZ_PRINT.formBuffer('health_form');
+    } else {
+      const res = await fetch(encodeURI('健康管理表_套印範本.docx') + '?v=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) throw new Error('找不到健康管理表範本');
+      cachedTemplateBuffer = await res.arrayBuffer();
+    }
+    return cachedTemplateBuffer;
+  }
+
+  async function loadCases() {
+    const tbody = document.getElementById('caseList');
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px;">讀取中...</td></tr>';
+
+    try {
+      const [casesRes, statusRes] = await Promise.all([
+        supabaseClient.from('cases').select('*').order('case_number', { ascending: true }),
+        supabaseClient.from('case_service_status').select('*').order('effective_date', { ascending: false }).order('id', { ascending: false })
+      ]);
+
+      if (casesRes.error) {
+        tbody.innerHTML = `<tr><td colspan="7" style="color:#b91c1c; text-align:center; padding:20px;">讀取失敗：${escapeHtml(casesRes.error.message)}</td></tr>`;
+        return;
+      }
+
+      allCases = casesRes.data || [];
+      const validIdSet = new Set(allCases.map(c => String(c.id)));
+      Array.from(selectedIds).forEach(id => {
+        if (!validIdSet.has(String(id))) selectedIds.delete(id);
+      });
+
+      latestStatusMap = {};
+      if (!statusRes.error && Array.isArray(statusRes.data)) {
+        statusRes.data.forEach(row => {
+          const cid = String(row.case_id);
+          if (!latestStatusMap[cid]) {
+            latestStatusMap[cid] = row.status;
+          }
+        });
+      }
+
+      filterTable();
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="7" style="color:#b91c1c; text-align:center; padding:20px;">連線發生錯誤：${escapeHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function filterTable() {
+    const kw = document.getElementById('searchInput').value.trim().toLowerCase();
+    const activeOnly = document.getElementById('activeOnlyCheck').checked;
+
+    filteredCases = allCases.filter(c => {
+      const st = latestStatusMap[String(c.id)] || '服務中';
+      const matchActive = !activeOnly || st === '服務中';
+      const matchKw = !kw ||
+        (c.case_number && String(c.case_number).toLowerCase().includes(kw)) ||
+        (c.name && String(c.name).toLowerCase().includes(kw)) ||
+        (c.gov_system_id && String(c.gov_system_id).toLowerCase().includes(kw));
+      return matchActive && matchKw;
+    });
+
+    renderTable();
+  }
+
+  function renderTable() {
+    const tbody = document.getElementById('caseList');
+    if (!filteredCases.length) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px; color:#64748b;">查無符合條件的長輩名單</td></tr>';
+      syncMasterCheck();
+      updateSelectedCount();
+      return;
+    }
+
+    tbody.innerHTML = filteredCases.map(c => {
+      const idStr = String(c.id);
+      const st = latestStatusMap[idStr] || '服務中';
+      const checked = selectedIds.has(idStr) ? 'checked' : '';
+      const pillClass = st === '服務中' ? 'st-ok' : 'st-stop';
+      return `
+        <tr>
+          <td class="check-col">
+            <input type="checkbox" class="row-check" value="${escapeHtml(idStr)}" ${checked} onchange="toggleRow('${escapeHtml(idStr)}', this.checked)">
+          </td>
+          <td>${escapeHtml(c.case_number || '')}</td>
+          <td><span class="st-pill ${pillClass}">${escapeHtml(st)}</span></td>
+          <td><strong>${escapeHtml(c.name || '')}</strong></td>
+          <td>${escapeHtml(c.gender || '')}</td>
+          <td>${escapeHtml(c.birth_date || '')}</td>
+          <td>${escapeHtml(c.address || '')}</td>
+        </tr>
+      `;
+    }).join('');
+
+    syncMasterCheck();
+    updateSelectedCount();
+  }
+
+  function toggleRow(id, isChecked) {
+    const key = String(id);
+    if (isChecked) {
+      selectedIds.add(key);
+    } else {
+      selectedIds.delete(key);
+    }
+    syncMasterCheck();
+    updateSelectedCount();
+  }
+
+  function toggleAll(isChecked) {
+    filteredCases.forEach(c => {
+      const key = String(c.id);
+      if (isChecked) {
+        selectedIds.add(key);
+      } else {
+        selectedIds.delete(key);
+      }
+    });
+    document.querySelectorAll('.row-check').forEach(cb => {
+      cb.checked = isChecked;
+    });
+    syncMasterCheck();
+    updateSelectedCount();
+  }
+
+  function syncMasterCheck() {
+    const master = document.getElementById('masterCheck');
+    if (!filteredCases.length) {
+      master.checked = false;
+      return;
+    }
+    master.checked = filteredCases.every(c => selectedIds.has(String(c.id)));
+  }
+
+  function getValidSelectedCases() {
+    if (!Array.isArray(allCases) || !allCases.length) return [];
+    const caseMap = new Map(allCases.map(c => [String(c.id), c]));
+    const result = [];
+    selectedIds.forEach(id => {
+      const found = caseMap.get(String(id));
+      if (found) result.push(found);
+    });
+    return result;
+  }
+
+  function updateSelectedCount() {
+    const validCases = getValidSelectedCases();
+    document.getElementById('selectedCount').textContent = validCases.length;
+  }
+
+  function xmlEscape(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+  }
+
+  function replaceAnyBraceTagInXml(xmlStr, replacements) {
+    return xmlStr.replace(/(\{\{|｛｛)([\s\S]*?)(\}\}|｝｝)/g, function (fullMatch, openB, innerXml, closeB) {
+      const plainKey = innerXml
+        .replace(/<[^>]+>/g, '')
+        .replace(/[\s 　]/g, '')
+        .toLowerCase();
+
+      if (Object.prototype.hasOwnProperty.call(replacements, plainKey)) {
+        return xmlEscape(replacements[plainKey]);
+      }
+      return fullMatch;
+    });
+  }
+
+  function buildPersonReplacements(person) {
+    return {
+      case_number: person.case_number || '',
+      name: person.name || '',
+      gender: person.gender || '',
+      birth_date: person.birth_date || '',
+      phone: person.phone || person.mobile || '',
+      address: person.address || '',
+      id_number: person.id_number || '',
+      gov_system_id: person.gov_system_id || ''
+    };
+  }
+
+  async function generateWord(mode) {
+    try {
+      await ensureHealthTemplate();
+    } catch (err) {
+      alert(err.message);
+      return;
+    }
+
+    const targets = getValidSelectedCases();
+    document.getElementById('selectedCount').textContent = targets.length;
+    if (targets.length === 0) {
+      alert('請先在步驟 2 勾選至少一位長輩！');
+      return;
+    }
+    if (typeof window.PizZip === 'undefined') {
+      alert('PizZip 套件尚未載入完成，請確認網路連線或重新整理網頁。');
+      return;
+    }
+
+    try {
+      const zip = new window.PizZip(cachedTemplateBuffer);
+      const docXmlFile = zip.file('word/document.xml');
+      if (!docXmlFile) {
+        alert('範本檔案格式不正確，找不到 word/document.xml');
+        return;
+      }
+
+      const xml = docXmlFile.asText();
+      const bodyStartMatch = xml.match(/<w:body[^>]*>/);
+      const bodyEndIdx = xml.lastIndexOf('</w:body>');
+      if (!bodyStartMatch || bodyEndIdx === -1) {
+        alert('無法解析 Word 文件主體內容');
+        return;
+      }
+
+      const bodyStartIdx = bodyStartMatch.index + bodyStartMatch[0].length;
+      const prefix = xml.slice(0, bodyStartIdx);
+      const bodyInner = xml.slice(bodyStartIdx, bodyEndIdx);
+      const suffix = xml.slice(bodyEndIdx);
+
+      const sectPrMatch = bodyInner.match(/<w:sectPr[\s\S]*?<\/w:sectPr>/);
+      const sectPr = sectPrMatch ? sectPrMatch[0] : '';
+      const contentOnly = sectPr ? bodyInner.replace(sectPr, '') : bodyInner;
+      const pageBreakPara = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+
+      const filledPages = targets.map(person => replaceAnyBraceTagInXml(contentOnly, buildPersonReplacements(person)));
+      const mergedPages = (window.LZ_PRINT && window.LZ_PRINT.joinDocxPages)
+        ? window.LZ_PRINT.joinDocxPages(filledPages)
+        : filledPages.join(pageBreakPara);
+
+      zip.file('word/document.xml', prefix + mergedPages + sectPr + suffix);
+
+      Object.keys(zip.files).forEach(fileName => {
+        if (/^word\/(header|footer)\d*\.xml$/i.test(fileName)) {
+          const partXml = zip.file(fileName).asText();
+          zip.file(fileName, replaceAnyBraceTagInXml(partXml, buildPersonReplacements(targets[0])));
+        }
+      });
+
+      const blob = zip.generate({
+        type: 'blob',
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      });
+
+      const count = targets.length;
+      if (mode === 'print' || mode === 'pdf') {
+        await window.LZ_PRINT.printDocx(blob, { mode, filename: `據點長輩健康管理表_批次套印_${count}人.pdf` });
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `據點長輩健康管理表_批次套印_${count}人.docx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      alert('產生 Word 失敗：' + err.message);
+    }
+  }
+
+  tryAutoLoadTemplate();
+  loadCases();
+</script>
+</body>
+</html>

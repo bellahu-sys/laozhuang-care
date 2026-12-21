@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="聯絡電話.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>聯絡電話 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root { --primary: #2c5e4f; --primary-dark: #1e4237; --bg: #f1f5f9; --border: #cbd5e1; --text: #1e293b; }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+
+    .container { max-width: 1180px; margin: 0 auto 36px auto; background: #fff; padding: 24px; border-radius: 10px; border: 1px solid var(--border); box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+    .header-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-bottom: 2px solid var(--primary); padding-bottom: 12px; margin-bottom: 16px; }
+    .header-bar h1 { color: var(--primary); font-size: 1.4rem; margin: 0; }
+    .count-badge { background: #dcfce7; color: #166534; padding: 4px 12px; border-radius: 20px; font-weight: bold; font-size: 0.9rem; }
+
+    .mode-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .mode-tab {
+      padding: 8px 16px; border-radius: 7px; border: 1.5px solid var(--border);
+      background: #f8fafc; color: #334155; font-weight: bold; cursor: pointer; font-size: 0.95rem;
+    }
+    .mode-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; background: #f8fafc; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--border); align-items: center; }
+    .filter-bar input[type="text"], .filter-bar select { padding: 7px 11px; border: 1px solid var(--border); border-radius: 5px; font-size: 0.93rem; background: white; }
+    .filter-bar input[type="text"] { flex: 1 1 240px; }
+
+    button { padding: 8px 14px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 0.9rem; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-blue { background: #2563eb; color: white; }
+    .btn-blue:hover { background: #1d4ed8; }
+    .btn-outline { background: #fff; color: #1e293b; border: 1px solid var(--border); }
+    .btn-outline:hover { background: #e2e8f0; }
+    .btn-danger { background: #dc2626; color: white; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-sm { padding: 4px 9px; font-size: 0.8rem; }
+
+    .cat-tag { display: inline-block; padding: 2px 9px; border-radius: 12px; font-size: 0.8rem; font-weight: bold; }
+    .cat-gov { background: #dbeafe; color: #1e40af; }
+    .cat-oth { background: #fef3c7; color: #92400e; }
+
+    .table-wrapper { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 820px; }
+    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; font-size: 0.92rem; vertical-align: top; }
+    th { background: #e2e8f0; white-space: nowrap; }
+    tr:hover { background: #f8fafc; }
+    a.tel-link { color: #0284c7; font-weight: bold; text-decoration: none; }
+    a.tel-link:hover { text-decoration: underline; }
+    .pre-wrap-text { white-space: pre-line; font-size: 0.86rem; color: #334155; }
+
+    .book-nav-bar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px;
+    }
+    .book-card {
+      border: 1px solid var(--border); border-radius: 10px; padding: 20px 22px; background: #fff;
+    }
+    .book-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px;
+    }
+    @media (max-width: 768px) {
+      .book-grid { grid-template-columns: 1fr; }
+    }
+    .book-field-label { font-size: 0.82rem; font-weight: bold; color: #475569; margin-bottom: 4px; }
+    .book-field-val {
+      padding: 8px 11px; border: 1px solid #e2e8f0; border-radius: 6px;
+      background: #f8fafc; min-height: 38px; font-size: 0.95rem; white-space: pre-line;
+    }
+    .book-full { grid-column: 1 / -1; }
+
+    .add-form-box {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px;
+    }
+    .form-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    @media (max-width: 768px) { .form-grid-2 { grid-template-columns: 1fr; } }
+    .form-group { margin-bottom: 10px; }
+    .form-group label { display: block; font-size: 0.86rem; font-weight: bold; color: #334155; margin-bottom: 4px; }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 5px; font-size: 0.92rem; background: #fff;
+    }
+    .form-group textarea { min-height: 76px; resize: vertical; }
+
+  </style>
+  <script src="nav.js" defer></script>
+  <script src="print.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const input = prompt('請輸入老庄據點系統通行密碼：');
+    if (input === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<div style="text-align:center;margin-top:80px;"><h2>密碼錯誤</h2></div>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="header-bar">
+    <h1>聯絡電話</h1>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <span id="statusText" style="font-size:0.86rem; font-weight:bold; color:#166534;"></span>
+      <span class="count-badge" id="totalCount">共 0 筆</span>
+    </div>
+  </div>
+
+  <div class="mode-tabs">
+    <button type="button" class="mode-tab active" id="tabList" onclick="switchView('list')">聯絡電話總表</button>
+    <button type="button" class="mode-tab" id="tabBook" onclick="switchView('book')">聯絡電話翻閱本</button>
+    <button type="button" class="mode-tab" id="tabAdd" onclick="switchView('add')">新增聯絡電話</button>
+  </div>
+
+  <div id="viewList">
+    <div class="filter-bar">
+      <input type="text" id="searchInput" placeholder="搜尋單位、聯絡人、說明、電話、手機、地址或備註..." oninput="applyFilters()">
+      <select id="categoryFilter" onchange="applyFilters()">
+        <option value="">全部類別</option>
+        <option value="政府各計畫承辦">政府各計畫承辦</option>
+        <option value="非政府機關／其它電話">非政府機關／其它電話</option>
+      </select>
+      <button type="button" class="btn btn-blue" onclick="switchView('add')">＋ 新增聯絡電話</button>
+    </div>
+
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:140px;">類別</th>
+            <th style="width:155px;">單位</th>
+            <th style="width:125px;">聯絡人</th>
+            <th style="width:155px;">電話／手機</th>
+            <th style="width:180px;">說明</th>
+            <th>地址／備註</th>
+            <th style="width:120px;">操作</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr><td colspan="7" style="text-align:center; padding:24px;">正在載入聯絡電話資料...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="viewBook" style="display:none;">
+    <div class="book-nav-bar">
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="goBookPage(0)">第一筆</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="goBookPage(bookIndex - 1)">上一筆</button>
+        <select id="bookJumpSelect" onchange="goBookPage(parseInt(this.value, 10))" style="padding:5px 8px; border:1px solid var(--border); border-radius:5px;"></select>
+        <button type="button" class="btn btn-outline btn-sm" onclick="goBookPage(bookIndex + 1)">下一筆</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="goBookPage(filteredContacts.length - 1)">最後一筆</button>
+      </div>
+      <div id="bookCounterText" style="font-weight:bold; color:var(--primary);">第 0 / 0 筆</div>
+    </div>
+
+    <div class="book-card" id="bookCardBody"></div>
+  </div>
+
+  <div id="viewAdd" style="display:none;">
+    <div class="add-form-box">
+      <h3 id="formTitle" style="margin:0 0 14px 0; color:var(--primary); border-bottom:1px solid var(--border); padding-bottom:6px;">新增聯絡電話</h3>
+      <form id="addContactForm" onsubmit="submitNewContact(event)">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>類別</label>
+            <select id="addCategory" required>
+              <option value="政府各計畫承辦">政府各計畫承辦</option>
+              <option value="非政府機關／其它電話">非政府機關／其它電話</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>單位</label>
+            <input type="text" id="addUnit" placeholder="如：社會處、長照處、瓦斯行">
+          </div>
+          <div class="form-group">
+            <label>聯絡人</label>
+            <input type="text" id="addContactName" placeholder="如：王小姐">
+          </div>
+          <div class="form-group">
+            <label>說明</label>
+            <input type="text" id="addDescription" placeholder="如：關懷核銷、長照延緩核銷、叫瓦斯">
+          </div>
+          <div class="form-group">
+            <label>電話（室內電話／分機）</label>
+            <input type="text" id="addPhone" placeholder="如：037-558290 或 04-25892525">
+          </div>
+          <div class="form-group">
+            <label>手機</label>
+            <input type="text" id="addMobile" placeholder="如：0912-345678">
+          </div>
+          <div class="form-group">
+            <label>傳真號碼</label>
+            <input type="text" id="addFax" placeholder="選填">
+          </div>
+          <div class="form-group">
+            <label>電子信箱</label>
+            <input type="text" id="addEmail" placeholder="選填">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>地址</label>
+          <input type="text" id="addAddress" placeholder="選填">
+        </div>
+        <div class="form-group">
+          <label>備註</label>
+          <textarea id="addRemark" placeholder="選填，如送件方式、公文寄送地址或注意事項"></textarea>
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end;">
+          <button type="button" class="btn btn-outline" onclick="cancelEdit()">返回總表</button>
+          <button type="submit" class="btn btn-primary" id="formSubmitBtn">儲存聯絡電話</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  let allContacts = [];
+  let filteredContacts = [];
+  let editingId = null; // 正在修改的聯絡電話 id（null = 新增）
+  let bookIndex = 0;
+
+  function setStatus(msg, isErr = false) {
+    const el = document.getElementById('statusText');
+    el.style.color = isErr ? '#dc2626' : '#166534';
+    el.textContent = msg;
+  }
+
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+
+  function switchView(mode) {
+    document.getElementById('tabList').classList.toggle('active', mode === 'list');
+    document.getElementById('tabBook').classList.toggle('active', mode === 'book');
+    document.getElementById('tabAdd').classList.toggle('active', mode === 'add');
+
+    document.getElementById('viewList').style.display = (mode === 'list') ? 'block' : 'none';
+    document.getElementById('viewBook').style.display = (mode === 'book') ? 'block' : 'none';
+    document.getElementById('viewAdd').style.display = (mode === 'add') ? 'block' : 'none';
+    if (mode !== 'add' && editingId !== null) resetContactForm();
+    if (mode === 'add' && editingId === null) {
+      document.getElementById('formTitle').textContent = '新增聯絡電話';
+      document.getElementById('formSubmitBtn').textContent = '儲存聯絡電話';
+    }
+
+    if (mode === 'book') {
+      renderBookView();
+    }
+  }
+
+  async function loadContacts() {
+    setStatus('正在讀取業務聯絡電話...');
+    const { data, error } = await supabaseClient
+      .from('business_contacts')
+      .select('*')
+      .order('seq_no', { ascending: true })
+      .order('id', { ascending: true });
+
+    if (!error && Array.isArray(data)) {
+      allContacts = data;
+      setStatus(`已同步 ${allContacts.length} 筆聯絡電話`);
+    } else {
+      allContacts = [];
+      setStatus('尚未建立 business_contacts 資料表或讀取中', true);
+    }
+    applyFilters();
+  }
+
+  function applyFilters() {
+    const kw = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+    const cat = document.getElementById('categoryFilter')?.value || '';
+
+    filteredContacts = allContacts.filter(item => {
+      const matchCat = !cat || item.category === cat;
+      const matchKw = !kw ||
+        [item.category, item.unit_name, item.contact_name, item.description, item.phone, item.mobile, item.fax, item.email, item.address, item.remark]
+          .some(v => String(v || '').toLowerCase().includes(kw));
+      return matchCat && matchKw;
+    });
+
+    if (bookIndex >= filteredContacts.length) bookIndex = 0;
+    renderTable();
+    renderBookJumpOptions();
+    if (document.getElementById('viewBook').style.display !== 'none') {
+      renderBookView();
+    }
+  }
+
+  function formatPhoneHtml(phone, mobile) {
+    const parts = [phone, mobile].filter(Boolean);
+    if (parts.length === 0) return '<span style="color:#94a3b8;">未登記</span>';
+    return parts.map(p => {
+      const clean = String(p).trim();
+      const tel = clean.replace(/[^0-9+#]/g, '');
+      return tel ? `<a class="tel-link" href="tel:${tel}">${escapeHtml(clean)}</a>` : escapeHtml(clean);
+    }).join('<br>');
+  }
+
+  function renderTable() {
+    const tbody = document.getElementById('tableBody');
+    document.getElementById('totalCount').textContent = `共 ${filteredContacts.length} 筆`;
+
+    if (filteredContacts.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748b;">查無聯絡電話資料</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filteredContacts.map(c => {
+      const badgeCls = c.category === '政府各計畫承辦' ? 'cat-gov' : 'cat-oth';
+      const addrRemark = [c.address, c.remark].filter(Boolean).join('\n');
+      return `
+        <tr>
+          <td><span class="cat-tag ${badgeCls}">${escapeHtml(c.category || '')}</span></td>
+          <td><strong>${escapeHtml(c.unit_name || '')}</strong></td>
+          <td>${escapeHtml(c.contact_name || '')}</td>
+          <td>${formatPhoneHtml(c.phone, c.mobile)}</td>
+          <td><div class="pre-wrap-text">${escapeHtml(c.description || '')}</div></td>
+          <td><div class="pre-wrap-text">${escapeHtml(addrRemark)}</div></td>
+          <td style="text-align:center;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="editContact(${c.id})">修改</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteContact(${c.id})">刪除</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderBookJumpOptions() {
+    const sel = document.getElementById('bookJumpSelect');
+    if (!sel) return;
+    if (filteredContacts.length === 0) {
+      sel.innerHTML = '<option value="0">無資料</option>';
+      return;
+    }
+    sel.innerHTML = filteredContacts.map((c, idx) => {
+      const label = `${idx + 1}. [${c.category === '政府各計畫承辦' ? '政府' : '其它'}] ${c.unit_name || ''} ${c.contact_name || ''}`.trim();
+      return `<option value="${idx}" ${idx === bookIndex ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+    }).join('');
+  }
+
+  function goBookPage(idx) {
+    if (filteredContacts.length === 0) return;
+    if (idx < 0) idx = 0;
+    if (idx >= filteredContacts.length) idx = filteredContacts.length - 1;
+    bookIndex = idx;
+    const sel = document.getElementById('bookJumpSelect');
+    if (sel) sel.value = String(bookIndex);
+    renderBookView();
+  }
+
+  function renderBookView() {
+    const card = document.getElementById('bookCardBody');
+    const counter = document.getElementById('bookCounterText');
+    if (filteredContacts.length === 0) {
+      counter.textContent = '第 0 / 0 筆';
+      card.innerHTML = '<div style="text-align:center; padding:24px; color:#64748b;">目前無聯絡電話資料</div>';
+      return;
+    }
+    const c = filteredContacts[bookIndex];
+    counter.textContent = `第 ${bookIndex + 1} / ${filteredContacts.length} 筆`;
+
+    card.innerHTML = `
+      <div class="book-grid">
+        <div>
+          <div class="book-field-label">類別</div>
+          <div class="book-field-val">${escapeHtml(c.category || '')}</div>
+        </div>
+        <div>
+          <div class="book-field-label">單位</div>
+          <div class="book-field-val"><strong>${escapeHtml(c.unit_name || '')}</strong></div>
+        </div>
+        <div>
+          <div class="book-field-label">聯絡人</div>
+          <div class="book-field-val">${escapeHtml(c.contact_name || '')}</div>
+        </div>
+        <div>
+          <div class="book-field-label">電話／手機</div>
+          <div class="book-field-val">${formatPhoneHtml(c.phone, c.mobile)}</div>
+        </div>
+        <div>
+          <div class="book-field-label">傳真號碼</div>
+          <div class="book-field-val">${escapeHtml(c.fax || '')}</div>
+        </div>
+        <div>
+          <div class="book-field-label">電子信箱</div>
+          <div class="book-field-val">${escapeHtml(c.email || '')}</div>
+        </div>
+        <div class="book-full">
+          <div class="book-field-label">說明</div>
+          <div class="book-field-val">${escapeHtml(c.description || '')}</div>
+        </div>
+        <div class="book-full">
+          <div class="book-field-label">地址</div>
+          <div class="book-field-val">${escapeHtml(c.address || '')}</div>
+        </div>
+        <div class="book-full">
+          <div class="book-field-label">備註</div>
+          <div class="book-field-val">${escapeHtml(c.remark || '')}</div>
+        </div>
+        <div class="book-full" style="text-align:right;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="editContact(${c.id})">修改這筆</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const FORM_FIELDS = [
+    ['addCategory', 'category'], ['addUnit', 'unit_name'], ['addContactName', 'contact_name'],
+    ['addDescription', 'description'], ['addPhone', 'phone'], ['addMobile', 'mobile'],
+    ['addFax', 'fax'], ['addEmail', 'email'], ['addAddress', 'address'], ['addRemark', 'remark']
+  ];
+
+  function resetContactForm() {
+    editingId = null;
+    document.getElementById('addContactForm').reset();
+    document.getElementById('formTitle').textContent = '新增聯絡電話';
+    document.getElementById('formSubmitBtn').textContent = '儲存聯絡電話';
+  }
+
+  function cancelEdit() {
+    resetContactForm();
+    switchView('list');
+  }
+
+  function editContact(id) {
+    const c = allContacts.find(x => String(x.id) === String(id));
+    if (!c) return;
+    FORM_FIELDS.forEach(([elId, key]) => {
+      const el = document.getElementById(elId);
+      if (key === 'category') { if (c.category) el.value = c.category; }
+      else el.value = c[key] || '';
+    });
+    editingId = c.id;
+    document.getElementById('formTitle').textContent = `修改聯絡電話：${c.contact_name || c.unit_name || ''}`;
+    document.getElementById('formSubmitBtn').textContent = '儲存修改';
+    switchView('add');
+    document.getElementById('viewAdd').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function submitNewContact(ev) {
+    ev.preventDefault();
+    if (editingId !== null) {
+      const upd = {};
+      FORM_FIELDS.forEach(([elId, key]) => {
+        const v = document.getElementById(elId).value;
+        upd[key] = key === 'category' ? v : (v.trim() || null);
+      });
+      const { error: upErr } = await supabaseClient.from('business_contacts').update(upd).eq('id', editingId);
+      if (upErr) {
+        alert('修改失敗：' + upErr.message);
+        return;
+      }
+      resetContactForm();
+      await loadContacts();
+      switchView('list');
+      setStatus('已儲存修改');
+      return;
+    }
+    const payload = {
+      seq_no: allContacts.length + 1,
+      category: document.getElementById('addCategory').value,
+      unit_name: document.getElementById('addUnit').value.trim() || null,
+      contact_name: document.getElementById('addContactName').value.trim() || null,
+      description: document.getElementById('addDescription').value.trim() || null,
+      phone: document.getElementById('addPhone').value.trim() || null,
+      mobile: document.getElementById('addMobile').value.trim() || null,
+      fax: document.getElementById('addFax').value.trim() || null,
+      email: document.getElementById('addEmail').value.trim() || null,
+      address: document.getElementById('addAddress').value.trim() || null,
+      remark: document.getElementById('addRemark').value.trim() || null
+    };
+
+    const { error } = await supabaseClient.from('business_contacts').insert([payload]);
+    if (error) {
+      alert('儲存失敗：' + error.message);
+      return;
+    }
+
+    document.getElementById('addContactForm').reset();
+    await loadContacts();
+    switchView('list');
+    setStatus('已新增聯絡電話');
+  }
+
+  async function deleteContact(id) {
+    if (!confirm('確定要刪除這筆聯絡電話嗎？')) return;
+    const { error } = await supabaseClient.from('business_contacts').delete().eq('id', id);
+    if (error) {
+      alert('刪除失敗：' + error.message);
+      return;
+    }
+    await loadContacts();
+    setStatus('已刪除聯絡電話');
+  }
+
+  loadContacts();
+
+  window.addEventListener('DOMContentLoaded', function () {
+    if (!window.LZ_PRINT) return;
+    const mapRow = c => ({
+      id: c.id,
+      類別: c.category || '',
+      單位: c.unit_name || '',
+      聯絡人: c.contact_name || '',
+      說明: c.description || '',
+      電話: c.phone || '',
+      手機: c.mobile || '',
+      傳真: c.fax || '',
+      電子信箱: c.email || '',
+      地址: c.address || '',
+      備註: c.remark || ''
+    });
+    LZ_PRINT.page({
+      key: 'contacts',
+      title: '聯絡電話',
+      section: 'personnel',
+      pageFile: '聯絡電話.html',
+      mount: '.filter-bar',
+      fields: [
+        { col: '類別', label: '類別' },
+        { col: '單位', label: '單位', aliases: ['單位名稱', '收件單位', '機關'] },
+        { col: '聯絡人', label: '聯絡人', aliases: ['承辦人', '姓名'] },
+        { col: '說明', label: '說明', aliases: ['業務說明'] },
+        { col: '電話', label: '電話', aliases: ['聯絡電話', '室內電話'] },
+        { col: '手機', label: '手機', aliases: ['行動電話'] },
+        { col: '傳真', label: '傳真號碼', aliases: ['傳真'] },
+        { col: '電子信箱', label: '電子信箱', aliases: ['Email'] },
+        { col: '地址', label: '地址', aliases: ['住址', '收件地址'] },
+        { col: '備註', label: '備註' }
+      ],
+      getRows: () => (filteredContacts.length ? filteredContacts : allContacts).map(mapRow),
+      getRecord: () => {
+        if (document.getElementById('viewBook').style.display !== 'none' && filteredContacts[bookIndex]) {
+          return mapRow(filteredContacts[bookIndex]);
+        }
+        return null;
+      }
+    });
+  });
+</script>
+</body>
+</html>

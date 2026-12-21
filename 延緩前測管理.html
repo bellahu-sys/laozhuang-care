@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>延緩課程前測記錄管理 - 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root { --primary: #2c5e4f; --primary-dark: #1e4237; --bg: #f1f5f9; --border: #cbd5e1; --text: #1e293b; }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    .container { max-width: 1640px; margin: 22px auto 50px auto; padding: 0 16px; }
+    .card {
+      background: #fff; border-radius: 12px; padding: 20px 24px;
+      border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0 0 6px 0; font-size: 1.4rem; color: var(--primary); }
+    h2 {
+      margin: 0 0 14px 0; font-size: 1.12rem; color: var(--primary);
+      border-bottom: 2px solid var(--primary); padding-bottom: 6px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    .sub-note { font-size: 0.9rem; color: #475569; margin: 0; }
+
+    .toolbar {
+      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+      background: #f8fafc; padding: 12px 15px; border-radius: 8px; border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    input[type="text"], input[type="date"], select {
+      padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;
+      font-size: 0.92rem; background: #fff;
+    }
+    button.btn {
+      padding: 8px 14px; border: none; border-radius: 6px; font-weight: bold;
+      cursor: pointer; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-blue { background: #0284c7; color: #fff; }
+    .btn-blue:hover { background: #0369a1; }
+    .btn-green { background: #15803d; color: #fff; }
+    .btn-amber { background: #d97706; color: #fff; }
+    .btn-gray { background: #64748b; color: #fff; }
+    .btn-del { background: #dc2626; color: #fff; padding: 4px 8px; font-size: 0.8rem; }
+    .btn-sm { padding: 4px 9px; font-size: 0.82rem; }
+
+    .reuse-box {
+      background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px;
+      padding: 12px 15px; margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+
+    table.pre-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; min-width: 1180px; }
+    table.pre-table th, table.pre-table td { border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; }
+    table.pre-table th { background: #e2e8f0; color: #1e293b; font-weight: bold; line-height: 1.3; }
+    table.pre-table tr:nth-child(even) { background: #f8fafc; }
+    table.pre-table select, table.pre-table input[type="text"] {
+      padding: 4px 5px; font-size: 0.84rem; width: 100%; border-radius: 4px;
+    }
+
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.5);
+      z-index: 900; justify-content: center; align-items: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #fff; border-radius: 10px; width: 100%; max-width: 680px;
+      padding: 20px; box-shadow: 0 12px 28px rgba(0,0,0,0.22); max-height: 88vh; overflow-y: auto;
+    }
+    .modal-header {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 2px solid var(--primary); padding-bottom: 8px; margin-bottom: 12px;
+    }
+    .pick-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 8px;
+      max-height: 360px; overflow-y: auto; padding: 6px; border: 1px solid #e2e8f0; border-radius: 6px;
+    }
+    .pick-card {
+      border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 9px; cursor: pointer;
+      display: flex; align-items: center; gap: 6px; font-size: 0.88rem; background: #f8fafc;
+    }
+    .pick-card:hover { background: #f0fdfa; border-color: var(--primary); }
+    .pick-bar { background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .pick-bar input[type="number"] { width: 74px; padding: 7px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem; text-align: center; }
+    table.pre-table tr.picked td { background: #dcfce7; }
+    table.pre-table tfoot td { background: #f8f2e8; border-top: 2px solid #d6bf98; }
+    /* Word 表格樣式：平常只看到格線與文字，點進格子才出現輸入框 */
+    table.doc-table { background: #fff; font-size: 1rem; border: 1px solid #475569; }
+    table.doc-table th, table.doc-table td { border: 1px solid #64748b; }
+    table.doc-table th { background: #eef1f4; padding: 6px 3px; font-size: 0.9rem; }
+    table.doc-table td { padding: 0; height: 36px; color: #111827; }
+    table.doc-table tbody tr:nth-child(even) { background: #fff; }
+    table.doc-table tbody tr:hover td { background: #f5f8fb; }
+    table.doc-table tr.picked td, table.doc-table tbody tr.picked:hover td { background: #e8f5ec; }
+    table.doc-table select, table.doc-table input[type="text"] {
+      display: block; width: 100%; height: 36px; margin: 0; padding: 0 4px; border: 0; border-radius: 0;
+      background: transparent; color: inherit; font-size: 1rem; text-align: center; text-align-last: center;
+      appearance: none; -webkit-appearance: none; cursor: pointer;
+    }
+    table.doc-table input[type="text"] { cursor: text; }
+    table.doc-table input[type="text"]::-webkit-calendar-picker-indicator { display: none !important; }
+    table.doc-table tbody input::placeholder { color: transparent; }
+    table.doc-table select:focus, table.doc-table input[type="text"]:focus { outline: 2px solid #2563eb; outline-offset: -2px; background: #fff; }
+    table.doc-table select option { color: #111827; font-weight: normal; }
+    table.doc-table select[data-v="是"] { color: #b91c1c; font-weight: bold; }
+    table.doc-table select[data-v=""] { color: #94a3b8; }
+    .link-btn { background: none; border: 0; padding: 4px 5px; font-size: 0.88rem; font-family: inherit; color: #1d4ed8; cursor: pointer; white-space: nowrap; }
+    .link-btn:hover { text-decoration: underline; }
+    .link-btn.del { color: #b91c1c; }
+    .imp-sheet { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 14px; }
+    .imp-head { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; font-size: 0.92rem; }
+    .imp-warn { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; border-radius: 6px; padding: 7px 10px; font-size: 0.88rem; margin-bottom: 8px; line-height: 1.6; }
+    .imp-err { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
+    table.pre-table.imp-table { min-width: 960px; }
+    table.imp-table tr.need td { background: #fffbeb; }
+    table.imp-table tr.skip td { color: #94a3b8; }
+    table.imp-table td.yes { color: #b91c1c; font-weight: bold; }
+    .has-prev-tag { font-size: 0.72rem; background: #dbeafe; color: #1e40af; padding: 1px 5px; border-radius: 4px; }
+
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <div>
+        <h1>延緩課程前測記錄管理</h1>
+        <p class="sub-note">每年約 2–3 期延緩課程前測記錄表（ICOPE、SPPB、MNA）；已建立過的前測紀錄可於新期別重複套用，免重複從頭填寫。</p>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" onclick="saveCurrentTermAll()" title="修改後會自動存雲端；此按鈕會把本期再存一次">儲存本期全部修改</button>
+        <button type="button" class="btn btn-blue" onclick="openImportPicker()">匯入前測 Excel (.xlsx)</button>
+        <input type="file" id="importFile" accept=".xlsx,.xls" multiple style="display:none;" onchange="onImportFiles(this)">
+        <button type="button" class="btn btn-green" onclick="exportTermExcel()">匯出本期前測 Excel (.xlsx)</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>一、選擇期別與排入前測名單</span>
+      <span id="syncStatus" style="font-size:0.86rem; color:#0f766e;">載入中...</span>
+    </h2>
+
+    <div class="toolbar">
+      <label><strong>選擇或切換期別：</strong>
+        <select id="termSelect" onchange="onTermChange()" style="min-width:190px; font-weight:bold;"></select>
+      </label>
+      <input type="text" id="newTermInput" placeholder="新增期別，如：116年第4期" style="width:185px;">
+      <button type="button" class="btn btn-blue" onclick="createNewTerm()">＋ 建立新期別</button>
+      <button type="button" class="btn btn-primary" onclick="openBatchPickModal()">＋ 從常來個案排入本期名單（自動帶入舊紀錄）</button>
+    </div>
+
+    <div class="reuse-box">
+      <strong>重複使用既有前測紀錄：</strong>
+      <span>從來源期別</span>
+      <select id="sourceTermSelect" style="min-width:160px;"></select>
+      <button type="button" class="btn btn-amber" onclick="copyRecordsFromSourceTerm()">一鍵複製／套用該期前測紀錄至本期</button>
+      <span style="font-size:0.84rem; color:#1e3a8a;">（會自動帶入居住情況、自覺健康、ICOPE 與測驗底稿，已存在於本期的長輩不會重複加入）</span>
+    </div>
+
+    <div style="overflow-x:auto;">
+      <table class="pre-table doc-table">
+        <thead>
+          <tr>
+            <th style="width:48px;">編號</th>
+            <th style="width:92px;">姓名</th>
+            <th style="width:128px;">居住情況</th>
+            <th style="width:90px;">自覺健康</th>
+            <th style="width:72px;">自行填寫</th>
+            <th style="width:68px;">1.記憶<br>減退</th>
+            <th style="width:68px;">2.行動<br>跌倒</th>
+            <th style="width:68px;">3.體重<br>減輕</th>
+            <th style="width:68px;">4.食慾<br>不振</th>
+            <th style="width:68px;">5.視力<br>困難</th>
+            <th style="width:68px;">6.聽力<br>困難</th>
+            <th style="width:68px;">7.情緒<br>悶悶</th>
+            <th style="width:68px;">8.減少<br>活動</th>
+            <th style="width:82px;">SPPB 測驗</th>
+            <th style="width:82px;">MNA 測驗</th>
+            <th style="width:92px;">ICOPE 結果</th>
+            <th style="width:110px;">操作</th>
+          </tr>
+        </thead>
+        <tbody id="pretestBody">
+          <tr><td colspan="17" style="padding:22px; color:#64748b;">載入前測資料中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>二、所有個案前測資料</span>
+      <span id="allCount" style="font-size:0.86rem; color:#0f766e;"></span>
+    </h2>
+    <div class="toolbar">
+      <input type="text" id="allSearch" placeholder="搜尋姓名" oninput="renderAllTable()" style="width:150px;">
+      <label><strong>顯示：</strong>
+        <select id="allFilter" onchange="renderAllTable()"></select>
+      </label>
+      <span class="sub-note">點格子就能修改，自動存雲端；文字格按 Enter 跳到下一列。改的是「期別」那一欄寫的那一期紀錄。最下面一列可以新增個案。</span>
+    </div>
+    <div class="pick-bar">
+      <strong id="pickCount">已勾選 0 位</strong>
+      <span>帶入</span>
+      <input type="number" id="toYear" min="110" max="199" aria-label="民國年度"> 年第
+      <select id="toTerm" aria-label="期別"><option>1</option><option>2</option><option>3</option><option>4</option></select> 期
+      <button type="button" class="btn btn-primary" onclick="bringPickedToTerm()">帶入成為這一期名單</button>
+      <button type="button" class="btn btn-gray btn-sm" onclick="clearPicked()">清除勾選</button>
+      <span style="font-size:0.84rem; color:#166534;">會複製一份到新的一期，原本的紀錄不變；帶入後請依該期實際前測結果修改。</span>
+    </div>
+    <datalist id="caseNames"></datalist>
+    <div style="overflow-x:auto;">
+      <table class="pre-table doc-table" style="min-width:1200px;">
+        <thead>
+          <tr>
+            <th style="width:44px;"><input type="checkbox" id="pickAll" onchange="pickAllShown(this.checked)" title="全選目前顯示的" aria-label="全選目前顯示的"></th>
+            <th style="width:100px;">姓名</th>
+            <th style="width:112px;">期別</th>
+            <th style="width:128px;">居住情況</th>
+            <th style="width:90px;">自覺健康</th>
+            <th style="width:72px;">自行填寫</th>
+            <th style="width:68px;">1.記憶<br>減退</th>
+            <th style="width:68px;">2.行動<br>跌倒</th>
+            <th style="width:68px;">3.體重<br>減輕</th>
+            <th style="width:68px;">4.食慾<br>不振</th>
+            <th style="width:68px;">5.視力<br>困難</th>
+            <th style="width:68px;">6.聽力<br>困難</th>
+            <th style="width:68px;">7.情緒<br>悶悶</th>
+            <th style="width:68px;">8.減少<br>活動</th>
+            <th style="width:82px;">SPPB 測驗</th>
+            <th style="width:82px;">MNA 測驗</th>
+            <th style="width:92px;">ICOPE 結果</th>
+            <th style="width:70px;">操作</th>
+          </tr>
+        </thead>
+        <tbody id="allBody"></tbody>
+        <tfoot id="allFoot"></tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 匯入 Excel 預覽彈窗：確認後才寫入雲端 -->
+<div class="modal-backdrop" id="importModal">
+  <div class="modal-card" style="max-width:1200px;">
+    <div class="modal-header">
+      <h3 style="margin:0; color:var(--primary);">匯入前測 Excel：請先核對，還沒有存入雲端</h3>
+      <button type="button" class="btn btn-gray btn-sm" onclick="closeImportModal()">關閉</button>
+    </div>
+    <div id="importBody"></div>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+      <span id="importSummary" style="font-weight:bold; color:#0f766e;"></span>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-gray" onclick="closeImportModal()">取消</button>
+        <button type="button" class="btn btn-primary" id="importConfirmBtn" onclick="confirmImport()">確認匯入雲端</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 批次挑選常來長輩排入本期名單彈窗 -->
+<div class="modal-backdrop" id="pickModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 style="margin:0; color:var(--primary);">挑選常來據點長輩排入本期前測（共約十多位）</h3>
+      <button type="button" class="btn btn-gray btn-sm" onclick="closeBatchPickModal()">關閉</button>
+    </div>
+    <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; align-items:center;">
+      <input type="text" id="modalSearchInput" placeholder="搜尋姓名或編號..." oninput="renderModalCaseGrid()" style="flex:1;">
+      <label style="font-size:0.86rem; display:inline-flex; align-items:center; gap:4px;">
+        <input type="checkbox" id="modalOnlyRegChk" checked onchange="renderModalCaseGrid()"> 僅顯示常來個案
+      </label>
+    </div>
+    <div class="pick-grid" id="modalCaseGrid"></div>
+    <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center;">
+      <span id="modalSelectedCount" style="font-weight:bold; color:#0f766e;">已勾選 0 位長輩</span>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-gray" onclick="closeBatchPickModal()">取消</button>
+        <button type="button" class="btn btn-primary" onclick="confirmAddPickedCases()">加入本期並自動帶入既有前測底稿</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const BASE_TERM = '既有前測底稿';   // 還沒排入任何一期的個案，新增時先放這裡
+  const THIS_ROC = new Date().getFullYear() - 1911;
+  const DEFAULT_TERMS = [BASE_TERM].concat([THIS_ROC, THIS_ROC + 1].flatMap(y => [1, 2, 3].map(n => `${y}年第${n}期`)));
+  const ICOPE_KEYS = ['q1_memory', 'q2_mobility', 'q3_weight_loss', 'q4_appetite', 'q5_vision', 'q6_hearing', 'q7_mood_1', 'q8_mood_2'];
+
+  let allCases = [];
+  let allPretests = [];
+  let activeTerm = '';          // 開頁時預設為有名單的最新一期
+  let picked = new Set();       // 總表勾選的紀錄 id
+  let modalPickedNames = new Set();
+  let failedIds = new Set();    // 有修改但沒有成功存到雲端的紀錄
+  let loadFailed = false;       // 雲端沒讀到：不可匯入，否則會重複新增
+
+  async function initPage() {
+    const statusEl = document.getElementById('syncStatus');
+    const [casesRes, preRes] = await Promise.all([
+      supabaseClient.from('cases').select('*').order('case_number', { ascending: true }),
+      supabaseClient.from('delay_pretests').select('*').order('seq_no', { ascending: true }).order('id', { ascending: true })
+    ]);
+
+    allCases = casesRes.data || [];
+    loadFailed = !!(casesRes.error || preRes.error);
+    failedIds.clear();
+    if (preRes.error) {
+      statusEl.textContent = '尚未建立 delay_pretests 資料表（請先在 Supabase 執行建表 SQL）';
+      allPretests = [];
+    } else {
+      allPretests = preRes.data || [];
+      statusEl.textContent = `已載入雲端前測資料庫（共 ${allPretests.length} 筆紀錄）`;
+    }
+
+    if (!activeTerm) activeTerm = latestTerm();
+    picked = new Set([...picked].filter(id => allPretests.some(r => r.id === id)));
+    refreshTermDropdowns();
+    renderPretestTable();
+    renderAllTable();
+  }
+
+  // ===== 期別先後與最新紀錄 =====
+  // 115年第2期 → 1152；底稿與其他名稱 → 0（最舊）
+  function termOrder(t) { const m = String(t || '').match(/(\d+)\s*年\s*第?\s*(\d+)\s*期/); return m ? (+m[1]) * 10 + (+m[2]) : 0; }
+  function termYear(t) { const m = String(t || '').match(/(\d+)\s*年/); return m ? +m[1] : THIS_ROC; }
+  function latestTerm() {
+    const ts = allPretests.map(r => r.term_label).filter(t => termOrder(t) > 0).sort((a, b) => termOrder(b) - termOrder(a));
+    return ts[0] || `${THIS_ROC}年第1期`;
+  }
+  function newerFirst(a, b) { return termOrder(b.term_label) - termOrder(a.term_label) || b.id - a.id; }
+  // 每位長輩只留最新一期那筆（同名但對應不同個案的，視為不同人）
+  function personKeyer() {
+    const ids = {};
+    allPretests.forEach(r => { if (r.case_id) (ids[cleanName(r.case_name)] = ids[cleanName(r.case_name)] || new Set()).add(String(r.case_id)); });
+    return r => { const n = cleanName(r.case_name); return ids[n] && ids[n].size > 1 ? n + '|' + (r.case_id || '') : n; };
+  }
+  function latestPerPerson(list) {
+    const map = new Map(), key = personKeyer();
+    [...(list || allPretests)].sort(newerFirst).forEach(r => { const k = key(r); if (!map.has(k)) map.set(k, r); });
+    return [...map.values()];
+  }
+
+  function refreshTermDropdowns() {
+    const termSet = new Set(DEFAULT_TERMS);
+    allPretests.forEach(r => { if (r.term_label) termSet.add(r.term_label); });
+    const terms = [...termSet].sort((a, b) => termOrder(a) - termOrder(b));
+    if (!terms.includes(activeTerm)) terms.push(activeTerm);
+
+    const sel = document.getElementById('termSelect');
+    const srcSel = document.getElementById('sourceTermSelect');
+    sel.innerHTML = terms.map(t => `<option value="${t}" ${t === activeTerm ? 'selected' : ''}>${t}</option>`).join('');
+    srcSel.innerHTML = terms.map(t => `<option value="${t}" ${t === BASE_TERM ? 'selected' : ''}>${t}</option>`).join('');
+  }
+
+  function refreshAllFilter() {
+    const f = document.getElementById('allFilter'), keep = f.value || 'latest';
+    const ts = [...new Set(allPretests.map(r => r.term_label))].sort((a, b) => termOrder(b) - termOrder(a));
+    f.innerHTML = `<option value="latest">每位個案最新一筆</option><option value="all">全部紀錄</option>` + ts.map(t => `<option value="${escHtml(t)}">只看 ${escHtml(t)}</option>`).join('');
+    f.value = [...f.options].some(o => o.value === keep) ? keep : 'latest';
+    const y = document.getElementById('toYear');
+    if (!y.value) y.value = THIS_ROC + 1;
+    document.getElementById('caseNames').innerHTML = [...new Set(allCases.map(c => String(c.name || '').trim()).filter(Boolean))].map(n => `<option value="${escHtml(n)}">`).join('');
+  }
+
+  function onTermChange() {
+    activeTerm = document.getElementById('termSelect').value;
+    renderPretestTable();
+  }
+
+  function createNewTerm() {
+    const val = document.getElementById('newTermInput').value.trim();
+    if (!val) { alert('請輸入新期別名稱（例如：115年第2期）！'); return; }
+    activeTerm = val;
+    document.getElementById('newTermInput').value = '';
+    const sel = document.getElementById('termSelect');
+    if (![...sel.options].some(o => o.value === val)) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = val;
+      sel.appendChild(opt);
+    }
+    sel.value = val;
+    renderPretestTable();
+  }
+
+  function findLatestHistoryByName(name) {
+    const clean = String(name || '').trim();
+    const matches = allPretests.filter(r => String(r.case_name || '').trim() === clean).sort(newerFirst);
+    if (matches.length === 0) return null;
+    // Prefer non-empty living_situation / icope_answers
+    const rich = matches.find(m => m.living_situation || m.self_health);
+    return rich || matches[0];
+  }
+
+  function yesNoSelect(rowId, key, curVal) {
+    const v = curVal === '' ? '' : (curVal || '否');   // 空白（未作答）照實顯示，不當成「否」
+    return `
+      <select data-v="${v}" onchange="this.dataset.v = this.value; onIcopeChange(${rowId}, '${key}', this.value)">
+        <option value="否" ${v === '否' ? 'selected' : ''}>否</option>
+        <option value="是" ${v === '是' ? 'selected' : ''}>是</option>
+        <option value="" ${v === '' ? 'selected' : ''}>-</option>
+      </select>
+    `;
+  }
+
+  // Excel 匯入的內容不在下拉選項裡時，多加一個選項，避免畫面顯示成別的答案
+  function extraOption(val, list) {
+    return !val || list.includes(val) ? '' : `<option value="${escHtml(val)}" selected>${escHtml(val)}</option>`;
+  }
+
+  // 居住情況到 ICOPE 結果共 14 格，兩張表共用
+  function dataCells(r) {
+    const ic = r.icope_answers || {};
+    const liv = r.living_situation || '';
+    const hlth = r.self_health || '';
+    const sf = r.self_filled || '否';
+    return `
+          <td>
+            <select onchange="onFieldChange(${r.id}, 'living_situation', this.value)">
+              <option value="與親友同住" ${liv === '與親友同住' ? 'selected' : ''}>與親友同住</option>
+              <option value="獨居" ${liv === '獨居' ? 'selected' : ''}>獨居</option>
+              <option value="夫妻同住" ${liv === '夫妻同住' ? 'selected' : ''}>夫妻同住</option>
+              ${extraOption(liv, ['與親友同住', '獨居', '夫妻同住'])}
+              <option value="" ${!r.living_situation ? 'selected' : ''}>未填</option>
+            </select>
+          </td>
+          <td>
+            <select onchange="onFieldChange(${r.id}, 'self_health', this.value)">
+              <option value="良好" ${hlth === '良好' ? 'selected' : ''}>良好</option>
+              <option value="普通" ${hlth === '普通' ? 'selected' : ''}>普通</option>
+              <option value="不佳" ${hlth === '不佳' ? 'selected' : ''}>不佳</option>
+              ${extraOption(hlth, ['良好', '普通', '不佳'])}
+              <option value="" ${!r.self_health ? 'selected' : ''}>未填</option>
+            </select>
+          </td>
+          <td>
+            <select onchange="onFieldChange(${r.id}, 'self_filled', this.value)">
+              <option value="否" ${sf === '否' ? 'selected' : ''}>否</option>
+              <option value="是" ${sf === '是' ? 'selected' : ''}>是</option>
+            </select>
+          </td>
+          ${ICOPE_KEYS.map(k => `<td>${yesNoSelect(r.id, k, ic[k])}</td>`).join('')}
+          <td><input type="text" value="${escHtml(r.sppb_score)}" placeholder="分數" onchange="onFieldChange(${r.id}, 'sppb_score', this.value)"></td>
+          <td><input type="text" value="${escHtml(r.mna_score)}" placeholder="分數" onchange="onFieldChange(${r.id}, 'mna_score', this.value)"></td>
+          <td><input type="text" value="${escHtml(r.icope_result)}" placeholder="結果" onchange="onFieldChange(${r.id}, 'icope_result', this.value)"></td>`;
+  }
+
+  function renderPretestTable() {
+    const tbody = document.getElementById('pretestBody');
+    const rows = allPretests.filter(r => r.term_label === activeTerm);
+
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="17" style="padding:24px; color:#64748b;">「${activeTerm}」目前尚無名單，請點上方「＋ 從常來個案排入本期名單」或「一鍵複製／套用既有前測紀錄」。</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows.map((r, idx) => {
+      return `
+        <tr>
+          <td><strong>${r.seq_no || (idx + 1)}</strong></td>
+          <td><strong>${escHtml(r.case_name)}</strong></td>
+          ${dataCells(r)}
+          <td>
+            <button type="button" class="link-btn" onclick="reuseSingleRow(${r.id})" title="從歷史紀錄帶入此長輩前測資料">帶入舊檔</button>
+            <button type="button" class="link-btn del" onclick="deletePretestRow(${r.id})">刪除</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  // 改一格就存一格；依序送出，避免先改的蓋掉後改的
+  let saveChain = Promise.resolve();
+  function saveFields(item, fields) {
+    const st = document.getElementById('syncStatus');
+    st.textContent = '儲存中…'; st.style.color = '#b45309';
+    saveChain = saveChain.then(async () => {
+      let msg = '';
+      try {
+        const patch = {};
+        fields.forEach(f => { patch[f] = item[f] === '' ? null : item[f]; });
+        const r = await supabaseClient.from('delay_pretests').update(patch).eq('id', item.id).select('id');
+        if (r.error) msg = r.error.message;
+        else if (!(r.data || []).length) msg = '雲端沒有更新，請確認是否已登入';
+      } catch (e) { msg = e.message || String(e); }
+      if (msg) {
+        failedIds.add(item.id);
+        st.textContent = `「${item.case_name}」儲存失敗：${msg}`; st.style.color = '#b91c1c';
+        alert(`「${item.case_name}」（${item.term_label}）的修改沒有存到雲端：${msg}`);
+      } else { st.textContent = '已自動儲存到雲端'; st.style.color = '#0f766e'; }
+      return !msg;
+    });
+    return saveChain;
+  }
+
+  function onFieldChange(id, field, val) {
+    const item = allPretests.find(r => r.id === id);
+    if (!item) return;
+    item[field] = val;
+    saveFields(item, [field]);
+    syncTables();
+  }
+
+  function onIcopeChange(id, key, val) {
+    const item = allPretests.find(r => r.id === id);
+    if (!item) return;
+    item.icope_answers = Object.assign({}, item.icope_answers, { [key]: val });
+    saveFields(item, ['icope_answers']);
+    syncTables();
+  }
+
+  // 同一筆會同時出現在兩張表：改完等輸入離開後再重畫，不打斷 Tab 移動
+  let syncTimer = null;
+  function syncTables() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      const a = document.activeElement;
+      if (a && a.closest && a.closest('table.pre-table') && /^(INPUT|SELECT)$/.test(a.tagName)) return syncTables();
+      renderPretestTable(); renderAllTable();
+    }, 600);
+  }
+
+  // 文字格按 Enter：跳到同一欄的下一列（像 Excel 往下輸入）；中文選字中的 Enter 不算
+  document.addEventListener('keydown', e => {
+    const el = e.target;
+    if (e.key !== 'Enter' || e.isComposing || !el.matches || !el.matches('table.doc-table tbody input[type="text"]')) return;
+    e.preventDefault();
+    const td = el.closest('td'), next = td.parentElement.nextElementSibling;
+    const box = next && next.cells[td.cellIndex] && next.cells[td.cellIndex].querySelector('input');
+    if (box) { box.focus(); box.select(); } else el.blur();
+  });
+
+  // ===== 二、所有個案前測資料 =====
+  function shownAll() {
+    const kw = cleanName(document.getElementById('allSearch').value), f = document.getElementById('allFilter').value || 'latest';
+    const base = f === 'latest' ? latestPerPerson() : f === 'all' ? [...allPretests] : allPretests.filter(r => r.term_label === f);
+    const rows = base.filter(r => !kw || cleanName(r.case_name).includes(kw));
+    if (f !== 'latest' && f !== 'all') return rows.sort((a, b) => (a.seq_no || 999) - (b.seq_no || 999));
+    return rows.sort((a, b) => cleanName(a.case_name).localeCompare(cleanName(b.case_name), 'zh-Hant') || newerFirst(a, b));
+  }
+
+  function renderAllTable() {
+    refreshAllFilter();
+    const rows = shownAll();
+    document.getElementById('allCount').textContent = `共 ${latestPerPerson().length} 位個案、${allPretests.length} 筆紀錄，目前顯示 ${rows.length} 筆`;
+    document.getElementById('allBody').innerHTML = rows.map(r => `
+      <tr class="${picked.has(r.id) ? 'picked' : ''}">
+        <td><input type="checkbox" ${picked.has(r.id) ? 'checked' : ''} onchange="togglePick(${r.id}, this.checked)" aria-label="勾選${escHtml(r.case_name)}"></td>
+        <td><input type="text" value="${escHtml(r.case_name)}" list="caseNames" style="font-weight:bold;" onchange="renamePerson(${r.id}, this)" aria-label="姓名"></td>
+        <td style="white-space:nowrap;">${escHtml(r.term_label)}</td>
+        ${dataCells(r)}
+        <td><button type="button" class="link-btn del" onclick="deletePretestRow(${r.id})">刪除</button></td>
+      </tr>`).join('') || `<tr><td colspan="18" style="padding:22px; color:#64748b;">沒有符合的資料</td></tr>`;
+    if (!document.getElementById('newName')) renderNewRow();
+    updatePickUi();
+  }
+
+  // 最下面的新增列
+  function renderNewRow() {
+    const sel = (id, list) => `<select id="${id}">${list.map(v => `<option value="${v}">${v || '-'}</option>`).join('')}</select>`;
+    document.getElementById('allFoot').innerHTML = `<tr>
+      <td><strong>新增</strong></td>
+      <td><input type="text" id="newName" list="caseNames" placeholder="輸入姓名"></td>
+      <td style="white-space:nowrap;">${BASE_TERM}</td>
+      <td>${sel('newLiving', ['', '與親友同住', '獨居', '夫妻同住'])}</td>
+      <td>${sel('newHealth', ['', '良好', '普通', '不佳'])}</td>
+      <td>${sel('newSelf', ['否', '是'])}</td>
+      ${ICOPE_KEYS.map(k => `<td>${sel('new_' + k, ['', '否', '是'])}</td>`).join('')}
+      <td><input type="text" id="newSppb" placeholder="分數"></td>
+      <td><input type="text" id="newMna" placeholder="分數"></td>
+      <td><input type="text" id="newResult" placeholder="結果"></td>
+      <td><button type="button" class="btn btn-primary btn-sm" id="btnAddPerson" onclick="addPerson()">新增</button></td>
+    </tr>`;
+  }
+
+  function caseIdOf(name) {
+    const m = allCases.filter(c => cleanName(c.name) === cleanName(name));
+    return m.length === 1 ? m[0].id : null;
+  }
+
+  async function addPerson() {
+    const v = id => document.getElementById(id).value.trim();
+    const name = v('newName');
+    if (loadFailed) { alert('雲端資料還沒讀取成功，請先登入並重新整理頁面。'); return; }
+    if (!name) { alert('請先輸入姓名。'); return; }
+    const old = allPretests.filter(r => cleanName(r.case_name) === cleanName(name)).sort(newerFirst)[0];
+    if (old) { alert(`「${name}」已經有前測資料（${old.term_label}），請直接在表格裡修改。`); return; }
+    const btn = document.getElementById('btnAddPerson');
+    btn.disabled = true;
+    const r = await supabaseClient.from('delay_pretests').insert([{
+      case_id: caseIdOf(name), roc_year: THIS_ROC, term_label: BASE_TERM,
+      seq_no: Math.max(0, ...allPretests.filter(x => x.term_label === BASE_TERM).map(x => x.seq_no || 0)) + 1,
+      case_name: name, living_situation: v('newLiving') || null, self_health: v('newHealth') || null, self_filled: v('newSelf') || '否',
+      icope_answers: Object.fromEntries(ICOPE_KEYS.map(k => [k, v('new_' + k)])),
+      sppb_score: v('newSppb') || null, mna_score: v('newMna') || null, icope_result: v('newResult') || null
+    }]).select('*');
+    btn.disabled = false;
+    if (r.error || !(r.data || []).length) { alert('新增失敗：' + (r.error ? r.error.message : '雲端沒有存入，請確認是否已登入')); return; }
+    allPretests.push(r.data[0]);
+    renderNewRow();
+    refreshTermDropdowns(); renderPretestTable(); renderAllTable();
+    const st = document.getElementById('syncStatus'); st.textContent = `已新增「${name}」`; st.style.color = '#0f766e';
+  }
+
+  function renamePerson(id, input) {
+    const item = allPretests.find(r => r.id === id), name = input.value.trim();
+    if (!item) return;
+    if (!name) { input.value = item.case_name; alert('姓名不可空白。'); return; }
+    if (allPretests.some(r => r.id !== id && r.term_label === item.term_label && cleanName(r.case_name) === cleanName(name))) {
+      input.value = item.case_name; alert(`「${item.term_label}」已經有「${name}」。`); return;
+    }
+    item.case_name = name;
+    item.case_id = caseIdOf(name) || item.case_id || null;
+    saveFields(item, ['case_name', 'case_id']);
+    syncTables();
+  }
+
+  function togglePick(id, on) { on ? picked.add(id) : picked.delete(id); renderAllTable(); }
+  function pickAllShown(on) { shownAll().forEach(r => on ? picked.add(r.id) : picked.delete(r.id)); renderAllTable(); }
+  function clearPicked() { picked.clear(); renderAllTable(); }
+  // 勾選的紀錄；同一個人勾到好幾期時只取最新一期
+  function pickedPeople() {
+    return latestPerPerson(allPretests.filter(r => picked.has(r.id))).sort((a, b) => termOrder(b.term_label) - termOrder(a.term_label) || (a.seq_no || 999) - (b.seq_no || 999));
+  }
+  function updatePickUi() {
+    document.getElementById('pickCount').textContent = `已勾選 ${pickedPeople().length} 位`;
+    const rows = shownAll();
+    document.getElementById('pickAll').checked = rows.length > 0 && rows.every(r => picked.has(r.id));
+  }
+
+  let bringing = false;
+  async function bringPickedToTerm() {
+    if (bringing || hasUnsaved()) return;
+    const y = parseInt(document.getElementById('toYear').value, 10), people = pickedPeople();
+    if (!people.length) { alert('請先在下面的表格勾選長輩。'); return; }
+    if (!(y >= 110 && y <= 199)) { alert('請填民國年度，例如 116。'); return; }
+    const term = `${y}年第${document.getElementById('toTerm').value}期`;
+    const inTerm = allPretests.filter(r => r.term_label === term);
+    const isIn = r => inTerm.some(x => (r.case_id && x.case_id === r.case_id) || cleanName(x.case_name) === cleanName(r.case_name));
+    const add = people.filter(r => !isIn(r)), had = people.filter(isIn);
+    if (!add.length) { alert(`勾選的長輩都已經在「${term}」裡了。`); return; }
+    if (!confirm(`要把 ${add.length} 位長輩帶入「${term}」嗎？` + (had.length ? `\n\n已經在這一期、不重複帶入：${had.map(r => r.case_name).join('、')}` : ''))) return;
+    let seq = Math.max(0, ...inTerm.map(r => r.seq_no || 0));
+    bringing = true;
+    try {
+      await saveChain;
+      const res = await supabaseClient.from('delay_pretests').insert(add.map(r => ({
+        case_id: r.case_id || caseIdOf(r.case_name), roc_year: y, term_label: term, seq_no: ++seq, case_name: r.case_name,
+        living_situation: r.living_situation || null, self_health: r.self_health || null, self_filled: r.self_filled || '否',
+        icope_answers: Object.assign({}, r.icope_answers), sppb_score: r.sppb_score || null, mna_score: r.mna_score || null, icope_result: r.icope_result || null
+      }))).select('id');
+      if (res.error || (res.data || []).length !== add.length) { alert('帶入失敗：' + (res.error ? res.error.message : '雲端存入的筆數不符，請重新整理後確認')); return; }
+      picked.clear();
+      activeTerm = term;
+      await initPage();
+      document.getElementById('termSelect').scrollIntoView({ block: 'center' });
+      alert(`已帶入 ${add.length} 位到「${term}」，上方名單已切換到這一期。`);
+    } finally { bringing = false; }
+  }
+
+  async function reuseSingleRow(id) {
+    const item = allPretests.find(r => r.id === id);
+    if (!item) return;
+    const hist = allPretests.filter(r => r.id !== id && cleanName(r.case_name) === cleanName(item.case_name) && (r.living_situation || r.self_health)).sort(newerFirst)[0];
+    if (!hist) {
+      alert(`找不到「${item.case_name}」的既有前測紀錄！`);
+      return;
+    }
+    item.living_situation = hist.living_situation;
+    item.self_health = hist.self_health;
+    item.self_filled = hist.self_filled;
+    item.icope_answers = JSON.parse(JSON.stringify(hist.icope_answers || {}));
+    item.sppb_score = hist.sppb_score;
+    item.mna_score = hist.mna_score;
+    item.icope_result = hist.icope_result;
+    saveFields(item, ['living_situation', 'self_health', 'self_filled', 'icope_answers', 'sppb_score', 'mna_score', 'icope_result']);
+    renderPretestTable();
+    renderAllTable();
+  }
+
+  async function saveCurrentTermAll() {
+    const rows = allPretests.filter(r => r.term_label === activeTerm || failedIds.has(r.id));   // 連同之前沒存成功的一起存
+    if (rows.length === 0) { alert('本期尚無資料可儲存！'); return; }
+    await saveChain;
+
+    for (const r of rows) {
+      const { error } = await supabaseClient
+        .from('delay_pretests')
+        .update({
+          case_name: r.case_name, case_id: r.case_id || null,
+          living_situation: r.living_situation || null,
+          self_health: r.self_health || null,
+          self_filled: r.self_filled || '否',
+          icope_answers: r.icope_answers || {},
+          sppb_score: r.sppb_score || null,
+          mna_score: r.mna_score || null,
+          icope_result: r.icope_result || null
+        })
+        .eq('id', r.id);
+      if (error) {
+        alert('儲存失敗：' + error.message);
+        return;
+      }
+    }
+    failedIds.clear();
+    alert(`已成功儲存「${activeTerm}」共 ${rows.length} 筆前測資料！`);
+  }
+
+  async function deletePretestRow(id) {
+    const item = allPretests.find(r => r.id === id);
+    if (!item || !confirm(`確定要刪除「${item.case_name}」在「${item.term_label}」的前測紀錄嗎？\n其他期別的紀錄不受影響，刪除後無法復原。`)) return;
+    const { error } = await supabaseClient.from('delay_pretests').delete().eq('id', id);
+    if (error) { alert('刪除失敗：' + error.message); return; }
+    allPretests = allPretests.filter(r => r.id !== id);
+    picked.delete(id);
+    renderPretestTable();
+    renderAllTable();
+  }
+
+  function openBatchPickModal() {
+    if (hasUnsaved()) return;
+    modalPickedNames.clear();
+    document.getElementById('modalSelectedCount').textContent = '已勾選 0 位長輩';
+    renderModalCaseGrid();
+    document.getElementById('pickModal').classList.add('open');
+  }
+
+  function closeBatchPickModal() {
+    document.getElementById('pickModal').classList.remove('open');
+  }
+
+  function renderModalCaseGrid() {
+    const kw = document.getElementById('modalSearchInput').value.trim().toLowerCase();
+    const onlyReg = document.getElementById('modalOnlyRegChk').checked;
+    const histNames = new Set(allPretests.map(r => String(r.case_name || '').trim()));
+
+    // Combine cases and any names in pretests
+    const map = new Map();
+    allCases.forEach(c => {
+      if (onlyReg && !c.is_regular) return;
+      map.set(c.name, { name: c.name, code: c.case_number || '', id: c.id });
+    });
+    if (!onlyReg) {
+      allPretests.forEach(p => {
+        if (!map.has(p.case_name)) map.set(p.case_name, { name: p.case_name, code: '', id: p.case_id || null });
+      });
+    }
+
+    const list = [...map.values()].filter(it => !kw || it.name.toLowerCase().includes(kw) || it.code.toLowerCase().includes(kw));
+    const grid = document.getElementById('modalCaseGrid');
+    grid.innerHTML = list.map(it => {
+      const checked = modalPickedNames.has(it.name) ? 'checked' : '';
+      const hasPrev = histNames.has(it.name);
+      return `
+        <label class="pick-card">
+          <input type="checkbox" ${checked} onchange="toggleModalPick('${it.name}', this.checked)">
+          <span>${it.code ? it.code + ' ' : ''}<strong>${it.name}</strong></span>
+          ${hasPrev ? '<span class="has-prev-tag">有舊紀錄</span>' : ''}
+        </label>
+      `;
+    }).join('');
+  }
+
+  function toggleModalPick(name, checked) {
+    if (checked) modalPickedNames.add(name);
+    else modalPickedNames.delete(name);
+    document.getElementById('modalSelectedCount').textContent = `已勾選 ${modalPickedNames.size} 位長輩`;
+  }
+
+  async function confirmAddPickedCases() {
+    if (modalPickedNames.size === 0) { alert('請至少勾選一位長輩！'); return; }
+    const existingInTerm = new Set(allPretests.filter(r => r.term_label === activeTerm).map(r => r.case_name));
+    let nextSeq = allPretests.filter(r => r.term_label === activeTerm).length + 1;
+
+    const toInsert = [];
+    modalPickedNames.forEach(name => {
+      if (existingInTerm.has(name)) return;
+      const cObj = allCases.find(c => c.name === name);
+      const hist = findLatestHistoryByName(name);
+      toInsert.push({
+        case_id: cObj ? cObj.id : null,
+        roc_year: termYear(activeTerm),
+        term_label: activeTerm,
+        seq_no: nextSeq++,
+        case_name: name,
+        living_situation: hist ? hist.living_situation : '與親友同住',
+        self_health: hist ? hist.self_health : '良好',
+        self_filled: hist ? hist.self_filled : '否',
+        icope_answers: hist ? (hist.icope_answers || {}) : { q1_memory:'否', q2_mobility:'否', q3_weight_loss:'否', q4_appetite:'否', q5_vision:'否', q6_hearing:'否', q7_mood_1:'否', q8_mood_2:'否' },
+        sppb_score: hist ? hist.sppb_score : null,
+        mna_score: hist ? hist.mna_score : null,
+        icope_result: hist ? hist.icope_result : null
+      });
+    });
+
+    if (toInsert.length === 0) {
+      alert('所勾選的長輩皆已在本期名單中！');
+      closeBatchPickModal();
+      return;
+    }
+
+    const { error } = await supabaseClient.from('delay_pretests').insert(toInsert);
+    if (error) {
+      alert('新增失敗：' + error.message);
+      return;
+    }
+
+    closeBatchPickModal();
+    await initPage();
+  }
+
+  async function copyRecordsFromSourceTerm() {
+    if (hasUnsaved()) return;
+    const srcTerm = document.getElementById('sourceTermSelect').value;
+    if (srcTerm === activeTerm) {
+      alert('來源期別與目前期別相同，請選擇其他期別作為來源！');
+      return;
+    }
+    const srcRows = allPretests.filter(r => r.term_label === srcTerm);
+    if (srcRows.length === 0) {
+      alert(`來源期別「${srcTerm}」沒有資料可複製！`);
+      return;
+    }
+    const existingNames = new Set(allPretests.filter(r => r.term_label === activeTerm).map(r => r.case_name));
+    let nextSeq = existingNames.size + 1;
+
+    const toInsert = srcRows
+      .filter(s => !existingNames.has(s.case_name))
+      .map(s => ({
+        case_id: s.case_id || null,
+        roc_year: termYear(activeTerm),
+        term_label: activeTerm,
+        seq_no: nextSeq++,
+        case_name: s.case_name,
+        living_situation: s.living_situation || null,
+        self_health: s.self_health || null,
+        self_filled: s.self_filled || '否',
+        icope_answers: s.icope_answers || {},
+        sppb_score: s.sppb_score || null,
+        mna_score: s.mna_score || null,
+        icope_result: s.icope_result || null
+      }));
+
+    if (toInsert.length === 0) {
+      alert(`「${srcTerm}」的長輩已全數存在於「${activeTerm}」中！`);
+      return;
+    }
+
+    if (!confirm(`確定要將「${srcTerm}」的 ${toInsert.length} 筆前測紀錄複製套用到「${activeTerm}」嗎？`)) return;
+
+    const { error } = await supabaseClient.from('delay_pretests').insert(toInsert);
+    if (error) {
+      alert('複製失敗：' + error.message);
+      return;
+    }
+    await initPage();
+  }
+
+  function exportTermExcel() {
+    const rows = allPretests.filter(r => r.term_label === activeTerm);
+    if (rows.length === 0) { alert('本期尚無資料可匯出！'); return; }
+
+    const headers = [
+      '編號', '姓名', '居住情況', '自覺健康狀況', '長輩是否自行填寫',
+      '1.記憶明顯減退', '2.行動功能/跌倒', '3.體重減輕3公斤以上', '4.食慾不振',
+      '5.視力障礙', '6.聽力困難', '7.感到悶悶不樂', '8.減少活動與興趣',
+      'SPPB 測驗', 'MNA 測驗', 'ICOPE 結果'
+    ];
+    const dataRows = rows.map((r, idx) => {
+      const ic = r.icope_answers || {};
+      return [
+        r.seq_no || (idx + 1),
+        r.case_name || '',
+        r.living_situation || '',
+        r.self_health || '',
+        r.self_filled || '',
+        ic.q1_memory || '',
+        ic.q2_mobility || '',
+        ic.q3_weight_loss || '',
+        ic.q4_appetite || '',
+        ic.q5_vision || '',
+        ic.q6_hearing || '',
+        ic.q7_mood_1 || '',
+        ic.q8_mood_2 || '',
+        r.sppb_score || '',
+        r.mna_score || '',
+        r.icope_result || ''
+      ];
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...dataRows]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, activeTerm);
+    XLSX.writeFile(wb, `延緩前測記錄_${activeTerm}.xlsx`);
+  }
+
+  // ===== 匯入前測 Excel =====
+  // 欄位順序與「匯出本期前測 Excel」、據點原本的前測表相同：編號、姓名、居住情況、自覺健康、自行填寫、ICOPE 8 題、SPPB、MNA、ICOPE 結果
+  // 檔案只在瀏覽器裡讀取，按「確認匯入雲端」後直接存進 delay_pretests；真實資料不可寫進本檔
+  const IMPORT_HEADS = [[0, '編號'], [2, '居住'], [3, '健康'], [4, '自行'], [5, '記憶'], [6, '跌倒'], [7, '體重'], [8, '食慾'], [9, '視力'], [10, '聽'], [11, '悶'], [12, '減少'], [13, 'SPPB'], [14, 'MNA'], [15, 'ICOPE']];
+  let importSheets = [];
+
+  function escHtml(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function cleanName(v) { return String(v == null ? '' : v).replace(/[\s\u3000]+/g, ''); }
+
+  window.addEventListener('beforeunload', e => { if (failedIds.size) e.preventDefault(); });
+
+  // 重新讀取雲端前先擋下，免得沒存成功的修改不見
+  function hasUnsaved() {
+    if (failedIds.size) alert('有修改沒有存到雲端，請先按「儲存本期全部修改」。');
+    return failedIds.size > 0;
+  }
+
+  function openImportPicker() {
+    if (loadFailed) { alert('雲端資料還沒讀取成功，現在匯入可能會重複。請先登入並重新整理頁面。'); return; }
+    if (hasUnsaved()) return;
+    document.getElementById('importFile').click();
+  }
+
+  // 從工作表名稱或檔名找期別，例如「115第1期」→「115年第1期」；檔名沒有年度就留白請使用者填
+  function guessTerm(sheetName, fileName) {
+    for (const t of [sheetName, fileName]) {
+      const m = String(t || '').match(/(1\d{2})\s*年?\s*第?\s*(\d+)\s*期/);
+      if (m) return `${m[1]}年第${parseInt(m[2], 10)}期`;
+    }
+    return '';
+  }
+
+  function parseSheet(ws) {
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+    const t = v => String(v == null ? '' : v).trim();
+    const h = rows.findIndex((r, i) => i < 10 && IMPORT_HEADS.every(([c, w]) => t(r[c]).includes(w)));
+    if (h < 0) return null;
+    const people = [];
+    rows.slice(h + 1).forEach(r => {
+      const name = cleanName(r[1]);
+      if (!name) return;
+      const bad = [], answers = {};
+      const yn = (v, label) => {
+        if (['是', '否', ''].includes(t(v))) return t(v);
+        bad.push(`${label}「${t(v)}」`); return '';
+      };
+      ICOPE_KEYS.forEach((k, i) => { answers[k] = yn(r[5 + i], `第 ${i + 1} 題`); });
+      people.push({
+        name, answers, bad, seq: parseInt(t(r[0]), 10) || null,
+        living: t(r[2]), health: t(r[3]), self: yn(r[4], '自行填寫'),
+        sppb: t(r[13]), mna: t(r[14]), result: r.slice(15).map(t).filter(Boolean).join('、')
+      });
+    });
+    return people;
+  }
+
+  async function onImportFiles(input) {
+    const files = [...input.files];
+    input.value = '';
+    if (!files.length) return;
+    importSheets = [];
+    const failed = [];
+    for (const f of files) {
+      try {
+        const wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: 'array' });
+        let found = 0;
+        wb.SheetNames.forEach(sn => {
+          const people = parseSheet(wb.Sheets[sn]);
+          if (!people || !people.length) return;
+          found++;
+          const seen = new Set();
+          people.forEach(p => {
+            p.dup = seen.has(p.name); seen.add(p.name);
+            p.use = !p.dup;
+            const same = allCases.filter(c => cleanName(c.name) === p.name);
+            p.caseId = same.length === 1 ? String(same[0].id) : '';
+            // 找不到同名（或同名不只一位）時列出相近姓名，由使用者自己選，不自動對應
+            p.options = same.length ? same : allCases.filter(c => {
+              const n = cleanName(c.name);
+              return n.length >= 2 && (n.includes(p.name) || p.name.includes(n));
+            });
+          });
+          importSheets.push({ file: f.name, term: guessTerm(sn, f.name), people });
+        });
+        if (!found) failed.push(`${f.name}：找不到前測表格式的工作表`);
+      } catch (e) { failed.push(`${f.name}：讀取失敗（${e.message || e}）`); }
+    }
+    if (failed.length) alert('以下檔案沒有讀到資料：\n' + failed.join('\n'));
+    if (!importSheets.length) return;
+    renderImport();
+    document.getElementById('importModal').classList.add('open');
+  }
+
+  function closeImportModal() {
+    document.getElementById('importModal').classList.remove('open');
+    importSheets = [];
+    document.getElementById('importBody').innerHTML = '';
+  }
+
+  function finalName(p) {
+    const c = p.caseId ? allCases.find(x => String(x.id) === p.caseId) : null;
+    return c ? String(c.name).trim() : p.name;
+  }
+  function existingRow(term, p) {
+    const rows = allPretests.filter(r => r.term_label === term);
+    return (p.caseId && rows.find(r => String(r.case_id || '') === p.caseId)) ||
+      rows.find(r => [p.name, cleanName(finalName(p))].includes(cleanName(r.case_name))) || null;
+  }
+
+  function renderImport() {
+    const terms = [...document.getElementById('termSelect').options].map(o => o.value);
+    document.getElementById('importBody').innerHTML =
+      `<datalist id="importTerms">${terms.map(t => `<option value="${escHtml(t)}">`).join('')}</datalist>` +
+      importSheets.map((s, si) => {
+        const extra = s.term ? allPretests.filter(r => r.term_label === s.term && !s.people.some(p => existingRow(s.term, p) === r)) : [];
+        const noCase = s.people.filter(p => p.use && !p.caseId).length;
+        const warns = [];
+        if (!s.term) warns.push('檔案裡看不出是哪一期，請在上面填期別，例如「115年第1期」。');
+        if (noCase) warns.push(`有 ${noCase} 位在個案資料裡沒有完全同名的（黃底）。可以在「對應個案」選擇，或維持原姓名匯入。`);
+        if (extra.length) warns.push(`雲端這一期另有 ${extra.length} 位不在這份 Excel 裡，會保留不刪除：${extra.map(r => escHtml(r.case_name)).join('、')}`);
+        return `<div class="imp-sheet">
+          <div class="imp-head"><strong>${escHtml(s.file)}</strong>
+            <label>匯入到期別 <input type="text" list="importTerms" value="${escHtml(s.term)}" onchange="setImportTerm(${si}, this.value)" style="width:150px; font-weight:bold;"></label>
+            <span>共 ${s.people.length} 位</span></div>
+          ${warns.map(w => `<div class="imp-warn">${w}</div>`).join('')}
+          <div style="overflow-x:auto;"><table class="pre-table imp-table">
+            <thead><tr><th>匯入</th><th>編號</th><th>Excel 姓名</th><th>對應個案</th><th>處理</th><th>居住情況</th><th>自覺健康</th><th>自行<br>填寫</th>
+              <th>1.<br>記憶</th><th>2.<br>跌倒</th><th>3.<br>體重</th><th>4.<br>食慾</th><th>5.<br>視力</th><th>6.<br>聽力</th><th>7.<br>情緒</th><th>8.<br>活動</th><th>SPPB</th><th>MNA</th><th>結果</th></tr></thead>
+            <tbody>${s.people.map((p, pi) => {
+              const ex = existingRow(s.term, p);
+              const act = p.dup && !p.use ? '姓名重複，不匯入' : !p.use ? '不匯入' : ex ? '更新已有資料' : '新增';
+              return `<tr class="${!p.use ? 'skip' : (!p.caseId || p.bad.length) ? 'need' : ''}">
+                <td><input type="checkbox" ${p.use ? 'checked' : ''} onchange="setImportUse(${si}, ${pi}, this.checked)" aria-label="匯入${escHtml(p.name)}"></td>
+                <td>${p.seq || ''}</td><td><strong>${escHtml(p.name)}</strong></td>
+                <td><select onchange="setImportCase(${si}, ${pi}, this.value)" aria-label="對應個案${escHtml(p.name)}">
+                  <option value="">不對應（用原姓名）</option>
+                  ${p.options.map(c => `<option value="${escHtml(c.id)}" ${String(c.id) === p.caseId ? 'selected' : ''}>${escHtml((c.case_number ? c.case_number + ' ' : '') + c.name)}</option>`).join('')}
+                </select></td>
+                <td>${act}${p.bad.length ? `<br><span style="color:#b91c1c;">看不懂，會留空白：${escHtml(p.bad.join('、'))}</span>` : ''}</td>
+                <td>${escHtml(p.living)}</td><td>${escHtml(p.health)}</td><td>${escHtml(p.self)}</td>
+                ${ICOPE_KEYS.map(k => `<td class="${p.answers[k] === '是' ? 'yes' : ''}">${p.answers[k] || '-'}</td>`).join('')}
+                <td>${escHtml(p.sppb)}</td><td>${escHtml(p.mna)}</td><td>${escHtml(p.result)}</td></tr>`;
+            }).join('')}</tbody></table></div></div>`;
+      }).join('');
+    let add = 0, upd = 0;
+    importSheets.forEach(s => s.people.forEach(p => { if (p.use) existingRow(s.term, p) ? upd++ : add++; }));
+    document.getElementById('importSummary').textContent = `將新增 ${add} 筆、更新 ${upd} 筆`;
+  }
+  function setImportTerm(si, v) {
+    importSheets[si].term = guessTerm(v, '') || v.trim();
+    renderImport();
+  }
+  function setImportUse(si, pi, on) { importSheets[si].people[pi].use = on; renderImport(); }
+  function setImportCase(si, pi, id) { importSheets[si].people[pi].caseId = id; renderImport(); }
+
+  async function confirmImport() {
+    const list = importSheets.filter(s => s.people.some(p => p.use));
+    if (!list.length) { alert('沒有勾選要匯入的長輩。'); return; }
+    if (list.some(s => !s.term)) { alert('還有檔案沒填期別，請先填寫。'); return; }
+    if (new Set(list.map(s => s.term)).size !== list.length) { alert('有兩份資料填了同一個期別，請確認後再匯入。'); return; }
+    const inserts = [], updates = [];
+    for (const s of list) {
+      const used = new Set();
+      for (const p of s.people.filter(x => x.use)) {
+        const nm = finalName(p), key = cleanName(nm);
+        if (used.has(key)) { alert(`「${s.term}」有兩列都是「${nm}」，請取消勾選其中一列。`); return; }
+        used.add(key);
+        const ex = existingRow(s.term, p);
+        const row = {
+          case_id: p.caseId ? allCases.find(c => String(c.id) === p.caseId).id : (ex ? ex.case_id : null) || null,
+          roc_year: parseInt(s.term, 10) || new Date().getFullYear() - 1911,
+          term_label: s.term, case_name: nm,
+          // Excel 空白的格子不會蓋掉雲端已填的內容
+          seq_no: p.seq || (ex && ex.seq_no) || s.people.indexOf(p) + 1,
+          living_situation: p.living || (ex && ex.living_situation) || null,
+          self_health: p.health || (ex && ex.self_health) || null,
+          self_filled: p.self || (ex && ex.self_filled) || '否',
+          icope_answers: Object.fromEntries(ICOPE_KEYS.map(k => [k, p.answers[k] || (ex && ex.icope_answers && ex.icope_answers[k]) || ''])),
+          sppb_score: p.sppb || (ex && ex.sppb_score) || null,
+          mna_score: p.mna || (ex && ex.mna_score) || null,
+          icope_result: p.result || (ex && ex.icope_result) || null
+        };
+        if (ex) updates.push([ex.id, row]); else inserts.push(row);
+      }
+    }
+    const btn = document.getElementById('importConfirmBtn');
+    btn.disabled = true; btn.textContent = '匯入中…';
+    let added = 0, updated = 0, err = '';
+    try {
+      if (inserts.length) {
+        const r = await supabaseClient.from('delay_pretests').insert(inserts).select('id');
+        if (r.error) throw r.error;
+        added = (r.data || []).length;
+        if (added !== inserts.length) throw new Error('新增筆數不符');
+      }
+      for (const [id, row] of updates) {
+        const r = await supabaseClient.from('delay_pretests').update(row).eq('id', id).select('id');
+        if (r.error) throw r.error;
+        if (!(r.data || []).length) throw new Error(`「${row.case_name}」沒有更新成功`);
+        updated++;
+      }
+    } catch (e) { err = e.message || String(e); }
+    btn.disabled = false; btn.textContent = '確認匯入雲端';
+    activeTerm = list[0].term;
+    await initPage();
+    if (err) {
+      renderImport();   // 保留預覽；已成功的會變成「更新」，再按一次不會重複新增
+      alert(`匯入沒有全部完成：${err}\n\n已新增 ${added} 筆、更新 ${updated} 筆。可以再按一次「確認匯入雲端」，不會重複。`);
+      return;
+    }
+    closeImportModal();
+    alert(`匯入完成：新增 ${added} 筆、更新 ${updated} 筆。\n${list.map(s => `${s.term} 雲端現有 ${allPretests.filter(r => r.term_label === s.term).length} 位`).join('\n')}`);
+  }
+
+  initPage();
+</script>
+</body>
+</html>

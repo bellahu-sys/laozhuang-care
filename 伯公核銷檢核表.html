@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>伯公核銷檢核表 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #2c5e4f;
+      --primary-dark: #1e4237;
+      --delay-main: #b45309;
+      --delay-dark: #92400e;
+      --delay-bg: #fffbeb;
+      --delay-border: #fde68a;
+      --rose-main: #be123c;
+      --rose-dark: #9f1239;
+      --rose-bg: #fff1f2;
+      --rose-border: #fecdd3;
+      --bg: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #1e293b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    .container { max-width: 1260px; margin: 22px auto 60px auto; padding: 0 16px; }
+    .card {
+      background: #fff; border-radius: 12px; padding: 20px 24px;
+      border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      margin-bottom: 20px;
+    }
+    .hero-card {
+      border-left: 6px solid var(--delay-main);
+    }
+    h1 { margin: 0 0 6px 0; font-size: 1.42rem; color: var(--delay-dark); }
+    .sub-note { font-size: 0.9rem; color: #475569; margin: 0; line-height: 1.5; }
+    h2 {
+      margin: 0 0 14px 0; font-size: 1.12rem; color: var(--delay-dark);
+      border-bottom: 2px solid var(--delay-main); padding-bottom: 7px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+
+    .toolbar {
+      display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+      background: #f8fafc; padding: 12px 15px; border-radius: 8px; border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    select, input[type="text"], textarea {
+      padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;
+      font-size: 0.93rem; background: #fff; color: var(--text);
+    }
+    select:focus, input[type="text"]:focus, textarea:focus {
+      outline: 2px solid #93c5fd; border-color: var(--delay-main);
+    }
+
+    button.btn {
+      padding: 7px 13px; border: none; border-radius: 6px; font-weight: bold;
+      cursor: pointer; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 6px;
+      transition: background 0.14s;
+    }
+    .btn-delay { background: var(--delay-main); color: #fff; }
+    .btn-delay:hover { background: var(--delay-dark); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-amber { background: #d97706; color: #fff; }
+    .btn-amber:hover { background: #b45309; }
+    .btn-outline { background: #fff; color: #1e293b; border: 1px solid #cbd5e1; }
+    .btn-outline:hover { background: #e2e8f0; }
+    .btn-danger { background: #dc2626; color: #fff; padding: 4px 9px; font-size: 0.8rem; }
+    .btn-danger:hover { background: #b91c1c; }
+
+    /* 期別分頁按鈕 */
+    .term-tabs {
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    }
+    .term-tab {
+      padding: 8px 16px; border-radius: 8px; border: 1.5px solid #cbd5e1;
+      background: #fff; color: #334155; font-weight: bold; cursor: pointer; font-size: 0.94rem;
+    }
+    .term-tab:hover { background: var(--delay-bg); border-color: var(--delay-main); color: var(--delay-dark); }
+    .term-tab.active {
+      background: var(--delay-main); color: #fff; border-color: var(--delay-main);
+      box-shadow: 0 2px 6px rgba(29, 78, 216, 0.22);
+    }
+
+    /* 進度總覽列 */
+    .progress-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
+    .stat-box {
+      border-radius: 9px; padding: 12px 15px; border: 1px solid #cbd5e1; background: #fff;
+    }
+    .stat-box.blue { background: #eff6ff; border-color: #93c5fd; }
+    .stat-box.teal { background: #f0fdfa; border-color: #99f6e4; }
+    .stat-box.amber { background: #fffbeb; border-color: #fde68a; }
+    .stat-box.green { background: #f0fdf4; border-color: #86efac; }
+    .stat-lbl { font-size: 0.82rem; color: #475569; font-weight: bold; }
+    .stat-val { font-size: 1.25rem; font-weight: bold; color: #0f172a; margin-top: 3px; }
+    .stat-sub { font-size: 0.78rem; color: #64748b; margin-top: 2px; }
+
+    /* 雙欄布局：左側（事前影印＋課前課後），右側（政府送件排列順序主表） */
+    .main-layout {
+      display: grid; grid-template-columns: 1fr 1.35fr; gap: 18px; align-items: start;
+    }
+    @media (max-width: 960px) {
+      .main-layout { grid-template-columns: 1fr; }
+    }
+
+    .stage-card {
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 11px;
+      padding: 16px 18px; box-shadow: 0 2px 6px rgba(0,0,0,0.04); margin-bottom: 18px;
+    }
+    .stage-card.pre-copy { border-top: 5px solid #0d9488; }
+    .stage-card.class-time { border-top: 5px solid #d97706; }
+    .stage-card.official-order { border-top: 5px solid var(--delay-main); }
+
+    .stage-header {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      gap: 10px; flex-wrap: wrap; margin-bottom: 10px; padding-bottom: 8px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .stage-title { font-size: 1.04rem; font-weight: bold; color: #0f172a; }
+    .stage-badge {
+      font-size: 0.78rem; font-weight: bold; padding: 3px 9px; border-radius: 999px;
+      white-space: nowrap;
+    }
+    .badge-teal { background: #ccfbf1; color: #0f766e; }
+    .badge-amber { background: #fef3c7; color: #92400e; }
+    .badge-blue { background: #dbeafe; color: #1e3a8a; }
+    .stage-desc { font-size: 0.84rem; color: #475569; margin-bottom: 12px; line-height: 1.45; }
+
+    /* 檢核項目列 */
+    .chk-list { display: flex; flex-direction: column; gap: 8px; }
+    .chk-row {
+      display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start;
+      padding: 9px 11px; border: 1px solid #e2e8f0; border-radius: 8px;
+      background: #f8fafc; transition: background 0.14s, border-color 0.14s;
+    }
+    .chk-row:hover { border-color: #93c5fd; background: #f0f7ff; }
+    .chk-row.done {
+      background: #f0fdf4; border-color: #86efac;
+    }
+    .chk-row.done .chk-title {
+      color: #166534; text-decoration: line-through;
+    }
+    .chk-box-wrap { padding-top: 2px; }
+    .chk-box-wrap input[type="checkbox"] {
+      width: 19px; height: 19px; accent-color: var(--delay-main); cursor: pointer;
+    }
+    .chk-body { display: flex; flex-direction: column; gap: 4px; }
+    .chk-title-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .seq-pill {
+      display: inline-block; min-width: 26px; text-align: center;
+      font-size: 0.78rem; font-weight: bold; padding: 1px 7px; border-radius: 5px;
+      background: #dbeafe; color: #1e3a8a; border: 1px solid #93c5fd;
+    }
+    .seq-pill.ref {
+      background: #f1f5f9; color: #475569; border-color: #cbd5e1;
+    }
+    .chk-title { font-weight: bold; font-size: 0.94rem; color: #0f172a; }
+    .chk-sub { font-size: 0.82rem; color: #475569; line-height: 1.45; white-space: pre-line; }
+    .chk-note-inp {
+      width: 100%; padding: 4px 8px; font-size: 0.83rem; border: 1px solid #cbd5e1;
+      border-radius: 5px; background: #fff; margin-top: 2px;
+    }
+    .chk-actions { display: flex; align-items: center; gap: 4px; }
+
+    /* 核銷重要事項說明區（可手動編輯＋雲端儲存） */
+    .notes-card {
+      border-top: 5px solid var(--rose-main);
+      background: #fffdfd;
+    }
+    .notes-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px; margin-bottom: 14px;
+    }
+    .rule-pill-card {
+      background: #fff1f2; border: 1px solid #fecdd3; border-radius: 8px; padding: 11px 13px;
+    }
+    .rule-pill-title { font-size: 0.84rem; font-weight: bold; color: #9f1239; margin-bottom: 4px; }
+    .rule-pill-body { font-size: 0.85rem; color: #1e293b; line-height: 1.5; }
+    .notes-editor {
+      width: 100%; min-height: 210px; line-height: 1.65; font-size: 0.93rem;
+      padding: 12px 14px; border: 1.5px solid #fda4af; border-radius: 8px;
+      background: #fff; color: #0f172a; resize: vertical;
+    }
+    .notes-editor:focus {
+      outline: 2px solid #fda4af; border-color: var(--rose-main);
+    }
+
+    .add-item-bar {
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+      margin-top: 12px; padding-top: 10px; border-top: 1px dashed #cbd5e1;
+    }
+
+    /* 如圖雙欄對照檢核總表（可先印好影本 vs 結束才能列印） */
+    .excel-mirror-card {
+      border-top: 5px solid var(--delay-main);
+    }
+    .mirror-table-wrap {
+      overflow-x: auto;
+      border: 1.5px solid #64748b;
+      border-radius: 8px;
+      background: #fff;
+    }
+    .mirror-cell-flex { display: flex; align-items: flex-start; gap: 8px; }
+    /* 頁首（年度、期別、列印）置頂；目前檢核期別移到表格上方 */
+    .hero-card { position: sticky; top: var(--lz-nav-h, 0px); z-index: 60; box-shadow: 0 6px 16px rgba(15,23,42,.10); }
+    #progressGrid { display: none !important; }
+    .term-info-slot { margin: 0 0 10px 0; }
+    .term-info-slot .stat-box { padding: 8px 14px; }
+    /* 自動編號欄 */
+    table.mirror-chk-table th.num-th, table.mirror-chk-table td.num-cell { width: 46px; text-align: center; white-space: nowrap; }
+    table.mirror-chk-table td.num-cell { font-weight: bold; color: #334155; vertical-align: middle; }
+    table.mirror-chk-table th.chk-th { width: 40px; }
+    .mirror-ta { flex: 1; width: 100%; min-height: 28px; border: 1px solid transparent; background: transparent; font: inherit; color: inherit; resize: none; overflow: hidden; padding: 4px 6px; border-radius: 4px; line-height: 1.45; }
+    .mirror-ta:hover { border-color: #cbd5e1; background: #fff; }
+    .mirror-ta:focus { outline: none; border-color: #2563eb; background: #fff; color: #0f172a; text-decoration: none; }
+    td.item-cell.is-done .mirror-ta { text-decoration: line-through; }
+    td.item-cell.is-done .done-date { text-decoration: none; }
+    .mv-tools { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
+    .mv-tools button { border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; border-radius: 5px; font-size: 0.74rem; padding: 3px 6px; cursor: pointer; font-weight: normal; text-decoration: none; }
+    .mv-tools button:hover { background: #e2e8f0; }
+    .mv-tools button.mv-del { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
+    .mv-drag { font-size: 0.74rem; color: #64748b; border: 1px dashed #94a3b8; border-radius: 5px; padding: 3px 6px; cursor: grab; user-select: none; }
+    tr.mirror-add-row td { background: #f8fafc; }
+    .mirror-add-box { display: flex; gap: 6px; }
+    .mirror-add-box input { flex: 1; min-width: 120px; padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+    td.item-cell.drag-over { outline: 2px dashed #2563eb; outline-offset: -2px; }
+    .note-ed { outline: none; border-radius: 4px; border: 1px solid transparent; padding: 1px 3px; margin: -1px -3px; min-height: 1.2em; }
+    .note-ed:hover { border-color: #fecdd3; background: #fff; }
+    .note-ed:focus { border-color: #2563eb; background: #fff; }
+    .note-del { border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; border-radius: 5px; font-size: 0.74rem; padding: 2px 8px; cursor: pointer; }
+    .done-date { font-size: 0.74rem; color: #0f766e; font-weight: normal; margin-top: 2px; }
+    table.mirror-chk-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+      font-size: 0.94rem;
+    }
+    table.mirror-chk-table th {
+      background: #d9d9d9;
+      color: #0f172a;
+      font-weight: bold;
+      border: 1px solid #475569;
+      padding: 9px 10px;
+      text-align: center;
+      font-size: 0.98rem;
+    }
+    table.mirror-chk-table td {
+      border: 1px solid #64748b;
+      padding: 7px 10px;
+      vertical-align: middle;
+    }
+    table.mirror-chk-table td.chk-cell {
+      width: 48px;
+      text-align: center;
+    }
+    table.mirror-chk-table td.chk-cell input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--delay-main);
+      cursor: pointer;
+    }
+    table.mirror-chk-table td.item-cell {
+      width: calc(50% - 48px);
+      line-height: 1.45;
+      color: #0f172a;
+    }
+    table.mirror-chk-table td.item-cell.is-done {
+      background: #f0fdf4;
+      color: #166534;
+      text-decoration: line-through;
+      font-weight: bold;
+    }
+    table.mirror-chk-table td.item-cell.muted-hint {
+      color: #64748b;
+    }
+    table.mirror-chk-table td.blank-span {
+      background: #ffffff;
+    }
+    table.mirror-chk-table td.gray-corner {
+      background: #d9d9d9;
+    }
+    .mirror-inline-inp {
+      width: 100%;
+      border: 1px dashed #94a3b8;
+      border-radius: 4px;
+      padding: 3px 7px;
+      font-size: 0.88rem;
+      background: #fffef7;
+    }
+
+    /* 單欄送件清單：備註欄＋「需等期末」標示 */
+    table.mirror-chk-table td.note-cell { width: 30%; line-height: 1.45; color: #334155; }
+    table.mirror-chk-table td.note-cell .mirror-ta { font-size: 0.9rem; }
+    table.mirror-chk-table th.note-th { width: 30%; }
+    tr.wait-row td { background: #fff1d6; }
+    tr.wait-row td.item-cell { box-shadow: inset 4px 0 0 #d97706; }
+    tr.wait-row td.item-cell.is-done, tr.wait-row td.chk-cell.is-done-row, tr.wait-row td.note-cell.is-done-row { background: #f0fdf4; box-shadow: none; }
+    /* 狀態下拉：年底統計（紫）、暫時不使用（淡字＋刪除線） */
+    tr.yearend-row td { background: #f3e8ff; }
+    tr.yearend-row td.item-cell { box-shadow: inset 4px 0 0 #7c3aed; }
+    tr.yearend-row td.item-cell.is-done, tr.yearend-row td.chk-cell.is-done-row, tr.yearend-row td.note-cell.is-done-row { background: #f0fdf4; box-shadow: none; }
+    tr.unused-row td.item-cell .mirror-ta, tr.unused-row td.note-cell .mirror-ta, tr.unused-row td.num-cell { color: #a0aec0; text-decoration: line-through; }
+    .yearend-tag { display: inline-block; font-size: 0.74rem; font-weight: bold; color: #5b21b6; background: #ddd6fe; border-radius: 4px; padding: 1px 6px; margin: 2px 0 0 6px; }
+    .unused-tag { display: inline-block; font-size: 0.74rem; font-weight: bold; color: #64748b; background: #e2e8f0; border-radius: 4px; padding: 1px 6px; margin: 2px 0 0 6px; }
+    .mv-tools select.mv-status { font-size: 0.74rem; padding: 2px 4px; border-radius: 5px; border: 1px solid #fcd34d; background: #fffbeb; color: #92400e; cursor: pointer; }
+    .mv-tools select.mv-status.st-wait { background: #d97706; color: #fff; border-color: #d97706; }
+    .mv-tools select.mv-status.st-yearEnd { background: #7c3aed; color: #fff; border-color: #7c3aed; }
+    .mv-tools select.mv-status.st-unused { background: #94a3b8; color: #fff; border-color: #94a3b8; }
+    /* 目前檢核期別：說明文字可手動修改 */
+    .term-info-box .term-note-ta { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; font-weight: bold; color: #1e293b; line-height: 1.5; border: 1px dashed transparent; background: transparent; resize: none; overflow: hidden; padding: 2px 4px; margin-top: 4px; border-radius: 4px; }
+    .term-info-box .term-note-ta:hover, .term-info-box .term-note-ta:focus { border-color: #93c5fd; background: #fff; outline: none; }
+    .term-info-box .term-note-ed { min-height: 1.6em; padding: 4px 6px; font-size: 1rem; font-weight: bold; color: #1e293b; line-height: 1.6; border: 1px dashed transparent; border-radius: 4px; outline: none; cursor: text; }
+    .term-info-box .term-note-ed:hover, .term-info-box .term-note-ed:focus { border-color: #93c5fd; background: #fff; }
+    /* 備註欄：可選字換顏色，列印也保留顏色 */
+    table.mirror-chk-table td.note-cell .note-ed { min-height: 1.5em; padding: 4px 6px; font-size: 0.9rem; line-height: 1.45; border: 1px solid transparent; border-radius: 4px; outline: none; cursor: text; white-space: normal; word-break: break-word; }
+    table.mirror-chk-table td.note-cell .note-ed:hover, table.mirror-chk-table td.note-cell .note-ed:focus { border-color: #93c5fd; background: #fff; }
+    tr.unused-row td.note-cell .note-ed { color: #a0aec0; text-decoration: line-through; }
+    @media print {
+      .note-ed, .term-note-ed, .note-ed span, .term-note-ed span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .note-ed, .term-note-ed { border: none !important; padding: 0 !important; }
+      .term-info-slot .stat-box { border: none !important; background: none !important; padding: 0 0 6px 0 !important; }
+    }
+    .term-color-bar { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; font-size: 0.78rem; color: #64748b; }
+    .term-color-bar button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #cbd5e1; cursor: pointer; padding: 0; }
+    .term-color-bar button.txt { width: auto; height: 22px; border-radius: 5px; padding: 0 8px; background: #fff; color: #334155; font-size: 0.76rem; }
+    .wait-tag { display: inline-block; font-size: 0.74rem; font-weight: bold; color: #92400e; background: #fde68a; border-radius: 4px; padding: 1px 6px; margin: 2px 0 0 6px; text-decoration: none; }
+    .mv-tools button.mv-wait { color: #92400e; border-color: #fcd34d; background: #fffbeb; }
+    .mv-tools button.mv-wait.on { color: #fff; border-color: #d97706; background: #d97706; }
+    .mirror-legend { font-size: 0.84rem; color: #475569; margin: 0 0 8px 0; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+    .mirror-legend .lg-box { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid #94a3b8; }
+    .hidden-left-bar { font-size: 0.86rem; color: #475569; background: #f8fafc; }
+    .hidden-left-bar button { margin-left: 8px; }
+    @media print { tr.wait-row td, tr.yearend-row td { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+    #syncStatus { font-size: 0.86rem; font-weight: bold; color: #0f766e; }
+
+    @media print {
+      @page { size: A4 portrait; margin: 12mm; }
+      .no-print, .hero-card, .progress-grid, .notes-card { display: none !important; }
+      body { background: #fff !important; margin: 0; padding: 0; }
+      .container { max-width: 100%; margin: 0; padding: 0; }
+      .card.excel-mirror-card {
+        display: block !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      .mirror-table-wrap { border: 1.5px solid #000 !important; border-radius: 0 !important; }
+      table.mirror-chk-table th, table.mirror-chk-table td { border: 1px solid #000 !important; }
+      .mirror-ta {
+        border: none !important;
+        background: transparent !important;
+        padding: 0 !important;
+        resize: none !important;
+      }
+    }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+
+<script>
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
+    const pwd = prompt('請輸入老庄據點系統通行密碼：');
+    if (pwd === STATION_PASSCODE) {
+      sessionStorage.setItem('care_auth', 'true');
+      localStorage.setItem('care_auth', 'true');
+    } else {
+      document.body.innerHTML = '<h2 style="text-align:center;margin-top:80px;">密碼錯誤</h2>';
+    }
+  }
+</script>
+
+<div class="container">
+  <!-- 頁首與控制列 -->
+  <div class="card hero-card">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+      <div>
+        <h1>伯公核銷檢核表（伯公照護站計畫）</h1>
+      </div>
+      <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
+        <div id="syncStatus">雲端連線準備中...</div>
+        <div class="term-color-bar no-print" id="colorBar"></div>
+        <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+      </div>
+    </div>
+
+    <div class="toolbar no-print" style="margin-bottom:0;">
+      <label style="font-weight:bold;">
+        會計年度（民國年）：
+        <select id="rocYearSelect" onchange="onYearOrTermChange()">
+          <option value="115">115 年</option>
+          <option value="116">116 年</option>
+          <option value="117">117 年</option>
+        </select>
+      </label>
+
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span style="font-weight:bold;">選擇核銷期別：</span>
+        <div class="term-tabs" id="termTabs">
+          <button type="button" class="term-tab active" data-term="1" onclick="selectTerm(1)">第 1 期</button>
+          <button type="button" class="term-tab" data-term="2" onclick="selectTerm(2)">第 2 期（結案）</button>
+        </div>
+        <button type="button" class="btn btn-primary" onclick="window.print()">列印檢核表</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 本期完成度統計 -->
+  <div class="progress-grid" id="progressGrid"></div>
+
+  <!-- 依圖雙欄對照檢核總表（可先印好影本 vs 結束才能列印，即時寫入雲端資料庫） -->
+  <div class="card excel-mirror-card">
+    <h2>
+      <span id="mirrorTableHeading">115 年 伯公第 1 期 — 送件文件檢核表</span>
+      <span class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline" onclick="saveAsDefaultTemplate()">設為預設表格</button>
+        <button type="button" class="btn btn-outline" onclick="applyDefaultTemplateToCurrent()">套用預設表格到本期</button>
+      </span>
+    </h2>
+    <div class="term-info-slot" id="termInfoSlot"></div>
+    <div class="mirror-table-wrap">
+      <table class="mirror-chk-table" id="mirrorChecklistTable"></table>
+    </div>
+  </div>
+
+  <!-- 核銷重要事項說明區（可手動輸入編輯＋即時存入資料庫） -->
+  <div class="card notes-card">
+    <h2>
+      <span>四、伯公核銷重要事項與金額計算說明區</span>
+      <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-delay" onclick="saveNotesToCloud(false)">立即儲存說明內容</button>
+      </div>
+    </h2>
+
+    <div class="notes-grid" id="noteCardsGrid"></div>
+    <div class="no-print" style="margin:-4px 0 12px 0;">
+      <button type="button" class="btn btn-outline" onclick="addNoteCard()">＋ 新增說明卡片</button>
+      <span style="font-size:0.8rem; color:#64748b; margin-left:8px;">卡片標題與內容可直接點進去修改（Ctrl+B 可加粗），離開輸入處即自動存檔</span>
+    </div>
+
+    <div style="font-size:0.84rem; color:#9f1239; font-weight:bold; margin-bottom:6px;">
+      可直接在下方文字區手動輸入或增修本期核銷注意事項、累積金額紀錄與備忘：
+    </div>
+    <textarea id="importantNotesTextarea" class="notes-editor" onchange="onNotesChange()" placeholder="請在此輸入延緩核銷重要注意事項、最低金額規定或期別備忘..."></textarea>
+  </div>
+</div>
+
+<script>
+  let supabaseClient = null;
+  let supabaseInitError = '';
+  function ensureSupabaseClient() {
+    if (supabaseClient) return supabaseClient;
+    if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_ANON_KEY === 'undefined' || !SUPABASE_URL || !SUPABASE_ANON_KEY) {
+      supabaseInitError = '缺少 config.js 或 SUPABASE_URL／SUPABASE_ANON_KEY 設定';
+      return null;
+    }
+    if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+      supabaseInitError = 'Supabase 程式庫尚未載入或被網路阻擋';
+      return null;
+    }
+    try {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      supabaseInitError = '';
+      return supabaseClient;
+    } catch (e) {
+      supabaseInitError = 'Supabase 初始化失敗：' + (e.message || e);
+      return null;
+    }
+  }
+
+  let currentYear = 115;
+  const PROGRAM_KEY = "bogong";
+  const PROGRAM_SHORT = "伯公";
+  const TERM_LABELS = {"1": "第 1 期", "2": "第 2 期（結案）"};
+  let currentTerm = 1;
+  let checklistItems = [];
+  let importantNotesText = '';
+  let autoSaveTimer = null;
+
+  const DEFAULT_IMPORTANT_NOTES = `【伯公核銷重要事項與金額計算規則（整理自伯公核銷檢核表）】
+
+一、基本規定、期限與送件份數
+• 只核銷「講師費（固定）、食材費、材料費」（客家文化 10 堂 ＋ 老幼同樂 10 堂，核定金額總計 120,000 元）。
+• 共 1 份送件（有規定此份內另有一式 2 份）、社區自留 1 份、淑貞 1 份。
+• 課程結束 2 週內完成核銷。
+• 課程有異動要有公文通知（若事後補，日期依補公文當天）。
+• 核銷公文日期、講師領據（支出憑據明細表）：全部寫在「課程最後一天」。
+• 核定函：不需要檢附；核銷公文：不用掛文。
+
+二、核銷金額計算與分配基準（總額 120,000 元）
+1. 講師費合計 60,000 元（固定）：
+   • 客家文化講師費：1,000 元 * 2H * 5 堂 * 2 人 ＝ 20,000 元
+   • 客家美食講師費：2,000 元 * 2H * 5 堂 * 2 人 ＝ 40,000 元
+2. 食材費 ＋ 材料費估算合計 60,000 元：
+   • 核定金額 12 萬元 － 講師費 6 萬元 ＝ 6 萬元。
+   • 食材費（約 5 萬元）＋ 材料費（約 1 萬元）要稍微超過 6 萬元，超過部分算自籌。
+3. 四大憑證科目分類：
+   • 4.1 客家文化活動費-食材費：
+   • 4.2 客家文化-講師費：
+   • 4.3 老幼同樂活動費-材料費：
+   • 4.4 老幼同樂-講師費：
+
+三、成果報告書列印與裝訂提醒
+• 成果報告書 * 2（1式2份）：以 A4 規格紙張，直式橫書，並附頁碼，單面列印後於左側使用燕尾夾固定（內容順序：封面 ＋ 統計表 ＋ 簽到表 ＋ 照片）。
+• 第 1 份：彩色、單面列印；第 2 份：影本、雙面列印。
+• 【重要提醒】成果報告書中的統計表、簽到表、相片都需要有頁碼，所以簽到表要先設定好頁碼再列印；平時簽到表就要印 1 張單位、1 張雙面。`;
+
+  // ===== 預設表格（檢核項目範本）：存在雲端 program_reimburse_checklists，program_key 同本頁、roc_year=0、term=0 這一列 =====
+  const TEMPLATE_YEAR = 0;
+  const TEMPLATE_TERM = 0;
+  const TEMPLATE_LS_KEY = 'laozhuang_' + PROGRAM_KEY + '_checklist_template_v1';
+  let defaultTemplateItems = null;
+
+  function cleanTemplateItems(items) {
+    return items.map(it => {
+      const c = JSON.parse(JSON.stringify(it));
+      c.checked = false;
+      delete c.doneAt;
+      return c;
+    });
+  }
+
+  async function loadDefaultTemplate() {
+    defaultTemplateItems = null;
+    const client = ensureSupabaseClient();
+    if (client) {
+      try {
+        const { data, error } = await client
+          .from('program_reimburse_checklists')
+          .select('items')
+          .eq('program_key', PROGRAM_KEY)
+          .eq('roc_year', TEMPLATE_YEAR)
+          .eq('term', TEMPLATE_TERM)
+          .maybeSingle();
+        if (!error && data && Array.isArray(data.items) && data.items.length > 0) {
+          defaultTemplateItems = data.items;
+          try { localStorage.setItem(TEMPLATE_LS_KEY, JSON.stringify(data.items)); } catch (e) {}
+          return;
+        }
+      } catch (e) {}
+    }
+    try {
+      const raw = localStorage.getItem(TEMPLATE_LS_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.length > 0) defaultTemplateItems = arr;
+      }
+    } catch (e) {}
+  }
+
+  function buildInitialItems() {
+    return defaultTemplateItems ? cleanTemplateItems(defaultTemplateItems) : buildDefaultItems();
+  }
+
+  function currentChecklistForTemplate() {
+    migrateMirrorLabels();
+    return cleanTemplateItems([
+      ...visibleItems(MIRROR_LEFT_STAGE),
+      ...visibleItems(MIRROR_RIGHT_STAGE)
+    ]);
+  }
+
+  async function saveAsDefaultTemplate() {
+    if (!confirm('要把目前這份檢核表（含項目名稱、順序、「等期末」標示與備註）設為預設表格嗎？\n\n之後第一次開啟尚未建立的期別或年度，會直接使用這份表格。已建立的期別不受影響，可用「套用預設表格到本期」更新。')) return;
+    const items = currentChecklistForTemplate();
+    defaultTemplateItems = items;
+    try { localStorage.setItem(TEMPLATE_LS_KEY, JSON.stringify(items)); } catch (e) {}
+
+    const client = ensureSupabaseClient();
+    if (!client) {
+      setStatus('尚未連線雲端，預設表格只存在這台電腦', true);
+      alert('尚未連線雲端資料庫，預設表格目前只存在這台電腦。');
+      return;
+    }
+    try {
+      const { error } = await client
+        .from('program_reimburse_checklists')
+        .upsert({
+          program_key: PROGRAM_KEY,
+          roc_year: TEMPLATE_YEAR,
+          term: TEMPLATE_TERM,
+          items,
+          important_notes: '',
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'program_key,roc_year,term' });
+      if (error) throw error;
+      setStatus('已將目前檢核表設為預設表格（雲端同步）');
+      alert('已設為預設表格。');
+    } catch (e) {
+      setStatus('預設表格寫入雲端失敗：' + (e.message || e), true);
+      alert('預設表格寫入雲端失敗（目前只存在這台電腦）：' + (e.message || e));
+    }
+  }
+
+  function applyDefaultTemplateToCurrent() {
+    if (!defaultTemplateItems) {
+      alert('尚未設定預設表格。請先把表格調整好，再按「設為預設表格」。');
+      return;
+    }
+    const tLabel = TERM_LABELS[String(currentTerm)] || `第 ${currentTerm} 期`;
+    if (!confirm(`要把「預設表格」套用到 ${currentYear} 年 ${PROGRAM_SHORT}${tLabel} 嗎？\n\n本期的檢核項目會被取代；同一項目的勾選與本期自己寫的備註會保留。`)) return;
+    const oldChecklist = checklistItems.filter(x => x.stage === MIRROR_LEFT_STAGE || x.stage === MIRROR_RIGHT_STAGE);
+    const others = checklistItems.filter(x => x.stage !== MIRROR_LEFT_STAGE && x.stage !== MIRROR_RIGHT_STAGE);
+    const fresh = cleanTemplateItems(defaultTemplateItems);
+    fresh.forEach(f => {
+      const old = oldChecklist.find(o => o.id === f.id);
+      if (!old) return;
+      if (old.checked) { f.checked = true; if (old.doneAt) f.doneAt = old.doneAt; }
+      if (old.note && String(old.note).trim() && old.note !== f.note) { f.note = old.note; if (old.noteHtml) f.noteHtml = old.noteHtml; else delete f.noteHtml; }
+    });
+    checklistItems = [...fresh, ...others];
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function buildDefaultItems() {
+    return [
+      { id: "bg_pre_0", stage: 'pre_copy', label: "0 核定函-不需要", title: "0 核定函-不需要", checked: false, note: '', muted: true },
+      { id: "bg_pre_1", stage: 'pre_copy', label: "4.1 食材收據-客家文化影本", title: "4.1 食材收據-客家文化影本", checked: false, note: '' },
+      { id: "bg_pre_2", stage: 'pre_copy', label: "4.2 講師領據影本", title: "4.2 講師領據影本", checked: false, note: '' },
+      { id: "bg_pre_3", stage: 'pre_copy', label: "4.3 材料費影本（1式2份）", title: "4.3 材料費影本（1式2份）", checked: false, note: '' },
+      { id: "bg_pre_4", stage: 'pre_copy', label: "5. 簽到表影本*2份\n(1份核銷用, 1份後續影印用)\n平時就要印1張單位1張雙面", title: "5. 簽到表影本*2份\n(1份核銷用, 1份後續影印用)\n平時就要印1張單位1張雙面", checked: false, note: '' },
+      { id: "bg_pre_5", stage: 'pre_copy', label: "統計每堂課人數-參與人數調查表", title: "統計每堂課人數-參與人數調查表", checked: false, note: '' },
+      { id: "bg_pre_6", stage: 'pre_copy', label: "【課後即時】6.1 客家文化-統計表、簽到表、彩色照片", title: "【課後即時】6.1 客家文化-統計表、簽到表、彩色照片", checked: false, note: '' },
+      { id: "bg_pre_7", stage: 'pre_copy', label: "【課後即時】6.2 老幼同樂-統計表、簽到表、彩色照片", title: "【課後即時】6.2 老幼同樂-統計表、簽到表、彩色照片", checked: false, note: '' },
+      { id: "bg_ord_0", stage: 'official_order', label: "0. 核銷公文 (不用掛文)", title: "0. 核銷公文 (不用掛文)", checked: false, note: '' },
+      { id: "bg_ord_1", stage: 'official_order', label: "1. 單位收據", title: "1. 單位收據", checked: false, note: '' },
+      { id: "bg_ord_2", stage: 'official_order', label: "2. 存摺影本", title: "2. 存摺影本", checked: false, note: '' },
+      { id: "bg_ord_3", stage: 'official_order', label: "3. 總經費支出明細表*2", title: "3. 總經費支出明細表*2", checked: false, note: '' },
+      { id: "bg_ord_4", stage: 'official_order', label: "4. 支出原始憑證\n-4.1 客家文化活動費-食材費\n-4.2 客家文化-講師費\n-4.3 老幼同樂-材料費\n-4.4 老幼同樂-講師費", title: "4. 支出原始憑證\n-4.1 客家文化活動費-食材費\n-4.2 客家文化-講師費\n-4.3 老幼同樂-材料費\n-4.4 老幼同樂-講師費", checked: false, note: '' },
+      { id: "bg_ord_5", stage: 'official_order', label: "6. 成果報告書*2（1式2份）\n【請以A4規格紙張，直式橫書，並附頁碼，單面列印後於左側使用燕尾夾固定】\n(封面+統計表+簽到表+照片)\n第1份-彩色、單面列印\n第2份-影本、雙面列印", title: "6. 成果報告書*2（1式2份）\n【請以A4規格紙張，直式橫書，並附頁碼，單面列印後於左側使用燕尾夾固定】\n(封面+統計表+簽到表+照片)\n第1份-彩色、單面列印\n第2份-影本、雙面列印", checked: false, note: '' },
+      { id: "bg_ord_6", stage: 'official_order', label: "5. 切結書", title: "5. 切結書", checked: false, note: '' },
+      { id: "bg_ord_7", stage: 'official_order', label: "6. 參與人次調查表\n(照護站執行情形)", title: "6. 參與人次調查表\n(照護站執行情形)", checked: false, note: '' },
+      { id: "bg_ord_8", stage: 'official_order', label: "講師所得稅記錄", title: "講師所得稅記錄", checked: false, note: '' }
+    ];
+  }
+
+  function escHtml(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function escAttr(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function setStatus(msg, isErr = false) {
+    const el = document.getElementById('syncStatus');
+    if (!el) return;
+    el.style.color = isErr ? '#dc2626' : '#0f766e';
+    el.textContent = msg;
+  }
+
+  (function initYear() {
+    const today = new Date();
+    const rocY = String(today.getFullYear() - 1911);
+    const sel = document.getElementById('rocYearSelect');
+    if ([...sel.options].some(o => o.value === rocY)) {
+      sel.value = rocY;
+    }
+    currentYear = parseInt(sel.value, 10) || 115;
+  })();
+
+  async function selectTerm(termNum) {
+    currentTerm = termNum;
+    document.querySelectorAll('.term-tab').forEach(btn => {
+      btn.classList.toggle('active', parseInt(btn.dataset.term, 10) === termNum);
+    });
+    await loadTermFromCloud(false);
+  }
+
+  async function onYearOrTermChange() {
+    currentYear = parseInt(document.getElementById('rocYearSelect').value, 10) || 115;
+    await loadTermFromCloud(false);
+  }
+
+  async function loadTermFromCloud(showAlert = false) {
+    const tLabel = TERM_LABELS[String(currentTerm)] || `第 ${currentTerm} 期`;
+    const client = ensureSupabaseClient();
+    if (!client) {
+      setStatus('尚未連線至雲端資料庫（' + (supabaseInitError || '請確認 config.js') + '）', true);
+      checklistItems = buildInitialItems();
+      importantNotesText = DEFAULT_IMPORTANT_NOTES;
+      renderAll();
+      return;
+    }
+
+    setStatus(`正在從雲端資料庫讀取 ${currentYear} 年 ${PROGRAM_SHORT}${tLabel} 檢核表...`);
+    try {
+      const { data, error } = await client
+        .from('program_reimburse_checklists')
+        .select('*')
+        .eq('program_key', PROGRAM_KEY)
+        .eq('roc_year', currentYear)
+        .eq('term', currentTerm)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (data && Array.isArray(data.items) && data.items.length > 0) {
+        checklistItems = data.items;
+        importantNotesText = (data.important_notes !== null && data.important_notes !== undefined && String(data.important_notes).trim() !== '')
+          ? String(data.important_notes)
+          : DEFAULT_IMPORTANT_NOTES;
+        renderAll();
+        setStatus(`已載入 ${currentYear} 年 ${PROGRAM_SHORT}${tLabel} 檢核表（雲端同步）`);
+      } else {
+        checklistItems = buildInitialItems();
+        importantNotesText = DEFAULT_IMPORTANT_NOTES;
+        renderAll();
+        await saveTermToCloud(true);
+      }
+    } catch (e) {
+      checklistItems = buildInitialItems();
+      importantNotesText = DEFAULT_IMPORTANT_NOTES;
+      renderAll();
+      setStatus('讀取雲端資料表失敗（請確認已執行 program_reimburse_checklists 建表 SQL）：' + (e.message || e), true);
+      if (showAlert) alert('讀取資料庫失敗：' + (e.message || e));
+    }
+  }
+
+  async function saveTermToCloud(silent = true) {
+    const tLabel = TERM_LABELS[String(currentTerm)] || `第 ${currentTerm} 期`;
+    const client = ensureSupabaseClient();
+    if (!client) {
+      setStatus('尚未連線至雲端資料庫（' + (supabaseInitError || '請確認 config.js') + '）', true);
+      if (!silent) alert('尚未連線至雲端資料庫：' + (supabaseInitError || '請確認 config.js'));
+      return;
+    }
+    setStatus('正在即時寫入雲端資料庫...');
+    try {
+      const payload = {
+        program_key: PROGRAM_KEY,
+        roc_year: currentYear,
+        term: currentTerm,
+        items: checklistItems,
+        important_notes: importantNotesText,
+        updated_at: new Date().toISOString()
+      };
+
+      const { error } = await client
+        .from('program_reimburse_checklists')
+        .upsert(payload, { onConflict: 'program_key,roc_year,term' });
+
+      if (error) throw error;
+
+      const now = new Date();
+      const tStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+      setStatus(`已即時存入資料庫（${currentYear} 年 ${PROGRAM_SHORT}${tLabel}，${tStr}）`);
+      if (!silent) alert(`已將 ${currentYear} 年 ${PROGRAM_SHORT}${tLabel} 檢核表與說明內容存入資料庫！`);
+    } catch (e) {
+      setStatus('寫入雲端資料庫失敗：' + (e.message || e), true);
+      if (!silent) alert('寫入雲端資料庫失敗：' + (e.message || e));
+    }
+  }
+
+  function scheduleAutoSave() {
+    if (autoSaveTimer) clearTimeout(autoSaveTimer);
+    autoSaveTimer = setTimeout(() => {
+      saveTermToCloud(true);
+    }, 300);
+  }
+
+  function onToggleCheck(itemId, isChecked) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    it.checked = Boolean(isChecked);
+    if (it.checked) {
+      const d = new Date();
+      it.doneAt = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+    } else {
+      delete it.doneAt;
+    }
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function onItemNoteChange(itemId, val) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    it.note = String(val ?? '');
+    scheduleAutoSave();
+  }
+
+  function addCustomItem(stageKey) {
+    const inp = document.getElementById(`newInput_${stageKey}`);
+    const titleVal = (inp?.value || '').trim();
+    if (!titleVal) {
+      alert('請先輸入項目名稱！');
+      return;
+    }
+    let seqVal = '';
+    if (stageKey === 'official_order') {
+      const seqInp = document.getElementById('newSeq_official_order');
+      seqVal = (seqInp?.value || '').trim() || String(checklistItems.filter(x => x.stage === 'official_order').length + 1);
+      if (seqInp) seqInp.value = '';
+    } else if (stageKey === 'pre_copy') {
+      seqVal = '預' + (checklistItems.filter(x => x.stage === 'pre_copy').length + 1);
+    } else {
+      seqVal = '即時' + (checklistItems.filter(x => x.stage === 'class_time').length + 1);
+    }
+
+    checklistItems.push({
+      id: `custom_${stageKey}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      stage: stageKey,
+      seq: seqVal,
+      isCustom: true,
+      title: titleVal,
+      sub: '自訂新增檢核項目',
+      checked: false,
+      note: ''
+    });
+    inp.value = '';
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function deleteCustomItem(itemId) {
+    if (!confirm('確定要刪除此自訂檢核項目嗎？')) return;
+    checklistItems = checklistItems.filter(x => x.id !== itemId);
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function resetCurrentTermChecks() {
+    if (!confirm(`確定要將 ${currentYear} 年延緩第 ${currentTerm} 期的所有勾選恢復為未完成嗎？（項目與說明文字會保留）`)) return;
+    checklistItems.forEach(x => { x.checked = false; delete x.doneAt; });
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function onNotesChange() {
+    const ta = document.getElementById('importantNotesTextarea');
+    importantNotesText = ta ? ta.value : '';
+    scheduleAutoSave();
+  }
+
+  async function saveNotesToCloud(silent = false) {
+    const ta = document.getElementById('importantNotesTextarea');
+    importantNotesText = ta ? ta.value : '';
+    await saveTermToCloud(silent);
+  }
+
+  function restoreDefaultImportantNotes() {
+    if (!confirm('確定要將下方說明區恢復為預設的 Excel 核銷規則內容嗎？')) return;
+    importantNotesText = DEFAULT_IMPORTANT_NOTES;
+    const ta = document.getElementById('importantNotesTextarea');
+    if (ta) ta.value = importantNotesText;
+    scheduleAutoSave();
+  }
+
+  function renderStageList(stageKey, containerId) {
+    const wrap = document.getElementById(containerId);
+    if (!wrap) return;
+    const list = checklistItems.filter(x => x.stage === stageKey);
+
+    wrap.innerHTML = list.map(it => {
+      const doneClass = it.checked ? 'done' : '';
+      const seqClass = it.isRef ? 'seq-pill ref' : 'seq-pill';
+      const delBtn = it.isCustom
+        ? `<button type="button" class="btn btn-danger no-print" onclick="deleteCustomItem('${escAttr(it.id)}')">刪除</button>`
+        : '';
+
+      return `
+        <div class="chk-row ${doneClass}">
+          <div class="chk-box-wrap">
+            <input type="checkbox" ${it.checked ? 'checked' : ''} onchange="onToggleCheck('${escAttr(it.id)}', this.checked)">
+          </div>
+          <div class="chk-body">
+            <div class="chk-title-line">
+              ${it.seq ? `<span class="${seqClass}">${escHtml(it.seq)}</span>` : ''}
+              <span class="chk-title">${escHtml(it.title)}</span>
+            </div>
+            ${it.sub ? `<div class="chk-sub">${escHtml(it.sub)}</div>` : ''}
+            <input type="text" class="chk-note-inp no-print" value="${escAttr(it.note || '')}" placeholder="填寫備註、日期或影印狀態..." onchange="onItemNoteChange('${escAttr(it.id)}', this.value)">
+          </div>
+          <div class="chk-actions">${delBtn}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderProgressSummary() {
+    const grid = document.getElementById('progressGrid');
+    if (!grid) return;
+    const c = mirrorCounts();
+    const doneAll = c.rightDone;
+    const totalAll = c.rightTotal;
+    const waitItems = visibleItems(MIRROR_RIGHT_STAGE).filter(x => x.waitEnd);
+    const waitDone = waitItems.filter(x => x.checked).length;
+    const pct = totalAll > 0 ? Math.round((doneAll / totalAll) * 100) : 0;
+    const tLabel = TERM_LABELS[String(currentTerm)] || `第 ${currentTerm} 期`;
+    grid.innerHTML = `
+      <div class="stat-box blue">
+        <div class="stat-lbl">目前檢核期別</div>
+        <div class="stat-val">${currentYear} 年 ${PROGRAM_SHORT}${tLabel}</div>
+        <div class="stat-sub">送件 1 份(內含一式2份)、社區自留 1、淑貞 1</div>
+      </div>
+      <div class="stat-box amber">
+        <div class="stat-lbl">需等期末才能處理</div>
+        <div class="stat-val">${waitDone} / ${waitItems.length} 項</div>
+        <div class="stat-sub">其餘 ${totalAll - waitItems.length} 項可提早準備</div>
+      </div>
+      <div class="stat-box green">
+        <div class="stat-lbl">當期送件核銷文件排列順序</div>
+        <div class="stat-val">${c.rightDone} / ${c.rightTotal} 項（總計 ${pct}%）</div>
+        <div class="stat-sub">依規定順序與頁碼裝訂送件</div>
+      </div>
+    `;
+    // 只保留「目前檢核期別」，移到送件文件檢核表上方（其他統計卡不顯示）
+    const termBox = grid.querySelector('.stat-box.blue');
+    const slot = document.getElementById('termInfoSlot');
+    if (slot) {
+      const val = termBox && termBox.querySelector('.stat-val') ? termBox.querySelector('.stat-val').textContent : '';
+      const subs = termBox ? [...termBox.querySelectorAll('.stat-sub')].map(e => e.textContent) : [];
+      let note = null;
+      try { note = localStorage.getItem(termInfoKey()); } catch (e) {}
+      if (note === null) note = subs[0] || '';
+      // 期別名稱上方標題已經有，這裡不重複顯示，只留可手動修改的說明
+      slot.innerHTML = `<div class="stat-box blue term-info-box">
+          <div class="term-note-ed" id="termNoteEd" contenteditable="true" onblur="saveTermInfoNote(this.innerHTML)">${termNoteHtml(note)}</div>
+          ${subs.slice(1).map(s => `<div class="stat-sub">${escHtml(s)}</div>`).join('')}
+        </div>`;
+      slot.querySelectorAll('.term-note-ta').forEach(autoGrow);
+      renderColorBar();
+    }
+    grid.innerHTML = '';
+  }
+
+
+  // ===== 檢核表項目（可自由修改、新增、刪除、排序）=====
+  const MIRROR_DEFAULT_LABELS = {
+    pre_1: '核定函',
+    pre_2: '6.1 材料費影本',
+    pre_3: '6.2 領款收據-講師影本',
+    pre_4: '郵寄標籤+信封',
+    pre_5: '裝訂封面',
+    ord_0: '1.檢查表(群組另外給, 不用附)',
+    ord_1: '1. 核銷公文',
+    ord_2: '2. 領款收據',
+    ord_3: '3. 經費支出憑證簿',
+    ord_4: '4. 經費收支明細表',
+    ord_5: '5. 支出憑證明細表',
+    ord_6: '6. 支出憑證黏貼存單正本憑證\n-6.1 課程材料費收據\n-6.2 講師領據',
+    ord_7: '7. 特約單位服務量表-師資名冊',
+    ord_8: '8. 個案出席記錄表',
+    ord_9: '9. 據點開班資料滙出報表',
+    ord_10: '10.核定函及核定表 (影本)',
+    ord_11: '講師所得稅記錄'
+  };
+  const MIRROR_LEFT_STAGE = 'pre_copy';
+  const MIRROR_RIGHT_STAGE = 'official_order';
+
+  // 舊資料沒有 label 欄位時，帶入圖 3 的檢核表文字（只做一次，不會覆蓋你修改過的內容）
+  function migrateMirrorLabels() {
+    checklistItems.forEach(it => {
+      if (it.label !== undefined) return;
+      if (it.id === 'pre_extra') { it.label = String(it.title || ''); return; }
+      if (MIRROR_DEFAULT_LABELS[it.id] !== undefined) {
+        it.label = MIRROR_DEFAULT_LABELS[it.id];
+        if (it.id === 'ord_0') it.muted = true;
+      }
+    });
+  }
+
+  // 項目前面手寫的編號（例「1 核銷公文」「6.支出憑證」「0-1 核銷公文」）改由「編號」欄自動產生，第一次開啟時去掉（numFix 標記只做一次）
+  function stripLeadNo(s) { return String(s || '').replace(/^\s*\d+(?:[.\-]\d+)*(?:\s*[.、．]\s*|\s+)(?=\S)/, ''); }
+  function migrateLeadNumbers() {
+    visibleItems(MIRROR_RIGHT_STAGE).forEach(it => {
+      if (it.numFix) return;
+      const lb = itemLabel(it);
+      const s = stripLeadNo(lb);
+      if (s !== lb) { it.label = s; it.title = s; }
+      it.numFix = 1;
+    });
+  }
+
+  function itemLabel(it) {
+    return it.label !== undefined ? String(it.label) : String(it.title || '');
+  }
+
+  function visibleItems(stage) {
+    return checklistItems.filter(x => {
+      if (x.stage !== stage) return false;
+      if (x.id === 'pre_extra' && !itemLabel(x).trim()) return false;
+      if (x.label === undefined && MIRROR_DEFAULT_LABELS[x.id] === undefined && !x.isCustom && x.id !== 'pre_extra') return false;
+      return true;
+    });
+  }
+
+  function onLabelChange(itemId, val) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    it.label = String(val ?? '');
+    it.title = it.label;
+    scheduleAutoSave();
+  }
+
+  function autoGrow(el) {
+    el.style.height = 'auto';
+    el.style.height = (el.scrollHeight + 2) + 'px';
+  }
+
+  function addMirrorItem(stage) {
+    const inp = document.getElementById(`mirrorNew_${stage}`);
+    const text = (inp?.value || '').trim();
+    if (!text) { setStatus('請先輸入項目名稱', true); inp?.focus(); return; }
+    checklistItems.push({
+      id: `custom_${stage}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      stage, isCustom: true, label: text, title: text, sub: '', checked: false, note: ''
+    });
+    if (inp) inp.value = '';
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function deleteMirrorItem(itemId) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    if (!confirm(`確定要刪除檢核項目「${itemLabel(it).split('\n')[0]}」嗎？`)) return;
+    checklistItems = checklistItems.filter(x => x.id !== itemId);
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function moveMirrorItem(itemId, dir) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    const list = visibleItems(it.stage);
+    const idx = list.findIndex(x => x.id === itemId);
+    const other = list[idx + dir];
+    if (!other) return;
+    const i1 = checklistItems.indexOf(it);
+    const i2 = checklistItems.indexOf(other);
+    [checklistItems[i1], checklistItems[i2]] = [checklistItems[i2], checklistItems[i1]];
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  let dragItemId = null;
+  function onMirrorDragStart(ev, itemId) {
+    dragItemId = itemId;
+    try { ev.dataTransfer.setData('text/plain', itemId); ev.dataTransfer.effectAllowed = 'move'; } catch (e) {}
+  }
+  function onMirrorDragOver(ev, targetId) {
+    const src = checklistItems.find(x => x.id === dragItemId);
+    const tgt = checklistItems.find(x => x.id === targetId);
+    if (!src || !tgt || src.stage !== tgt.stage) return;
+    ev.preventDefault();
+  }
+  function onMirrorDrop(ev, targetId) {
+    ev.preventDefault();
+    const src = checklistItems.find(x => x.id === dragItemId);
+    const tgt = checklistItems.find(x => x.id === targetId);
+    dragItemId = null;
+    if (!src || !tgt || src === tgt || src.stage !== tgt.stage) return;
+    checklistItems = checklistItems.filter(x => x !== src);
+    const ti = checklistItems.indexOf(tgt);
+    checklistItems.splice(ti, 0, src);
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function restoreDefaultItems() {
+    if (!confirm(`確定要把 ${currentYear} 年延緩第 ${currentTerm} 期的檢核項目恢復成預設內容嗎？（你修改、新增的項目與勾選都會清除）`)) return;
+    checklistItems = buildDefaultItems();
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  async function applyItemsToAllTerms() {
+    const client = ensureSupabaseClient();
+    if (!client) { setStatus('尚未連線至雲端資料庫，無法套用到其他期別', true); return; }
+    if (!confirm(`確定要把目前這份檢核項目套用到 ${currentYear} 年全部 3 期嗎？（其他期別的項目會被取代並清空勾選，說明區內容保留）`)) return;
+    const copy = checklistItems.map(it => { const c = { ...it, checked: false }; delete c.doneAt; return c; });
+    try {
+      for (const t of [1, 2, 3]) {
+        if (t === currentTerm) continue;
+        const { data } = await client.from('delay_reimburse_checklists').select('*').eq('roc_year', currentYear).eq('term', t).maybeSingle();
+        const notes = (data && data.important_notes) ? data.important_notes : importantNotesText;
+        const { error } = await client.from('delay_reimburse_checklists').upsert({
+          roc_year: currentYear, term: t, items: copy, important_notes: notes, updated_at: new Date().toISOString()
+        }, { onConflict: 'roc_year,term' });
+        if (error) throw error;
+      }
+      await saveTermToCloud(true);
+      setStatus(`已將目前檢核項目套用到 ${currentYear} 年全部 3 期`);
+    } catch (e) {
+      setStatus('套用失敗：' + (e.message || e), true);
+    }
+  }
+
+  function mirrorCounts() {
+    const L = visibleItems(MIRROR_LEFT_STAGE);
+    const R = visibleItems(MIRROR_RIGHT_STAGE);
+    return {
+      leftDone: L.filter(x => x.checked).length, leftTotal: L.length,
+      rightDone: R.filter(x => x.checked).length, rightTotal: R.length
+    };
+  }
+
+  // ===== 單欄送件清單：備註、需等期末標示、原左欄隱藏項目處理 =====
+  function onMirrorNoteChange(itemId, val) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    it.note = String(val ?? '');
+    scheduleAutoSave();
+  }
+
+  // 狀態：'' 一般、'wait' 等期末（同時保留舊的 waitEnd 標記）、'yearEnd' 年底統計、'unused' 暫時不使用
+  function itemStatus(it) { return it.status || (it.waitEnd ? 'wait' : ''); }
+  function setItemStatus(itemId, val) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    if (val) it.status = val; else delete it.status;
+    if (val === 'wait') it.waitEnd = true; else delete it.waitEnd;
+    renderAll();
+    scheduleAutoSave();
+  }
+  // 「目前檢核期別」下方的說明（例：給縣府的核銷公文只要 1 份），可手動修改，存雲端（cloud-store：lz_chk_terminfo_頁名）
+  function termInfoKey() { return 'lz_chk_terminfo_' + decodeURIComponent(location.pathname.split('/').pop() || '').replace(/\.html$/, ''); }
+  function saveTermInfoNote(val) {
+    const clean = sanitizeTermHtml(String(val ?? ''));
+    try {
+      if (localStorage.getItem(termInfoKey()) === clean) return;
+      localStorage.setItem(termInfoKey(), clean); setStatus('已儲存期別說明');
+    } catch (e) {}
+  }
+  // 說明可以把選取的字換顏色（紅、藍、綠、橘），存成只含顏色與換行的簡單格式
+  const TERM_COLORS = [['#dc2626', '紅色'], ['#2563eb', '藍色'], ['#16a34a', '綠色'], ['#ea580c', '橘色']];
+  // 頁首（置頂）的顏色按鈕：選取「說明區」或「備註欄」的文字後按顏色
+  function renderColorBar() {
+    const bar = document.getElementById('colorBar');
+    if (!bar || bar.dataset.ready) return;
+    bar.dataset.ready = '1';
+    bar.innerHTML = '選取說明或備註的文字後換顏色：' +
+      TERM_COLORS.map(c => `<button type="button" title="${c[1]}" style="background:${c[0]};" onmousedown="event.preventDefault(); termColor('${c[0]}')"></button>`).join('') +
+      `<button type="button" class="txt" title="把選取的文字恢復黑色" onmousedown="event.preventDefault(); termColor('#1e293b')">還原黑色</button>`;
+  }
+  function termColor(color) {
+    const sel = window.getSelection();
+    const node = sel && sel.anchorNode ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement) : null;
+    const host = node ? node.closest('#termNoteEd, .note-ed') : null;
+    if (!sel || sel.isCollapsed || !host) { setStatus('請先用滑鼠選取「說明區」或「備註欄」裡要換顏色的文字', true); return; }
+    try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
+    document.execCommand('foreColor', false, color);
+    if (host.id === 'termNoteEd') saveTermInfoNote(host.innerHTML);
+    else onNoteEdBlur(host);
+  }
+  // 備註：顯示用 noteHtml（含顏色），同時保留純文字 note 給其他功能使用
+  function noteHtmlOf(it) {
+    return it.noteHtml ? sanitizeTermHtml(it.noteHtml) : escHtml(it.note || '').replace(/\n/g, '<br>');
+  }
+  function onNoteEdBlur(el) {
+    const it = checklistItems.find(x => x.id === el.dataset.noteId);
+    if (!it) return;
+    const html = sanitizeTermHtml(el.innerHTML);
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html.replace(/<br>/g, '\n');
+    const text = tmp.textContent;
+    const hasColor = /<span style=/.test(html);
+    if (text === (it.note || '') && (hasColor ? html === it.noteHtml : !it.noteHtml)) return;
+    it.note = text;
+    if (hasColor) it.noteHtml = html; else delete it.noteHtml;
+    scheduleAutoSave();
+  }
+  // 舊的純文字（沒有標籤）轉成可顯示的格式
+  function termNoteHtml(s) {
+    s = String(s || '');
+    return /<[a-z][\s\S]*>/i.test(s) ? sanitizeTermHtml(s) : escHtml(s).replace(/\n/g, '<br>');
+  }
+  function sanitizeTermHtml(html) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const out = [];
+    const okColor = c => /^(#[0-9a-f]{3,8}|rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\))$/i.test(String(c || '').trim());
+    const walk = (node) => {
+      node.childNodes.forEach(ch => {
+        if (ch.nodeType === 3) { out.push(escHtml(ch.nodeValue)); return; }
+        if (ch.nodeType !== 1) return;
+        const tag = ch.tagName;
+        if (tag === 'BR') { out.push('<br>'); return; }
+        if (tag === 'DIV' || tag === 'P') { if (out.length && out[out.length - 1] !== '<br>') out.push('<br>'); walk(ch); return; }
+        const color = (ch.style && ch.style.color) || (tag === 'FONT' ? ch.getAttribute('color') : '');
+        if (color && okColor(color)) { out.push(`<span style="color:${color}">`); walk(ch); out.push('</span>'); return; }
+        if (tag === 'STRONG' || tag === 'B') { out.push('<strong>'); walk(ch); out.push('</strong>'); return; }
+        walk(ch);
+      });
+    };
+    walk(tpl.content);
+    return out.join('').replace(/(<br>)+$/, '');
+  }
+
+  function toggleWaitEnd(itemId) {
+    const it = checklistItems.find(x => x.id === itemId);
+    if (!it) return;
+    it.waitEnd = !it.waitEnd;
+    if (!it.waitEnd) delete it.waitEnd;
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function moveHiddenLeftToRight() {
+    const L = visibleItems(MIRROR_LEFT_STAGE);
+    if (!L.length) return;
+    if (!confirm(`把原左欄的 ${L.length} 個項目移到「當期送件」清單最後面嗎？`)) return;
+    L.forEach(it => {
+      it.stage = MIRROR_RIGHT_STAGE;
+      checklistItems = checklistItems.filter(x => x !== it);
+      checklistItems.push(it);
+    });
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function deleteHiddenLeftItems() {
+    const L = visibleItems(MIRROR_LEFT_STAGE);
+    if (!L.length) return;
+    if (!confirm(`確定要刪除原左欄的 ${L.length} 個項目嗎？（只影響目前這一期）`)) return;
+    checklistItems = checklistItems.filter(x => !L.includes(x));
+    renderAll();
+    scheduleAutoSave();
+  }
+
+  function buildItemCells(it, num) {
+    const label = itemLabel(it);
+    const doneCls = it.checked ? 'is-done' : '';
+    const rowDone = it.checked ? 'is-done-row' : '';
+    const dateHtml = (it.checked && it.doneAt) ? `<div class="done-date">完成於 ${escHtml(it.doneAt)}</div>` : '';
+    const st = itemStatus(it);
+    const waitTag = st === 'wait' ? '<span class="wait-tag">需等期末</span>'
+      : st === 'yearEnd' ? '<span class="yearend-tag">年底統計</span>'
+      : st === 'unused' ? '<span class="unused-tag">暫時不使用</span>' : '';
+    const id = escAttr(it.id);
+    return `
+      <td class="chk-cell ${rowDone}">
+        <input type="checkbox" ${it.checked ? 'checked' : ''} onchange="onToggleCheck('${id}', this.checked)">
+      </td>
+      <td class="num-cell ${rowDone}">${num}</td>
+      <td class="item-cell ${doneCls}" ondragover="onMirrorDragOver(event, '${id}')" ondrop="onMirrorDrop(event, '${id}')">
+        <div class="mirror-cell-flex">
+          <textarea class="mirror-ta" rows="1" placeholder="輸入項目名稱" oninput="autoGrow(this)" onchange="onLabelChange('${id}', this.value)">${escHtml(label)}</textarea>
+          <div class="mv-tools no-print">
+            <select class="mv-status ${st ? 'st-' + st : ''}" title="標示這份文件的狀態：等期末（時間到才能處理）、年底統計、暫時不使用" onchange="setItemStatus('${id}', this.value)">
+              <option value="" ${st ? '' : 'selected'}>一般</option>
+              <option value="wait" ${st === 'wait' ? 'selected' : ''}>等期末</option>
+              <option value="yearEnd" ${st === 'yearEnd' ? 'selected' : ''}>年底統計</option>
+              <option value="unused" ${st === 'unused' ? 'selected' : ''}>暫時不使用</option>
+            </select>
+            <button type="button" title="上移" onclick="moveMirrorItem('${id}', -1)">上移</button>
+            <button type="button" title="下移" onclick="moveMirrorItem('${id}', 1)">下移</button>
+            <button type="button" class="mv-del" onclick="deleteMirrorItem('${id}')">刪除</button>
+          </div>
+        </div>
+        ${waitTag}${dateHtml}
+      </td>
+      <td class="note-cell ${rowDone}">
+        <div class="note-ed" contenteditable="true" data-note-id="${id}" onblur="onNoteEdBlur(this)">${noteHtmlOf(it)}</div>
+      </td>`;
+  }
+
+  function renderMirrorChecklistTable() {
+    const tbl = document.getElementById('mirrorChecklistTable');
+    if (!tbl) return;
+    migrateMirrorLabels();
+    migrateLeadNumbers();
+
+    const heading = document.getElementById('mirrorTableHeading');
+    if (heading) {
+      const tLabel = TERM_LABELS[String(currentTerm)] || `第 ${currentTerm} 期`;
+      heading.textContent = `${currentYear} 年 ${PROGRAM_SHORT}${tLabel} — 送件文件檢核表`;
+    }
+
+    const L = visibleItems(MIRROR_LEFT_STAGE);
+    const R = visibleItems(MIRROR_RIGHT_STAGE);
+    // 編號欄：依排列順序自動編號（上移、下移、拖曳、刪除後自動重排）
+    const ROW_CLS = { wait: 'wait-row', yearEnd: 'yearend-row', unused: 'unused-row' };
+    let bodyHtml = R.map((it, i) => `<tr class="${ROW_CLS[itemStatus(it)] || ''}">${buildItemCells(it, i + 1)}</tr>`).join('');
+    if (!R.length) bodyHtml = '<tr><td colspan="4" style="text-align:center; color:#64748b; padding:16px;">尚無檢核項目，請在下方新增</td></tr>';
+    const waitN = R.filter(x => x.waitEnd).length;
+    const hiddenBar = L.length ? `
+        <tr class="no-print"><td colspan="4" class="hidden-left-bar">
+          原「可先印好影本(暫存於資料夾)」欄還有 ${L.length} 個項目已隱藏（資料仍保留）：
+          <button type="button" class="btn btn-outline" onclick="moveHiddenLeftToRight()">移到當期送件清單</button>
+          <button type="button" class="btn btn-outline" onclick="deleteHiddenLeftItems()">不需要，刪除</button>
+        </td></tr>` : '';
+
+    tbl.innerHTML = `
+      <thead>
+        <tr>
+          <th class="chk-th">完成</th>
+          <th class="num-th">編號</th>
+          <th>當期送件核銷文件排列順序</th>
+          <th class="note-th">備註</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${bodyHtml}
+        <tr class="mirror-add-row no-print">
+          <td colspan="4">
+            <div class="mirror-add-box">
+              <input type="text" id="mirrorNew_${MIRROR_RIGHT_STAGE}" placeholder="新增核銷文件項目..." onkeydown="if(event.key==='Enter'){addMirrorItem('${MIRROR_RIGHT_STAGE}');}">
+              <button type="button" class="btn btn-primary" onclick="addMirrorItem('${MIRROR_RIGHT_STAGE}')">＋ 新增</button>
+            </div>
+          </td>
+        </tr>
+        ${hiddenBar}
+      </tbody>
+    `;
+    tbl.querySelectorAll('.mirror-ta').forEach(autoGrow);
+  }
+
+  // ===== 重點金額速查卡片（內容保留，可手動修改／新增／刪除）=====
+  const DEFAULT_NOTE_CARDS = [
+    { title: "1. 核定總額與三項核銷科目",
+      body: "只核<strong>講師費（固定）、食材費、材料費</strong>。<br>客家文化 10 堂 ＋ 老幼同樂 10 堂，核定金額總計 <strong>120,000 元</strong>。" },
+    { title: "2. 講師費與食材／材料費分配",
+      body: "• <strong>客家文化講師費</strong>：1,000元×2H×5堂×2人 ＝ <strong>20,000 元</strong><br>• <strong>客家美食講師費</strong>：2,000元×2H×5堂×2人 ＝ <strong>40,000 元</strong>（講師費共 60,000 元）<br>• <strong>食材＋材料費</strong>：12 萬 － 6 萬 ＝ <strong>60,000 元</strong>（食材約 5 萬、材料約 1 萬，稍微超過 6 萬算自籌）。" },
+    { title: "3. 核銷期限、異動與日期規定",
+      body: "• <strong>課程結束 2 週內</strong>完成核銷；課程有異動要有公文通知（若事後補，日期依補公文當天）。<br>• 核銷公文日期、講師領據（支出憑據明細表）統一寫<strong>課程最後一天</strong>。" },
+    { title: "4. 成果報告書頁碼與裝訂規格",
+      body: "• 共 1 份送件（內含一式 2 份）、社區自留 1 份、淑貞 1 份。<br>• 成果報告書（封面＋統計表＋簽到表＋照片）<strong>需要有頁碼，簽到表要先設定好頁碼再列印</strong>；第 1 份彩色單面、第 2 份影本雙面，左側使用燕尾夾固定。" }
+  ];
+
+  function migrateNoteCards() {
+    if (checklistItems.some(x => x.stage === 'note_card' || x.id === 'note_cards_init')) return false;
+    DEFAULT_NOTE_CARDS.forEach((c, i) => {
+      checklistItems.push({ id: `note_card_${i + 1}`, stage: 'note_card', title: c.title, bodyHtml: c.body, checked: false, note: '' });
+    });
+    checklistItems.push({ id: 'note_cards_init', stage: 'meta', title: '', checked: false, note: '' });
+    return true;
+  }
+
+  function sanitizeNoteHtml(html) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const out = [];
+    const walk = (node) => {
+      node.childNodes.forEach(ch => {
+        if (ch.nodeType === 3) {
+          out.push(escHtml(ch.nodeValue));
+        } else if (ch.nodeType === 1) {
+          const tag = ch.tagName;
+          if (tag === 'BR') out.push('<br>');
+          else if (tag === 'STRONG' || tag === 'B') { out.push('<strong>'); walk(ch); out.push('</strong>'); }
+          else if (tag === 'DIV' || tag === 'P') { if (out.length && out[out.length - 1] !== '<br>') out.push('<br>'); walk(ch); }
+          else walk(ch);
+        }
+      });
+    };
+    walk(tpl.content);
+    return out.join('').replace(/(<br>)+$/, '');
+  }
+
+  function renderNoteCards() {
+    const grid = document.getElementById('noteCardsGrid');
+    if (!grid) return;
+    const ae = document.activeElement;
+    if (ae && grid.contains(ae) && ae.classList && ae.classList.contains('note-ed')) return;
+    const cards = checklistItems.filter(x => x.stage === 'note_card');
+    grid.innerHTML = cards.map(c => {
+      const id = escAttr(c.id);
+      return `
+        <div class="rule-pill-card">
+          <div class="rule-pill-title note-ed" contenteditable="true" data-id="${id}" data-f="title" onblur="onNoteCardEdit(this)">${escHtml(c.title || '')}</div>
+          <div class="rule-pill-body note-ed" contenteditable="true" data-id="${id}" data-f="body" onblur="onNoteCardEdit(this)">${c.bodyHtml || ''}</div>
+          <div class="no-print" style="text-align:right; margin-top:6px;"><button type="button" class="note-del" onclick="deleteNoteCard('${id}')">刪除此卡片</button></div>
+        </div>`;
+    }).join('');
+  }
+
+  function onNoteCardEdit(el) {
+    const it = checklistItems.find(x => x.id === el.dataset.id);
+    if (!it) return;
+    if (el.dataset.f === 'title') {
+      it.title = el.innerText.replace(/\n/g, ' ').trim();
+    } else {
+      it.bodyHtml = sanitizeNoteHtml(el.innerHTML);
+    }
+    scheduleAutoSave();
+  }
+
+  function addNoteCard() {
+    const n = checklistItems.filter(x => x.stage === 'note_card').length + 1;
+    checklistItems.push({ id: `note_card_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, stage: 'note_card', title: `${n}. 新卡片標題`, bodyHtml: '請在此輸入內容', checked: false, note: '' });
+    renderNoteCards();
+    scheduleAutoSave();
+  }
+
+  function deleteNoteCard(id) {
+    const it = checklistItems.find(x => x.id === id);
+    if (!it) return;
+    if (!confirm(`確定要刪除卡片「${it.title || ''}」嗎？`)) return;
+    checklistItems = checklistItems.filter(x => x.id !== id);
+    renderNoteCards();
+    scheduleAutoSave();
+  }
+
+  function renderAll() {
+    if (migrateNoteCards()) scheduleAutoSave();
+    renderProgressSummary();
+    renderMirrorChecklistTable();
+    renderNoteCards();
+
+    const ta = document.getElementById('importantNotesTextarea');
+    if (ta && document.activeElement !== ta) {
+      ta.value = importantNotesText;
+    }
+  }
+
+  function copyChecklistSummary() {
+    const lines = [`【${currentYear}年 延緩第${currentTerm}期 核銷檢核表】`, '', '可先印好影本（暫存於資料夾）'];
+    const fmtItem = (it) => `${it.checked ? '[✓]' : '[ ]'} ${itemLabel(it).replace(/\n/g, ' ')}${it.checked && it.doneAt ? `（${it.doneAt} 完成）` : ''}`;
+    visibleItems(MIRROR_LEFT_STAGE).forEach(it => lines.push(fmtItem(it)));
+    lines.push('', '結束才能列印（金額可提前算好）');
+    visibleItems(MIRROR_RIGHT_STAGE).forEach(it => lines.push(fmtItem(it)));
+    navigator.clipboard?.writeText(lines.join('\n')).then(() => {
+      alert('已複製本期延緩核銷檢核進度！');
+    });
+  }
+
+
+  function copyChecklistTableSql() {
+    const sql = `CREATE TABLE IF NOT EXISTS delay_reimburse_checklists (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  roc_year INTEGER NOT NULL,
+  term INTEGER NOT NULL DEFAULT 1,
+  items JSONB NOT NULL DEFAULT '[]'::JSONB,
+  important_notes TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (roc_year, term)
+);
+
+CREATE INDEX IF NOT EXISTS idx_delay_reimburse_checklists_year_term
+  ON delay_reimburse_checklists (roc_year, term);
+
+ALTER TABLE delay_reimburse_checklists ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS lz_admin_all ON delay_reimburse_checklists;
+CREATE POLICY lz_admin_all ON delay_reimburse_checklists FOR ALL TO authenticated USING (is_app_admin()) WITH CHECK (is_app_admin());
+
+NOTIFY pgrst, 'reload schema';`;
+    navigator.clipboard?.writeText(sql).then(() => {
+      alert('已複製 delay_reimburse_checklists 建表 SQL！請至 Supabase SQL Editor 貼上執行。');
+    }).catch(() => {
+      prompt('請複製以下 SQL 至 Supabase SQL Editor 執行：', sql);
+    });
+  }
+
+  (async function init() {
+    await loadDefaultTemplate();
+    await loadTermFromCloud(false);
+  })();
+</script>
+</body>
+</html>

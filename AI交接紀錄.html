@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="AI交接紀錄.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI交接紀錄 ｜ 老庄社區照顧關懷據點</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#3b5f80">
+  <script src="config.js"></script>
+  <script src="pwa.js" data-lz-pwa="1"></script>
+  <script src="pages.js"></script>
+  <script src="nav.js" defer></script>
+  <style>body{margin:0;background:#dfe5eb}</style>
+  <style>
+    .ah-wrap { --ink:#1f2933; --soft:#52606d; --line:#d9dee3; --card:#fff; --accent:#3b5f80; --accent-bg:#eef3f8;
+      max-width: 980px; margin: 18px auto 48px; padding: 0 16px; color: var(--ink);
+      font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; font-size: 16px; line-height: 1.7; }
+    .ah-wrap * { box-sizing: border-box; }
+    .ah-head { background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 12px; padding: 14px 18px; margin-bottom: 14px; }
+    .ah-head h1 { margin: 0 0 4px; font-size: 1.4rem; color: var(--accent); }
+    .ah-head p { margin: 0; color: var(--soft); font-size: .95rem; }
+    .ah-head .src { margin-top: 6px; font-size: .9rem; }
+    .ah-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .ah-tabs button { font: inherit; font-size: .98rem; padding: 7px 16px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); cursor: pointer; }
+    .ah-tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: bold; }
+    .ah-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 12px; }
+    .ah-card h2 { margin: 0 0 8px; font-size: 1.15rem; color: var(--accent); }
+    .ah-card h3 { margin: 14px 0 6px; font-size: 1.05rem; }
+    .ah-latest { border: 2px solid var(--accent); background: var(--accent-bg); }
+    .ah-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .92rem; color: var(--soft); margin-bottom: 6px; }
+    .ah-meta b { color: var(--ink); }
+    .ah-tag { display: inline-block; padding: 0 10px; border-radius: 999px; background: var(--accent); color: #fff; font-size: .85rem; font-weight: bold; }
+    .ah-row { margin: 4px 0; }
+    .ah-row .k { font-weight: bold; color: var(--soft); margin-right: 4px; }
+    .ah-next { background: #fff7e6; border: 1px solid #f0d9a8; border-radius: 8px; padding: 6px 10px; margin-top: 6px; }
+    .ah-files { font-size: .88rem; color: var(--soft); }
+    .ah-wrap code { background: #f1f3f5; border-radius: 4px; padding: 0 4px; font-family: Consolas, monospace; font-size: .9em; word-break: break-all; }
+    .ah-wrap ol, .ah-wrap ul { margin: 4px 0; padding-left: 1.6em; }
+    .ah-wrap li { margin: 3px 0; }
+    .ah-wrap table { width: 100%; border-collapse: collapse; font-size: .92rem; margin: 6px 0; }
+    .ah-wrap th, .ah-wrap td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; }
+    .ah-wrap th { background: #f7f8fa; }
+    .ah-say { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #f7f8fa; border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px; }
+    .ah-say span { flex: 1 1 320px; }
+    .ah-btn { font: inherit; font-size: .95rem; padding: 6px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; white-space: nowrap; }
+    .ah-btn.ghost { background: #fff; color: var(--accent); }
+    .ah-msg { color: var(--soft); padding: 18px 4px; }
+    .ah-err { color: #a12622; }
+    .ah-more { margin-top: 4px; }
+    .ah-hide { display: none; }
+  </style>
+</head>
+<body>
+<div class="ah-wrap">
+  <div class="ah-head">
+    <h1>AI交接紀錄</h1>
+    <p>Claude、Antigravity 等 AI 輪流修改本系統時的進度與規則。內容直接讀取 GitHub 上的交接檔，AI 每次收工更新後，這裡會自動顯示最新版。</p>
+    <div class="src">資料來源：<a href="https://github.com/bellahu-sys/laozhuang-care" target="_blank" rel="noopener">GitHub：laozhuang-care</a></div>
+  </div>
+  <div class="ah-tabs" id="ahTabs">
+    <button data-t="log" class="on">最新進度</button>
+    <button data-t="rules">交接鐵律</button>
+    <button data-t="how">換 AI 怎麼做</button>
+  </div>
+  <div id="ahBody"><div class="ah-msg">讀取中…</div></div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var RAW = 'https://raw.githubusercontent.com/bellahu-sys/laozhuang-care/main/';
+  var FILES = { agents: 'AGENTS.md', context: 'AI_CONTEXT.md', guide: "老庄據點系統_共用改版指南.md" };
+  var store = {}, tab = 'log';
+  var body = document.getElementById('ahBody');
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function inline(s) {
+    s = esc(s);
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    return s;
+  }
+  function splitRow(line) {
+    var t = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+    var out = [], cur = '', inCode = false;
+    for (var i = 0; i < t.length; i++) {
+      var c = t[i];
+      if (c === '`') inCode = !inCode;
+      if (c === '|' && !inCode && t[i - 1] !== '\\') { out.push(cur.trim()); cur = ''; } else cur += c;
+    }
+    out.push(cur.trim());
+    return out;
+  }
+  // 簡易 Markdown 轉換（標題、清單、表格、引言、段落）
+  function md(text) {
+    var lines = text.replace(/\r/g, '').split('\n'), html = '', i = 0;
+    while (i < lines.length) {
+      var l = lines[i];
+      if (/^\s*$/.test(l) || /^---+\s*$/.test(l)) { i++; continue; }
+      var m = l.match(/^(#{1,4})\s+(.*)$/);
+      if (m) { var lv = Math.min(m[1].length + 1, 4); html += '<h' + lv + '>' + inline(m[2]) + '</h' + lv + '>'; i++; continue; }
+      if (/^\s*\|/.test(l)) {
+        var rows = [];
+        while (i < lines.length && /^\s*\|/.test(lines[i])) { rows.push(lines[i]); i++; }
+        var t = '<table>';
+        rows.forEach(function (r, k) {
+          if (/^\s*\|[\s:|-]+\|\s*$/.test(r)) return;
+          var cells = splitRow(r), tag = k === 0 ? 'th' : 'td';
+          t += '<tr>' + cells.map(function (c) { return '<' + tag + '>' + inline(c) + '</' + tag + '>'; }).join('') + '</tr>';
+        });
+        html += t + '</table>'; continue;
+      }
+      if (/^\s*(\d+[.)]|[-*])\s+/.test(l)) {
+        var ordered = /^\s*\d/.test(l), items = [];
+        while (i < lines.length && (/^\s*(\d+[.)]|[-*])\s+/.test(lines[i]) || /^\s{2,}\S/.test(lines[i]))) {
+          if (/^\s*(\d+[.)]|[-*])\s+/.test(lines[i])) items.push(lines[i].replace(/^\s*(\d+[.)]|[-*])\s+/, ''));
+          else items[items.length - 1] += ' ' + lines[i].trim();
+          i++;
+        }
+        html += (ordered ? '<ol>' : '<ul>') + items.map(function (x) { return '<li>' + inline(x) + '</li>'; }).join('') + (ordered ? '</ol>' : '</ul>');
+        continue;
+      }
+      if (/^>\s?/.test(l)) { html += '<p class="ah-files">' + inline(l.replace(/^>\s?/, '')) + '</p>'; i++; continue; }
+      var para = [];
+      while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#|\s*\||\s*(\d+[.)]|[-*])\s|>)/.test(lines[i])) { para.push(lines[i]); i++; }
+      html += '<p>' + inline(para.join(' ')) + '</p>';
+    }
+    return html;
+  }
+  function section(text, startRe) {
+    var lines = text.replace(/\r/g, '').split('\n'), out = [], on = false;
+    for (var i = 0; i < lines.length; i++) {
+      if (/^##\s/.test(lines[i])) { if (on) break; if (startRe.test(lines[i])) { on = true; continue; } }
+      if (on) out.push(lines[i]);
+    }
+    return out.join('\n');
+  }
+  // 讀改版指南的「版本紀錄」表格
+  function logRows(text) {
+    var lines = text.replace(/\r/g, '').split('\n'), head = null, rows = [];
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i];
+      if (!/^\s*\|/.test(l)) { if (head && rows.length) break; continue; }
+      var cells = splitRow(l);
+      if (!head) { if (cells.some(function (c) { return /版本|版次/.test(c); })) head = cells.map(function (c) { return c.replace(/\*/g, ''); }); continue; }
+      if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) continue;
+      var o = {};
+      head.forEach(function (h, k) { o[h] = (cells[k] || '').replace(/^\*\*|\*\*$/g, ''); });
+      rows.push(o);
+    }
+    return rows.reverse();
+  }
+  function pick(o, re) { for (var k in o) if (re.test(k)) return o[k]; return ''; }
+  function logCard(o, latest) {
+    var ver = pick(o, /版本|版次/), date = pick(o, /日期/), ai = pick(o, /^AI$/i), files = pick(o, /檔案/),
+        what = pick(o, /內容|說明|摘要/), next = pick(o, /下一步/);
+    if (!ai) { var m = what.match(/^（(Claude|Antigravity|Gemini|ChatGPT|Meta[^）]*)）/); if (m) ai = m[1]; }
+    return '<div class="ah-card' + (latest ? ' ah-latest' : '') + '">'
+      + '<div class="ah-meta">' + (latest ? '<span class="ah-tag">最新</span>' : '')
+      + '<span>版本 <b>' + inline(ver) + '</b></span><span>日期 <b>' + inline(date) + '</b></span>'
+      + (ai ? '<span>AI <b>' + inline(ai) + '</b></span>' : '') + '</div>'
+      + '<div class="ah-row"><span class="k">做了什麼：</span>' + inline(what) + '</div>'
+      + (next ? '<div class="ah-next"><span class="k">下一步：</span>' + inline(next) + '</div>' : '')
+      + (files ? '<div class="ah-row ah-files"><span class="k">修改檔案：</span>' + inline(files) + '</div>' : '')
+      + '</div>';
+  }
+  function draw() {
+    Array.prototype.forEach.call(document.querySelectorAll('#ahTabs button'), function (b) { b.className = b.getAttribute('data-t') === tab ? 'on' : ''; });
+    var need = tab === 'log' ? ['guide'] : tab === 'rules' ? ['agents', 'context'] : [];
+    var miss = need.filter(function (k) { return store[k] === undefined; });
+    if (miss.length) { body.innerHTML = '<div class="ah-msg">讀取中…</div>'; return; }
+    var bad = need.filter(function (k) { return store[k] === null; });
+    if (bad.length) {
+      body.innerHTML = '<div class="ah-card ah-err">讀不到 GitHub 上的交接檔（' + bad.map(function (k) { return esc(FILES[k]); }).join('、') + '）。請確認網路有連線，或稍後按重新整理。</div>';
+      return;
+    }
+    if (tab === 'log') {
+      var rows = logRows(store.guide), html = '';
+      if (!rows.length) html = '<div class="ah-card">目前還沒有交接紀錄。</div>';
+      rows.forEach(function (o, k) {
+        if (k === 5) html += '<div id="ahOld" class="ah-hide">';
+        html += logCard(o, k === 0);
+      });
+      if (rows.length > 5) html += '</div><button class="ah-btn ghost ah-more" id="ahMore">顯示較早的 ' + (rows.length - 5) + ' 筆</button>';
+      body.innerHTML = '<p class="ah-files">共 ' + rows.length + ' 筆，最新的在最上面。</p>' + html;
+      var more = document.getElementById('ahMore');
+      if (more) more.onclick = function () { document.getElementById('ahOld').className = ''; more.remove(); };
+    } else if (tab === 'rules') {
+      var hard = section(store.context, /^##\s*1[.、]/);
+      body.innerHTML = '<div class="ah-card"><h2>開工須知（AGENTS.md）</h2>' + md(store.agents.replace(/^#\s.*\n/, '')) + '</div>'
+        + (hard ? '<div class="ah-card"><h2>不可違反的鐵則（AI_CONTEXT.md）</h2>' + md(hard) + '</div>' : '');
+    } else {
+      var say1 = '請先 git pull 取得最新版，讀 AGENTS.md 和 ' + FILES.guide + ' 最後一列，確認上一個 AI 做到哪裡，再開始修改。';
+      var say2 = '請照 AGENTS.md 收工：JS 語法檢查、commit、push、開 Pull Request，並在 ' + FILES.guide + ' 的版本紀錄補一列。';
+      body.innerHTML = '<div class="ah-card"><h2>換 AI 的三個步驟</h2><ol>'
+        + '<li><b>確認上一個 AI 的審核單已合併</b>：到 GitHub 的「Pull requests（審核單）」看，沒有還開著的才換。同一時間只讓一個 AI 改。</li>'
+        + '<li><b>開工時對新的 AI 說：</b><div class="ah-say"><span id="say1">' + esc(say1) + '</span><button class="ah-btn" data-c="say1">複製</button></div></li>'
+        + '<li><b>收工時提醒它：</b><div class="ah-say"><span id="say2">' + esc(say2) + '</span><button class="ah-btn" data-c="say2">複製</button></div></li>'
+        + '</ol><p class="ah-files">審核單合併方式：點「Merge pull request（合併審核單）」→「Confirm merge（確認合併）」。</p></div>';
+      Array.prototype.forEach.call(body.querySelectorAll('[data-c]'), function (b) {
+        b.onclick = function () {
+          var t = document.getElementById(b.getAttribute('data-c')).textContent;
+          var done = function () { b.textContent = '已複製'; setTimeout(function () { b.textContent = '複製'; }, 1500); };
+          if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function () { prompt('請複製：', t); });
+          else prompt('請複製：', t);
+        };
+      });
+    }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#ahTabs button'), function (b) {
+    b.onclick = function () { tab = b.getAttribute('data-t'); draw(); };
+  });
+  Object.keys(FILES).forEach(function (k) {
+    fetch(RAW + encodeURIComponent(FILES[k]) + '?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (t) { store[k] = t; draw(); })
+      .catch(function () { store[k] = null; draw(); });
+  });
+  draw();
+})();
+</script>
+</body>
+</html>
