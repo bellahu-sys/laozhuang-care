@@ -323,7 +323,7 @@
     return { id: r.scope_key, text: r.task_label || '', date: o.date || '', time: o.time || '',
       done: !!r.is_done, doneAt: o.doneAt || '', created: o.created || '',
       kind: normKind(o.kind), deadline: o.deadline || '', plan: o.plan || '',
-      order: typeof o.order === 'number' ? o.order : 0, detail: o.detail || '', must: !!o.must };
+      order: typeof o.order === 'number' ? o.order : 0, detail: o.detail || '', must: !!o.must, lead: Math.max(0, parseInt(o.lead, 10) || 0) };   // lead：提前幾天開始提醒
   }
   function sortMemos(a, b) {
     return String(a.date || '9999').localeCompare(String(b.date || '9999')) ||
@@ -351,7 +351,7 @@
       task_label: String(m.text || '').slice(0, 500), is_done: !!m.done,
       note: JSON.stringify({ date: m.date || '', time: m.time || '', created: m.created || '', doneAt: m.doneAt || '',
         kind: normKind(m.kind), deadline: m.deadline || '', plan: m.plan || '',
-        order: typeof m.order === 'number' ? m.order : 0, detail: m.detail || '', must: !!m.must }),
+        order: typeof m.order === 'number' ? m.order : 0, detail: m.detail || '', must: !!m.must, lead: Math.max(0, parseInt(m.lead, 10) || 0) }),
       updated_at: new Date().toISOString()
     }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
     if (res.error) return { ok: false, error: res.error.message };
@@ -366,7 +366,7 @@
       kind: kind,
       date: noDate ? '' : ((o && o.date) || toISO(today0())), time: noDate ? '' : ((o && o.time) || ''),
       deadline: (o && o.deadline) || '', plan: (o && o.plan) || '', order: (o && typeof o.order === 'number') ? o.order : Date.now() / 1e6,
-      detail: (o && o.detail) || '', must: kind !== 'idea' && !!(o && o.must), done: false, doneAt: '', created: new Date().toISOString() });
+      detail: (o && o.detail) || '', must: kind !== 'idea' && !!(o && o.must), lead: noDate ? 0 : Math.max(0, parseInt(o && o.lead, 10) || 0), done: false, doneAt: '', created: new Date().toISOString() });
   }
   async function setMemoDone(m, done) {
     m.done = !!done; m.doneAt = done ? toISO(today0()) : '';
@@ -381,11 +381,15 @@
     return { ok: true };
   }
   // 到了沒：日期已到，且有填時間的要到了那個時間
+  function memoStart(m) { var d = parseISO(m.date); return d ? toISO(addDays(d, -(m.lead || 0))) : ''; }
+  // 到了沒：提醒開始日已到；當天才開始的，有填時間的要到了那個時間
   function memoIsDue(m) {
     var td = toISO(today0());
     if (m.kind !== 'memo' || !m.date || m.done) return false;
-    if (m.date < td) return true;
-    return m.date === td && (!m.time || m.time <= nowHHMM());
+    var st = memoStart(m);
+    if (st < td) return true;
+    if (st > td) return false;
+    return m.lead > 0 || !m.time || m.time <= nowHHMM();
   }
   function readSeen() { try { return JSON.parse(localStorage.getItem(MEMO_SEEN_KEY) || '{}') || {}; } catch (e) { return {}; } }
   function markMemosSeen(list) {
@@ -1153,22 +1157,22 @@
             key: 'must:' + m.id, kind: 'must', pinned: true, memoId: m.id, memoDue: true,
             level: 'urgent', sort: -50 + dd, navLabel: mustLabel(m.text),
             title: '【必辦】' + m.text,
-            detail: '備忘錄・' + shortDate(md) + (m.time ? ' ' + m.time : '') + (dd < 0 ? '（已過 ' + (-dd) + ' 天）' : '（今天）'),
+            detail: '備忘錄・' + shortDate(md) + (m.time ? ' ' + m.time : '') + (dd < 0 ? '（已過 ' + (-dd) + ' 天）' : dd === 0 ? '（今天到期）' : '（還有 ' + dd + ' 天到期）') + (m.detail ? '。' + m.detail : ''),
             doneLabel: '已完成', done: function () { return setMemoDone(m, true); },
             del: function () { return removeMemo(m.id); }
           });
           return;
         }
-        var whenTxt = dd < 0 ? '（已過 ' + (-dd) + ' 天）' : dd === 0 ? '（今天）' : '（明天）';
+        var whenTxt = dd < 0 ? '（已過 ' + (-dd) + ' 天）' : dd === 0 ? '（今天）' : dd === 1 ? '（明天）' : '（還有 ' + dd + ' 天到期）';
         items.push({
           key: 'memo:' + m.id + (due ? '' : ':pre'), kind: 'memo', memoId: m.id, memoDue: due,
           level: due ? 'urgent' : 'soon', sort: dd,
           title: m.text,
-          detail: '備忘錄・' + shortDate(md) + (m.time ? ' ' + m.time : '') + whenTxt,
+          detail: '備忘錄・' + shortDate(md) + (m.time ? ' ' + m.time : '') + whenTxt + (m.detail ? '。' + m.detail : ''),
           doneLabel: '已完成',
           done: function () { return setMemoDone(m, true); },
           del: function () { return removeMemo(m.id); },
-          extra: due ? [{ label: '明天再提醒', fn: function () { m.date = tmrISO; m.time = ''; return saveMemo(m); } }] : []
+          extra: due && !m.lead ? [{ label: '明天再提醒', fn: function () { m.date = tmrISO; m.time = ''; return saveMemo(m); } }] : []
         });
       });
     } catch (e) {}
@@ -1327,7 +1331,7 @@
         if (x.done || x.kind === 'idea') return;
         var d = parseISO(x.kind === 'task' ? x.deadline : x.date);
         if (!d) return;
-        add(addDays(d, -1), d, { type: x.kind === 'task' ? '工作清單' : '備忘錄', title: x.text, detail: (x.kind === 'memo' && x.time ? x.time + ' ' : '') + (x.detail || ''), pinned: x.must, where: '備忘錄', url: MEMO_PAGE });
+        add(addDays(d, -Math.max(1, x.lead || 0)), d, { type: x.kind === 'task' ? '工作清單' : '備忘錄', title: x.text, detail: (x.kind === 'memo' && x.time ? x.time + ' ' : '') + (x.detail || ''), pinned: x.must, where: '備忘錄', url: MEMO_PAGE });
       });
     });
     out.sort(function (a, b) { return a.from.localeCompare(b.from) || a.date.localeCompare(b.date) || (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0); });
@@ -1897,7 +1901,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
-    version: '20261221a',
+    version: '20261221b',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,

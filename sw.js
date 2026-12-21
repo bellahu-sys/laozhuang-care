@@ -9,7 +9,7 @@
  *   3. 雲端資料庫（supabase.co）完全不經過這裡，不會讀到舊資料。
  * 更新本檔時，把 VERSION 改一個數字即可清掉舊的暫存。
  */
-var VERSION = 'lz-app-v10';
+var VERSION = 'lz-app-v11';
 var LIB_CACHE = 'lz-lib-v1';
 var LIB_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 var CORE = ['index.html', '登入.html', 'config.js', 'cloud-store.js', 'private-data.js', 'pages.js', 'nav.js', 'pwa.js',
@@ -29,7 +29,7 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== VERSION && k !== LIB_CACHE; })
+      return Promise.all(keys.filter(function (k) { return k !== VERSION && k !== LIB_CACHE && k !== 'lz-share'; })
         .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -41,6 +41,14 @@ self.addEventListener('message', function (e) {
 
 self.addEventListener('fetch', function (e) {
   var req = e.request;
+  // 手機從其他 App「分享」到老庄據點：內容只暫存在這支手機，不放進網址、不送到網站
+  if (req.method === 'POST' && new URL(req.url).origin === self.location.origin && decodeURIComponent(new URL(req.url).pathname).slice(-11) === 'LINE通知.html') {
+    e.respondWith(req.formData().then(function (f) {
+      var t = ['title', 'text', 'url'].map(function (k) { return String(f.get(k) || '').trim(); }).filter(Boolean).join('\n');
+      return caches.open('lz-share').then(function (c) { return c.put('shared-text', new Response(t)); });
+    }).catch(function () {}).then(function () { return Response.redirect('LINE%E9%80%9A%E7%9F%A5.html', 303); }));
+    return;
+  }
   if (req.method !== 'GET') return;
   var url;
   try { url = new URL(req.url); } catch (err) { return; }

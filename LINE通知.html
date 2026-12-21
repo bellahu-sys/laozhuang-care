@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="LINE通知.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>LINE通知 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #dfe5eb; color: #23303d; }
+    .wrap { max-width: 640px; margin: 14px auto 60px; padding: 0 14px; }
+    .card { background: #f4f7f9; border: 1px solid #cfd8e1; border-radius: 14px; padding: 16px; }
+    h1 { margin: 0 0 10px; font-size: 1.3rem; color: #2f4d69; letter-spacing: .06em; }
+    label.t { display: block; font-weight: bold; margin: 14px 0 5px; }
+    textarea, input[type=text], input[type=date] { width: 100%; padding: 10px 12px; border: 1px solid #b9c5d0; border-radius: 10px; font-size: 17px; line-height: 1.5; background: #fff; color: #23303d; font-family: inherit; }
+    textarea { min-height: 130px; resize: vertical; }
+    .btn { padding: 10px 18px; border-radius: 10px; border: 1px solid #b9c5d0; background: #fff; color: #2f4d69; font-size: 1rem; font-weight: bold; cursor: pointer; font-family: inherit; }
+    .btn.main { width: 100%; background: #3b5f80; border-color: #3b5f80; color: #fff; padding: 14px; font-size: 1.12rem; margin-top: 16px; }
+    .btn:disabled { opacity: .55; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+    .dates .btn { padding: 7px 12px; font-size: .95rem; }
+    .dates .btn.on { background: #3b5f80; color: #fff; }
+    .to label { display: inline-flex; align-items: center; gap: 8px; font-size: 1.08rem; font-weight: bold; padding: 9px 14px; border: 1px solid #b9c5d0; border-radius: 10px; background: #fff; }
+    .to input { width: 20px; height: 20px; }
+    .hint { font-size: .9rem; color: #566573; line-height: 1.6; margin-top: 5px; }
+    .msg { margin-top: 12px; font-weight: bold; line-height: 1.7; white-space: pre-line; }
+    .msg.ok { color: #2f7a55; } .msg.err { color: #a14450; }
+    a { color: #2f4d69; font-weight: bold; }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body data-lz-memo-fab="off">
+<div class="wrap"><div class="card">
+  <h1>LINE 通知存成必辦</h1>
+  <label class="t" for="src" style="margin-top:0">1. 貼上 LINE 訊息</label>
+  <textarea id="src" placeholder="在 LINE 長按訊息 → 複製，再按下面的「貼上」"></textarea>
+  <div class="row"><button type="button" class="btn" id="btnPaste">貼上</button><button type="button" class="btn" id="btnClear">清空</button></div>
+
+  <label class="t" for="title">2. 要做什麼</label>
+  <input type="text" id="title" maxlength="80" placeholder="會顯示在提醒上，可以自己改短">
+
+  <label class="t" for="due">3. 期限</label>
+  <input type="date" id="due">
+  <div class="row dates" id="dates"></div>
+  <div class="hint" id="dueHint"></div>
+
+  <label class="t">4. 存到哪裡</label>
+  <div class="row to">
+    <label><input type="checkbox" id="toLz"> 老庄</label>
+    <label><input type="checkbox" id="toQr"> 全人</label>
+  </div>
+  <div class="hint" id="qrHint"></div>
+
+  <button type="button" class="btn main" id="btnSave">存成必辦提醒</button>
+  <div class="msg" id="msg" role="status"></div>
+  <div class="hint">存好後，上班打開系統就會看到紅色閃爍，按「已完成」才消失。</div>
+</div></div>
+
+<script>
+  /* 把政府 LINE 通知存成必辦提醒。
+   * 老庄：reminders.js 的 addMemo（kind = memo、must、lead＝從今天到期限的天數，所以存好就開始提醒）。
+   * 全人：兩個系統在同一個網域，沿用這支手機在全人的登入，直接寫入全人的 memos 資料表。
+   * 原文只存進雲端資料庫；沒存完的草稿只留在這支手機。 */
+  const $ = id => document.getElementById(id);
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const day0 = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+  const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const parse = s => { const p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+  const show = d => `${d.getMonth() + 1}/${d.getDate()}（${'日一二三四五六'[d.getDay()]}）`;
+  const daysTo = s => Math.round((parse(s) - day0()) / 86400000);
+  const DRAFT = 'lz_line_draft', TO = 'lz_line_to', QR_DIR = '../holistic-dementia-care-db/';
+  let saved = {}, titleTouched = false;
+
+  function say(t, cls) { $('msg').textContent = t; $('msg').className = 'msg ' + (cls || ''); }
+
+  // 找出訊息裡的日期；後面接「前／止／截止」的當成期限
+  function findDates(text) {
+    const t = text.normalize('NFKC'), base = day0(), out = [];
+    const add = (y, m, d, at, len) => {
+      const year = y ? (y < 1911 ? y + 1911 : y) : base.getFullYear();
+      let dt = new Date(year, m - 1, d);
+      if (dt.getMonth() !== m - 1 || dt.getDate() !== d) return;
+      if (!y && (base - dt) / 86400000 > 60) dt = new Date(year + 1, m - 1, d);   // 年底收到「1/10 前」→ 明年
+      const after = t.slice(at + len, at + len + 16), before = t.slice(Math.max(0, at - 8), at);
+      const due = /^\s*(\([^)]{1,5}\)|星期.|週.)?\s*(上午|下午|中午|晚上)?\s*(\d{1,2}([:點時]\d{0,2}分?)?)?\s*(下班)?\s*(以?前|之前|止|截止)/.test(after) || /(截止|期限|最晚|最遲|務必於|請於)[^\n]{0,4}$/.test(before);
+      out.push({ iso: iso(dt), due, past: dt < base, at });
+    };
+    let m;
+    const r1 = /(?<![\d\/\-.])(?:(\d{2,4})\s*[年\/\-.]\s*)?(\d{1,2})\s*[月\/\-.]\s*(\d{1,2})(?![\d\/\-.])\s*[日號]?/g;
+    while ((m = r1.exec(t))) { const y = m[1] ? +m[1] : 0; if (y && y < 100) continue; add(y, +m[2], +m[3], m.index, m[0].length); }
+    const rel = { '今天': 0, '今日': 0, '明天': 1, '明日': 1, '後天': 2 };
+    for (const k in rel) { const i = t.indexOf(k); if (i >= 0) { const d = plus(base, rel[k]); add(d.getFullYear(), d.getMonth() + 1, d.getDate(), i, k.length); } }
+    const r2 = /(本|這|下)?(?:週|周|星期|禮拜)([一二三四五六日天])/g;
+    while ((m = r2.exec(t))) {
+      if (/[\d日號(]\s*$/.test(t.slice(Math.max(0, m.index - 2), m.index))) continue;   // 「12/24（四）」裡的星期不算
+      const want = '日一二三四五六'.indexOf(m[2] === '天' ? '日' : m[2]), mon = plus(base, -((base.getDay() + 6) % 7));
+      const d = plus(mon, ((want + 6) % 7) + (m[1] === '下' ? 7 : 0));
+      add(d.getFullYear(), d.getMonth() + 1, d.getDate(), m.index, m[0].length);
+    }
+    const seen = {};
+    return out.sort((a, b) => a.at - b.at).filter(x => !x.past).filter(x => { if (seen[x.iso]) { seen[x.iso].due = seen[x.iso].due || x.due; return false; } return (seen[x.iso] = x); });
+  }
+  function guessTitle(text) {
+    const lines = text.split(/\n|。/).map(s => s.replace(/^[\s\-*•●★☆※◎]*(?:[(（]?\d{1,2}[)）.、](?!\d)\s*)?/, '').replace(/^@\S+\s+/, '').trim()).filter(s => s.length > 3);
+    const body = lines.filter(s => !/^(@|各位|大家|您好|你好|早安|午安|晚安|親愛的|夥伴|hi|hello|https?:)/i.test(s) || /前|截止|申請|繳交|回覆/.test(s));
+    const pick = body.find(s => /(前|截止|期限)/.test(s) && /\d/.test(s)) || body.find(s => /申請|繳交|回覆|填寫|送|報名|提供|上傳/.test(s)) || body[0] || lines[0] || text.trim();
+    return pick.slice(0, 60);
+  }
+
+  function analyze() {
+    const text = $('src').value.trim();
+    try { localStorage.setItem(DRAFT, text); } catch (e) {}
+    saved = {};
+    if (!titleTouched) $('title').value = text ? guessTitle(text) : '';
+    const ds = text ? findDates(text) : [];
+    const pick = ds.filter(d => d.due).pop() || (ds.length === 1 ? ds[0] : null);
+    $('due').value = pick ? pick.iso : '';
+    $('dueHint').textContent = !text ? '' : pick ? `從訊息找到期限 ${show(parse(pick.iso))}，請確認對不對。` : ds.length ? '訊息裡有好幾個日期，請選一個當期限。' : '訊息裡沒有看到今天以後的日期，請自己選。';
+    const opts = ds.map(d => d.iso);
+    [0, 1, 2].forEach(n => { const v = iso(plus(day0(), n)); if (!opts.includes(v)) opts.push(v); });
+    $('dates').innerHTML = opts.slice(0, 6).map(v => `<button type="button" class="btn" data-v="${v}">${show(parse(v))}</button>`).join('');
+    mark();
+  }
+  function mark() { document.querySelectorAll('#dates .btn').forEach(b => b.classList.toggle('on', b.dataset.v === $('due').value)); }
+  $('dates').addEventListener('click', e => { if (e.target.dataset.v) { $('due').value = e.target.dataset.v; $('dueHint').textContent = ''; mark(); } });
+  $('due').addEventListener('change', mark);
+  $('src').addEventListener('input', () => { analyze(); say(''); });
+  $('title').addEventListener('input', () => { titleTouched = true; saved = {}; });
+  $('btnClear').addEventListener('click', () => { $('src').value = ''; titleTouched = false; analyze(); say(''); });
+  $('btnPaste').addEventListener('click', async () => {
+    try { const t = await navigator.clipboard.readText(); if (!t.trim()) throw 0; $('src').value = t; titleTouched = false; analyze(); say(''); }
+    catch (e) { $('src').focus(); say('手機不允許自動貼上，請在上面的格子長按，選「貼上」。', 'err'); }
+  });
+
+  /* ----- 全人：用這支手機在全人的登入 ----- */
+  let qr = null;
+  async function initQr() {
+    try {
+      const t = await (await fetch(QR_DIR + 'config.js', { cache: 'no-cache' })).text();
+      const url = (t.match(/SUPABASE_URL\s*=\s*'([^']+)'/) || [])[1], key = (t.match(/SUPABASE_ANON_KEY\s*=\s*'([^']+)'/) || [])[1];
+      if (!url || !key) throw new Error('找不到全人的連線設定');
+      const c = supabase.createClient(url, key);
+      const s = await c.auth.getSession();
+      if (!s.data || !s.data.session) {
+        $('qrHint').innerHTML = `這支手機還沒登入全人。<a href="${QR_DIR}index.html" target="_blank" rel="noopener">先登入全人</a>，再回到這一頁。`;
+        return;
+      }
+      qr = c; $('qrHint').textContent = '';
+    } catch (e) { $('qrHint').textContent = '目前連不到全人：' + (e.message || e); }
+  }
+  async function saveQr(title, detail, due, lead) {
+    if (!qr) await initQr();
+    if (!qr) return '這支手機還沒登入全人，請先登入再存一次';
+    const row = { kind: 'due', title, content: detail, due_date: due, remind_days: lead, important: true, status: 'open', done_at: null, updated_at: new Date().toISOString() };
+    const r = await qr.from('memos').insert(row).select('id');
+    return r.error ? r.error.message : (r.data || []).length ? '' : '沒有存入，請重新登入全人';
+  }
+  async function saveLz(title, detail, due, lead) {
+    if (!window.LZ_REMIND) return '系統還在載入，請稍候再按';
+    const r = await window.LZ_REMIND.addMemo({ kind: 'memo', text: title, detail, date: due, must: true, lead });
+    return r.ok ? '' : r.error;
+  }
+
+  $('btnSave').addEventListener('click', async () => {
+    const title = $('title').value.trim(), due = $('due').value, src = $('src').value.trim();
+    const to = { lz: $('toLz').checked, qr: $('toQr').checked };
+    if (!title) { say('請先貼上訊息，或填「要做什麼」。', 'err'); return; }
+    if (!due) { say('請選期限。', 'err'); return; }
+    if (daysTo(due) < 0) { say('期限已經過了，請確認日期。', 'err'); return; }
+    if (!to.lz && !to.qr) { say('請勾選要存到老庄或全人。', 'err'); return; }
+    try { localStorage.setItem(TO, JSON.stringify(to)); } catch (e) {}
+    $('btnSave').disabled = true; say('儲存中…');
+    const detail = src && src !== title ? src.slice(0, 2000) : '', lead = daysTo(due), ok = [], bad = [];
+    for (const [k, name, fn] of [['lz', '老庄', saveLz], ['qr', '全人', saveQr]]) {
+      if (!to[k]) continue;
+      if (saved[k]) { ok.push(name); continue; }          // 上次已存成功的，不重複存
+      let err; try { err = await fn(title, detail, due, lead); } catch (e) { err = e.message || String(e); }
+      if (err) bad.push(`${name}沒有存成功：${err}`); else { saved[k] = true; ok.push(name); }
+    }
+    $('btnSave').disabled = false;
+    if (bad.length) { say((ok.length ? `已存到${ok.join('、')}。\n` : '') + bad.join('\n') + '\n內容還在，可以再按一次，已存的不會重複。', 'err'); return; }
+    $('src').value = ''; titleTouched = false; analyze();
+    say(`已存到${ok.join('、')}：${title}\n期限 ${show(parse(due))}，從現在開始提醒到完成為止。`, 'ok');
+  });
+
+  /* ----- 開頁 ----- */
+  (async () => {
+    let to = null; try { to = JSON.parse(localStorage.getItem(TO)); } catch (e) {}
+    $('toLz').checked = to ? !!to.lz : true; $('toQr').checked = to ? !!to.qr : true;
+    let text = '';
+    try { const c = await caches.open('lz-share'), r = await c.match('shared-text'); if (r) { text = await r.text(); await c.delete('shared-text'); } } catch (e) {}
+    if (!text) { try { text = localStorage.getItem(DRAFT) || ''; } catch (e) {} }
+    if (!$('src').value) $('src').value = text;
+    analyze(); initQr();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !qr) initQr(); });
+  })();
+</script>
+</body>
+</html>
