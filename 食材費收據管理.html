@@ -134,6 +134,8 @@
     .hist-table th { background: #dbe3ea; font-weight: normal; padding: 6px; text-align: center; }
     .hist-table th.care { background: #d2e3d8; color: #355a48; font-weight: bold; }
     .hist-table th.ltc { background: #cfdbeb; color: #30496f; font-weight: bold; }
+    .hist-table th.yr { font-weight: bold; }
+    table.word-table.hist-table th.yr, table.word-table.hist-table tr > .g { border-left: 3px solid #334155; }
     .hist-table td { text-align: right; height: 2.1rem; }
     .hist-table td.lab { text-align: center; background: #f8fafc; }
     table.word-table.hist-table input { text-align: right; font-size: 1rem; font-family: inherit; color: inherit; font-weight: inherit; }
@@ -845,9 +847,9 @@
 
   function buildHistTable() {
     const inp = (y, p, k, label) => `<input type="text" inputmode="numeric" data-y="${y}" data-p="${p}" data-k="${k}" aria-label="${y}年${HIST_NAME[p]}${label}" oninput="onHistInput(this)" onblur="onHistBlur(this)">`;
-    const cell = (y, p, k, label, auto) => auto ? `<td class="sys" data-c="${y}_${p}_${k}"></td>` : `<td>${inp(y, p, k, label)}</td>`;
-    const line = (label, k, cls, auto) => `<tr class="${cls}"><td class="lab">${label}</td>` + HIST_PLANS.map(p =>
-      HIST_YEARS.map(y => cell(y, p, k, label, auto(y))).join('') + `<td data-c="d_${p}_${k}"></td>`).join('') + '</tr>';
+    const cell = (y, p, k, label, auto) => auto ? `<td class="sys${p === 'care' ? ' g' : ''}" data-c="${y}_${p}_${k}"></td>` : `<td class="${p === 'care' ? 'g' : ''}">${inp(y, p, k, label)}</td>`;
+    const line = (label, k, cls, auto) => `<tr class="${cls}"><td class="lab">${label}</td>` + HIST_YEARS.map(y =>
+      HIST_PLANS.map(p => cell(y, p, k, label, auto(y))).join('')).join('') + HIST_PLANS.map(p => `<td class="${p === 'care' ? 'g' : ''}" data-c="d_${p}_${k}"></td>`).join('') + '</tr>';
     let rows = '';
     for (let q = 1; q <= 4; q++) {
       for (let m = q * 3 - 2; m <= q * 3; m++) rows += line(`${m} 月`, m, '', y => histIsAuto(y, m));
@@ -855,8 +857,8 @@
     }
     rows += line('全年合計', 'all', 'sum', () => true);
     document.getElementById('histTable').innerHTML = `<colgroup><col style="width:16%"><col span="6" style="width:14%"></colgroup>
-      <thead><tr><th rowspan="2">月份</th><th colspan="3" class="care">關懷食材費</th><th colspan="3" class="ltc">長照食材費</th></tr>
-      <tr>${HIST_PLANS.map(() => '<th>114 年</th><th>115 年</th><th>115 比 114</th>').join('')}</tr></thead><tbody>${rows}</tbody>`;
+      <thead><tr><th rowspan="2">月份</th><th colspan="2" class="yr">114 年食材費</th><th colspan="2" class="yr">115 年食材費</th><th colspan="2" class="yr">115 比 114</th></tr>
+      <tr>${'<th class="care g">關懷</th><th class="ltc">長照</th>'.repeat(3)}</tr></thead><tbody>${rows}</tbody>`;
   }
 
   // 只更新數字，不重畫輸入格，打字時游標不會跳走
@@ -878,7 +880,7 @@
     const diff = (key, a, b) => {
       const td = table.querySelector(`td[data-c="${key}"]`), d = a === null || b === null ? null : b - a;
       td.textContent = d === null ? '' : (d > 0 ? '+' : '') + fmt(d);
-      td.className = d > 0 ? 'up' : d < 0 ? 'down' : '';
+      td.classList.toggle('up', d > 0); td.classList.toggle('down', d < 0);
     };
     const say = [];
     HIST_PLANS.forEach(p => {
