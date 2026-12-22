@@ -9,7 +9,7 @@
  *   3. 雲端資料庫（supabase.co）完全不經過這裡，不會讀到舊資料。
  * 更新本檔時，把 VERSION 改一個數字即可清掉舊的暫存。
  */
-var VERSION = 'lz-app-v11';
+var VERSION = 'lz-app-v12';
 var LIB_CACHE = 'lz-lib-v1';
 var LIB_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 var CORE = ['index.html', '登入.html', 'config.js', 'cloud-store.js', 'private-data.js', 'pages.js', 'nav.js', 'pwa.js',
