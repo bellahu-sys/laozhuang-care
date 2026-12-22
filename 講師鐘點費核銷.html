@@ -451,7 +451,7 @@
             <option value="T3">延緩第3期</option>
           </select>
         </div>
-        <p class="area-note">堂數依行事曆的延緩課自動帶入，只列出行事曆有排課的期別；可以直接改，改過的會標示「手動」，按「還原」恢復行事曆堂數。取消「核銷」勾選＝本期不核銷。</p>
+        <p class="area-note">延緩的堂數是以「次」計，上一次課算 1 堂（不是用時數算），所以每期領據寫 12 堂。堂數依行事曆的延緩課自動帶入，只列出行事曆有排課的期別；可以直接改，改過的會標示「手動」，按「還原」恢復行事曆堂數。取消「核銷」勾選＝本期不核銷。</p>
       </div>
       <div id="delayPeriodSheetContainer"></div>
     </div>
@@ -777,8 +777,12 @@
       calDays = unitAmt > 0 ? (calendarLoaded ? getCalendarDelayDateList(blk.periodKey, instName).length : DELAY_DEFAULT_SESSIONS) : 0;
       sess = isManual ? Number(savedEntry.sessions) : calDays;
     }
-    // 直接依設定時數與天數/堂數算共幾堂（若單堂時數 > 1 則 days * hrsPerDay，否則直接以天數/堂數計）
-    const sessionCount = Math.max(0, Math.round(Number(sess || 0) * (hrsPerDay > 1 ? hrsPerDay : 1) * 10) / 10);
+    // 領據的「共幾堂」：
+    //   長照＝天數 × 每次時數（一小時算一堂）
+    //   延緩＝上一次課就算 1 堂，不乘時數（每期 12 堂，領據寫 12 堂）
+    const sessionCount = blk.program === 'LTC'
+      ? Math.max(0, Math.round(Number(sess || 0) * (hrsPerDay > 1 ? hrsPerDay : 1) * 10) / 10)
+      : Math.max(0, Number(sess || 0));
     const excluded = isClaimExcluded(blk.periodKey, colKey, instName);
     return {
       planName: pName,
