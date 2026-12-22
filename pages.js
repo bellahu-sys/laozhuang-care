@@ -272,7 +272,7 @@ window.LZ_REGISTRY = {
     { file: 'private-data.js', role: '私人預設資料', desc: '講師、臨時人員、承辦人的姓名與金額只存在雲端，各頁由這支程式讀取；雲端沒有時會請您上傳私人預設資料檔。', usedBy: '核銷、講師費、所得稅、課程主題等頁面' },
     { file: 'cloud-store.js', role: '雲端即時儲存', desc: '把各頁原本只存在瀏覽器的設定同步到雲端（daily_work_checklists，scope_type = local_sync），換電腦也看得到。', usedBy: '所有頁面（config.js 後載入）', sendWhen: '某頁的設定換電腦就不見、要把新的瀏覽器設定加入雲端同步' },
     { file: 'reminders.js', role: '提醒中心＋備忘錄', desc: '導覽列「提醒」按鈕（不閃爍）、「必辦」閃爍按鈕與快速記一筆：未指派講師、行事曆提醒、定期提醒、每月工作、物品採購、設備報修、延緩出席率與前後測、國定假日前告知長輩、必辦事項。', usedBy: 'nav.js 自動載入（提醒管理、工作檢核、備忘錄、工作注意事項、物品採購清單、設備報修記錄、行事曆會用到）', sendWhen: '提醒的內容、規則、跳出時機，或「＋ 備忘」視窗；改完要同步更新 nav.js 裡的版本號' },
-    { file: 'text-mode.js', role: '文字模式', desc: '導覽列「文字模式」：輸入框暫時變成純文字，方便複製貼到 Word／Excel。', usedBy: 'nav.js 自動載入', sendWhen: '文字模式切換或複製出問題' },
+    { file: 'text-mode.js', role: '文字模式', desc: '【已停用】導覽列不再顯示「文字模式」，nav.js 不載入；表格已改 Word 表格樣式可直接複製。', usedBy: 'nav.js 自動載入', sendWhen: '文字模式切換或複製出問題' },
     { file: 'print.js', role: '各分頁無跑版套印引擎', desc: '各分頁 Ragic 式「📄 套印」按鈕（多範本＋設預設＋一鍵複製變數＋合併一人一頁 Word＋自訂 Word 標籤套印），保留原檔字型與框線；範本存 print_templates。', usedBy: '報表套印設定、標籤套印、月報表套印中心、個案基本資料表套印、健康管理表套印、常來名冊報表、個案資料管理、講師／臨時人員／志工／聯絡電話、公文、課程活動表及各核銷頁', sendWhen: '套印按鈕、範本對應、Word／Excel 格式或標籤套印有問題' },
     { file: 'office-calendar.js', role: '政府辦公日曆', desc: '匯入行政院辦公日曆 CSV，判斷國定假日、補行上班與據點照常服務日。', usedBy: '年度課程安排行事曆', sendWhen: '假日判斷、匯入辦公日曆、填滿本月／全年跳過假日的規則' },
     { file: 'food-planner.js', role: '食材收據要開多少', desc: '關懷、長照食材費還要補多少的計算、Gemini 採購估算指令、經費計算過程。', usedBy: '食材費收據管理（完整）、關懷核銷食材費與長照核銷食材費（各一行）', sendWhen: '食材收據金額算錯、分配方式或 Gemini 指令要改' },

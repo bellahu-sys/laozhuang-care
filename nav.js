@@ -6,7 +6,7 @@
  * 若某一頁不想顯示，可在 <body> 加上 data-lz-nav="off"。
  * 右側「系統設定」按鈕通往 系統設定.html（安裝 App、打包下載與資料庫備份都在那一頁）；
  * pwa.js 原本放在導覽列的「安裝 App」按鈕會自動隱藏，改到 系統設定.html 安裝。
- * 另會自動載入 reminders.js（提醒）、text-mode.js（文字模式，方便複製）與 pwa.js（手機 App 安裝）。
+ * 另會自動載入 reminders.js（提醒）與 pwa.js（手機 App 安裝）。
  * 右側「注意事項」按鈕：選單裡有提醒事項、＋ 記一筆，以及 注意事項.html 的四個分頁（清單來自 pages.js 的 hub）。
  * 頁面放在 注意事項.html 的分頁（iframe）裡時，不顯示導覽列。
  */
@@ -509,13 +509,7 @@
       document.head.appendChild(rs);
     }
 
-    // 載入共用文字模式（輸入框 ⇄ 純文字切換，方便複製貼上）
-    if (!window.LZ_TEXT_MODE && !document.querySelector('script[data-lz-textmode]')) {
-      var ts = document.createElement('script');
-      ts.src = 'text-mode.js';
-      ts.setAttribute('data-lz-textmode', '1');
-      document.head.appendChild(ts);
-    }
+    // 「文字模式」已停用：表格改成 Word 表格樣式，可以直接選取複製（text-mode.js 不再載入）
 
     hidePwaInstall();
     if (window.MutationObserver) {
