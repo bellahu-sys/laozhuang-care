@@ -122,37 +122,56 @@
     .schedule-table td.active-month {
       background: #fffdf7;
     }
-    .cell-ta {
-      width: 100%; min-height: 62px; padding: 4px 5px; font-size: 0.8rem;
-      line-height: 1.4; border: 1px solid #cbd5e1; border-radius: 4px;
-      resize: vertical; background: #fff; color: #0f172a;
+    /* 明細表：像 Word 表格一樣直接輸入（框線與輸入樣式由 word-table.js 提供） */
+    .schedule-table { table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+    table.word-table.schedule-table { border-width: 1px 0 0 1px; }
+    table.word-table.schedule-table th, table.word-table.schedule-table td { border-width: 0 1px 1px 0; background-clip: padding-box; }
+    table.word-table.schedule-table tbody td { padding: 0 !important; vertical-align: top !important; position: relative; }
+    table.word-table.schedule-table tbody td.label-col { padding: 6px !important; vertical-align: middle !important; white-space: normal; }
+    table.word-table.schedule-table tbody td.foot-cell { padding: 6px 8px !important; vertical-align: middle !important; }
+    .schedule-table .stick { position: sticky; left: 0; z-index: 2; }
+    /* 格子高度跟著文字長高（畫面與列印都適用） */
+    .cell-grow { display: grid; min-height: 2.2rem; }
+    .cell-grow::after, table.word-table .cell-grow textarea {
+      grid-area: 1 / 1; min-width: 0; margin: 0; padding: 5px 4px !important;
+      font-size: 0.8rem; line-height: 1.5; font-family: "Microsoft JhengHei", sans-serif;
+      white-space: pre-wrap; overflow-wrap: anywhere; letter-spacing: normal;
     }
-    .cell-inp {
-      width: 100%; padding: 4px 5px; font-size: 0.82rem; text-align: center;
-      border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; color: #0f172a;
-    }
-    .mini-act-row {
-      display: flex; justify-content: space-between; align-items: center;
-      gap: 4px; margin-top: 4px;
-    }
-    .mini-btn {
+    .cell-grow::after { content: attr(data-v) " "; visibility: hidden; }
+    table.word-table .cell-grow textarea { height: 100%; min-height: 0; color: #0f172a; }
+    .cell-grow.count::after, table.word-table .cell-grow.count textarea { text-align: center; }
+    .copy-btn {
+      position: absolute; right: 2px; bottom: 2px; z-index: 1; display: none;
       font-size: 0.72rem; padding: 1px 6px; border-radius: 4px; cursor: pointer;
       font-weight: bold; border: 1px solid #94a3b8; background: #ffffff; color: #0f172a;
     }
-    .mini-btn:hover { background: #ffe4e6; border-color: #be123c; color: #9f1239; }
-    .mini-btn.fill { border-color: #0f766e; background: #f0fdfa; color: #0f766e; }
-    .mini-btn.fill:hover { background: #ccfbf1; }
+    td:hover > .copy-btn, td:focus-within > .copy-btn { display: block; }
+    .copy-btn:hover { background: #ffe4e6; border-color: #be123c; color: #9f1239; }
+    .table-hint { font-size: 0.84rem; color: #475569; margin: 0 0 8px 0; line-height: 1.6; }
 
     .toast-msg { font-size: 0.84rem; font-weight: bold; color: #0f766e; }
 
+    @page { size: A4 landscape; margin: 8mm; }
     @media print {
       .no-print { display: none !important; }
       body { background: #fff; }
       .container { max-width: 100%; margin: 0; padding: 0; border: none; box-shadow: none; }
-      .schedule-table { min-width: 0; font-size: 0.74rem; }
-      .cell-ta, .cell-inp { border: none; padding: 2px; background: transparent; }
+      .section-card { border: none; padding: 0; }
+      #scheduleTableWrap { overflow: visible !important; }
+      .schedule-table { min-width: 0; font-size: 9pt; }
+      .schedule-table .stick { position: static; }
+      .cell-grow::after, table.word-table .cell-grow textarea { font-size: 7.5pt; line-height: 1.3; padding: 1px 2px !important; }
+      .cell-grow { min-height: 1.3rem; }
+      .schedule-table th.banner-th { padding: 4px; }
+      .schedule-table th { padding: 3px; }
+      table.word-table.schedule-table tbody td.label-col, table.word-table.schedule-table tbody td.foot-cell { padding: 1px 3px !important; font-size: 7.5pt !important; line-height: 1.3 !important; }
+      .section-card, .container { margin: 0 !important; padding: 0 !important; }
+      .header-bar, h2.section-title { display: none; }
+      .copy-btn { display: none !important; }
+      .schedule-table tr { break-inside: avoid; }
     }
   </style>
+  <script src="word-table.js"></script>
   <script src="nav.js" defer></script>
 </head>
 <body>
@@ -191,7 +210,7 @@
 
     <div class="toolbar-group">
       <label class="ctrl-label" for="statMonthSelect">月初統計月份：</label>
-      <select id="statMonthSelect" onchange="renderQuickDatesPanel()">
+      <select id="statMonthSelect" onchange="renderQuickDatesPanel(); renderScheduleTable()">
         <option value="1">1 月</option>
         <option value="2">2 月</option>
         <option value="3">3 月</option>
@@ -205,12 +224,6 @@
         <option value="11">11 月</option>
         <option value="12" selected>12 月</option>
       </select>
-    </div>
-
-    <div class="toolbar-group">
-      <button type="button" class="btn btn-teal btn-sm" onclick="syncFromCalendarSchedules(true)">從年度課程行事曆帶入</button>
-      <button type="button" class="btn btn-amber btn-sm" onclick="applyMonthToHealthAndDining()">套用當月日期至「健康促進＆共餐」</button>
-      <button type="button" class="btn btn-blue btn-sm" onclick="saveAllToCloud(true)">即時儲存至雲端資料庫</button>
     </div>
 
     <div class="toolbar-group" style="margin-left:auto;">
@@ -252,18 +265,21 @@
   <!-- 完整期程表（對應上傳 Excel 版面） -->
   <section class="section-card">
     <h2 class="section-title">
-      <span>二、巷弄長照站期程表明細（可直接編輯各月日期與服務人數/人次，並複製貼上 Excel）</span>
+      <span>二、巷弄長照站期程表明細</span>
       <span id="tableCopyToast" class="toast-msg"></span>
     </h2>
 
+    <p class="table-hint no-print">點格子就能直接輸入，自動存到雲端。健康促進、共餐、預防及延緩失能的日期會自動從年度課程安排行事曆帶入；自己改過的格子不會被蓋掉，清空後會重新帶入。</p>
+
     <div style="overflow-x:auto;" id="scheduleTableWrap">
-      <table class="schedule-table" id="scheduleMainTable">
+      <table class="schedule-table word-table" id="scheduleMainTable">
+        <colgroup><col style="width:9.5%"><col span="9" style="width:7.1%"><col span="3" style="width:8.86%"></colgroup>
         <thead>
           <tr>
             <th colspan="13" class="banner-th" id="sheetOrgBanner">受補助單位名稱：苗栗縣卓蘭鎮老庄社區發展協會辦理巷弄長照站期程表</th>
           </tr>
           <tr>
-            <th style="width:175px;">服務項目</th>
+            <th class="stick">服務項目</th>
             <th>1月</th><th>2月</th><th>3月</th><th>4月</th><th>5月</th><th>6月</th>
             <th>7月</th><th>8月</th><th>9月</th><th>10月</th><th>11月</th><th>12月</th>
           </tr>
@@ -288,6 +304,11 @@
   let monthsData = {};
   let excludedHolidays = [];
   let calendarScheduleDatesByMonth = {};
+  let calendarDelayDatesByMonth = {};   // 預防及延緩失能課程日期
+  let officeDays = { holidays: new Set(), open: new Set() }; // 政府辦公日曆的平日放假日、據點照常服務日
+  let calendarLoaded = false;           // 行事曆讀取成功才自動帶入
+  let cloudLoaded = false;              // 雲端期程表讀取成功才允許存檔，避免用空白蓋掉雲端
+  const AUTO_FIELDS = ['health_promo_dates', 'dining_dates', 'delay_course_dates'];
 
   const ROW_DEFS = [
     { key: 'home_visit_dates', label: '關懷訪視服務日期', type: 'textarea' },
@@ -360,9 +381,14 @@
         .filter(Boolean)
     );
 
+    officeDays.holidays.forEach(iso => { if (!officeDays.open.has(iso)) holidaySet.add(iso); });
+
     const calSet = calendarScheduleDatesByMonth[m];
     if (calSet && calSet.size > 0) {
-      const sortedCal = [...calSet].filter(iso => !holidaySet.has(iso)).sort();
+      const sortedCal = [...calSet].filter(iso => {
+        const dow = new Date(iso + 'T00:00:00').getDay();
+        return !holidaySet.has(iso) && ((dow >= 1 && dow <= 5) || officeDays.open.has(iso));
+      }).sort();
       return sortedCal.map(iso => {
         const parts = iso.split('-');
         return `${parseInt(parts[1], 10)}/${parseInt(parts[2], 10)}`;
@@ -382,6 +408,43 @@
       }
     }
     return res;
+  }
+
+  function computeDelayDates(monthNum) {
+    const off = new Set((excludedHolidays || []).map(h => String((h && h.date) || '').trim()));
+    officeDays.holidays.forEach(iso => { if (!officeDays.open.has(iso)) off.add(iso); });
+    return [...(calendarDelayDatesByMonth[Number(monthNum)] || [])]
+      .filter(iso => !off.has(iso)).sort()
+      .map(iso => { const p = iso.split('-'); return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`; });
+  }
+
+  // 自動帶入日期：空白的格子、或上次自動帶入後沒被改過的格子才更新。
+  // payload.auto 記住上次自動帶入的內容；和目前內容不同＝使用者改過，不再動它。
+  function autoFillDates() {
+    const changed = [];
+    if (!calendarLoaded || !cloudLoaded) return changed;
+    for (let m = 1; m <= 12; m++) {
+      const row = monthsData[String(m)];
+      const hasCourse = calendarScheduleDatesByMonth[m] && calendarScheduleDatesByMonth[m].size > 0;
+      const daily = hasCourse ? computeMonthClassDates(currentYear, m).join('、') : '';
+      const fresh = { health_promo_dates: daily, dining_dates: daily, delay_course_dates: computeDelayDates(m).join('、') };
+      const auto = { ...(row.auto || {}) };
+      let dirty = false;
+      AUTO_FIELDS.forEach(k => {
+        const cur = String(row[k] || '').trim();
+        const isAuto = cur === '' || cur === auto[k];
+        if (isAuto && cur !== fresh[k]) { row[k] = fresh[k]; dirty = true; }
+        if ((isAuto || cur === fresh[k]) && fresh[k] !== (auto[k] || '')) { auto[k] = fresh[k]; dirty = true; }
+      });
+      if (dirty) { row.auto = auto; changed.push(m); }
+    }
+    return changed;
+  }
+
+  async function autoFillAndSave() {
+    const changed = autoFillDates();
+    renderScheduleTable();
+    if (changed.length) await saveToCloud(changed);
   }
 
   function renderQuickDatesPanel() {
@@ -430,28 +493,17 @@
     document.getElementById('holidayDateInput').value = '';
     document.getElementById('holidayReasonInput').value = '';
     renderQuickDatesPanel();
-    await saveAllToCloud(false);
+    await saveToCloud([0]);
+    await autoFillAndSave();
     showToast('quickCopyToast', `已排除 ${dateVal}（${reasonVal}）並儲存至雲端`);
   }
 
   async function removeExcludedHoliday(dateStr) {
     excludedHolidays = excludedHolidays.filter(h => h.date !== dateStr);
     renderQuickDatesPanel();
-    await saveAllToCloud(false);
+    await saveToCloud([0]);
+    await autoFillAndSave();
     showToast('quickCopyToast', `已移除排除日期 ${dateStr} 並儲存至雲端`);
-  }
-
-  async function applyMonthToHealthAndDining() {
-    const m = Number(document.getElementById('statMonthSelect').value || 12);
-    const datesArr = computeMonthClassDates(currentYear, m);
-    const joined = datesArr.join('、');
-    const mk = String(m);
-    if (!monthsData[mk]) monthsData[mk] = createEmptyMonthObj();
-    monthsData[mk].health_promo_dates = joined;
-    monthsData[mk].dining_dates = joined;
-    renderScheduleTable();
-    await saveAllToCloud(false);
-    showToast('quickCopyToast', `已將 ${currentYear} 年 ${m} 月日期（${datesArr.length} 天）填入健康促進與共餐並存檔`);
   }
 
   async function copyCurrentMonthDates(mode) {
@@ -502,27 +554,45 @@
     }
   }
 
-  function fillCellFromComputed(monthNum, fieldKey) {
-    const datesStr = computeMonthClassDates(currentYear, monthNum).join('、');
-    const mk = String(monthNum);
-    if (!monthsData[mk]) monthsData[mk] = createEmptyMonthObj();
-    monthsData[mk][fieldKey] = datesStr;
-    renderScheduleTable();
-    saveAllToCloud(false);
+  let saveTimer = null;
+  const pendingMonths = new Set();
+
+  function setCell(monthNum, fieldKey, val) {
+    monthsData[String(monthNum)][fieldKey] = val;
+    const ta = document.querySelector(`#scheduleTableBody textarea[data-m="${monthNum}"][data-k="${fieldKey}"]`);
+    if (!ta) return;
+    if (ta.value !== val) ta.value = val;
+    ta.parentNode.dataset.v = val;
   }
 
-  async function onCellChange(monthNum, fieldKey, val) {
-    const mk = String(monthNum);
-    if (!monthsData[mk]) monthsData[mk] = createEmptyMonthObj();
-    monthsData[mk][fieldKey] = String(val ?? '');
-    if (fieldKey === 'health_promo_dates') {
-      monthsData[mk].dining_dates = monthsData[mk].health_promo_dates;
-      renderScheduleTable();
-    } else if (fieldKey === 'dining_dates') {
-      monthsData[mk].health_promo_dates = monthsData[mk].dining_dates;
-      renderScheduleTable();
+  // 邊打邊存：停止輸入 0.6 秒後存到雲端
+  function onCellInput(el) {
+    const m = Number(el.dataset.m), k = el.dataset.k, val = el.value;
+    setCell(m, k, val);
+    if (k === 'health_promo_dates') setCell(m, 'dining_dates', val);
+    else if (k === 'dining_dates') setCell(m, 'health_promo_dates', val);
+    pendingMonths.add(m);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 600);
+  }
+
+  async function flushSave() {
+    clearTimeout(saveTimer);
+    if (!pendingMonths.size) return;
+    const list = [...pendingMonths];
+    pendingMonths.clear();
+    await saveToCloud(list);
+  }
+
+  // 離開格子：立刻存檔；日期格清空就重新從行事曆帶入
+  async function onCellLeave(el) {
+    if (AUTO_FIELDS.includes(el.dataset.k) && !el.value.trim()) {
+      autoFillDates().forEach(m => {
+        AUTO_FIELDS.forEach(k => setCell(m, k, monthsData[String(m)][k]));
+        pendingMonths.add(m);
+      });
     }
-    await saveAllToCloud(false);
+    await flushSave();
   }
 
   function renderScheduleTable() {
@@ -536,33 +606,12 @@
       for (let m = 1; m <= 12; m++) {
         const val = (monthsData[String(m)] && monthsData[String(m)][def.key]) || '';
         const isActive = (m === activeM) ? ' active-month' : '';
-        if (def.type === 'textarea') {
-          const actionButtons = def.isHealthOrDining
-            ? `<div class="mini-act-row no-print">
-                 <button type="button" class="mini-btn fill" onclick="fillCellFromComputed(${m}, '${def.key}')">帶入當月</button>
-                 <button type="button" class="mini-btn" onclick="copyCellValue(${m}, '${def.key}', '${escapeAttr(def.label)}')">複製</button>
-               </div>`
-            : `<div class="mini-act-row no-print">
-                 <span></span>
-                 <button type="button" class="mini-btn" onclick="copyCellValue(${m}, '${def.key}', '${escapeAttr(def.label)}')">複製</button>
-               </div>`;
-          tds.push(`
-            <td class="${isActive.trim()}" style="min-width:138px;">
-              <textarea class="cell-ta" onchange="onCellChange(${m}, '${def.key}', this.value)">${escapeHtml(val)}</textarea>
-              ${actionButtons}
-            </td>
-          `);
-        } else {
-          tds.push(`
-            <td class="${isActive.trim()}" style="min-width:105px; vertical-align:middle;">
-              <input type="text" class="cell-inp" value="${escapeAttr(val)}" onchange="onCellChange(${m}, '${def.key}', this.value)">
-            </td>
-          `);
-        }
+        const isCount = def.type === 'input';
+        tds.push(`<td class="${isActive.trim()}"><div class="cell-grow${isCount ? ' count' : ''}" data-v="${escapeHtml(val)}"><textarea rows="1" data-m="${m}" data-k="${def.key}" aria-label="${m}月 ${escapeHtml(def.label)}" oninput="onCellInput(this)" onchange="onCellLeave(this)">${escapeHtml(val)}</textarea></div>${isCount ? '' : `<button type="button" tabindex="-1" class="copy-btn no-print" onclick="copyCellValue(${m}, '${def.key}', '${escapeAttr(def.label)}')">複製</button>`}</td>`);
       }
       return `
         <tr>
-          <td class="label-col">${escapeHtml(def.label)}</td>
+          <td class="label-col stick">${escapeHtml(def.label)}</td>
           ${tds.join('')}
         </tr>
       `;
@@ -571,15 +620,15 @@
     const footerHtml = `
       <tr>
         <td class="label-col">業務承辦人：</td>
-        <td colspan="2"></td>
+        <td class="foot-cell" colspan="2"></td>
         <td class="label-col">會計：</td>
-        <td colspan="3"></td>
+        <td class="foot-cell" colspan="3"></td>
         <td class="label-col">負責人：(單位大小章)</td>
-        <td colspan="5"></td>
+        <td class="foot-cell" colspan="5"></td>
       </tr>
       <tr>
         <td class="label-col">備註：</td>
-        <td colspan="12" style="font-size:0.82rem; color:#334155; line-height:1.55;">
+        <td class="foot-cell" colspan="12" style="font-size:0.82rem; color:#334155; line-height:1.55;">
           <div>1.預防及延緩失能服務1期3個月，每周1天課程</div>
           <div>2.因應中央查核，請於核銷時檢附此表</div>
           <div>3.請依實際狀況填寫此表，如有不實，請自行負責</div>
@@ -620,48 +669,58 @@
     }
   }
 
-  async function syncFromCalendarSchedules(showMsg) {
+  // 讀年度課程安排行事曆（分批讀，超過 1000 筆也不會漏）與政府辦公日曆
+  async function loadCalendar() {
     calendarScheduleDatesByMonth = {};
-    if (!supabaseClient) {
-      if (showMsg) setSyncStatus('未偵測到 Supabase 連線設定，已依週一至週五產生日期', true);
-      renderQuickDatesPanel();
-      return;
-    }
+    calendarDelayDatesByMonth = {};
+    officeDays = { holidays: new Set(), open: new Set() };
+    calendarLoaded = false;
     const adYear = Number(currentYear) + 1911;
+    const from = `${adYear}-01-01`, to = `${adYear}-12-31`;
+    const daily = {}, delay = {};
+    const add = (box, iso) => { const m = Number(iso.slice(5, 7)); (box[m] = box[m] || new Set()).add(iso); };
     try {
-      const { data, error } = await supabaseClient
-        .from('course_schedules')
-        .select('course_date, plan_type')
-        .gte('course_date', `${adYear}-01-01`)
-        .lte('course_date', `${adYear}-12-31`);
-      if (!error && Array.isArray(data)) {
+      for (let start = 0; ; start += 1000) {
+        const { data, error } = await supabaseClient
+          .from('course_schedules')
+          .select('id, course_date, plan_type, course_name')
+          .gte('course_date', from).lte('course_date', to)
+          .order('id').range(start, start + 999);
+        if (error) throw error;
         data.forEach(row => {
-          if (!row.course_date) return;
+          const iso = String(row.course_date || '').slice(0, 10);
           const pType = String(row.plan_type || '').trim();
-          if (pType === '提醒' || pType === '停課') return;
-          const parts = String(row.course_date).split('-');
-          if (parts.length !== 3) return;
-          const m = parseInt(parts[1], 10);
-          if (!calendarScheduleDatesByMonth[m]) calendarScheduleDatesByMonth[m] = new Set();
-          calendarScheduleDatesByMonth[m].add(row.course_date);
+          if (!iso || pType === '提醒' || pType === '停課') return;
+          add(daily, iso);
+          if (pType.includes('延緩') || String(row.course_name || '').includes('延緩')) add(delay, iso);
         });
+        if (data.length < 1000) break;
       }
-      renderQuickDatesPanel();
-      if (showMsg) {
-        const totalMonths = Object.keys(calendarScheduleDatesByMonth).length;
-        setSyncStatus(`已讀取 ${currentYear} 年度課程行事曆（涵蓋 ${totalMonths} 個月份）`);
-      }
+      const [off, open] = await Promise.all([
+        supabaseClient.from('office_calendar').select('date').eq('is_holiday', true)
+          .gte('weekday', 1).lte('weekday', 5).gte('date', from).lte('date', to),
+        supabaseClient.from('daily_work_checklists').select('scope_key').eq('scope_type', 'office_day_override')
+          .eq('is_done', true).gte('scope_key', from).lte('scope_key', to)
+      ]);
+      if (off.error) throw off.error;
+      if (open.error) throw open.error;
+      off.data.forEach(r => officeDays.holidays.add(String(r.date).slice(0, 10)));
+      open.data.forEach(r => officeDays.open.add(String(r.scope_key).slice(0, 10)));
+      calendarScheduleDatesByMonth = daily;
+      calendarDelayDatesByMonth = delay;
+      calendarLoaded = true;
     } catch (e) {
-      renderQuickDatesPanel();
-      if (showMsg) setSyncStatus('讀取課程行事曆失敗，已改用週一至週五計算', true);
+      officeDays = { holidays: new Set(), open: new Set() };
     }
   }
 
   async function loadAllFromCloud(showMsg) {
     ensureYearMonths(currentYear);
     excludedHolidays = [];
+    cloudLoaded = false;
+    calendarLoaded = false;
     if (!supabaseClient) {
-      setSyncStatus('尚未連線資料庫（使用預設資料，可即時編輯）', true);
+      setSyncStatus('尚未連線資料庫，現在輸入不會存檔', true);
       renderQuickDatesPanel();
       renderScheduleTable();
       return;
@@ -686,52 +745,47 @@
           }
         });
       }
-      await syncFromCalendarSchedules(false);
+      cloudLoaded = true;
+      await loadCalendar();
       renderQuickDatesPanel();
-      renderScheduleTable();
-      if (showMsg) setSyncStatus(`已同步 ${currentYear} 年度長照期程表雲端資料`);
+      setSyncStatus(`已同步 ${currentYear} 年度長照期程表雲端資料`);
+      await autoFillAndSave();
+      if (!calendarLoaded) setSyncStatus('讀不到年度課程安排行事曆，日期沒有自動帶入，請重新整理頁面', true);
     } catch (e) {
-      await syncFromCalendarSchedules(false);
       renderQuickDatesPanel();
       renderScheduleTable();
-      setSyncStatus('雲端資料表尚未建立或連線中（請先執行建表 SQL，目前可先填寫）', true);
+      setSyncStatus('讀不到雲端期程表，現在輸入不會存檔，請重新整理頁面', true);
     }
   }
 
-  async function saveAllToCloud(showMsg) {
-    if (!supabaseClient) {
-      if (showMsg) setSyncStatus('尚未連線資料庫，無法寫入雲端', true);
+  // 只存有變動的月份（0 = 排除日期），不會動到其他月份
+  async function saveToCloud(months) {
+    if (!supabaseClient || !cloudLoaded) {
+      setSyncStatus('雲端資料還沒讀到，這次輸入沒有存檔，請重新整理頁面', true);
       return;
     }
+    const year = Number(currentYear);
     try {
-      const rows = [];
-      for (let m = 1; m <= 12; m++) {
-        rows.push({
-          roc_year: Number(currentYear),
-          month: m,
-          payload: monthsData[String(m)] || createEmptyMonthObj(),
-          updated_at: new Date().toISOString()
-        });
-      }
-      rows.push({
-        roc_year: Number(currentYear),
-        month: 0,
-        payload: { excluded_holidays: excludedHolidays },
+      const rows = months.map(m => ({
+        roc_year: year,
+        month: m,
+        payload: m === 0 ? { excluded_holidays: excludedHolidays } : monthsData[String(m)],
         updated_at: new Date().toISOString()
-      });
-
+      }));
       const { error } = await supabaseClient
         .from('ltc_schedule_records')
         .upsert(rows, { onConflict: 'roc_year,month' });
       if (error) throw error;
-      setSyncStatus(`已即時儲存 ${currentYear} 年度期程表至雲端資料庫`);
-      if (showMsg) showToast('tableCopyToast', '已儲存至雲端資料庫');
+      setSyncStatus(`已自動儲存 ${year} 年度期程表至雲端`);
     } catch (e) {
+      months.forEach(m => { if (m) pendingMonths.add(m); });
       setSyncStatus('儲存雲端失敗：' + (e.message || e), true);
     }
   }
 
   async function onYearChange() {
+    await flushSave();
+    pendingMonths.clear();
     currentYear = Number(document.getElementById('rocYearSelect').value || 115);
     await loadAllFromCloud(true);
   }
