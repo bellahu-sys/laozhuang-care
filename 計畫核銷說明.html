@@ -103,6 +103,22 @@
     .body-view a { color: #0369a1; word-break: break-all; }
     .body-view p.plain { margin: 2px 0; }
 
+    /* 可改文字顏色的格子（取代原本的多行輸入框） */
+    .ce { width: 100%; box-sizing: border-box; min-height: 30px; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; white-space: pre-wrap; word-break: break-word; line-height: 1.6; font-size: .9rem; color: #1e293b; cursor: text; }
+    .sum-item .ce { min-height: 24px; font-size: .88rem; line-height: 1.55; }
+    .ce:hover { border-color: #cbd5e1; }
+    .ce:focus { outline: none; border-color: var(--accent); background: #fffdf5; }
+    span[data-c="紅"] { color: #dc2626; font-weight: bold; }
+    span[data-c="藍"] { color: #1d4ed8; font-weight: bold; }
+    span[data-c="綠"] { color: #15803d; font-weight: bold; }
+    span[data-c="橘"] { color: #c2410c; font-weight: bold; }
+    span[data-c="黃底"] { background: #fde047; }
+    span[data-c="none"] { color: #1e293b; background: none; font-weight: normal; }
+    #colorBar { position: fixed; z-index: 950; display: none; gap: 4px; align-items: center; background: #fff; border: 1px solid #94a3b8; border-radius: 8px; padding: 4px 6px; box-shadow: 0 6px 16px rgba(0,0,0,.18); font-size: .82rem; }
+    #colorBar.show { display: flex; }
+    #colorBar button { border: 1px solid #cbd5e1; background: #fff; border-radius: 5px; padding: 3px 8px; cursor: pointer; font-weight: bold; font-family: inherit; font-size: .82rem; }
+    #colorBar button:hover { background: #f1f5f9; }
+    @media print { #colorBar { display: none !important; } }
     .legend { font-size: .8rem; color: #475569; background: #fffbeb; border: 1px solid #fde68a; border-radius: 7px; padding: 7px 12px; margin-bottom: 12px; line-height: 1.7; }
     .legend code { background: #fff; border: 1px solid #e2e8f0; border-radius: 3px; padding: 0 4px; }
     .edit-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
@@ -175,6 +191,17 @@
   </div>
 
   <div id="planPanels"></div>
+  <p class="no-print" style="font-size:.82rem;color:#64748b;margin:8px 2px">提示：用滑鼠選取文字，會跳出顏色按鈕，可以把重點改成紅、藍、綠、橘字或黃色底；按「清除」恢復黑字。</p>
+</div>
+
+<div id="colorBar" class="no-print">
+  <span style="color:#475569">文字顏色：</span>
+  <button type="button" data-color="紅" style="color:#dc2626">紅</button>
+  <button type="button" data-color="藍" style="color:#1d4ed8">藍</button>
+  <button type="button" data-color="綠" style="color:#15803d">綠</button>
+  <button type="button" data-color="橘" style="color:#c2410c">橘</button>
+  <button type="button" data-color="黃底" style="background:#fde047">黃底</button>
+  <button type="button" data-color="none">清除</button>
 </div>
 
 <div class="modal-mask" id="sqlModal">
@@ -354,8 +381,91 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
     return (d.getFullYear() - 1911) + '/' + p(d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
+  /* ---------- 文字顏色 ----------
+     內容仍存成純文字，顏色用標記：{紅}重點{/紅}、{藍}…{/藍}、{綠}、{橘}、{黃底}；標記不跨行。 */
+  const COLOR_NAMES = ['紅', '藍', '綠', '橘', '黃底'];
+  const COLOR_RE = /\{(紅|藍|綠|橘|黃底)\}([\s\S]*?)\{\/\1\}/g;
+  function colorize(html) { return html.replace(COLOR_RE, '<span data-c="$1">$2</span>'); }
+  function plainText(t) { return String(t || '').replace(/\{\/?(紅|藍|綠|橘|黃底)\}/g, ''); }
+  function toEditHtml(text) {
+    const t = String(text || '');
+    return colorize(esc(t)).replace(/\n/g, '<br>') + (t.endsWith('\n') ? '<br>' : '');
+  }
+  // 格子內容 → 純文字（含顏色標記）
+  function serialize(root) {
+    const segs = [];
+    const walk = (node, c) => {
+      node.childNodes.forEach((n, i) => {
+        if (n.nodeType === 3) { if (n.nodeValue) segs.push({ t: n.nodeValue, c }); return; }
+        if (n.nodeType !== 1) return;
+        if (n.tagName === 'BR') { if (!(node === root && i === node.childNodes.length - 1)) segs.push({ t: '\n' }); return; }
+        const block = /^(DIV|P)$/.test(n.tagName);
+        if (block && segs.length && segs[segs.length - 1].t !== '\n') segs.push({ t: '\n' });
+        let nc = c;
+        if (n.dataset && n.dataset.c) nc = n.dataset.c === 'none' ? null : n.dataset.c;
+        walk(n, nc);
+      });
+    };
+    walk(root, null);
+    let out = '', open = null;
+    const close = () => { if (open) { out += '{/' + open + '}'; open = null; } };
+    segs.forEach(sg => {
+      sg.t.split(/(\n)/).forEach(part => {
+        if (!part) return;
+        if (part === '\n') { close(); out += '\n'; return; }
+        const c = sg.c && COLOR_NAMES.includes(sg.c) ? sg.c : null;
+        if (c !== open) { close(); if (c) { out += '{' + c + '}'; open = c; } }
+        out += part;
+      });
+    });
+    close();
+    return out.replace(/\u00a0/g, ' ');
+  }
+  function editableAt(node) { const el = node && (node.nodeType === 1 ? node : node.parentElement); return el && el.closest('.ce'); }
+  function applyColor(color) {
+    const sel = window.getSelection();
+    if (!sel.rangeCount || sel.isCollapsed) return;
+    const range = sel.getRangeAt(0), ed = editableAt(range.commonAncestorContainer);
+    if (!ed) return;
+    const frag = range.extractContents();
+    frag.querySelectorAll('span[data-c]').forEach(sp => sp.replaceWith(...sp.childNodes));
+    const span = document.createElement('span');
+    span.dataset.c = color;
+    span.appendChild(frag);
+    range.insertNode(span);
+    ed.innerHTML = toEditHtml(serialize(ed));   // 整理成乾淨的格式
+    ed.dispatchEvent(new Event('input'));
+    sel.removeAllRanges();
+    hideColorBar();
+  }
+  const colorBar = document.getElementById('colorBar');
+  function hideColorBar() { colorBar.classList.remove('show'); }
+  document.addEventListener('selectionchange', () => {
+    const sel = window.getSelection();
+    if (!sel.rangeCount || sel.isCollapsed || !editableAt(sel.getRangeAt(0).commonAncestorContainer)) { hideColorBar(); return; }
+    const r = sel.getRangeAt(0).getBoundingClientRect();
+    colorBar.classList.add('show');
+    const w = colorBar.offsetWidth;
+    colorBar.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, r.left)) + 'px';
+    colorBar.style.top = (r.top > 50 ? r.top - 42 : r.bottom + 8) + 'px';
+  });
+  colorBar.addEventListener('mousedown', e => {
+    e.preventDefault();   // 保留選取範圍
+    const b = e.target.closest('button[data-color]');
+    if (b) applyColor(b.dataset.color);
+  });
+  // 格子裡按 Enter 換行、貼上只貼文字
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing && editableAt(e.target)) { e.preventDefault(); document.execCommand('insertLineBreak'); }
+  });
+  document.addEventListener('paste', e => {
+    if (!editableAt(e.target)) return;
+    e.preventDefault();
+    document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
+  });
+
   /* ---------- 內文排版 ---------- */
-  function linkify(s) { return esc(s).replace(/(https?:\/\/[^\s，、）)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); }
+  function linkify(s) { return colorize(esc(s)).replace(/(https?:\/\/[^\s，、）)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); }
   function renderBody(text) {
     const lines = String(text || '').split(/\r?\n/);
     let html = '', inList = false;
@@ -403,7 +513,7 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
     rows.forEach(k => {
       const p = plans[k];
       h += '<tr class="click" data-go="' + esc(k) + '"><td>' + esc(p.title) + '</td>';
-      SUM_FIELDS.forEach(([f]) => { h += '<td>' + esc(p.summary[f] || '') + '</td>'; });
+      SUM_FIELDS.forEach(([f]) => { h += '<td>' + colorize(esc(p.summary[f] || '')) + '</td>'; });
       h += '</tr>';
     });
     h += '</tbody></table></div></div>';
@@ -444,8 +554,8 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
         h += '<div class="summary-grid">';
         SUM_FIELDS.forEach(([f, label]) => {
           const v = p.summary[f] || '';
-          if (editMode) h += '<div class="sum-item"><div class="k">' + esc(label) + '</div><textarea rows="2" data-sum="' + f + '">' + esc(v) + '</textarea></div>';
-          else if (v.trim()) h += '<div class="sum-item"><div class="k">' + esc(label) + '</div><div class="v">' + esc(v) + '</div></div>';
+          if (editMode) h += '<div class="sum-item"><div class="k">' + esc(label) + '</div><div class="ce" contenteditable="true" data-sum="' + f + '">' + toEditHtml(v) + '</div></div>';
+          else if (v.trim()) h += '<div class="sum-item"><div class="k">' + esc(label) + '</div><div class="v">' + colorize(esc(v)) + '</div></div>';
         });
         h += '</div>';
       }
@@ -461,7 +571,7 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
         if (editMode) {
           h += '<tr data-idx="' + i + '">'
             + '<td class="sec-title"><input data-st="' + i + '" value="' + esc(s.title) + '" placeholder="項目名稱"></td>'
-            + '<td class="sec-body"><textarea class="body-edit" data-sb="' + i + '">' + esc(s.body) + '</textarea></td>'
+            + '<td class="sec-body"><div class="ce" contenteditable="true" data-sb="' + i + '">' + toEditHtml(s.body) + '</div></td>'
             + '<td class="sec-tools no-print">'
             + '<button type="button" class="btn btn-outline btn-sm" data-act="up" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + '>上移</button>'
             + '<button type="button" class="btn btn-outline btn-sm" data-act="down" data-i="' + i + '"' + (i === p.sections.length - 1 ? ' disabled' : '') + '>下移</button>'
@@ -492,10 +602,10 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
       panel.querySelectorAll('tr[data-go]').forEach(tr => tr.onclick = () => switchPlan(tr.dataset.go));
       if (!editMode) return;
       panel.querySelectorAll('[data-f]').forEach(inp => inp.oninput = () => { p[inp.dataset.f] = inp.value; markDirty(k, inp.dataset.f === 'title'); });
-      panel.querySelectorAll('[data-sum]').forEach(inp => { autoGrow(inp); inp.oninput = () => { p.summary[inp.dataset.sum] = inp.value; autoGrow(inp); markDirty(k); }; });
+      panel.querySelectorAll('[data-sum]').forEach(el => { el.oninput = () => { p.summary[el.dataset.sum] = serialize(el); markDirty(k); }; });
       panel.querySelectorAll('[data-st]').forEach(inp => inp.oninput = () => { p.sections[+inp.dataset.st].title = inp.value; markDirty(k); });
       panel.querySelectorAll('[data-sw]').forEach(inp => inp.onchange = () => { p.sections[+inp.dataset.sw].wide = inp.checked; markDirty(k); });
-      panel.querySelectorAll('[data-sb]').forEach(ta => { autoGrow(ta); ta.oninput = () => { p.sections[+ta.dataset.sb].body = ta.value; autoGrow(ta); markDirty(k); }; });
+      panel.querySelectorAll('[data-sb]').forEach(el => { el.oninput = () => { p.sections[+el.dataset.sb].body = serialize(el); markDirty(k); }; });
       panel.querySelectorAll('[data-act]').forEach(btn => btn.onclick = () => doAction(k, btn.dataset.act, +btn.dataset.i));
     });
   }
@@ -709,10 +819,10 @@ REVOKE ALL ON TABLE plan_reimburse_guides FROM anon;`;
     const ql = q.toLowerCase();
     order.forEach(k => {
       const p = plans[k]; if (!p) return;
-      SUM_FIELDS.forEach(([f, label]) => { const v = p.summary[f] || ''; if (v.toLowerCase().includes(ql)) hits.push({ k, where: label, line: v.replace(/\n/g, '　') }); });
+      SUM_FIELDS.forEach(([f, label]) => { const v = plainText(p.summary[f]); if (v.toLowerCase().includes(ql)) hits.push({ k, where: label, line: v.replace(/\n/g, '　') }); });
       p.sections.forEach(s => {
         if (s.title.toLowerCase().includes(ql)) hits.push({ k, where: s.title, line: s.title });
-        s.body.split(/\r?\n/).forEach(line => { if (line.toLowerCase().includes(ql)) hits.push({ k, where: s.title, line: line.replace(/^(##|[!！?？])\s*/, '') }); });
+        plainText(s.body).split(/\r?\n/).forEach(line => { if (line.toLowerCase().includes(ql)) hits.push({ k, where: s.title, line: line.replace(/^(##|[!！?？])\s*/, '') }); });
       });
     });
     const mark = t => esc(t).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => '<mark>' + m + '</mark>');
