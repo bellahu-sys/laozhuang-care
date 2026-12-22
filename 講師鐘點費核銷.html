@@ -304,7 +304,12 @@
     .excel-table tr.threshold-row td { background: #f0fdfa; color: #0f766e; font-size: 0.85rem; font-weight: bold; }
     .excel-table tr.threshold-row td.threshold-label { text-align: center; font-size: 0.8rem; white-space: nowrap; }
 
+    .excluded-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #fef3c7; border: 1px solid #f59e0b; border-left: 5px solid #d97706; border-radius: 6px; padding: 8px 12px; margin: 0 0 10px 0; font-size: 0.95rem; color: #78350f; }
+    .excluded-top strong { color: #9a3412; font-size: 1.02rem; }
+    .excluded-top .hint { font-size: 0.8rem; color: #92400e; }
+    .area-note { font-size: 0.8rem; color: #64748b; margin: 4px 0 0 0; width: 100%; }
   </style>
+  <script src="word-table.js"></script>
   <script src="nav.js" defer></script>
 </head>
 <body>
@@ -340,10 +345,7 @@
         <option value="117">117 年</option>
       </select>
     </div>
-    <div class="toolbar-group" style="margin-left:auto;">
-      <button type="button" class="btn btn-teal btn-sm" onclick="reloadAllFromCloud(true)">重新載入</button>
-      <button type="button" class="btn btn-blue btn-sm" onclick="saveAllToCloud()">儲存全部至資料庫</button>
-    </div>
+    <span class="hint-text">所有修改都會自動存到雲端，不用按儲存。</span>
   </div>
 
   <!-- 區塊一：長照／延緩鐘點費基準（預設收合，只顯示摘要） -->
@@ -361,11 +363,6 @@
     </h2>
 
     <div id="rateBenchmarkCollapsibleArea" style="display:none; margin-top:12px;">
-      <div class="sheet-title-banner">長照／延緩單堂金額（<span id="genScopeLabel">整年基準</span>）</div>
-      <div style="overflow-x:auto; margin-bottom:16px;">
-        <table class="excel-table" id="generatedValueTable"></table>
-      </div>
-
       <div class="toolbar-row no-print" style="margin-bottom:10px; background:#f8fafc; border-color:#e2e8f0;">
         <div class="toolbar-group">
           <label class="ctrl-label" for="rateScopeSelect">生效範圍：</label>
@@ -406,7 +403,7 @@
       </div>
 
       <div style="overflow-x:auto;">
-        <table class="excel-table" id="rateBenchmarkTable"></table>
+        <table class="excel-table word-table" id="rateBenchmarkTable"></table>
       </div>
     </div>
   </section>
@@ -416,7 +413,6 @@
     <h2 class="section-title">
       <span>二、長照核銷與延緩核銷</span>
       <div class="toolbar-group no-print">
-        <button type="button" class="btn btn-blue btn-sm" onclick="saveAllToCloud()">儲存至資料庫</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="copyLtcPeriodToClipboard()">複製長照表格數值</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="copyDelayPeriodToClipboard()">複製延緩表格數值</button>
         <span class="copy-toast" id="summaryCopyToast"></span>
@@ -447,12 +443,8 @@
             <option value="M12">12月（單月）</option>
           </select>
         </div>
-        <div class="toolbar-group">
-          <button type="button" class="btn btn-outline btn-sm" onclick="reloadCalendarDays(true)">重讀行事曆</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="resetLtcManualForCurrentView()">天數還原為行事曆</button>
-        </div>
-        <span class="hint-text">金額 ＝ 單堂 × 天數（天數讀行事曆，可手動改）；取消「核銷」勾選＝該月不核銷，自動存檔</span>
-        <div id="calDiag" style="width:100%; font-size:0.8rem; color:#9a3412;"></div>
+        <p class="area-note">天數依行事曆自動帶入；可以直接改，改過的會標示「手動」，按「還原」恢復行事曆天數。取消「核銷」勾選＝那個月不核銷。</p>
+        <div id="calDiag" style="width:100%; font-size:0.78rem; color:#64748b;"></div>
       </div>
       <div id="ltcPeriodSheetContainer"></div>
     </div>
@@ -468,10 +460,7 @@
             <option value="T3">延緩第3期</option>
           </select>
         </div>
-        <div class="toolbar-group">
-          <button type="button" class="btn btn-outline btn-sm" onclick="resetDelayManualForCurrentView()">堂數還原為 12 堂</button>
-        </div>
-        <span class="hint-text">金額 ＝ 單堂 × 堂數（每期預設 12 堂，可手動改）；取消「核銷」勾選＝本期不核銷，自動存檔</span>
+        <p class="area-note">每期預設 12 堂；可以直接改，改過的會標示「手動」，按「還原」恢復 12 堂。取消「核銷」勾選＝本期不核銷。</p>
       </div>
       <div id="delayPeriodSheetContainer"></div>
     </div>
@@ -796,7 +785,7 @@
     const cleaned = String(raw || '').replace(/,/g, '').trim();
     if (cleaned === '') {
       delete claimData[currentYear][key];
-      setStatus(`已還原「${instName} ${colKey}」為預設值`);
+      setStatus(`已還原「${instName} ${colKey}」為預設值，儲存中…`);
     } else {
       const n = Number(cleaned);
       if (!Number.isFinite(n) || n < 0) {
@@ -806,10 +795,11 @@
         return;
       }
       claimData[currentYear][key] = { manual: true, sessions: n };
-      setStatus(`已手動修改「${instName} ${colKey}」天數為 ${n}（請按「儲存至資料庫」保存）`);
+      setStatus(`已手動修改「${instName} ${colKey}」為 ${n}，儲存中…`);
     }
     renderLtcPeriodView();
     renderDelayPeriodView();
+    scheduleAutoSave();
   }
 
   function restoreCalendarDays(periodKey, colKey, instName) {
@@ -1143,7 +1133,7 @@
     inp.value = '';
     populateRenameSelect();
     renderAllSections();
-    setStatus(`已新增計畫欄位「${val}」（請按「儲存全部至資料庫」寫入雲端）`);
+    setStatus(`已新增計畫欄位「${val}」，填入金額後會自動存到雲端`);
   }
 
   function renamePlanColumn() {
@@ -1181,7 +1171,8 @@
     inp.value = '';
     populateRenameSelect();
     renderAllSections();
-    setStatus(`已將「${oldName}」修改為「${newName}」（請按「儲存全部至資料庫」寫入雲端）`);
+    setStatus(`已將「${oldName}」修改為「${newName}」，儲存中…`);
+    scheduleAutoSave();
   }
 
   function onRateScopeChange(val) {
@@ -1236,6 +1227,8 @@
     renderGeneratedValueTable();
     renderLtcPeriodView();
     renderDelayPeriodView();
+    setStatus('儲存中…');
+    scheduleAutoSave();
   }
 
   function renderRateBenchmarkTable() {
@@ -1325,7 +1318,7 @@
 
   function renderGeneratedValueTable() {
     const tbl = document.getElementById('generatedValueTable');
-    if (!tbl) return;
+    if (!tbl) { renderRateSummary(); return; }   // 重複的單堂金額表已刪除，只更新標題旁的摘要
 
     const plans = relevantPlans();
     const list = namesWithRelevantRate().map(name => ({ name }));
@@ -1595,9 +1588,10 @@
     }
 
     const excludedLine = allExcluded.length ? `
-        <div class="excluded-summary no-print">
-          <span>${isLtc ? '本期整季' : '本期'}不核銷：<strong>${allExcluded.map(escapeHtml).join('、')}</strong></span>
-          <button type="button" class="btn btn-outline btn-sm" onclick="toggleExcludedRows('${blk.program}')">${showAll ? '收起' : '顯示（可重新勾選）'}</button>
+        <div class="excluded-top no-print">
+          <span>⚠ ${isLtc ? '本期整季' : '本期'}<b>不核銷</b>：<strong>${allExcluded.map(escapeHtml).join('、')}</strong></span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="toggleExcludedRows('${blk.program}')">${showAll ? '收起這些講師' : '顯示這些講師（可重新勾選核銷）'}</button>
+          <span class="hint">金額不列入合計，也不會算進食材費。</span>
         </div>` : '';
 
     const copyAllUpperFn = isLtc
@@ -1616,6 +1610,7 @@
             <button type="button" class="btn btn-outline btn-sm" onclick="${copyAllUpperFn}">複製含每月大寫金額</button>
           </div>
         </div>
+        ${excludedLine}
         <div style="overflow-x:auto;">
           <table class="excel-table">
             <thead>
@@ -1638,7 +1633,6 @@
             </tbody>
           </table>
         </div>
-        ${excludedLine}
       </div>
     `;
   }
@@ -1718,7 +1712,10 @@
     await reloadAllFromCloud(true);
   }
 
+  let loadOk = false, lastSavedSig = '';
   async function reloadAllFromCloud(showMsg = true) {
+    loadOk = false;
+    let okRate = false, okClaim = false, okEx = false, cloudClaimRows = [];
     ensureYearStore(currentYear);
     yearRateData[currentYear] = { yearDefault: JSON.parse(JSON.stringify(INITIAL_SEED_RATES)), months: {} };
     claimData[currentYear] = {};
@@ -1730,6 +1727,7 @@
         const { data: rateRows, error: rErr } = await supabaseClient
           .from('instructor_reimburse_rate_configs')
           .select('*');
+        if (!rErr && Array.isArray(rateRows)) okRate = true;
         if (!rErr && Array.isArray(rateRows) && rateRows.length > 0) {
           rateRows.forEach(row => {
             if (row.roc_year !== undefined && row.roc_year !== null && Number(row.roc_year) !== currentYear) return;
@@ -1754,6 +1752,7 @@
           .from('instructor_reimburse_claims')
           .select('*')
           .eq('roc_year', currentYear);
+        if (!cErr && Array.isArray(claimRows)) { okClaim = true; cloudClaimRows = claimRows; }
         if (!cErr && Array.isArray(claimRows) && claimRows.length > 0) {
           claimRows.forEach(r => {
             const inst = (r.instructor_name || '').trim();
@@ -1784,6 +1783,7 @@
           .select('*')
           .eq('roc_year', currentYear)
           .eq('section_key', EXCLUDE_SECTION_KEY);
+        if (!exErr && Array.isArray(exRows)) okEx = true;
         if (!exErr && Array.isArray(exRows) && exRows[0] && exRows[0].payload && Array.isArray(exRows[0].payload.keys)) {
           exRows[0].payload.keys.forEach(k => { excludedClaims[currentYear][k] = true; });
         }
@@ -1792,6 +1792,14 @@
 
     await loadCalendarDays(false);
     renderAllSections();
+    loadOk = okRate && okClaim && okEx && calendarLoaded;
+    lastSavedSig = claimsSig(cloudClaimRows);
+    if (!loadOk) {
+      setStatus('雲端資料或行事曆讀取不完整，為避免蓋掉雲端資料，這次修改不會存檔，請重新整理頁面', true);
+      return;
+    }
+    // 行事曆有變動（例如新增、調課）：核銷金額跟著更新並存到雲端，食材費才會算對
+    if (claimsSig(buildClaimPayload()) !== lastSavedSig) { setStatus('行事曆有更新，核銷金額自動存到雲端中…'); scheduleAutoSave(); return; }
     if (showMsg) {
       setStatus(calendarLoaded
         ? `已從資料庫載入 ${currentYear} 年度鐘點費基準、核銷資料與行事曆長照天數`
@@ -1799,7 +1807,45 @@
     }
   }
 
-  let cloudSaving = false, cloudSavePending = false, autoSaveTimer = null;
+  function claimsSig(rows) {
+    return JSON.stringify((rows || []).map(r => [r.period_key, normalizeColKey(r.col_key), r.instructor_name, Number(r.amount || 0), Number(r.sessions || 0), !!r.sessions_manual])
+      .sort((a, b) => a.join('|').localeCompare(b.join('|'))));
+  }
+  function buildClaimPayload() {
+    const allDefs = [
+      LTC_PERIOD_DEFS.Q1, LTC_PERIOD_DEFS.Q2, LTC_PERIOD_DEFS.Q3, LTC_PERIOD_DEFS.Q4,
+      DELAY_TERM_DEFS.T1, DELAY_TERM_DEFS.T2, DELAY_TERM_DEFS.T3
+    ];
+    const out = [], now = new Date().toISOString();
+    allDefs.forEach(blk => {
+      blk.cols.forEach(colKey => {
+        masterInstructors.map(m => m.name).forEach(instName => {
+          const entry = getClaimEntry(currentYear, blk.periodKey, colKey, instName, blk.defaultPlan);
+          const amt = Number(entry.amount || 0);
+          if (amt !== 0 || entry.manual || (entry.excluded && Number(entry.sessions) > 0)) {
+            out.push({
+              roc_year: currentYear, program_type: blk.program, period_key: blk.periodKey, col_key: `${colKey}講師`,
+              instructor_name: instName, amount: amt, sessions: Number(entry.sessions || 0), sessions_manual: !!entry.manual, updated_at: now
+            });
+          }
+        });
+      });
+    });
+    return out;
+  }
+  // 從別頁（例如行事曆）切回來：重新讀行事曆，天數有變就自動存
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || !loadOk || cloudSaving) return;
+    await loadCalendarDays(false);
+    if (!calendarLoaded) return;
+    renderLtcPeriodView();
+    renderDelayPeriodView();
+    if (claimsSig(buildClaimPayload()) !== lastSavedSig) { setStatus('行事曆有更新，儲存中…'); scheduleAutoSave(); }
+  });
+  window.addEventListener('beforeunload', e => { if (autoSaveTimer || cloudSaving) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('online', () => { if (saveFailed) scheduleAutoSave(); });
+
+  let cloudSaving = false, cloudSavePending = false, autoSaveTimer = null, saveFailed = false;
   async function saveAllToCloud() {
     if (cloudSaving) { cloudSavePending = true; return; }
     cloudSaving = true;
@@ -1812,11 +1858,15 @@
   }
   function scheduleAutoSave() {
     clearTimeout(autoSaveTimer);
-    autoSaveTimer = setTimeout(saveAllToCloud, 700);
+    autoSaveTimer = setTimeout(() => { autoSaveTimer = null; saveAllToCloud(); }, 700);
   }
 
   async function saveAllToCloudCore() {
     ensureYearStore(currentYear);
+    if (!loadOk) {
+      setStatus('剛才資料讀取不完整，為避免蓋掉雲端資料，這次修改沒有存檔，請重新整理頁面', true);
+      return;
+    }
 
     if (!supabaseClient) {
       setStatus('尚未連線至 Supabase 資料庫，請確認 config.js 設定', true);
@@ -1851,35 +1901,14 @@
         if (rErr) throw rErr;
       }
 
-      const allDefs = [
-        LTC_PERIOD_DEFS.Q1, LTC_PERIOD_DEFS.Q2, LTC_PERIOD_DEFS.Q3, LTC_PERIOD_DEFS.Q4,
-        DELAY_TERM_DEFS.T1, DELAY_TERM_DEFS.T2, DELAY_TERM_DEFS.T3
-      ];
-      const claimPayload = [];
-      const allNames = masterInstructors.map(m => m.name);
-      allDefs.forEach(blk => {
-        blk.cols.forEach(colKey => {
-          allNames.forEach(instName => {
-            const entry = getClaimEntry(currentYear, blk.periodKey, colKey, instName, blk.defaultPlan);
-            const amt = Number(entry.amount || 0);
-            if (amt !== 0 || entry.manual || (entry.excluded && Number(entry.sessions) > 0)) {
-              claimPayload.push({
-                roc_year: currentYear,
-                program_type: blk.program,
-                period_key: blk.periodKey,
-                col_key: `${colKey}講師`,
-                instructor_name: instName,
-                amount: amt,
-                sessions: Number(entry.sessions || 0),
-                sessions_manual: !!entry.manual,
-                updated_at: new Date().toISOString()
-              });
-            }
-          });
-        });
-      });
+      const claimPayload = buildClaimPayload();
 
-      await supabaseClient.from('instructor_reimburse_claims').delete().eq('roc_year', currentYear);
+      // 先讀出舊資料留底；新資料寫入失敗時放回去，不會把核銷資料弄丟
+      const oldRes = await supabaseClient.from('instructor_reimburse_claims').select('*').eq('roc_year', currentYear);
+      if (oldRes.error) throw oldRes.error;
+      const oldRows = (oldRes.data || []).map(r => { const c = { ...r }; delete c.id; return c; });
+      const del = await supabaseClient.from('instructor_reimburse_claims').delete().eq('roc_year', currentYear);
+      if (del.error) throw del.error;
       let sessionsColumnMissing = false;
       let excludeSaveError = '';
       if (claimPayload.length > 0) {
@@ -1889,8 +1918,12 @@
           const slim = claimPayload.map(r => { const c = { ...r }; delete c.sessions; delete c.sessions_manual; return c; });
           ins = await supabaseClient.from('instructor_reimburse_claims').insert(slim);
         }
-        if (ins.error) throw ins.error;
+        if (ins.error) {
+          if (oldRows.length) await supabaseClient.from('instructor_reimburse_claims').insert(oldRows);
+          throw ins.error;
+        }
       }
+      lastSavedSig = claimsSig(claimPayload);
 
       try {
         const exKeys = Object.keys(excludedClaims[currentYear] || {}).filter(k => excludedClaims[currentYear][k]);
@@ -1900,16 +1933,22 @@
         if (exErr) excludeSaveError = exErr.message;
       } catch (e) { excludeSaveError = e.message || String(e); }
 
+      saveFailed = false;
       if (sessionsColumnMissing) {
         const msg = '核銷金額已儲存，但資料表缺少 sessions／sessions_manual 欄位，手動修改的天數無法保存。請先在 Supabase SQL Editor 執行：\n\nalter table instructor_reimburse_claims add column if not exists sessions numeric, add column if not exists sessions_manual boolean default false;';
         setStatus('已儲存金額，但手動天數未保存：資料表缺少 sessions、sessions_manual 欄位，請先執行新增欄位的 SQL', true);
       } else if (excludeSaveError) {
         setStatus('核銷金額已儲存，但「本月核銷」勾選記錄存入失敗：' + excludeSaveError, true);
       } else {
-        setStatus(`已直接儲存 ${currentYear} 年度鐘點費基準、核銷金額與勾選的核銷講師至資料庫`);
+        const n = new Date();
+        setStatus(`已自動存到雲端（${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}）`);
       }
     } catch (e) {
-      setStatus('儲存至資料庫失敗：' + (e.message || e), true);
+      setStatus('還沒存到雲端，系統會自動重試，請先不要關閉本頁：' + (e.message || e), true);
+      saveFailed = true;
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(() => { autoSaveTimer = null; saveAllToCloud(); }, 10000);
+      return;
 
     }
   }
