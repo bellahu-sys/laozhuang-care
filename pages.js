@@ -276,7 +276,7 @@ window.LZ_REGISTRY = {
     { file: 'print.js', role: '各分頁無跑版套印引擎', desc: '各分頁 Ragic 式「📄 套印」按鈕（多範本＋設預設＋一鍵複製變數＋合併一人一頁 Word＋自訂 Word 標籤套印），保留原檔字型與框線；範本存 print_templates。', usedBy: '報表套印設定、標籤套印、月報表套印中心、個案基本資料表套印、健康管理表套印、常來名冊報表、個案資料管理、講師／臨時人員／志工／聯絡電話、公文、課程活動表及各核銷頁', sendWhen: '套印按鈕、範本對應、Word／Excel 格式或標籤套印有問題' },
     { file: 'office-calendar.js', role: '政府辦公日曆', desc: '匯入行政院辦公日曆 CSV，判斷國定假日、補行上班與據點照常服務日。', usedBy: '年度課程安排行事曆', sendWhen: '假日判斷、匯入辦公日曆、填滿本月／全年跳過假日的規則' },
     { file: 'food-planner.js', role: '食材收據要開多少', desc: '關懷、長照食材費還要補多少的計算、Gemini 採購估算指令、經費計算過程。', usedBy: '食材費收據管理（完整）、關懷核銷食材費與長照核銷食材費（各一行）', sendWhen: '食材收據金額算錯、分配方式或 Gemini 指令要改' },
-    { file: 'word-table.js', role: 'Word 表格樣式', desc: '可輸入的表格平常只看到格線與文字，點格子才顯示藍框輸入；Enter 跳下一列。表格 class 加 word-table 即可套用。', usedBy: '每月業務費記錄、專職人員薪資記錄、臨時人員時數記錄、講師鐘點費記錄', sendWhen: '要把其他頁的輸入框改成 Word 表格樣式，或調整格子外觀' },
+    { file: 'word-table.js', role: 'Word 表格樣式', desc: '可輸入的表格平常只看到格線與文字，點格子才顯示藍框輸入；Enter 跳下一列。表格 class 加 word-table 即可套用。', usedBy: '每月業務費記錄、專職人員薪資記錄、臨時人員時數記錄、講師鐘點費記錄、講師鐘點費核銷', sendWhen: '要把其他頁的輸入框改成 Word 表格樣式，或調整格子外觀' },
     { file: 'temp-hours-auto.js', role: '臨時人員天數自動更新', desc: '每天第一次打開系統時，把臨時人員當月天數依行事曆更新到今天並存到雲端；月份結束後補足到月底並定案；手動改過的不更動。', usedBy: 'nav.js 自動載入、臨時人員時數記錄', sendWhen: '臨時人員天數沒有自動更新或算錯' },
     { file: 'backup.js', role: '備份工具', desc: '交接打包頁的打包下載、Excel 備份、雲端快照；在交接打包頁勾「這台電腦負責定時備份」後，nav.js 也會自動載入它，定時把雲端資料下載到這台電腦。', usedBy: 'nav.js（只在負責備份的電腦）、交接打包', sendWhen: '打包或 Excel 備份少了資料表、資料表中文名稱不對、定時備份沒有執行、雲端快照有問題' },
 
