@@ -34,6 +34,7 @@ window.LZ_REGISTRY = {
   /* ===== 二、每一頁的名稱與說明 ===== */
   pages: {
     cases: { file: '個案資料管理.html', name: '個案資料管理', desc: '整合個案名冊查詢與單筆資料卡：支援即時搜尋、服務狀況快篩與異動紀錄、翻閱編輯及 Excel 匯入匯出。', badge: '名冊搜尋 ＋ 單筆翻閱 ＋ 服務狀況', hot: true },
+    regularList: { file: '常來名單.html', name: '常來名單', desc: '設定哪些長輩是常來個案，打勾就自動存雲端。電話問安管理、延緩前測管理、常來名冊報表都用這一份名單。', badge: '打勾即存 ＋ 三頁共用', hot: true, js: ['regular-cases.js'] },
     lecturers: { file: '講師資料.html', name: '講師資料', desc: '維護授課講師基本資料、聯絡方式與服務狀態。', badge: '人事資料管理' },
     tempStaff: { file: '臨時人員資料.html', name: '臨時人員資料', desc: '維護廚房主廚與助手等臨時人員基本資料。', badge: '人事資料管理' },
     volunteers: { file: '志工資料管理.html', name: '志工資料管理', desc: '匯入志工基本資料 Excel 直接存入資料庫（不暫存），管理志工名冊與基礎／特殊訓練證書資訊。', badge: 'Excel 直存資料庫 ＋ 證書管理', hot: true },
@@ -62,7 +63,7 @@ window.LZ_REGISTRY = {
     printCase: { file: '個案基本資料表套印.html', name: '個案基本資料表套印', desc: '依個案資料批次套印 Word 檔、合併 1 份 PDF 檔或直接網頁 A4 列印。', badge: '人事報表套印', js: ['print.js'] },
     printHealth: { file: '健康管理表套印.html', name: '健康管理表套印', desc: '批次套印服務中長輩健康管理表單（自動排除暫停／結案，一人一頁合併 Word 檔）。', badge: '人事報表套印', js: ['print.js'] },
     printSignin: { file: '月報表套印中心.html', name: '月報表套印中心', desc: '設定上班日並一鍵套印 01 個案簽到表、02 專職出勤、03 志工值班、04 臨時人員、05 授課時數記錄表（Word / PDF / 直接列印）。', badge: '月報表與課程套印', js: ['print.js'] },
-    oftenList: { file: '常來名冊報表.html', name: '常來名冊報表', desc: '管理常來據點名單，一鍵產生常來健促點名表、常來生日名單（依月份統計）與常來關懷名冊並直接列印。', badge: '常來名單 ＋ 多格式列印', hot: true, js: ['print.js'] },
+    oftenList: { file: '常來名冊報表.html', name: '常來名冊報表', desc: '依常來名單一鍵產生常來健促點名表、常來生日名單（依月份統計）與常來關懷名冊並直接列印。', badge: '常來名單 ＋ 多格式列印', hot: true, js: ['print.js'] },
     labelPrint: { file: '標籤套印.html', name: '標籤套印', desc: '郵寄標籤、核銷計畫封面、廚房通知與公告、資料夾側標、白板磁貼、提醒與簽名標籤：可網頁直接 A4 列印，也支援上傳自己的 Word 標籤範本（.docx），完全照原檔排版套印不跑版，隨時可自行修改。', badge: '標籤 ＋ 自訂 Word 範本', hot: true, js: ['print.js'] },
     careQuarter: { file: '關懷每季核銷統計.html', name: '關懷每季核銷統計', desc: '自動產生關懷計畫《執行概況考核表》與《支出憑證明細表》，一鍵複製貼上 Word 核銷文件。', badge: '關懷核銷表格輸出', hot: true, js: ['print.js'] },
     careAnnual: { file: '年度執行概況考核表.html', name: '年度執行概況考核表', desc: '把關懷每季核銷統計各期（每季或單月）存好或定稿的考核表數字累計成全年度《執行概況考核表》，自動算繳回經費、國字大寫，一鍵複製貼上 Word 或直接列印。', badge: '年度累計考核表', hot: true, js: ['print.js'] },
@@ -102,6 +103,7 @@ window.LZ_REGISTRY = {
       tabs: [
         { key: 'mgmt', title: '人事資料管理', items: [
           'cases',
+          'regularList',
           'lecturers',
           'tempStaff',
           'volunteers',
@@ -277,6 +279,7 @@ window.LZ_REGISTRY = {
     { file: 'office-calendar.js', role: '政府辦公日曆', desc: '匯入行政院辦公日曆 CSV，判斷國定假日、補行上班與據點照常服務日。', usedBy: '年度課程安排行事曆', sendWhen: '假日判斷、匯入辦公日曆、填滿本月／全年跳過假日的規則' },
     { file: 'food-planner.js', role: '食材收據要開多少', desc: '關懷、長照食材費還要補多少的計算、Gemini 採購估算指令、經費計算過程。', usedBy: '食材費收據管理（完整）、關懷核銷食材費與長照核銷食材費（各一行）', sendWhen: '食材收據金額算錯、分配方式或 Gemini 指令要改' },
     { file: 'word-table.js', role: 'Word 表格樣式', desc: '可輸入的表格平常只看到格線與文字，點格子才顯示藍框輸入；Enter 跳下一列。表格 class 加 word-table 即可套用。', usedBy: '每月業務費記錄、專職人員薪資記錄、臨時人員時數記錄、講師鐘點費記錄、講師鐘點費核銷', sendWhen: '要把其他頁的輸入框改成 Word 表格樣式，或調整格子外觀' },
+    { file: 'regular-cases.js', role: '常來名單', desc: '判斷與設定常來個案的共用程式，勾選後立刻存到個案資料（cases 的 is_regular、regular_tags）。', usedBy: '常來名單、電話問安管理、延緩前測管理', sendWhen: '常來名單勾了沒存、各頁常來名單對不起來' },
     { file: 'temp-hours-auto.js', role: '臨時人員天數自動更新', desc: '每天第一次打開系統時，把臨時人員當月天數依行事曆更新到今天並存到雲端；月份結束後補足到月底並定案；手動改過的不更動。', usedBy: 'nav.js 自動載入、臨時人員時數記錄', sendWhen: '臨時人員天數沒有自動更新或算錯' },
     { file: 'backup.js', role: '備份工具', desc: '交接打包頁的打包下載、Excel 備份、雲端快照；在交接打包頁勾「這台電腦負責定時備份」後，nav.js 也會自動載入它，定時把雲端資料下載到這台電腦。', usedBy: 'nav.js（只在負責備份的電腦）、交接打包', sendWhen: '打包或 Excel 備份少了資料表、資料表中文名稱不對、定時備份沒有執行、雲端快照有問題' },
 
