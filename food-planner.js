@@ -65,7 +65,7 @@
 .fp .notes{font-size:.85rem;color:#7a4e1f;line-height:1.6;margin-top:.4rem}`;
   const TPL = `<div class="ai"><b>複製給 Gemini 的採購估算指令：</b><span id="aiBtns"></span></div>
     <div class="sumwrap"><table class="sum" id="sumTable"></table></div>
-    <div class="hint" style="margin-top:.4rem">每個月至少要有 1 張收據，其餘依各月缺口分配，點數字可以自己改。顯示「1 張」是整季已達標，那個月開 1 張（5,000 元以內）就好，也可以點進去填金額。<button class="sm" id="resetPlanBtn" style="display:none" onclick="LZ_FOOD.resetTargetsAndRecalc()">恢復建議金額</button></div>
+    <div class="hint" style="margin-top:.4rem"><b>長照每個月都要超過單月核定；關懷看三個月合計。</b>每個月至少要有 1 張收據，點數字可以自己改。顯示「1 張」是整季已達標，那個月開 1 張（5,000 元以內）就好，也可以點進去填金額。<button class="sm" id="resetPlanBtn" style="display:none" onclick="LZ_FOOD.resetTargetsAndRecalc()">恢復建議金額</button></div>
     <div class="notes" id="budgetNotes"></div>
 
     <details class="how" open>
@@ -237,12 +237,29 @@
   function regSum(kind) { return quarterMonths().reduce((s, m) => s + regFood(kind, m), 0); }
   function usedOf(kind, b) { return kind === 'care' ? b.nonFood : b.lecturer; }
   function approvedOf(kind, b) { return kind === 'care' ? b.careApproved : b.ltcApproved; }
-  function isEnough(kind) { const l = BUD.Q[kind]; return l.need < 0 || regSum(kind) >= l.min; }
+  // 長照：每個月「講師鐘點費＋食材費」都要超過單月核定；關懷：三個月合計超過就好
+  function ltcMonthOk(m, food) { return BUD[m].lecturer + (food ?? regFood('ltc', m)) > BUD[m].ltcApproved; }
+  function isEnough(kind) {
+    if (kind === 'ltc') return quarterMonths().every(m => ltcMonthOk(m));
+    const l = BUD.Q[kind]; return l.need < 0 || regSum(kind) >= l.min;
+  }
+  // 長照各月還要補的範圍（只算還沒超過的月份）
+  function ltcRange(months) {
+    return (months || quarterMonths()).reduce((r, m) => {
+      if (ltcMonthOk(m)) return r;
+      const l = BUD[m].ltc, reg = regFood('ltc', m);
+      return { lo: r.lo + l.min - reg, hi: r.hi + l.max - reg };
+    }, { lo: 0, hi: 0 });
+  }
   function leftOf(kind, m) { return Math.max(0, Number(AMT[kind][m] || 0) - regFood(kind, m)); }
   function allocate(kind) {
     const ms = quarterMonths();
     ms.forEach(m => { AMT[kind][m] = regFood(kind, m); });
     if (isEnough(kind)) return;
+    if (kind === 'ltc') {
+      ms.forEach(m => { if (!ltcMonthOk(m)) AMT.ltc[m] = Math.max(regFood('ltc', m), BUD[m].ltc.target); });
+      return;
+    }
     const rem = BUD.Q[kind].target - regSum(kind);
     // 先依各月缺口（單月核定 − 已登錄費用 − 已開食材）比例分配
     let w = ms.map(m => Math.max(0, BUD[m][kind].need - regFood(kind, m)));
@@ -276,7 +293,8 @@
       const reg = regFood(kind, m);
       const regTxt = reg > 0 ? `<small>已開 ${fmt(reg)}</small>` : '';
       const left = leftOf(kind, m);
-      return `<td><input type="number" step="100" min="0" id="${kind}A_${m}" title="點數字可修改" value="${left || ''}" placeholder="${reg > 0 ? '已開好' : (isEnough(kind) ? '1 張' : '0')}" oninput="LZ_FOOD.onMonthInput('${kind}', ${m}, this)">${regTxt}<small id="${kind}M_${m}"></small></td>`;
+      const tag = left > 0 ? '<small>要開</small>' : '';
+      return `<td>${tag}<input type="number" step="100" min="0" id="${kind}A_${m}" title="點數字可修改" value="${left || ''}" placeholder="${reg > 0 ? '已開好' : (isEnough(kind) ? '1 張' : '0')}" oninput="LZ_FOOD.onMonthInput('${kind}', ${m}, this)">${regTxt}<small id="${kind}M_${m}"></small></td>`;
     };
     const rows = KINDS.map(kind => `
       <tr class="${kind}">
@@ -313,7 +331,13 @@
     document.getElementById('ltcCalc').innerHTML = head
       + row('講師鐘點費（講師鐘點費核銷）', (k, b) => b.lecturer, 'sumrow')
       + row('食材費已開（長照核銷食材費）', food('ltc'));
-    KINDS.forEach(kind => {
+    const ltcSt = quarterMonths().map(m => {
+      const b = BUD[m], reg = regFood('ltc', m), l = b.ltc;
+      if (ltcMonthOk(m)) return `${m} 月：鐘點費 ${fmt(b.lecturer)}＋已開食材 ${fmt(reg)} ＝ ${fmt(b.lecturer + reg)}，已超過 ${fmt(b.ltcApproved)}，不用補`;
+      return `${m} 月：${fmt(b.ltcApproved)} − 鐘點費 ${fmt(b.lecturer)}${reg ? ` − 已開 ${fmt(reg)}` : ''} ＝ 差 ${fmt(l.need - reg)}，食材要開 ${fmt(l.min - reg)}～${fmt(l.max - reg)}，建議 ${fmt(l.target - reg)}`;
+    });
+    document.getElementById('ltcSteps').innerHTML = [`長照每個月都要超過單月核定 ${fmt(BUD[quarterMonths()[0]].ltcApproved)} 元，所以每個月分開算`].concat(ltcSt).map(x => `<li>${x}</li>`).join('');
+    ['care'].forEach(kind => {
       const b = BUD.Q, l = b[kind], reg = regSum(kind), ap = approvedOf(kind, b), us = usedOf(kind, b);
       const allow = getNum(kind === 'care' ? 'overAllowCareInput' : 'overAllowLtcInput', 0);
       const st = [`整季核定：${fmt(ap / b.n)} × ${b.n} 個月 ＝ ${fmt(ap)} 元`];
@@ -365,13 +389,27 @@
       const bonus = q.mealBonus + q.tierBonus;
       const gain = kind === 'care' ? `，可全額加領餐飲＋據點加值費 ${fmt(bonus)} 元` : '';
       const ans = document.getElementById(`${kind}Ans`), say = document.getElementById(`${kind}Say`);
-      // 長照單月提醒：講師鐘點費＋食材費沒有超過單月核定（整季已達標也照樣提醒）
+      // 長照每月說明：鐘點費離單月核定差多少，開了之後有沒有超過
       if (kind === 'ltc') ms.forEach(m => {
         const el = document.getElementById(`ltcM_${m}`); if (!el) return;
-        const low = BUD[m].lecturer + Number(AMT.ltc[m] || 0) <= BUD[m].ltcApproved;
-        el.className = low ? 't-warn' : '';
-        el.textContent = low ? `單月未超過 ${fmt(BUD[m].ltcApproved)}` : '';
+        const ap = BUD[m].ltcApproved, lec = BUD[m].lecturer, food = Number(AMT.ltc[m] || 0), sum = lec + food;
+        const reg = regFood('ltc', m);
+        const head = ltcMonthOk(m) ? `鐘點費 ${fmt(lec)}＋已開 ${fmt(reg)}` : `鐘點費 ${fmt(lec)}<br>差 ${fmt(Math.max(0, ap - lec - reg))} 到 ${fmt(ap)}`;
+        el.className = '';
+        el.innerHTML = sum > ap
+          ? `${head}<br><span class="t-ok">合計 ${fmt(sum)}，超過</span>`
+          : `${head}<br><span class="t-warn">還差 ${fmt(ap - sum + 1)} 才超過</span>`;
       });
+      if (kind === 'ltc') {
+        const r = ltcRange(), ap1 = BUD[ms[0]].ltcApproved;
+        const per = ms.map(m => { const t = BUD[m].lecturer + Number(AMT.ltc[m] || 0); return `${m} 月 ${fmt(t)}${t > BUD[m].ltcApproved ? ' ✓' : ' ✗'}`; }).join('、');
+        const low = ms.filter(m => !ltcMonthOk(m, Number(AMT.ltc[m] || 0)));
+        ans.innerHTML = isEnough('ltc') ? '<span class="big done">不用再開</span>'
+          : `<span class="big">${fmt(left)} 元</span><small>${fmt(r.lo)}～${fmt(r.hi)} 都可以</small>`;
+        say.innerHTML = `每個月講師鐘點費＋食材費都要超過 ${fmt(ap1)}：${per}。`
+          + (low.length ? ` <span class="t-bad">${low.map(m => m + ' 月').join('、')}還沒超過，長照會核銷不過。</span>` : ' <span class="t-ok">每個月都超過了。</span>');
+        return;
+      }
       if (isEnough(kind)) {
         ans.innerHTML = '<span class="big done">不用再開</span>' + (left > 0 ? `<small>自行加開 ${fmt(left)} 元</small>` : '')
           + (oneReceiptMonths(kind, ms).length ? `<small>${oneReceiptMonths(kind, ms).join('、')} 月${oneReceiptMonths(kind, ms).length > 1 ? '各' : ''}開 1 張收據就好</small>` : '');
@@ -473,8 +511,13 @@
     const lecDetail = BUD.Q.lecByMonth.map(x => `${x.month}月 ${fmt(x.fee)} 元`).join('、');
     const careRule = qRule(1, 'care', care, careReg,
       `整季核定業務費 ${fmt(BUD.Q.careApproved)} 元，整季已登錄其他業務費（瓦斯、網路、電話、電費、水費、臨時酬勞）${fmt(BUD.Q.nonFood)} 元`);
-    const ltcRule = qRule(2, 'ltc', ltc, ltcReg,
-      `整季核定金額 ${fmt(BUD.Q.ltcApproved)} 元，整季已登錄講師鐘點費 ${fmt(BUD.Q.lecturer)} 元（${lecDetail}）`);
+    const ltcLines = ms0.map(m => {
+      const b = BUD[m], reg = regFood('ltc', m), l = b.ltc;
+      if (ltcMonthOk(m)) return `   ${m}月：講師鐘點費 ${fmt(b.lecturer)} 元＋已開食材 ${fmt(reg)} 元，已超過 ${fmt(b.ltcApproved)} 元，不用再開。`;
+      return `   ${m}月：請開約 ${fmt(leftOf('ltc', m))} 元，必須介於 ${fmt(l.min - reg)} ～ ${fmt(l.max - reg)} 元之間（講師鐘點費 ${fmt(b.lecturer)} 元${reg ? `、已開食材 ${fmt(reg)} 元` : ''}，還差 ${fmt(l.need - reg)} 元才到 ${fmt(b.ltcApproved)} 元），收據日期要落在當月。`;
+    }).join('\n');
+    void lecDetail;
+    const ltcRule = `2. 長照食材收據：每個月「講師鐘點費＋食材費」都必須超過單月核定 ${fmt(BUD[ms0[0]].ltcApproved)} 元（逐月檢查，不是三個月合計），各月如下：\n${ltcLines}`;
     const oneCare = oneReceiptMonths('care', ms0).length, oneLtc = oneReceiptMonths('ltc', ms0).length;
     const cnt = kind => ms0.reduce((s, m) => s + minReceipts(leftOf(kind, m)), 0);
     const recCare = cnt('care') + oneCare, recLtc = cnt('ltc') + oneLtc;
