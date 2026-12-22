@@ -127,6 +127,26 @@
       if (el) { el.style.color = '#dc2626'; el.textContent = '頁面腳本錯誤：' + (ev.message || '未知錯誤'); }
     });
   </script>
+  <style>
+    /* 之前每季核銷的食材費對照表 */
+    .hist-wrap { overflow-x: auto; }
+    .hist-table { width: 100%; min-width: 720px; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+    .hist-table th { background: #dbe3ea; font-weight: normal; padding: 6px; text-align: center; }
+    .hist-table th.care { background: #d2e3d8; color: #355a48; font-weight: bold; }
+    .hist-table th.ltc { background: #cfdbeb; color: #30496f; font-weight: bold; }
+    .hist-table td { text-align: right; height: 2.1rem; }
+    .hist-table td.lab { text-align: center; background: #f8fafc; }
+    table.word-table.hist-table input { text-align: right; font-size: 1rem; font-family: inherit; color: inherit; font-weight: inherit; }
+    .hist-table tr.q td { background-color: #faf1d4 !important; font-weight: bold; }
+    .hist-table tr.sum td { background-color: #e6ebf0 !important; font-weight: bold; }
+    .hist-table td.sys { color: #475569; }
+    .hist-table td.up { color: #b04545; }
+    .hist-table td.down { color: #2f7a52; }
+    .hist-say { margin: 10px 0 0; padding-left: 1.3rem; line-height: 1.8; font-size: 0.96rem; }
+    .hist-say .up { color: #b04545; font-weight: bold; }
+    #histStatus { font-size: 0.86rem; font-weight: normal; color: #0f766e; }
+  </style>
+  <script src="word-table.js"></script>
   <script src="food-planner.js"></script>
   <script src="nav.js" defer></script>
 </head>
@@ -177,6 +197,16 @@
       </div>
     </h2>
     <div id="plannerBox"></div>
+  </div>
+
+  <div class="card no-print">
+    <h2>
+      <span>之前每季核銷的食材費（暫時手動輸入，對照用）</span>
+      <span id="histStatus"></span>
+    </h2>
+    <p class="hint-text" style="margin:0 0 8px;">點格子直接輸入，自動存到雲端。每月金額填好，季合計會自動加總；只知道整季金額的話，月份空著，直接填在「季合計」。115 年 10–12 月自動讀取下方已匯入的收據。這張表只供對照，不會影響上面的計算。</p>
+    <div class="hist-wrap"><table class="hist-table word-table" id="histTable"></table></div>
+    <ul class="hist-say" id="histSay"></ul>
   </div>
 
   <div class="card no-print">
@@ -633,6 +663,7 @@
   }
 
   function renderCurrentMonth() {
+    renderHist();
     const yr = document.getElementById('rocYearSelect').value;
     const m = document.getElementById('monthSelect').value;
     const isLtc = activePlan === 'ltc';
@@ -786,8 +817,152 @@
     }
   }
 
+  /* ===== 之前每季核銷的食材費（手動輸入，對照用） =====
+     存放：daily_work_checklists（roc_year = 0、scope_type = 'food_history'、scope_key = 年度、task_key = 'amounts'，金額在 note） */
+  const HIST_YEARS = ['114', '115'], HIST_PLANS = ['care', 'ltc'];
+  const HIST_NAME = { care: '關懷', ltc: '長照' };
+  const histData = {};          // histData[年][計畫][月份 或 'q季'] = 金額
+  HIST_YEARS.forEach(y => { histData[y] = { care: {}, ltc: {} }; });
+  let histLoaded = false, histTimer = null;
+  const histPending = new Set();
+
+  function histIsAuto(y, m) { return y === '115' && m >= 10; }   // 系統已有收據的月份
+  function histMonth(y, p, m) {
+    if (histIsAuto(y, m)) {
+      const sum = allFoodRows.filter(r => String(r.rocYear) === y && Number(r.month) === m && r.plan === p)
+        .reduce((s, r) => s + (Number(r.totalPrice) || 0), 0);
+      return sum > 0 ? Math.round(sum) : null;
+    }
+    return histData[y][p][m] ?? null;
+  }
+  // 一季的金額：有填月份就加總，月份全空才用直接輸入的季合計。full＝這一季資料齊全
+  function histQuarter(y, p, q) {
+    const v = [q * 3 - 2, q * 3 - 1, q * 3].map(m => histMonth(y, p, m)).filter(x => x !== null);
+    if (v.length) return { val: v.reduce((a, b) => a + b, 0), full: v.length === 3, byMonth: true };
+    const typed = histIsAuto(y, q * 3) ? null : (histData[y][p]['q' + q] ?? null);
+    return { val: typed, full: typed !== null, byMonth: false };
+  }
+
+  function buildHistTable() {
+    const inp = (y, p, k, label) => `<input type="text" inputmode="numeric" data-y="${y}" data-p="${p}" data-k="${k}" aria-label="${y}年${HIST_NAME[p]}${label}" oninput="onHistInput(this)" onblur="onHistBlur(this)">`;
+    const cell = (y, p, k, label, auto) => auto ? `<td class="sys" data-c="${y}_${p}_${k}"></td>` : `<td>${inp(y, p, k, label)}</td>`;
+    const line = (label, k, cls, auto) => `<tr class="${cls}"><td class="lab">${label}</td>` + HIST_PLANS.map(p =>
+      HIST_YEARS.map(y => cell(y, p, k, label, auto(y))).join('') + `<td data-c="d_${p}_${k}"></td>`).join('') + '</tr>';
+    let rows = '';
+    for (let q = 1; q <= 4; q++) {
+      for (let m = q * 3 - 2; m <= q * 3; m++) rows += line(`${m} 月`, m, '', y => histIsAuto(y, m));
+      rows += line(`第 ${q} 季合計`, 'q' + q, 'q', y => histIsAuto(y, q * 3));
+    }
+    rows += line('全年合計', 'all', 'sum', () => true);
+    document.getElementById('histTable').innerHTML = `<colgroup><col style="width:16%"><col span="6" style="width:14%"></colgroup>
+      <thead><tr><th rowspan="2">月份</th><th colspan="3" class="care">關懷食材費</th><th colspan="3" class="ltc">長照食材費</th></tr>
+      <tr>${HIST_PLANS.map(() => '<th>114 年</th><th>115 年</th><th>115 比 114</th>').join('')}</tr></thead><tbody>${rows}</tbody>`;
+  }
+
+  // 只更新數字，不重畫輸入格，打字時游標不會跳走
+  function renderHist() {
+    const table = document.getElementById('histTable');
+    if (!table.rows.length) buildHistTable();
+    const show = v => v === null ? '' : fmt(v);
+    table.querySelectorAll('input').forEach(el => {
+      const { y, p, k } = el.dataset;
+      el.disabled = !histLoaded;
+      if (k[0] === 'q') {
+        const r = histQuarter(y, p, Number(k.slice(1)));
+        el.readOnly = r.byMonth;
+        el.title = r.byMonth ? '由上面三個月自動加總' : '';
+        if (r.byMonth || el !== document.activeElement) el.value = show(r.val);
+      } else if (el !== document.activeElement) el.value = show(histMonth(y, p, Number(k)));
+    });
+    const put = (key, v) => { const td = table.querySelector(`td[data-c="${key}"]`); if (td) td.textContent = show(v); };
+    const diff = (key, a, b) => {
+      const td = table.querySelector(`td[data-c="${key}"]`), d = a === null || b === null ? null : b - a;
+      td.textContent = d === null ? '' : (d > 0 ? '+' : '') + fmt(d);
+      td.className = d > 0 ? 'up' : d < 0 ? 'down' : '';
+    };
+    const say = [];
+    HIST_PLANS.forEach(p => {
+      const total = {}, fullQ = [];
+      HIST_YEARS.forEach(y => {
+        const qs = [1, 2, 3, 4].map(q => histQuarter(y, p, q));
+        qs.forEach((r, i) => { if (r.full && !histIsAuto(y, (i + 1) * 3)) fullQ.push(r.val); });
+        const has = qs.filter(r => r.val !== null);
+        total[y] = { val: has.length ? has.reduce((s, r) => s + r.val, 0) : null, full: qs.every(r => r.full) };
+        put(`${y}_${p}_all`, total[y].val);
+      });
+      for (let m = 1; m <= 12; m++) {
+        if (histIsAuto('115', m)) put(`115_${p}_${m}`, histMonth('115', p, m));
+        diff(`d_${p}_${m}`, histMonth('114', p, m), histMonth('115', p, m));
+      }
+      for (let q = 1; q <= 4; q++) {
+        const a = histQuarter('114', p, q), b = histQuarter('115', p, q);
+        if (q === 4) put(`115_${p}_q4`, b.val);
+        diff(`d_${p}_q${q}`, a.full ? a.val : null, b.full ? b.val : null);
+      }
+      diff(`d_${p}_all`, total['114'].full ? total['114'].val : null, total['115'].full ? total['115'].val : null);
+      if (fullQ.length) {
+        const avg = Math.round(fullQ.reduce((a, b) => a + b, 0) / fullQ.length), now = histQuarter('115', p, 4).val || 0;
+        const d = now - avg;
+        say.push(`${HIST_NAME[p]}：之前 ${fullQ.length} 季平均每季 ${fmt(avg)} 元（最高 ${fmt(Math.max(...fullQ))}、最低 ${fmt(Math.min(...fullQ))}）；115 年第 4 季目前已開 ${fmt(now)} 元，`
+          + (d > 0 ? `<span class="up">比平均多 ${fmt(d)} 元</span>。` : d < 0 ? `比平均少 ${fmt(-d)} 元。` : '和平均一樣。'));
+      }
+    });
+    document.getElementById('histSay').innerHTML = say.map(x => `<li>${x}</li>`).join('');
+  }
+
+  function histStatus(msg, bad) {
+    const el = document.getElementById('histStatus');
+    el.textContent = msg; el.style.color = bad ? '#dc2626' : '';
+  }
+  function onHistInput(el) {
+    const { y, p, k } = el.dataset, raw = el.value.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/[^\d.]/g, '');
+    if (raw === '' || isNaN(Number(raw))) delete histData[y][p][k];
+    else histData[y][p][k] = Math.round(Number(raw));
+    histPending.add(y);
+    renderHist();
+    clearTimeout(histTimer);
+    histTimer = setTimeout(saveHist, 600);
+  }
+  function onHistBlur() { setTimeout(renderHist, 0); saveHist(); }
+
+  async function saveHist() {
+    clearTimeout(histTimer);
+    if (!histLoaded || !histPending.size) return;
+    const years = [...histPending];
+    histPending.clear();
+    histStatus('儲存中…');
+    try {
+      const { error } = await supabaseClient.from('daily_work_checklists').upsert(years.map(y => ({
+        roc_year: 0, scope_type: 'food_history', scope_key: y, task_key: 'amounts', task_label: `${y} 年食材費核銷金額（手動輸入）`,
+        is_done: false, note: JSON.stringify(histData[y]), updated_at: new Date().toISOString()
+      })), { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+      if (error) throw error;
+      histStatus('已自動存到雲端');
+    } catch (e) {
+      years.forEach(y => histPending.add(y));
+      histStatus('沒有存到雲端：' + (e.message || e), true);
+    }
+  }
+  async function loadHist() {
+    renderHist();
+    if (!supabaseClient) { histStatus('沒有連線雲端，暫時不能輸入', true); return; }
+    try {
+      const { data, error } = await supabaseClient.from('daily_work_checklists').select('scope_key, note')
+        .eq('roc_year', 0).eq('scope_type', 'food_history').eq('task_key', 'amounts');
+      if (error) throw error;
+      (data || []).forEach(r => {
+        if (!histData[r.scope_key]) return;
+        const v = JSON.parse(r.note || '{}');
+        HIST_PLANS.forEach(p => { histData[r.scope_key][p] = v[p] || {}; });
+      });
+      histLoaded = true;
+    } catch (e) { histStatus('讀不到雲端資料，暫時不能輸入，請重新整理頁面', true); }
+    renderHist();
+  }
+
   (async function init() {
     loadLocalData();
+    loadHist();
     window.LZ_FOOD.mount(document.getElementById('plannerBox'), supabaseClient);
     await syncFromCloud();
     renderCurrentMonth();
