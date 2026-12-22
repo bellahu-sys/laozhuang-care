@@ -305,9 +305,14 @@
         dd.appendChild(col);
       });
       item.appendChild(dd);
-      // 點擊切換（手機／觸控用；桌機仍可直接滑過展開）
+      // 桌機：滑過展開選單，直接點分類名稱＝跳到該分類第一頁
+      // 手機／觸控：點一下展開選單（不能滑過，所以不直接跳頁）
+      var firstPage = '';
+      z.cols.some(function (c) { return c.items.some(function (it) { if (it[0]) { firstPage = it[0]; return true; } return false; }); });
       btn.addEventListener('click', function (ev) {
         ev.stopPropagation();
+        var canHoverNow = window.matchMedia && window.matchMedia('(hover:hover)').matches;
+        if (canHoverNow && firstPage) { store('lz_nav_zone', z.key); location.href = firstPage; return; }
         var was = item.classList.contains('open');
         closeAll();
         if (!was) item.classList.add('open');
