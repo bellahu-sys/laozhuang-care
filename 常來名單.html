@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="常來名單.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>常來名單 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="regular-cases.js"></script>
+  <style>
+    :root { --primary: #2c5e4f; --bg: #eef2f5; --border: #cbd5e1; --text: #1e293b; }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .container { max-width: 1160px; margin: 22px auto 50px; padding: 0 16px; }
+    .card { background: #fbfcfd; border: 1px solid var(--border); border-radius: 12px; padding: 18px 22px; }
+    .head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; border-bottom: 2px solid var(--primary); padding-bottom: 8px; }
+    h1 { margin: 0; font-size: 1.35rem; color: var(--primary); }
+    #syncStatus { font-size: 0.9rem; color: #0f766e; }
+    .note { margin: 10px 0 12px; font-size: 0.92rem; line-height: 1.7; color: #475569; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .bar input { flex: 1; min-width: 200px; max-width: 320px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.95rem; background: #fff; }
+    .bar button { padding: 8px 14px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); font-size: 0.93rem; cursor: pointer; }
+    .bar button.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: bold; }
+    .wrap { overflow: auto; max-height: 72vh; border: 1px solid #64748b; background: #fff; }
+    table { width: 100%; min-width: 860px; border-collapse: separate; border-spacing: 0; font-size: 0.95rem; }
+    th, td { border-right: 1px solid #94a3b8; border-bottom: 1px solid #94a3b8; padding: 6px 9px; text-align: center; }
+    th:last-child, td:last-child { border-right: none; }
+    th { position: sticky; top: 0; z-index: 1; background: #dbe3ea; font-weight: bold; }
+    td.phone { text-align: left; }
+    td.name { font-weight: bold; }
+    tr.reg td { background: #e6f1ea; }
+    td.tick { padding: 0; }
+    td.tick label { display: flex; justify-content: center; align-items: center; min-height: 2.3rem; cursor: pointer; }
+    td.tick input { width: 1.25rem; height: 1.25rem; cursor: pointer; accent-color: var(--primary); }
+    td.tick input:disabled { cursor: default; opacity: .35; }
+    .empty { padding: 26px; color: #64748b; }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+<div class="container">
+  <div class="card">
+    <div class="head">
+      <h1>常來名單</h1>
+      <span id="syncStatus">讀取中…</span>
+    </div>
+    <p class="note">在「常來」打勾就好，會自動存到雲端。電話問安管理、延緩前測管理、常來名冊報表都用這一份名單。<br>
+      右邊兩格只影響「常來名冊報表」印出來的內容：「健促點名表」是要不要列入點名表，「關懷名冊打 v」是關懷名冊的關懷訪視、電話問安欄要不要打 v。勾常來時會自動一起勾，不需要的再取消。</p>
+    <div class="bar">
+      <input type="text" id="kw" placeholder="搜尋姓名、編號、鄰號或電話" oninput="render()">
+      <button type="button" data-f="all" onclick="setFilter('all')"></button>
+      <button type="button" data-f="reg" onclick="setFilter('reg')"></button>
+      <button type="button" data-f="not" onclick="setFilter('not')"></button>
+    </div>
+    <div class="wrap">
+      <table>
+        <thead><tr><th style="width:80px">常來</th><th>姓名</th><th>鄰－號</th><th>據點編號</th><th>生日</th><th>電話／手機</th><th>服務狀況</th><th style="width:105px">健促點名表</th><th style="width:125px">關懷名冊打 v</th></tr></thead>
+        <tbody id="body"></tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-bottom:0">已結案的長輩不會列在這裡。找不到的人，請到 <a href="個案資料管理.html">個案資料管理</a> 新增，或查看服務狀況。</p>
+  </div>
+</div>
+
+<script>
+  let client = null, allCases = [], statusOf = {}, filter = 'all', loaded = false;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad2 = n => String(n).padStart(2, '0');
+  const linHao = c => [c.neighborhood, c.house_number].filter(Boolean).map(pad2).join('-');
+  const status = c => statusOf[c.id] || '服務中';
+  function say(t, bad) { $('syncStatus').textContent = t; $('syncStatus').style.color = bad ? '#dc2626' : ''; }
+
+  function setFilter(f) { filter = f; render(); }
+  function render() {
+    if (!loaded) return;
+    const active = allCases.filter(c => !status(c).startsWith('已結案'));
+    const n = active.filter(LZRegular.is).length;
+    const label = { all: `全部（${active.length}）`, reg: `常來（${n}）`, not: `還沒勾（${active.length - n}）` };
+    document.querySelectorAll('.bar button').forEach(b => { b.textContent = label[b.dataset.f]; b.classList.toggle('on', b.dataset.f === filter); });
+    const kw = $('kw').value.trim().toLowerCase();
+    const list = active.filter(c => {
+      if (filter === 'reg' && !LZRegular.is(c)) return false;
+      if (filter === 'not' && LZRegular.is(c)) return false;
+      return !kw || [c.name, c.case_number, linHao(c), c.phone, c.mobile].some(v => String(v || '').toLowerCase().includes(kw));
+    });
+    $('body').innerHTML = list.map(rowHtml).join('') || `<tr><td colspan="9" class="empty">${allCases.length ? '沒有符合的長輩' : '尚無資料，請先到個案資料管理新增長輩'}</td></tr>`;
+  }
+  function rowHtml(c) {
+    const reg = LZRegular.is(c);
+    const tick = (kind, on, dis, name) => `<td class="tick"><label><input type="checkbox" data-id="${esc(c.id)}" data-kind="${kind}" aria-label="${esc(c.name)} ${name}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''} onchange="onTick(this)"></label></td>`;
+    return `<tr class="${reg ? 'reg' : ''}">${tick('reg', reg, false, '常來')}<td class="name">${esc(c.name)}</td><td>${esc(linHao(c))}</td><td>${esc(c.case_number)}</td><td>${esc(c.birth_date)}</td>
+      <td class="phone">${esc([c.phone, c.mobile].filter(Boolean).join(' / '))}</td><td>${esc(status(c))}</td>
+      ${tick('常來健促', reg && LZRegular.hasTag(c, '常來健促'), !reg, '健促點名表')}${tick('常來關懷', reg && LZRegular.hasTag(c, '常來關懷'), !reg, '關懷名冊打 v')}</tr>`;
+  }
+
+  async function onTick(el) {
+    const c = allCases.find(x => String(x.id) === el.dataset.id), kind = el.dataset.kind, on = el.checked;
+    const tr = el.closest('tr');
+    tr.querySelectorAll('input').forEach(i => { i.disabled = true; });
+    say('儲存中…');
+    const err = kind === 'reg' ? await LZRegular.set(client, c, on) : await LZRegular.setTag(client, c, kind, on);
+    // 只換這一列，捲動位置不會跑掉；「還沒勾」分頁裡剛勾好的人先留著，方便看到結果
+    if (tr.isConnected) tr.outerHTML = rowHtml(c);
+    const act = allCases.filter(x => !status(x).startsWith('已結案')), n = act.filter(LZRegular.is).length;
+    document.querySelector('[data-f="reg"]').textContent = `常來（${n}）`;
+    document.querySelector('[data-f="not"]').textContent = `還沒勾（${act.length - n}）`;
+    if (err) say(`${c.name} 沒有存到雲端：${err}`, true);
+    else say(kind === 'reg' ? `已存到雲端：${c.name}${on ? ' 列入常來' : ' 取消常來'}` : `已存到雲端：${c.name}`);
+  }
+
+  (async function init() {
+    try {
+      client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      const [cs, st] = await Promise.all([
+        client.from('cases').select('*').order('neighborhood', { ascending: true }).order('house_number', { ascending: true }).order('case_number', { ascending: true }),
+        client.from('case_service_status').select('case_id,status').order('effective_date', { ascending: false }).order('id', { ascending: false })
+      ]);
+      if (cs.error) throw cs.error;
+      if (st.error) throw st.error;
+      allCases = cs.data || [];
+      (st.data || []).forEach(r => { if (!statusOf[r.case_id]) statusOf[r.case_id] = String(r.status || ''); });
+      loaded = true;
+      say('已讀取雲端名單');
+      render();
+      LZRegular.watch(() => client, () => allCases, render);
+    } catch (e) { say('讀不到雲端名單，請重新整理頁面：' + (e.message || e), true); }
+  })();
+</script>
+</body>
+</html>

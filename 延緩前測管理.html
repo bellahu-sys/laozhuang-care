@@ -123,6 +123,7 @@
     .has-prev-tag { font-size: 0.72rem; background: #dbeafe; color: #1e40af; padding: 1px 5px; border-radius: 4px; }
 
   </style>
+  <script src="regular-cases.js"></script>
   <script src="nav.js" defer></script>
 </head>
 <body>
@@ -291,7 +292,9 @@
       <label style="font-size:0.86rem; display:inline-flex; align-items:center; gap:4px;">
         <input type="checkbox" id="modalOnlyRegChk" checked onchange="renderModalCaseGrid()"> 僅顯示常來個案
       </label>
+      <a href="常來名單.html" target="_blank" style="font-size:0.9rem;">設定常來名單</a>
     </div>
+    <div id="modalRegHint" style="font-size:0.86rem; color:#475569; margin-bottom:8px;"></div>
     <div class="pick-grid" id="modalCaseGrid"></div>
     <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center;">
       <span id="modalSelectedCount" style="font-weight:bold; color:#0f766e;">已勾選 0 位長輩</span>
@@ -311,6 +314,7 @@
   const ICOPE_KEYS = ['q1_memory', 'q2_mobility', 'q3_weight_loss', 'q4_appetite', 'q5_vision', 'q6_hearing', 'q7_mood_1', 'q8_mood_2'];
 
   let allCases = [];
+  let closedIds = new Set();    // 已結案的長輩，不列入挑選名單
   let allPretests = [];
   let activeTerm = '';          // 開頁時預設為有名單的最新一期
   let picked = new Set();       // 總表勾選的紀錄 id
@@ -320,12 +324,20 @@
 
   async function initPage() {
     const statusEl = document.getElementById('syncStatus');
-    const [casesRes, preRes] = await Promise.all([
+    const [casesRes, preRes, stRes] = await Promise.all([
       supabaseClient.from('cases').select('*').order('case_number', { ascending: true }),
-      supabaseClient.from('delay_pretests').select('*').order('seq_no', { ascending: true }).order('id', { ascending: true })
+      supabaseClient.from('delay_pretests').select('*').order('seq_no', { ascending: true }).order('id', { ascending: true }),
+      supabaseClient.from('case_service_status').select('case_id,status').order('effective_date', { ascending: false }).order('id', { ascending: false })
     ]);
 
     allCases = casesRes.data || [];
+    const seen = new Set();
+    closedIds = new Set();
+    (stRes.data || []).forEach(r => {
+      if (seen.has(r.case_id)) return;
+      seen.add(r.case_id);
+      if (String(r.status || '').startsWith('已結案')) closedIds.add(r.case_id);
+    });
     loadFailed = !!(casesRes.error || preRes.error);
     failedIds.clear();
     if (preRes.error) {
@@ -761,17 +773,21 @@
     // Combine cases and any names in pretests
     const map = new Map();
     allCases.forEach(c => {
-      if (onlyReg && !c.is_regular) return;
-      map.set(c.name, { name: c.name, code: c.case_number || '', id: c.id });
+      if (closedIds.has(c.id)) return;
+      if (onlyReg && !LZRegular.is(c)) return;
+      map.set(c.name, { name: c.name, code: c.case_number || '', id: c.id, c });
     });
     if (!onlyReg) {
       allPretests.forEach(p => {
-        if (!map.has(p.case_name)) map.set(p.case_name, { name: p.case_name, code: '', id: p.case_id || null });
+        if (!map.has(p.case_name) && !closedIds.has(p.case_id)) map.set(p.case_name, { name: p.case_name, code: '', id: p.case_id || null });
       });
     }
 
     const list = [...map.values()].filter(it => !kw || it.name.toLowerCase().includes(kw) || it.code.toLowerCase().includes(kw));
     const grid = document.getElementById('modalCaseGrid');
+    document.getElementById('modalRegHint').textContent = onlyReg
+      ? `常來名單共 ${allCases.filter(c => LZRegular.is(c) && !closedIds.has(c.id)).length} 位。沒看到的人，取消「僅顯示常來個案」就會出現，可直接按「設為常來」。`
+      : '目前顯示全部長輩。';
     grid.innerHTML = list.map(it => {
       const checked = modalPickedNames.has(it.name) ? 'checked' : '';
       const hasPrev = histNames.has(it.name);
@@ -780,10 +796,22 @@
           <input type="checkbox" ${checked} onchange="toggleModalPick('${it.name}', this.checked)">
           <span>${it.code ? it.code + ' ' : ''}<strong>${it.name}</strong></span>
           ${hasPrev ? '<span class="has-prev-tag">有舊紀錄</span>' : ''}
+          ${it.c && !onlyReg ? (LZRegular.is(it.c) ? '<span class="has-prev-tag">常來</span>' : `<button type="button" class="btn btn-gray btn-sm" style="padding:2px 7px; font-size:0.76rem;" onclick="event.preventDefault(); markRegular('${it.id}', this)">設為常來</button>`) : ''}
         </label>
       `;
     }).join('');
   }
+
+  // 挑選視窗裡直接設為常來（和「常來名單」頁是同一份）
+  async function markRegular(caseId, btn) {
+    const c = allCases.find(x => String(x.id) === String(caseId));
+    if (!c) return;
+    btn.disabled = true;
+    const err = await LZRegular.set(supabaseClient, c, true);
+    if (err) { alert('沒有存到雲端：' + err); btn.disabled = false; return; }
+    renderModalCaseGrid();
+  }
+  LZRegular.watch(() => supabaseClient, () => allCases, () => renderModalCaseGrid());
 
   function toggleModalPick(name, checked) {
     if (checked) modalPickedNames.add(name);

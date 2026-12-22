@@ -84,6 +84,8 @@
     .case-pick-row.selected { background: #ccfbf1; font-weight: bold; border-left: 4px solid var(--primary); }
     .done-dot { font-size: 0.75rem; background: #dcfce7; color: #166534; padding: 2px 7px; border-radius: 10px; white-space: nowrap; }
     .reg-dot { font-size: 0.74rem; background: #e0f2fe; color: #075985; padding: 1px 6px; border-radius: 8px; }
+    .reg-toggle { font-size: 0.76rem; padding: 2px 8px; border-radius: 6px; border: 1px solid #94a3b8; background: #fff; color: #334155; cursor: pointer; white-space: nowrap; }
+    .reg-toggle:hover { border-color: #0f766e; color: #0f766e; }
     .preset-dot { font-size: 0.74rem; background: #fef3c7; color: #92400e; padding: 1px 6px; border-radius: 8px; border: 1px solid #fde68a; }
 
     .mode-pill { font-size: 0.82rem; padding: 3px 10px; border-radius: 12px; font-weight: bold; }
@@ -160,6 +162,7 @@
       .mode-pill-right { margin-left: 0; }
     }
   </style>
+  <script src="regular-cases.js"></script>
   <script src="nav.js" defer></script>
 </head>
 <body>
@@ -266,7 +269,7 @@
               <input type="checkbox" id="hideDoneChk" onchange="renderCasePicker()"> 隱藏本月已電訪
             </label>
           </div>
-          <div id="regularHintMsg" style="font-size:0.78rem; color:#64748b;"></div>
+          <div style="font-size:0.84rem; color:#64748b;"><span id="regularHintMsg"></span>　<a href="常來名單.html" target="_blank" style="white-space:nowrap;">設定常來名單</a></div>
         </div>
         <div class="case-scroll" id="casePickerList">
           <div style="padding:20px; text-align:center; color:#64748b;">載入名單中...</div>
@@ -1078,7 +1081,7 @@
       }
       allCases = res.data || [];
       hasAnyRegularInDb = allCases.some(function(c) {
-        return c.is_regular === true || (Array.isArray(c.regular_tags) && c.regular_tags.length > 0);
+        return isRegularCase(c);
       });
 
       latestStatusMap = {};
@@ -1174,9 +1177,22 @@
     document.getElementById('statTimes').textContent = times;
   }
 
-  function isRegularCase(c) {
-    return c.is_regular === true || (Array.isArray(c.regular_tags) && c.regular_tags.length > 0);
+  function isRegularCase(c) { return LZRegular.is(c); }
+
+  // 名單上直接設為常來（和「常來名單」頁是同一份）
+  async function markRegular(caseId, btn) {
+    const c = allCases.find(function(x) { return String(x.id) === String(caseId); });
+    if (!c) return;
+    btn.disabled = true;
+    const err = await LZRegular.set(sbClient, c, true);
+    if (err) { alert('沒有存到雲端：' + err); btn.disabled = false; return; }
+    hasAnyRegularInDb = true;
+    renderCasePicker();
   }
+  LZRegular.watch(function() { return sbClient; }, function() { return allCases; }, function() {
+    hasAnyRegularInDb = allCases.some(isRegularCase);
+    renderCasePicker();
+  });
 
   function renderCasePicker() {
     const kw = (document.getElementById('caseSearchInput')?.value || '').trim().toLowerCase();
@@ -1190,7 +1206,7 @@
       hintEl.textContent = '資料庫尚未勾選「常來」標記，目前先顯示全部服務中長輩。';
     } else if (onlyRegular) {
       hintEl.style.color = '#0f766e';
-      hintEl.textContent = '目前僅顯示已勾選「常來據點」的長輩';
+      hintEl.textContent = '只顯示常來的長輩。沒看到的人，取消上面的勾就會出現，可直接按「設為常來」。';
     } else {
       hintEl.style.color = '#475569';
       hintEl.textContent = '目前顯示全部服務中長輩';
@@ -1228,6 +1244,7 @@
         '<div style="display:flex; gap:4px; align-items:center;">' +
           (hasPreset ? '<span class="preset-dot">有設定</span>' : '') +
           (isDone ? '<span class="done-dot">本月已訪</span>' : '') +
+          (isRegularCase(c) ? '' : '<button type="button" class="reg-toggle" onclick="event.stopPropagation(); markRegular(\'' + escHtml(c.id) + '\', this)">設為常來</button>') +
         '</div>' +
       '</div>';
     }).join('');

@@ -81,13 +81,6 @@
       background: #dcfce7; font-weight: bold; font-size: 0.96rem;
     }
 
-    /* 常來標籤勾選設定表 */
-    table.tag-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-    table.tag-table th, table.tag-table td { border: 1px solid #cbd5e1; padding: 8px 10px; }
-    table.tag-table th { background: #e2e8f0; text-align: center; }
-    table.tag-table tr:nth-child(even) { background: #f8fafc; }
-    .chk-big { width: 18px; height: 18px; cursor: pointer; }
-
     @media print {
       .no-print { display: none !important; }
       body { background: #fff !important; }
@@ -119,7 +112,7 @@
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
       <div>
         <h1>常來個案名冊與多格式列印報表</h1>
-        <p class="sub-note">依常來據點名單自動產生《常來健促名單（三欄點名表）》、《常來生日名單（依月份統計）》及《常來關懷名冊》，並可隨時調整常來勾選標記。</p>
+        <p class="sub-note">依常來據點名單自動產生《常來健促名單（三欄點名表）》、《常來生日名單（依月份統計）》及《常來關懷名冊》。要增減名單，請到 <a href="常來名單.html">常來名單</a>。</p>
       </div>
       <div id="rosterPrintBar" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <button type="button" class="btn btn-blue" onclick="copyCurrentSheet()">一鍵複製表格（貼上 Excel）</button>
@@ -134,7 +127,6 @@
       <button type="button" class="tab-btn active" id="tabBtnHp" onclick="switchReportTab('hp')">1. 常來健促名單（三欄出席點名表）</button>
       <button type="button" class="tab-btn" id="tabBtnBday" onclick="switchReportTab('bday')">2. 常來生日名單（依月份分欄＋計數）</button>
       <button type="button" class="tab-btn" id="tabBtnCare" onclick="switchReportTab('care')">3. 常來關懷名冊（接受服務概況）</button>
-      <button type="button" class="tab-btn" id="tabBtnManage" onclick="switchReportTab('manage')">4. 設定「常來據點」勾選名單</button>
     </div>
 
     <!-- 分頁 1：常來健促名單 -->
@@ -175,33 +167,6 @@
       <div class="print-sheet" id="sheetAreaCare"></div>
     </div>
 
-    <!-- 分頁 4：設定常來名單勾選 -->
-    <div id="panelManage" class="report-panel" style="display:none;">
-      <div class="toolbar no-print">
-        <input type="text" id="manageSearchInput" placeholder="搜尋編號、鄰號或姓名..." oninput="renderManageTable()" style="width:240px;">
-        <label style="display:inline-flex; align-items:center; gap:5px; font-weight:bold; color:#0f766e;">
-          <input type="checkbox" id="manageOnlyRegChk" onchange="renderManageTable()"> 僅顯示已勾選「常來」長輩
-        </label>
-        <button type="button" class="btn btn-primary" style="margin-left:auto;" onclick="saveRegularTags()">儲存常來名單勾選設定</button>
-      </div>
-      <div style="overflow-x:auto; max-height:540px; overflow-y:auto;">
-        <table class="tag-table">
-          <thead>
-            <tr>
-              <th style="width:90px;">鄰-號</th>
-              <th style="width:90px;">據點編號</th>
-              <th style="width:110px;">姓名</th>
-              <th style="width:115px;">生日</th>
-              <th>電話／手機</th>
-              <th style="width:100px;">常來健促</th>
-              <th style="width:100px;">常來生日</th>
-              <th style="width:100px;">常來關懷</th>
-            </tr>
-          </thead>
-          <tbody id="manageTableBody"></tbody>
-        </table>
-      </div>
-    </div>
   </div>
 </div>
 
@@ -243,12 +208,11 @@
     renderHpSheet();
     renderBdaySheet();
     renderCareSheet();
-    renderManageTable();
   }
 
   function switchReportTab(tabKey) {
     activeReportTab = tabKey;
-    const map = { hp: ['tabBtnHp', 'panelHp'], bday: ['tabBtnBday', 'panelBday'], care: ['tabBtnCare', 'panelCare'], manage: ['tabBtnManage', 'panelManage'] };
+    const map = { hp: ['tabBtnHp', 'panelHp'], bday: ['tabBtnBday', 'panelBday'], care: ['tabBtnCare', 'panelCare'] };
     Object.entries(map).forEach(([k, [btnId, panelId]]) => {
       document.getElementById(btnId).classList.toggle('active', k === tabKey);
       document.getElementById(panelId).style.display = (k === tabKey) ? 'block' : 'none';
@@ -447,73 +411,6 @@
         <tbody>${bodyHtml}</tbody>
       </table>
     `;
-  }
-
-  // 4. 設定「常來據點」勾選名單
-  function renderManageTable() {
-    const kw = document.getElementById('manageSearchInput').value.trim().toLowerCase();
-    const onlyReg = document.getElementById('manageOnlyRegChk').checked;
-
-    const list = allCases.filter(c => {
-      const st = latestStatusMap[c.id] || '服務中';
-      if (st.startsWith('已結案')) return false;
-      if (onlyReg && !c.is_regular) return false;
-      if (!kw) return true;
-      return (c.name && c.name.toLowerCase().includes(kw)) ||
-        getLinHao(c).toLowerCase().includes(kw) ||
-        (c.case_number && c.case_number.toLowerCase().includes(kw));
-    });
-
-    const tbody = document.getElementById('manageTableBody');
-    tbody.innerHTML = list.map(c => {
-      const phoneTxt = [c.phone, c.mobile].filter(Boolean).join(' / ');
-      return `
-        <tr>
-          <td style="text-align:center;">${getLinHao(c)}</td>
-          <td style="text-align:center;">${c.case_number || ''}</td>
-          <td style="text-align:center;"><strong>${c.name || ''}</strong></td>
-          <td style="text-align:center;">${c.birth_date || ''}</td>
-          <td>${phoneTxt}</td>
-          <td style="text-align:center;"><input type="checkbox" class="chk-big" ${hasTag(c, '常來健促') ? 'checked' : ''} onchange="toggleCaseTag(${c.id}, '常來健促', this.checked)"></td>
-          <td style="text-align:center;"><input type="checkbox" class="chk-big" ${hasTag(c, '常來生日') ? 'checked' : ''} onchange="toggleCaseTag(${c.id}, '常來生日', this.checked)"></td>
-          <td style="text-align:center;"><input type="checkbox" class="chk-big" ${hasTag(c, '常來關懷') ? 'checked' : ''} onchange="toggleCaseTag(${c.id}, '常來關懷', this.checked)"></td>
-        </tr>
-      `;
-    }).join('');
-  }
-
-  function toggleCaseTag(caseId, tagName, checked) {
-    const c = allCases.find(item => item.id === caseId);
-    if (!c) return;
-    const set = new Set(Array.isArray(c.regular_tags) ? c.regular_tags : []);
-    if (checked) set.add(tagName);
-    else set.delete(tagName);
-    c.regular_tags = [...set];
-    c.is_regular = c.regular_tags.length > 0;
-    c._dirty = true;
-  }
-
-  async function saveRegularTags() {
-    const dirtyList = allCases.filter(c => c._dirty);
-    if (dirtyList.length === 0) {
-      alert('目前沒有變更的勾選項目！');
-      return;
-    }
-    for (const c of dirtyList) {
-      const { error } = await supabaseClient
-        .from('cases')
-        .update({ is_regular: c.is_regular, regular_tags: c.regular_tags })
-        .eq('id', c.id);
-      if (error) {
-        alert('儲存失敗：' + error.message);
-        return;
-      }
-      c._dirty = false;
-    }
-    renderHpSheet();
-    renderBdaySheet();
-    renderCareSheet();
-    alert(`已成功儲存 ${dirtyList.length} 位長輩的常來名單設定！`);
   }
 
   function getActiveAreaEl() {
