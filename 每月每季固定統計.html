@@ -46,8 +46,6 @@
   .np input{width:4.2rem;text-align:right;padding:.2rem .3rem}
   .cnt{font-size:.78rem;color:var(--sub);display:flex;justify-content:space-between;align-items:center;margin-top:.15rem}
   .num{text-align:right}
-  .rice th,.rice td{text-align:center;vertical-align:middle}
-  .rice td.big{font-weight:700;font-size:1.05rem}
   .muted{color:var(--sub);font-size:.88rem}
   .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.5rem .9rem}
   .grid2 label{display:flex;flex-direction:column;font-size:.88rem;color:var(--sub);gap:.15rem}
@@ -68,7 +66,7 @@
 <body>
 <div class="wrap">
   <h1>每月每季固定統計</h1>
-  <p class="lead">服務期程表（關懷訪視、電話問安、健康促進、共餐、預防及延緩失能）與餐飲服務糧食救助需求表。資料可由平台匯出的出席 Excel 自動計算，也可手動填寫，修改後自動儲存。</p>
+  <p class="lead">服務期程表（關懷訪視、電話問安、健康促進、共餐、預防及延緩失能）。共餐人數、人次會自動帶到關懷核銷的<a href="米糧需求表.html">米糧需求表</a>。資料可由平台匯出的出席 Excel 自動計算，也可手動填寫，修改後自動儲存。</p>
 
   <div class="card noprint">
     <div class="bar">
@@ -137,24 +135,6 @@
     <div class="msg" id="pullMsg"></div>
   </div>
 
-  <!-- 四、米糧 -->
-  <div class="card">
-    <h2>四、餐飲服務糧食救助需求表 <span class="hint">取期程表「共餐服務」連續 3 個月的人數、人次</span></h2>
-    <div class="bar noprint">
-      <label>起始月份</label><select id="rStart"></select>
-      <label>需求季別</label><select id="rQ"><option>1</option><option>2</option><option>3</option><option>4</option></select>
-      <label>需求年度</label><input id="rYear" type="number" style="width:5rem">
-      <label>製表日期</label><input id="rMade" style="width:8rem" placeholder="115.6.10">
-      <label>填表日期</label><input id="rFill" style="width:8rem" placeholder="115.9.22">
-    </div>
-    <div class="scroll"><table class="rice" id="riceTable"></table></div>
-    <p class="muted">季需求公斤數＝季人次 × 0.1 公斤；包數＝公斤數 ÷ 5 公斤，無條件進位。季服務人數為三個月人數相加（與縣府表格相同）。</p>
-    <div class="bar noprint">
-      <button onclick="copyRice()">複製數字列（貼到縣府表格）</button>
-      <button class="ghost" onclick="exportRice()">匯出 Excel</button>
-    </div>
-  </div>
-
   <!-- 單位資料 -->
   <div class="card noprint">
     <details>
@@ -175,7 +155,7 @@ var SVCS=[
   {k:'meal',  name:'共餐服務'},
   {k:'delay', name:'預防及延緩失能課程'}
 ];
-var SET_FIELDS=LZPrivate.get('每月每季固定統計#1');
+var SET_FIELDS=LZPrivate.get('每月每季固定統計#1').filter(function(f){return f[0]==='schedTitle'}); /* 其餘單位資料在 米糧需求表.html 設定 */
 /* 115年期程表原有資料（首次開啟時帶入，之後以雲端為準） */
 var SEED115={"phone": {"1": {"dates": "1/7、1/14、1/15、1/16、1/21、1/22、1/23、1/28、1/29、1/30", "people": "14", "times": "17"}, "2": {"dates": "2/2、2/3、2/9、2/13、2/23、2/24", "people": "14", "times": "17"}, "3": {"dates": "3/2、3/9、3/13、3/16、3/23、3/30", "people": "14", "times": "17"}, "4": {"dates": "4/1、4/8、4/15、4/16、4/22、4/29", "people": "14", "times": "17"}, "5": {"dates": "5/1、5/8、5/15、5/20、5/26", "people": "14", "times": "17"}, "6": {"dates": "6/1、6/2、6/3、6/5、6/8、6/9、6/10、6/11、6/15、6/16、6/17、6/18、6/22、6/23、6/25、6/26", "people": "7", "times": "20"}, "7": {"dates": "7/3、7/8、7/9、7/13、7/14、7/15、7/16、17、7/20", "people": "19", "times": "19"}, "8": {"dates": "8/3、8/5、8/12、8/13、8/14、8/17、8/20、8/21、8/26", "people": "17", "times": "19"}, "9": {"dates": "9/1、9/3、9/4、9/11、9/15、9/18、9/22、9/23、9/29", "people": "22", "times": "22"}, "10": {"dates": "10/02、10/08、10/12、10/15、10/16、10/22、10/28", "people": "20", "times": "21"}, "11": {"dates": "11/06、11/13、11/16、11/18、11/20、11/23、11/24、11/26", "people": "20", "times": "21"}}, "health": {"1": {"dates": "1/2、1/5、1/6、1/7、1/8、1/9、1/12、1/13、1/14、1/15、1/16、1/19、1/20、1/21、1/22、1/23、1/26、1/27、1/28、1/29、1/30", "people": "178", "times": "818"}, "2": {"dates": "2/2、2/3、2/4、2/5、2/6、2/9、2/10、2/11、2/12、2/13、2/23、2/24、2/25、2/26", "people": "150", "times": "350"}, "3": {"dates": "3/2、3/3、3/4、3/5、3/6、3/9、3/10、3/11、3/12、3/13、3/16、3/17、3/18、3/19、3/20、3/23、3/24、3/25、3/26、3/27、3/30、3/31", "people": "162", "times": "316"}, "4": {"dates": "4/1、4/2、4/7、4/8、4/9、4/10、4/13、4/14、4/15、4/16、4/17、4/20、4/21、4/22、4/23、4/24、4/27、4/28、4/29、4/30", "people": "186", "times": "596"}, "5": {"dates": "5/4、5/5、5/6、5/7、5/8、5/11、5/12、5/13、5/14、5/15、5/18、5/19、5/20、5/21、5/22、5/25、5/26、5/27、5/28、5/29", "people": "254", "times": "633"}, "6": {"dates": "6/1、6/2、6/3、6/4、6/5、6/8、6/9、6/10、6/11、6/12、6/15、6/16、6/17、6/18、6/22、6/23、6/24、6/25、6/26、6/29、6/30", "people": "41", "times": "592"}, "7": {"dates": "7/1、7/2、7/3、7/6、7/7、7/8、7/9、7/13、7/14、7/15、7/16、7/17、7/20、7/21、7/22、7/23、7/24、7/27、7/28、7/29、7/30、7/31", "people": "44", "times": "987"}, "8": {"dates": "8/3、8/4、8/5、8/6、8/7、8/10、8/11、8/12、8/13、8/14、8/17、8/18、8/19、8/20、8/21、8/24、8/25、8/26、8/27、8/28、8/31", "people": "42", "times": "795"}, "9": {"dates": "9/1、9/2、9/3、9/4、9/7、9/8、9/9、9/10、9/11、9/14、9/15、9/16、9/17、9/18、9/21、9/22、9/23、9/24、9/29、9/30", "people": "40", "times": "810"}, "10": {"dates": "10/1、10/2、10/5、10/6、10/7、10/8、10/12、10/13、10/14、10/15、10/16、10/19、10/20、10/21、10/22、10/27、10/28、10/29、10/30", "people": "38", "times": "822"}, "11": {"dates": "11/2、11/3、11/4、11/5、11/6、11/9、11/10、11/11、11/12、11/13、11/16、11/17、11/18、11/19、11/20、11/23、11/24、11/25、11/26、11/27、11/30", "people": "41", "times": "831"}}, "meal": {"1": {"dates": "1/2、1/5、1/6、1/7、1/8、1/9、1/12、1/13、1/14、1/15、1/16、1/19、1/20、1/21、1/22、1/23、1/26、1/27、1/28、1/29、1/30", "people": "63", "times": "575"}, "2": {"dates": "2/2、2/3、2/4、2/5、2/6、2/9、2/10、2/11、2/12、2/13、2/23、2/24、2/25、2/26", "people": "53", "times": "411"}, "3": {"dates": "3/2、3/3、3/4、3/5、3/6、3/9、3/10、3/11、3/12、3/13、3/16、3/17、3/18、3/19、3/20、3/23、3/24、3/25、3/26、3/27、3/30、3/31", "people": "61", "times": "598"}, "4": {"dates": "4/1、4/2、4/7、4/8、4/9、4/10、4/13、4/14、4/15、4/16、4/17、4/20、4/21、4/22、4/23、4/24、4/27、4/28、4/29、4/30", "people": "67", "times": "580"}, "5": {"dates": "5/4、5/5、5/6、5/7、5/8、5/11、5/12、5/13、5/14、5/15、5/18、5/19、5/20、5/21、5/22、5/25、5/26、5/27、5/28、5/29", "people": "68", "times": "744"}, "6": {"dates": "6/1、6/2、6/3、6/4、6/5、6/8、6/9、6/10、6/11、6/12、6/15、6/16、6/17、6/18、6/22、6/23、6/24、6/25、6/26、6/29、6/30", "people": "69", "times": "741"}, "7": {"dates": "7/1、7/2、7/3、7/6、7/7、7/8、7/9、7/13、7/14、7/15、7/16、7/17、7/20、7/21、7/22、7/23、7/24、7/27、7/28、7/29、7/30、7/31", "people": "69", "times": "858"}, "8": {"dates": "8/3、8/4、8/5、8/6、8/7、8/10、8/11、8/12、8/13、8/14、8/17、8/18、8/19、8/20、8/21、8/24、8/25、8/26、8/27、8/28、8/31", "people": "74", "times": "731"}, "9": {"dates": "9/1、9/2、9/3、9/4、9/7、9/8、9/9、9/10、9/11、9/14、9/15、9/16、9/17、9/18、9/21、9/22、9/23、9/24、9/29、9/30", "people": "70", "times": "723"}, "10": {"dates": "10/1、10/2、10/5、10/6、10/7、10/8、10/12、10/13、10/14、10/15、10/16、10/19、10/20、10/21、10/22、10/27、10/28、10/29、10/30", "people": "69", "times": "697"}, "11": {"dates": "11/2、11/3、11/4、11/5、11/6、11/9、11/10、11/11、11/12、11/13、11/16、11/17、11/18、11/19、11/20、11/23、11/24、11/25、11/26、11/27、11/30", "people": "76", "times": "728"}}, "delay": {"6": {"dates": "6/29", "people": "12", "times": "12"}, "7": {"dates": "7/6、7/13、7/20、7/27", "people": "12", "times": "48"}, "8": {"dates": "8/3、8/10、8/17、8/24、8/31", "people": "12", "times": "60"}, "9": {"dates": "9/7、9/14、9/21", "people": "12", "times": "34"}, "10": {"dates": "10/5、10/12、10/19", "people": "11", "times": "33"}, "11": {"dates": "11/2、11/9、11/16、11/23、11/30", "people": "11", "times": "55"}}};
 var $=function(id){return document.getElementById(id)};
@@ -295,7 +275,6 @@ document.addEventListener('input',function(e){
     var c=cell(Y(),t.dataset.s,+t.dataset.m);
     c[t.dataset.f]=t.value; save();
     if(t.dataset.f==='dates'){var n=splitDates(t.value).length;t.parentNode.querySelector('.cnt span').textContent=n?n+' 天':'';}
-    if(t.dataset.s==='meal')renderRice();
   }
 });
 document.addEventListener('change',function(e){
@@ -338,61 +317,6 @@ window.copyMonthSummary=function(){
     out.push(s.name+'：'+d+' 天，'+P+' 人／'+T+' 人次');
   });
   copyText(out.join('\r\n'),'已複製摘要');
-};
-
-/* ---------- 米糧需求表 ---------- */
-function riceMonths(){
-  var st=+$('rStart').value, y=+Y(), arr=[];
-  for(var i=0;i<3;i++){var m=st+i, yy=y;if(m>12){m-=12;yy+=1}arr.push({y:yy,m:m})}
-  return arr;
-}
-function riceCalc(){
-  var ms=riceMonths(), r={ms:ms,P:0,T:0};
-  ms.forEach(function(o){var c=peek(o.y,'meal',o.m);o.p=num(c.people);o.t=num(c.times);r.P+=o.p;r.T+=o.t});
-  r.kg=Math.round(r.T*0.1*10)/10; r.bags=Math.ceil(r.kg/5-1e-9);
-  return r;
-}
-function renderRice(){
-  var r=riceCalc(), q=$('rQ').value, ry=$('rYear').value||Y();
-  var st=S.settings;
-  var h='<thead><tr><th colspan="13">'+esc(ry)+'年第'+q+'季-社區照顧關懷據點-餐飲服務糧食救助需求表</th></tr>'+
-    '<tr><th rowspan="2">統一編號</th><th rowspan="2">鄉鎮別</th><th rowspan="2">申請單位</th>';
-  r.ms.forEach(function(o){h+='<th colspan="2">'+o.y+'年'+o.m+'月份<br>餐飲服務</th>'});
-  h+='<th colspan="2">第'+q+'季<br>餐飲服務</th><th colspan="1" rowspan="2">季需求<br>公斤數合計</th><th rowspan="2">季需求<br>包數合計</th></tr><tr>';
-  ['(1)','(2)','(3)'].forEach(function(n,i){h+='<th>月服務<br>人數'+n+'</th><th>月服務<br>人次('+'ABC'[i]+')</th>'});
-  h+='<th>季服務人數<br>(1+2+3)</th><th>季服務人次<br>(A+B+C)</th></tr></thead><tbody><tr>'+
-    '<td>'+esc(st.taxId)+'</td><td>'+esc(st.town)+'</td><td>'+esc(st.unit)+'</td>';
-  r.ms.forEach(function(o){h+='<td class="num">'+o.p+'</td><td class="num">'+o.t+'</td>'});
-  h+='<td class="big">'+r.P+'</td><td class="big">'+r.T+'</td><td class="big">'+r.kg+'</td><td class="big">'+r.bags+'</td></tr></tbody>';
-  $('riceTable').innerHTML=h;
-}
-window.copyRice=function(){
-  var r=riceCalc(), st=S.settings, row=[st.taxId,st.town,st.unit];
-  r.ms.forEach(function(o){row.push(o.p,o.t)});
-  row.push(r.P,r.T,r.kg,r.bags);
-  copyText(row.join('\t'),'已複製一整列，到縣府表格「統一編號」那一格貼上');
-};
-window.exportRice=function(){
-  if(!window.XLSX)return alert('Excel 元件未載入，請確認網路連線');
-  var r=riceCalc(), st=S.settings, q=$('rQ').value, ry=$('rYear').value||Y();
-  var aoa=[
-    ['',ry+'年第'+q+'季-社區照顧關懷據點-餐飲服務糧食救助需求表'],
-    ['','','','','','','','','','','','製表日期：'+($('rMade').value||'')],
-    [],
-    ['統一編號','鄉鎮別','申請單位\n(請填完整名稱)'].concat(r.ms.reduce(function(a,o){return a.concat([o.y+'年'+o.m+'月份\n餐飲服務',''])},[])).concat(['第'+q+'季\n餐飲服務','','第'+q+'季糧食米需求數\n(季人次*0.1公斤)','']),
-    ['','',''].concat(['月服務\n人數(1)','月服務\n人次(A)','月服務\n人數(2)','月服務\n人次(B)','月服務\n人數(3)','月服務\n人次(C)','季服務\n人數(1+2+3)','季服務\n人次(A+B+C)','季需求公斤數合計','季需求\n包數合計']),
-    [st.taxId,st.town,st.unit].concat(r.ms.reduce(function(a,o){return a.concat([o.p,o.t])},[])).concat([r.P,r.T,r.kg,r.bags]),
-    ['','','','','','','','','','','↑此欄數字×','0.1=↑季合計','↑每包白米為5公斤包裝'],
-    [],
-    ['單位負責人：','',st.leader,'','','聯絡電話：'+st.phone],
-    ['填 表 人 ：','',st.filler,'','','聯絡電話：'+st.phone],
-    ['填表日期 ：','',($('rFill').value||'')]
-  ];
-  var ws=XLSX.utils.aoa_to_sheet(aoa);
-  ws['!merges']=[{s:{r:0,c:1},e:{r:0,c:12}},{s:{r:3,c:3},e:{r:3,c:4}},{s:{r:3,c:5},e:{r:3,c:6}},{s:{r:3,c:7},e:{r:3,c:8}},{s:{r:3,c:9},e:{r:3,c:10}},{s:{r:3,c:11},e:{r:3,c:12}}];
-  ws['!cols']=[{wch:11},{wch:8},{wch:28}].concat(new Array(10).fill({wch:11}));
-  var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'單位自填需求表');
-  XLSX.writeFile(wb,'米糧需求表_'+ry+'年第'+q+'季.xlsx');
 };
 
 /* ---------- 匯入平台 Excel ---------- */
@@ -498,7 +422,7 @@ window.applyImport=function(){
       c.times=String(b.times);n++;
     });
   });
-  save();renderSchedule();renderRice();
+  save();renderSchedule();
   msg('impMsg','已套用 '+n+' 個月份格。',0,1);
 };
 
@@ -595,34 +519,30 @@ function init(){
   $('year').innerHTML=ys.map(function(y){return '<option>'+y+'</option>'}).join('');
   $('year').value=S.ui.year||thisRoc;
   var mo='';for(var m=1;m<=12;m++)mo+='<option value="'+m+'">'+m+'月</option>';
-  $('month').innerHTML=mo;$('rStart').innerHTML=mo;
+  $('month').innerHTML=mo;
   var nowM=new Date().getMonth()+1;
   $('range').value=S.ui.range||('q'+Math.ceil(nowM/3));
   $('month').value=S.ui.month||nowM;
   $('dfmt').value=S.ui.dfmt||'md';
-  $('rStart').value=S.ui.rStart||Math.max(1,nowM-2);
-  $('rQ').value=S.ui.rQ||(Math.ceil(nowM/3)%4+1);
-  $('rYear').value=S.ui.rYear||(nowM>=10?thisRoc+1:thisRoc);
-  $('rMade').value=S.ui.rMade||'';$('rFill').value=S.ui.rFill||'';
   $('month').style.display=$('range').value==='m'?'':'none';
 
   $('setBox').innerHTML=SET_FIELDS.map(function(f){return '<label>'+f[1]+'<input data-set="'+f[0]+'" value="'+esc(S.settings[f[0]])+'"></label>'}).join('');
-  $('setBox').addEventListener('input',function(e){var k=e.target.dataset.set;if(k){S.settings[k]=e.target.value;save();renderRice()}});
+  $('setBox').addEventListener('input',function(e){var k=e.target.dataset.set;if(k){S.settings[k]=e.target.value;save()}});
 
-  ['year','range','month','dfmt','rStart','rQ','rYear','rMade','rFill'].forEach(function(id){
+  ['year','range','month','dfmt'].forEach(function(id){
     $(id).addEventListener('change',function(){
       S.ui[id]=$(id).value;
       if(id==='dfmt'){Object.keys(S.years).forEach(function(y){SVCS.forEach(function(s){var o=S.years[y][s.k];if(o)Object.keys(o).forEach(function(m){o[m].dates=reformatDates(o[m].dates)})})})}
       $('month').style.display=$('range').value==='m'?'':'none';
-      save();renderSchedule();renderRice();
+      save();renderSchedule();
     });
   });
-  renderSchedule();renderRice();
+  renderSchedule();
   if(S._needSave){delete S._needSave;save();}
 }
 /* cloud-store.js 從雲端回填後重新載入 */
-window.addEventListener('storage',function(e){if(e.key===KEY){load();renderSchedule();renderRice()}});
-window.addEventListener('lz-cloud-synced',function(){load();renderSchedule();renderRice()});
+window.addEventListener('storage',function(e){if(e.key===KEY){load();renderSchedule()}});
+window.addEventListener('lz-cloud-synced',function(){load();renderSchedule()});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
 </script>

@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>米糧需求表</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="config.js"></script>
+<script src="cloud-store.js"></script>
+<script src="private-data.js"></script>
+<script src="nav.js" defer></script>
+<style>
+  :root{
+    --bg:#e7ecf1; --panel:#eef2f6; --panel2:#dfe6ed; --line:#c5d0db;
+    --ink:#2f3b48; --sub:#5d6b7a; --accent:#5b7c99; --accent2:#46647f;
+    --warn:#a5604f; --ok:#4f7d63; --cell:#f4f7fa;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft JhengHei","微軟正黑體",sans-serif;font-size:1rem;line-height:1.5}
+  .wrap{max-width:1500px;margin:0 auto;padding:1rem 1.2rem 3rem}
+  h1{font-size:1.6rem;margin:.4rem 0 .2rem}
+  .lead{color:var(--sub);margin:0 0 1rem;font-size:.95rem}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1rem 1.1rem;margin-bottom:1rem}
+  .card h2{font-size:1.2rem;margin:0 0 .6rem;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+  .card h2 .hint{font-size:.85rem;font-weight:normal;color:var(--sub)}
+  .bar{display:flex;flex-wrap:wrap;gap:.5rem .8rem;align-items:center;margin-bottom:.7rem}
+  .bar label{color:var(--sub);font-size:.92rem}
+  select,input,textarea{font-family:inherit;font-size:.95rem;color:var(--ink);background:var(--cell);border:1px solid var(--line);border-radius:6px;padding:.3rem .45rem}
+  textarea{resize:vertical;width:100%;min-height:4.2rem;font-size:.85rem;line-height:1.4}
+  button{font-family:inherit;font-size:.92rem;border:1px solid var(--accent);background:var(--accent);color:#f3f6f9;border-radius:6px;padding:.35rem .8rem;cursor:pointer}
+  button:hover{background:var(--accent2)}
+  button.ghost{background:transparent;color:var(--accent2)}
+  button.ghost:hover{background:var(--panel2)}
+  button.small{padding:.15rem .5rem;font-size:.8rem}
+  .saved{font-size:.85rem;color:var(--ok);min-width:5rem}
+  .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+  table{border-collapse:collapse;width:100%}
+  th,td{border:1px solid var(--line);padding:.35rem .4rem;vertical-align:top;font-size:.9rem}
+  thead th{background:#d3dce5;font-weight:600;white-space:nowrap}
+  tbody th{background:#dde4eb;text-align:left;white-space:nowrap;font-weight:600}
+  td{background:var(--cell)}
+  td.sum{background:#e3e9ef}
+  .sched td{min-width:9.5rem}
+  .np{display:flex;gap:.3rem;align-items:center;font-size:.85rem;color:var(--sub);white-space:nowrap}
+  .np input{width:4.2rem;text-align:right;padding:.2rem .3rem}
+  .cnt{font-size:.78rem;color:var(--sub);display:flex;justify-content:space-between;align-items:center;margin-top:.15rem}
+  .num{text-align:right}
+  .rice th,.rice td{text-align:center;vertical-align:middle}
+  .rice input{text-align:center!important}
+  .rice tr.cur td,.rice tr.cur th{background:#dbe6ee}
+  .rice tr[data-q]{cursor:pointer}
+  .rice td.diff{background:#f6e7d3}
+  .rice th.lab{white-space:nowrap;background:#dde4eb}
+  .rice .unit{min-width:11rem}
+  label.btn{border:1px solid var(--accent);color:var(--accent2);border-radius:6px;padding:.35rem .8rem;cursor:pointer;font-size:.92rem}
+  label.btn:hover{background:var(--panel2)}
+  .rice td.big{font-weight:700;font-size:1.05rem}
+  .muted{color:var(--sub);font-size:.88rem}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.5rem .9rem}
+  .grid2 label{display:flex;flex-direction:column;font-size:.88rem;color:var(--sub);gap:.15rem}
+  details summary{cursor:pointer;color:var(--accent2);font-weight:600}
+  .msg{margin-top:.5rem;font-size:.9rem;white-space:pre-wrap}
+  .msg.err{color:var(--warn)}
+  .msg.ok{color:var(--ok)}
+  .tag{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 .35rem;font-size:.78rem;color:var(--sub)}
+  @media print{
+    .noprint,nav,.lz-nav{display:none!important}
+    body{background:#fff}
+    .card{border:none;background:#fff;padding:0}
+    td,th{background:#fff!important}
+    textarea,input{border:none;background:#fff}
+  }
+</style>
+<script src="word-table.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1>米糧需求表</h1>
+  <p class="lead">每 3 個月向縣府申請白米用。人數、人次自動取自<a href="每月每季固定統計.html">每月每季固定統計</a>的「共餐服務」，也可以直接修改，輸入後自動存雲端。</p>
+
+  <!-- 四、米糧 -->
+  <div class="card" id="riceCard">
+    <h2>一、餐飲服務糧食救助需求表 <span class="hint">米糧季別與核銷季別不同，選好年度、季別，統計月份會自動對應</span></h2>
+    <div class="bar noprint">
+      <label>需求年度</label><select id="rYear"></select>
+      <label>需求季別</label><select id="rQ"></select>
+      <span class="saved" id="riceSaved"></span>
+    </div>
+    <div class="scroll"><table class="rice word-table" id="riceTable"></table></div>
+    <p class="muted" id="riceNote"></p>
+    <div class="scroll"><table class="rice word-table" id="riceInfo"></table></div>
+    <p class="muted">季需求公斤數＝季人次 × 0.1 公斤；包數＝公斤數 ÷ 5 公斤，無條件進位。季服務人數為三個月人數相加（與縣府表格相同）。</p>
+    <div class="bar noprint">
+      <button onclick="downloadRice(false)">下載本季需求表（Excel）</button>
+      <button class="ghost" onclick="downloadRice(true)">下載本季空白表格（含公式）</button>
+      <button class="ghost" onclick="copyRice()">複製數字列</button>
+      <label class="btn">上傳已填好的需求表（可一次選多個）<input type="file" id="riceFiles" accept=".xlsx,.xls" multiple style="display:none"></label>
+    </div>
+    <div class="msg" id="riceMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>二、<span id="riceYearTitle"></span> <span class="hint">點一列可切換到那一季</span></h2>
+    <div class="scroll"><table class="rice" id="riceYearTable"></table></div>
+  </div>
+
+  <div class="card noprint">
+    <details>
+      <summary>單位資料設定（下載表格時使用）</summary>
+      <div class="scroll" style="margin-top:.7rem"><table class="rice word-table" id="unitTable"></table></div>
+    </details>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var SKEY='lz_monthly_quarter_stats_v1'; /* 每月每季固定統計：這裡只讀取，不寫入 */
+var RKEY='lz_rice_quarter_v1';          /* 米糧需求表：由 cloud-store.js 同步到雲端 */
+var UNIT_FIELDS=LZPrivate.get('每月每季固定統計#1').filter(function(f){return f[0]!=='schedTitle'});
+var $=function(id){return document.getElementById(id)};
+var thisRoc=new Date().getFullYear()-1911;
+var S={}, D={};
+function readJson(k){try{return JSON.parse(localStorage.getItem(k)||'null')||{}}catch(e){return {}}}
+function load(){
+  S=readJson(SKEY); D=readJson(RKEY);
+  D.rice=D.rice||{}; D.settings=D.settings||{};
+  UNIT_FIELDS.forEach(function(f){
+    if(D.settings[f[0]]==null)D.settings[f[0]]=S.settings&&S.settings[f[0]]!=null?S.settings[f[0]]:f[2];
+  });
+}
+function store(){
+  try{localStorage.setItem(RKEY,JSON.stringify(D))}catch(e){msg('riceMsg','儲存失敗：'+e.message,1)}
+}
+function peek(y,svc,m){var a=(S.years||{})[String(y)];return a&&a[svc]&&a[svc][m]||{dates:'',people:'',times:''}}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function num(v){var n=parseFloat(v);return isNaN(n)?0:n}
+function msg(id,t,err,ok){var el=$(id);el.textContent=t;el.className='msg'+(err?' err':ok?' ok':'')}
+function copyText(t,tip){
+  var done=function(){$('riceSaved').textContent=tip||'已複製'};
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done,fb)}else fb();
+  function fb(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){alert('複製失敗')}a.remove()}
+}
+
+/* ---------- 米糧需求表 ----------
+   米糧季別的統計月份固定往前錯開一個月，與核銷季別不同：
+   第1季＝前一年 9、10、11 月；第2季＝前一年 12 月與當年 1、2 月；第3季＝3、4、5 月；第4季＝6、7、8 月
+   每一季存在 D.rice['年度-季別']：v=[{p:人數,t:人次}×3]（空白＝用期程表「共餐服務」的數字）與表單文字欄位 */
+var RICE_TPL='範本/米糧需求表_空白範本.xlsx';
+var RICE_FIELDS=[
+  ['made','製表日期','115.9.9'],['fill','填表日期','115年9月22日'],['leader','單位負責人',''],['filler','填表人',''],
+  ['deadline','回傳期限','115年9月16日下午15時'],['contact','縣府承辦人（含傳真、信箱）',''],['contactTel','承辦人電話','']
+];
+function riceMonths(y,q){
+  y=+y;q=+q;
+  return [[[y-1,9],[y-1,10],[y-1,11]],[[y-1,12],[y,1],[y,2]],[[y,3],[y,4],[y,5]],[[y,6],[y,7],[y,8]]][q-1]
+    .map(function(a){return {y:a[0],m:a[1]}});
+}
+function riceMonthText(y,q){
+  var o=riceMonths(y,q);
+  return o[0].y===o[2].y ? o[0].y+'年'+o[0].m+'、'+o[1].m+'、'+o[2].m+'月' : o[0].y+'年'+o[0].m+'月、'+o[2].y+'年'+o[1].m+'、'+o[2].m+'月';
+}
+function riceNow(){ /* 目前該送哪一季：12 月送隔年第1季、3 月送第2季、6 月送第3季、9 月送第4季 */
+  var m=new Date().getMonth()+1;
+  return m>=10?{y:thisRoc+1,q:1}:{y:thisRoc,q:Math.ceil(m/3)+1};
+}
+function has(v){return v!=null&&String(v).trim()!==''}
+function riceRec(k,make){
+  var r=D.rice[k];
+  if(!r&&make)r=D.rice[k]={v:[{},{},{}]};
+  return r||{v:[{},{},{}]};
+}
+function riceCalc(y,q){
+  var rec=riceRec(y+'-'+q), ms=riceMonths(y,q), r={ms:ms,P:0,T:0,any:false,full:true,rec:rec};
+  ms.forEach(function(o,i){
+    var c=peek(o.y,'meal',o.m), v=rec.v[i]||{};
+    o.sp=c.people; o.st=c.times;
+    o.p=has(v.p)?v.p:c.people; o.t=has(v.t)?v.t:c.times;
+    o.dp=has(v.p)&&has(c.people)&&num(v.p)!==num(c.people); o.dt=has(v.t)&&has(c.times)&&num(v.t)!==num(c.times);
+    if(has(o.p)||has(o.t))r.any=true;
+    if(!has(o.p)||!has(o.t))r.full=false;
+    r.P+=num(o.p); r.T+=num(o.t);
+  });
+  r.kg=Math.round(r.T)/10; r.bags=Math.ceil(r.kg/5-1e-9);
+  return r;
+}
+/* 承辦人等文字沒填時，沿用最近一季；期限每季不同，不沿用 */
+function riceField(y,q,f){
+  var rec=riceRec(y+'-'+q);
+  if(rec[f]!=null)return rec[f];
+  if(f==='leader'||f==='filler')return D.settings[f]||'';
+  if(f==='contact'||f==='contactTel'){
+    var cur=(+y)*10+(+q), best=0, val='';
+    Object.keys(D.rice).forEach(function(k){
+      var a=k.split('-'), n=(+a[0])*10+(+a[1]);
+      if(n<cur&&n>best&&has(D.rice[k][f])){best=n;val=D.rice[k][f];}
+    });
+    return val;
+  }
+  return '';
+}
+function rY(){return +$('rYear').value} function rQn(){return +$('rQ').value}
+function initRice(){
+  var now=riceNow(), ys={}, y;
+  for(y=thisRoc-1;y<=thisRoc+1;y++)ys[y]=1;
+  Object.keys(D.rice).forEach(function(k){ys[k.split('-')[0]]=1});
+  var keep=$('rYear').value, kq=$('rQ').value;
+  $('rYear').innerHTML=Object.keys(ys).sort(function(a,b){return b-a}).map(function(v){return '<option value="'+v+'">'+v+'年</option>'}).join('');
+  $('rYear').value=keep||now.y;
+  riceQOptions(kq||now.q);
+}
+function riceQOptions(q){
+  $('rQ').innerHTML=[1,2,3,4].map(function(n){return '<option value="'+n+'">第'+n+'季（統計 '+riceMonthText(rY(),n)+'）</option>'}).join('');
+  $('rQ').value=q;
+}
+function renderRice(){
+  if(!$('rYear').value)return;
+  var y=rY(), q=rQn(), r=riceCalc(y,q), st=D.settings;
+  var h='<thead><tr><th colspan="13">'+y+'年第'+q+'季-社區照顧關懷據點-餐飲服務糧食救助需求表</th></tr>'+
+    '<tr><th rowspan="2">統一編號</th><th rowspan="2">鄉鎮別</th><th rowspan="2" class="unit">申請單位</th>';
+  r.ms.forEach(function(o){h+='<th colspan="2">'+o.y+'年'+o.m+'月份<br>餐飲服務</th>'});
+  h+='<th colspan="2">第'+q+'季<br>餐飲服務</th><th rowspan="2">季需求<br>公斤數合計</th><th rowspan="2">季需求<br>包數合計</th></tr><tr>';
+  ['(1)','(2)','(3)'].forEach(function(n,i){h+='<th>月服務<br>人數'+n+'</th><th>月服務<br>人次('+'ABC'[i]+')</th>'});
+  h+='<th>季服務人數<br>(1+2+3)</th><th>季服務人次<br>(A+B+C)</th></tr></thead><tbody><tr>'+
+    '<td>'+esc(st.taxId)+'</td><td>'+esc(st.town)+'</td><td>'+esc(st.unit)+'</td>';
+  r.ms.forEach(function(o,i){
+    h+='<td class="'+(o.dp?'diff':'')+'"><input inputmode="numeric" data-ri="'+i+'" data-rf="p" value="'+esc(o.p)+'"></td>'+
+       '<td class="'+(o.dt?'diff':'')+'"><input inputmode="numeric" data-ri="'+i+'" data-rf="t" value="'+esc(o.t)+'"></td>'});
+  h+='<td class="big" id="rcP"></td><td class="big" id="rcT"></td><td class="big" id="rcK"></td><td class="big" id="rcB"></td></tr></tbody>';
+  $('riceTable').innerHTML=h;
+  var g=function(f){return RICE_FIELDS.filter(function(x){return x[0]===f})[0]};
+  var td=function(f,span){var x=g(f);return '<th class="lab">'+x[1]+'</th><td'+(span?' colspan="'+span+'"':'')+'><input style="text-align:left!important" data-rinfo="'+f+'" placeholder="'+(x[2]?'例：'+x[2]:'')+'" value="'+esc(riceField(y,q,f))+'"></td>'};
+  $('riceInfo').innerHTML='<tbody><tr>'+td('made')+td('fill')+td('leader')+td('filler')+'</tr><tr>'+td('deadline')+td('contact',3)+td('contactTel')+'</tr></tbody>';
+  riceTotals();
+}
+/* 只更新合計、提示與年度總表，不重畫輸入格（打字時游標不會跳走） */
+function riceTotals(){
+  var y=rY(), q=rQn(), r=riceCalc(y,q), notes=[];
+  $('rcP').textContent=r.any?r.P:'';$('rcT').textContent=r.any?r.T:'';$('rcK').textContent=r.any?r.kg:'';$('rcB').textContent=r.any?r.bags:'';
+  r.ms.forEach(function(o,i){
+    [['dp','p'],['dt','t']].forEach(function(a){
+      var el=document.querySelector('[data-ri="'+i+'"][data-rf="'+a[1]+'"]');if(el)el.parentNode.className=o[a[0]]?'diff':'';
+    });
+    if(o.dp)notes.push(o.m+'月人數：需求表 '+o.p+'、期程表 '+o.sp);
+    if(o.dt)notes.push(o.m+'月人次：需求表 '+o.t+'、期程表 '+o.st);
+  });
+  $('riceNote').textContent=notes.length?'與每月每季固定統計的「共餐服務」不同，請核對 → '+notes.join('；')+'。計算以需求表的數字為準。'
+    :(r.full?'':'還缺月份數字：')+(r.full?'數字預設取自每月每季固定統計的「共餐服務」，可直接修改；清空會恢復自動帶入。'
+    :r.ms.filter(function(o){return !has(o.p)||!has(o.t)}).map(function(o){return o.y+'年'+o.m+'月'}).join('、')+'。填在這裡或每月每季固定統計的「共餐服務」都可以。');
+  $('riceYearTitle').textContent=y+'年各季米糧需求';
+  var h='<thead><tr><th>季別</th><th>統計月份</th><th>人數</th><th>人次</th><th>人數</th><th>人次</th><th>人數</th><th>人次</th><th>季人數</th><th>季人次</th><th>公斤數</th><th>包數</th></tr></thead><tbody>';
+  var B=0,K=0,T=0,P=0,n=0;
+  [1,2,3,4].forEach(function(i){
+    var c=riceCalc(y,i);
+    h+='<tr data-q="'+i+'" class="'+(i===q?'cur':'')+'"><th>第'+i+'季</th><td>'+riceMonthText(y,i)+'</td>';
+    c.ms.forEach(function(o){h+='<td>'+esc(o.p)+'</td><td>'+esc(o.t)+'</td>'});
+    h+=c.full?'<td>'+c.P+'</td><td>'+c.T+'</td><td>'+c.kg+'</td><td class="big">'+c.bags+'</td>':'<td colspan="4" class="muted">資料未齊</td>';
+    h+='</tr>';
+    if(c.full){B+=c.bags;K+=c.T;T+=c.T;P+=c.P;n++;}
+  });
+  h+='<tr><th colspan="8" style="text-align:right">'+(n===4?'全年合計':'已完成 '+n+' 季合計')+'</th><td>'+P+'</td><td>'+T+'</td><td>'+Math.round(K)/10+'</td><td class="big">'+B+'</td></tr></tbody>';
+  $('riceYearTable').innerHTML=h;
+}
+/* 存檔後等 cloud-store 上傳完成，才顯示「已存到雲端」 */
+var tRice;
+function saveRice(){
+  store();clearTimeout(tRice);$('riceSaved').textContent='儲存中…';
+  var n=0;
+  tRice=setTimeout(function wait(){
+    var pend=window.LZCloud&&window.LZCloud.pendingKeys?window.LZCloud.pendingKeys().indexOf(RKEY)>=0:null;
+    if(pend===false){$('riceSaved').textContent='已存到雲端 '+new Date().toTimeString().slice(0,5);return;}
+    if(pend===null||++n>20){$('riceSaved').textContent='還沒存到雲端，請確認網路與登入';return;}
+    tRice=setTimeout(wait,700);
+  },900);
+}
+document.addEventListener('input',function(e){
+  var d=e.target.dataset;if(!d)return;
+  var k=rY()+'-'+rQn();
+  if(d.rf){
+    var rec=riceRec(k,true), v=e.target.value.replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-65248)}).replace(/[^\d]/g,'');
+    if(v!==e.target.value)e.target.value=v;
+    rec.v[+d.ri]=rec.v[+d.ri]||{};
+    if(v==='')delete rec.v[+d.ri][d.rf];else rec.v[+d.ri][d.rf]=v;
+    riceTotals();saveRice();
+  }else if(d.rinfo){
+    var r2=riceRec(k,true);
+    if(e.target.value==='')delete r2[d.rinfo];else r2[d.rinfo]=e.target.value;
+    saveRice();
+  }
+});
+document.addEventListener('change',function(e){
+  if(e.target.id==='rYear'){riceQOptions($('rQ').value);renderRice();$('riceMsg').textContent='';}
+  else if(e.target.id==='rQ'){renderRice();$('riceMsg').textContent='';}
+  else if(e.target.dataset&&(e.target.dataset.rf||e.target.dataset.rinfo)&&e.target.value===''){renderRice();}
+});
+$('riceYearTable').addEventListener('click',function(e){
+  var tr=e.target.closest('tr[data-q]');if(!tr)return;
+  $('rQ').value=tr.dataset.q;renderRice();$('riceCard').scrollIntoView({behavior:'smooth'});
+});
+window.copyRice=function(){
+  var r=riceCalc(rY(),rQn()), st=D.settings, row=[st.taxId,st.town,st.unit];
+  r.ms.forEach(function(o){row.push(o.p,o.t)});
+  row.push(r.P,r.T,r.kg,r.bags);
+  copyText(row.join('\t'),'已複製一整列');
+  msg('riceMsg','已複製，到縣府表格「統一編號」那一格貼上。',0,1);
+};
+
+/* 下載：直接填進縣府格式的範本，框線、顏色、公式都保留，在 Excel 改數字會自動重算 */
+window.downloadRice=async function(blank){
+  var y=rY(), q=rQn(), r=riceCalc(y,q), st=D.settings;
+  if(!window.JSZip)return msg('riceMsg','Excel 元件未載入，請確認網路連線',1);
+  if(!blank&&!r.full&&!confirm('這一季還有月份沒有數字，要先下載嗎？'))return;
+  try{
+    var res=await fetch(encodeURI(RICE_TPL));if(!res.ok)throw new Error('找不到空白範本');
+    var zip=await JSZip.loadAsync(await res.arrayBuffer());
+    var F=function(f){return riceField(y,q,f)};
+    var map={'年度':y,'季別':q,'鄉鎮別':st.town,'申請單位':st.unit,'負責人':F('leader'),'聯絡電話':st.phone,
+      '填表人':blank?'':F('filler'),'製表日期':blank?'':F('made'),'填表日期':(blank?'':F('fill'))||'     年    月    日',
+      '回傳期限':F('deadline')||'     年    月    日    午    時','承辦人':F('contact')||'        ','承辦人電話':F('contactTel')||'          '};
+    r.ms.forEach(function(o,i){map['月份'+(i+1)]=o.y+'年'+o.m+'月份'});
+    var ss=await zip.file('xl/sharedStrings.xml').async('string');
+    ss=ss.replace(/<t(?: [^>]*)?>([^<]*\{\{[^<]*)<\/t>/g,function(_,t){
+      return '<t xml:space="preserve">'+t.replace(/\{\{(.+?)\}\}/g,function(m,k){return map[k]==null?'':esc(map[k])})+'</t>';
+    });
+    zip.file('xl/sharedStrings.xml',ss);
+    var p='xl/worksheets/sheet1.xml', sh=await zip.file(p).async('string');
+    var put=function(ref,v){if(has(v)&&!isNaN(+v))sh=sh.replace(new RegExp('(<c r="'+ref+'" s="\\d+")/>'),'$1><v>'+(+v)+'</v></c>')};
+    var val=function(ref,v){sh=sh.replace(new RegExp('(<c r="'+ref+'"[^>]*><f>[^<]*</f><v>)[^<]*'),function(_,a){return a+v})};
+    put('A6',st.taxId);
+    if(!blank){
+      r.ms.forEach(function(o,i){put('DFH'[i]+'6',o.p);put('EGI'[i]+'6',o.t)});
+      val('J6',r.P);val('K6',r.T);val('L6',r.kg);val('M6',r.bags);
+    }
+    zip.file(p,sh);
+    var out=await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    var a=document.createElement('a');a.href=URL.createObjectURL(out);
+    a.download=y+'年第'+q+'季據點米糧需求表'+(blank?'_空白':'')+'.xlsx';
+    document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},5000);
+    var miss=blank?[]:RICE_FIELDS.filter(function(x){return !has(F(x[0]))}).map(function(x){return x[1]});
+    msg('riceMsg','已下載 '+a.download+(miss.length?'\n還空白的欄位：'+miss.join('、'):''),0,1);
+  }catch(e){msg('riceMsg','下載失敗：'+e.message,1)}
+};
+
+/* 上傳填好的需求表 → 每一季各存一份 */
+function parseRiceSheet(ws){
+  var A=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:'',blankrows:true});
+  var all=A.map(function(r){return r.map(function(v){return String(v).trim()}).filter(Boolean).join(' ')});
+  var t=all.join('\n').match(/(\d{3})\s*年\s*第\s*([1-4])\s*季[^\n]*糧食救助需求表/);if(!t)return null;
+  var hr=-1;A.forEach(function(r,i){if(hr<0&&/統一編號/.test(String(r[0])))hr=i});
+  if(hr<0||!A[hr+2])return null;
+  var o={y:+t[1],q:+t[2],v:[],err:''}, ms=riceMonths(o.y,o.q);
+  [3,5,7].forEach(function(c,i){
+    var m=String(A[hr][c]).match(/(\d{3})\s*年\s*(\d{1,2})\s*月/);
+    if(!m||+m[1]!==ms[i].y||+m[2]!==ms[i].m)o.err='月份標題與第'+o.q+'季應統計的 '+riceMonthText(o.y,o.q)+' 不符';
+    var n=function(v){return has(v)&&!isNaN(+v)?String(+v):''};
+    o.v.push({p:n(A[hr+2][c]),t:n(A[hr+2][c+1])});
+  });
+  o.empty=o.v.every(function(x){return !x.p&&!x.t});
+  var after=function(re){ /* 標籤與內容可能同一格，也可能分兩格 */
+    for(var i=0;i<all.length;i++){var x=all[i].match(re);if(x)return x[1].replace(/\s+/g,' ').trim();}
+    return '';
+  };
+  o.f={
+    made:after(/製表日期\s*[：:]\s*(\S+)/),
+    fill:after(/填表日期\s*[：:]\s*(.*\d.*日)/).replace(/\s+/g,''),
+    leader:after(/單位負責人\s*[：:]\s*(.*?)\s*(?:聯絡電話|$)/),
+    filler:after(/填\s*表\s*人\s*[：:]\s*(.*?)\s*(?:聯絡電話|$)/),
+    deadline:after(/請於\s*(.*?\d.*?)\s*前\s*完成/),
+    contact:after(/承辦人\s*(\S.*?)\s*彙整/),
+    contactTel:after(/電話聯繫\s*[（(]\s*([\d\-#]+)\s*[)）]/)
+  };
+  return o;
+}
+$('riceFiles').addEventListener('change',async function(){
+  var fs=[].slice.call(this.files), out=[], bad=false, last=null;this.value='';
+  if(!fs.length)return;
+  if(!window.XLSX)return msg('riceMsg','Excel 元件未載入，請確認網路連線',1);
+  for(var i=0;i<fs.length;i++){
+    try{
+      var wb=XLSX.read(new Uint8Array(await fs[i].arrayBuffer()),{type:'array'}), hit=0;
+      wb.SheetNames.forEach(function(n){
+        var o=parseRiceSheet(wb.Sheets[n]);if(!o)return;hit++;
+        var k=o.y+'-'+o.q, name=o.y+'年第'+o.q+'季';
+        if(o.err){bad=true;out.push(name+'：未匯入，'+o.err+'，請檢查檔案。');return;}
+        if(o.empty){out.push(name+'：是空白表格，沒有數字可匯入。');return;}
+        var old=D.rice[k], v=o.v.map(function(x){var z={};if(x.p)z.p=x.p;if(x.t)z.t=x.t;return z});
+        if(old&&old.v.some(function(x){return has(x.p)||has(x.t)})&&JSON.stringify(old.v)!==JSON.stringify(v)&&
+           !confirm(name+' 雲端已有不同的數字，要用上傳的檔案覆蓋嗎？')){out.push(name+'：保留原本的資料。');return;}
+        var rec=D.rice[k]={v:v};
+        Object.keys(o.f).forEach(function(f){if(o.f[f])rec[f]=o.f[f];else if(old&&old[f])rec[f]=old[f]});
+        var c=riceCalc(o.y,o.q);
+        out.push(name+'：已匯入，'+c.T+' 人次、'+c.kg+' 公斤、'+c.bags+' 包。');last=o;
+      });
+      if(!hit){bad=true;out.push(fs[i].name+'：找不到米糧需求表的標題，未匯入。');}
+    }catch(e){bad=true;out.push(fs[i].name+'：讀檔失敗，'+e.message);}
+  }
+  if(last){
+    initRice();
+    if(!$('rYear').querySelector('option[value="'+last.y+'"]'))initRice();
+    $('rYear').value=last.y;riceQOptions(last.q);renderRice();saveRice();
+  }
+  msg('riceMsg',out.join('\n'),bad,!bad);
+});
+
+
+function renderUnit(){
+  $('unitTable').innerHTML='<tbody>'+UNIT_FIELDS.map(function(f){return '<tr><th class="lab" style="width:12rem">'+esc(f[1])+'</th><td><input style="text-align:left!important" data-set="'+f[0]+'" value="'+esc(D.settings[f[0]])+'"></td></tr>'}).join('')+'</tbody>';
+}
+$('unitTable').addEventListener('input',function(e){var k=e.target.dataset.set;if(k){D.settings[k]=e.target.value;renderRice();saveRice();}});
+function refresh(){
+  var a=document.activeElement;
+  if(a&&a.closest&&a.closest('.word-table')&&a.tagName==='INPUT')return; /* 正在輸入時不重畫 */
+  load();initRice();renderRice();renderUnit();
+}
+window.addEventListener('storage',function(e){if(e.key===RKEY||e.key===SKEY)refresh()});
+window.addEventListener('lz-cloud-synced',refresh);
+load();initRice();renderRice();renderUnit();
+})();
+</script>
+</body>
+</html>

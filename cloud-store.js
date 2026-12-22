@@ -24,7 +24,8 @@
     'laozhuang_weekly_courses': '月報表套印：每週固定課表',
     'lz_rate_cfg_sal_teachers': '講師鐘點費：薪資勾選講師',
     'lz_rate_cfg_reb_teachers': '講師鐘點費：核銷勾選講師',
-    'lz_monthly_quarter_stats_v1': '每月每季固定統計：期程表與米糧需求表',
+    'lz_monthly_quarter_stats_v1': '每月每季固定統計：期程表',
+    'lz_rice_quarter_v1': '米糧需求表：各季數字與表單欄位',
     'lz_private_defaults_v1': '私人預設資料：講師、人員姓名與金額（private-data.js）'
   };
   var SYNC_PREFIX = {
