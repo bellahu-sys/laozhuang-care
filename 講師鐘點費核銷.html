@@ -570,6 +570,7 @@
   let calendarDates = {};     // { 講師: { 月份(數字): ['YYYY-MM-DD', ...] } }
   let calendarDelayDates = {}; // { 講師: ['YYYY-MM-DD', ...] } 當年度行事曆延緩課程日期
   let calendarLoaded = false;
+  let calendarTimes = {};     // { 講師: { 'YYYY-MM-DD': 行事曆的核銷時間（例 09:00-11:00） } }
 
   const DELAY_DEFAULT_SESSIONS = 12; // 延緩每期固定 12 堂
 
@@ -621,6 +622,7 @@
     calendarDays = {};
     calendarDates = {};
     calendarDelayDates = {};
+    calendarTimes = {};
     calendarLoaded = false;
     if (!supabaseClient) {
       updateCalDiag('尚未連線資料庫，無法讀取行事曆天數（暫以 1 天計，可手動修改）');
@@ -634,7 +636,7 @@
       while (true) {
         const { data, error } = await supabaseClient
           .from('course_schedules')
-          .select('id, course_date, plan_type, course_name, instructor_name')
+          .select('id, course_date, plan_type, course_name, instructor_name, time_slot')
           .gte('course_date', `${adYear}-01-01`)
           .lte('course_date', `${adYear}-12-31`)
           .order('course_date', { ascending: true })
@@ -685,6 +687,7 @@
         }
 
         names.forEach(nm => {
+          if (r.time_slot) { if (!calendarTimes[nm]) calendarTimes[nm] = {}; calendarTimes[nm][r.course_date] = String(r.time_slot).trim(); }
           if (isDelayPlan) {
             if (!delaySets[nm]) delaySets[nm] = new Set();
             delaySets[nm].add(r.course_date);
@@ -1527,6 +1530,7 @@
                 <div class="receipt-time-row no-print">
                   <span>時段：</span>
                   <input type="text" class="receipt-time-input" value="${escapeAttr(getReceiptTimeSlot(blk.program, blk.periodKey, colKey, instName))}" onchange="onReceiptTimeSlotChange('${escapeAttr(blk.program)}', '${escapeAttr(blk.periodKey)}', '${escapeAttr(colKey)}', '${escapeAttr(instName)}', this.value)">
+                  ${timeSlotNoteHtml(blk.program, blk.periodKey, colKey, instName)}
                 </div>
                 <div class="receipt-preview-text">${escapeHtml(isLtc ? buildLtcReceiptText(colKey, instName, cell) : buildDelayReceiptText(blk.periodKey, colKey, instName, cell))}</div>
               </div>` : '';
@@ -2016,18 +2020,48 @@
     return `lz_receipt_time_${currentYear}_${program}_${periodKey}_${colKey}_${instName}`;
   }
 
-  function getReceiptTimeSlot(program, periodKey, colKey, instName) {
-    const defSlot = program === 'LTC' ? DEFAULT_LTC_TIME_SLOT : DEFAULT_DELAY_TIME_SLOT;
+  // 行事曆的核銷時間「09:00-11:00」→ 領據寫法「早上9:00到11:00」（延緩寫「上午」，12 點以後寫「下午」）
+  function formatClaimTime(raw, program) {
+    const m = String(raw || '').replace(/：/g, ':').match(/^\s*(\d{1,2}):(\d{2})\s*[-~～到至]\s*(\d{1,2}):(\d{2})\s*$/);
+    if (!m) return String(raw || '').trim();
+    const h1 = Number(m[1]), h2 = Number(m[3]);
+    const to12 = h => (h > 12 ? h - 12 : h);
+    const pre = h1 >= 12 ? '下午' : (program === 'LTC' ? '早上' : '上午');
+    return `${pre}${to12(h1)}:${m[2]}到${to12(h2)}:${m[4]}`;
+  }
+  // 這一格的上課日期在行事曆上的核銷時間；不同時間依次數多寡列出
+  function calendarTimeSlot(program, periodKey, colKey, instName) {
+    const dates = program === 'LTC' ? getCalendarDateList(instName, colKey) : getCalendarDelayDateList(periodKey, instName);
+    const map = calendarTimes[instName] || {}, cnt = {};
+    dates.forEach(d => { const t = map[d]; if (t) cnt[t] = (cnt[t] || 0) + 1; });
+    const list = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]);
+    return list.map(t => formatClaimTime(t, program)).join('、');
+  }
+  function manualTimeSlot(program, periodKey, colKey, instName) {
     try {
-      const v = localStorage.getItem(getReceiptTimeStorageKey(program, periodKey, colKey, instName));
-      if (v !== null && v !== undefined && String(v).trim() !== '') return String(v).trim();
-    } catch (e) {}
-    return defSlot;
+      const v = String(localStorage.getItem(getReceiptTimeStorageKey(program, periodKey, colKey, instName)) || '').trim();
+      // 舊版預設文字不算手動
+      if (!v || v === DEFAULT_LTC_TIME_SLOT || v === DEFAULT_DELAY_TIME_SLOT) return '';
+      return v;
+    } catch (e) { return ''; }
+  }
+  function getReceiptTimeSlot(program, periodKey, colKey, instName) {
+    return manualTimeSlot(program, periodKey, colKey, instName)
+      || calendarTimeSlot(program, periodKey, colKey, instName)
+      || (program === 'LTC' ? DEFAULT_LTC_TIME_SLOT : DEFAULT_DELAY_TIME_SLOT);
+  }
+  function timeSlotNoteHtml(program, periodKey, colKey, instName) {
+    const man = manualTimeSlot(program, periodKey, colKey, instName), cal = calendarTimeSlot(program, periodKey, colKey, instName);
+    const args = `'${escapeAttr(program)}', '${escapeAttr(periodKey)}', '${escapeAttr(colKey)}', '${escapeAttr(instName)}'`;
+    if (man && man !== cal) return `<span class="sess-manual">手動</span> <button type="button" class="sess-restore" onclick="onReceiptTimeSlotChange(${args}, '')">還原行事曆${cal ? '（' + escapeHtml(cal) + '）' : ''}</button>`;
+    return cal ? '<span style="font-size:0.75rem; color:#64748b;">依行事曆核銷時間</span>' : '<span style="font-size:0.75rem; color:#b45309;">行事曆沒有填核銷時間</span>';
   }
 
   function onReceiptTimeSlotChange(program, periodKey, colKey, instName, val) {
     try {
-      localStorage.setItem(getReceiptTimeStorageKey(program, periodKey, colKey, instName), String(val || '').trim());
+      const k = getReceiptTimeStorageKey(program, periodKey, colKey, instName), v = String(val || '').trim();
+      if (!v || v === calendarTimeSlot(program, periodKey, colKey, instName)) localStorage.removeItem(k);
+      else localStorage.setItem(k, v);
     } catch (e) {}
     if (program === 'LTC') renderLtcPeriodView();
     else renderDelayPeriodView();
