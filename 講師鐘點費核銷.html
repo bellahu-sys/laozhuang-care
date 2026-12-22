@@ -222,6 +222,7 @@
     .receipt-copy-btn:hover {
       background: #fde68a;
     }
+    .receipt-time-row span { white-space: nowrap; }
     .receipt-time-row {
       display: flex;
       align-items: center;
@@ -444,13 +445,13 @@
       <div class="toolbar-row no-print" style="margin-bottom:10px; background:#fff7ed; border-color:#fed7aa;">
         <div class="toolbar-group">
           <label class="ctrl-label" for="delayTermSelect" style="color:#9a3412;">延緩核銷：</label>
-          <select id="delayTermSelect" onchange="renderDelayPeriodView()">
+          <select id="delayTermSelect" onchange="delayTermPicked = true; renderDelayPeriodView()">
             <option value="T1" selected>延緩第1期</option>
             <option value="T2">延緩第2期</option>
             <option value="T3">延緩第3期</option>
           </select>
         </div>
-        <p class="area-note">每期預設 12 堂；可以直接改，改過的會標示「手動」，按「還原」恢復 12 堂。取消「核銷」勾選＝本期不核銷。</p>
+        <p class="area-note">堂數依行事曆的延緩課自動帶入，只列出行事曆有排課的期別；可以直接改，改過的會標示「手動」，按「還原」恢復行事曆堂數。取消「核銷」勾選＝本期不核銷。</p>
       </div>
       <div id="delayPeriodSheetContainer"></div>
     </div>
@@ -570,6 +571,7 @@
   let calendarDates = {};     // { 講師: { 月份(數字): ['YYYY-MM-DD', ...] } }
   let calendarDelayDates = {}; // { 講師: ['YYYY-MM-DD', ...] } 當年度行事曆延緩課程日期
   let calendarLoaded = false;
+  let delayTermOf = {};      // { 講師: { 'YYYY-MM-DD': 'T1'|'T2'|'T3' } } 行事曆上有寫第幾期的延緩課
   let calendarTimes = {};     // { 講師: { 'YYYY-MM-DD': 行事曆的核銷時間（例 09:00-11:00） } }
 
   const DELAY_DEFAULT_SESSIONS = 12; // 延緩每期固定 12 堂
@@ -587,14 +589,32 @@
     return Array.isArray(arr) ? arr : [];
   }
 
+  // 延緩各期的上課日期：行事曆有寫「延緩1期／第2期」就照寫的分；沒寫的依日期先後每 12 堂一期
   function getCalendarDelayDateList(periodKey, instName) {
     const all = Array.isArray(calendarDelayDates[instName]) ? calendarDelayDates[instName] : [];
     if (!all.length) return [];
-    // 若行事曆有明確標註第1/2/3期則可依序切分每期12堂
+    const marks = delayTermOf[instName] || {};
+    if (Object.keys(marks).length) return all.filter(d => marks[d] === periodKey);
     const termIdx = periodKey === 'T1' ? 0 : (periodKey === 'T2' ? 1 : (periodKey === 'T3' ? 2 : 0));
-    const sliced = all.slice(termIdx * DELAY_DEFAULT_SESSIONS, (termIdx + 1) * DELAY_DEFAULT_SESSIONS);
-    return sliced.length > 0 ? sliced : all.slice(0, DELAY_DEFAULT_SESSIONS);
+    return all.slice(termIdx * DELAY_DEFAULT_SESSIONS, (termIdx + 1) * DELAY_DEFAULT_SESSIONS);
   }
+  // 行事曆上有排課的延緩期別
+  function delayTermsWithDates() {
+    return Object.keys(DELAY_TERM_DEFS).filter(k => masterInstructors.some(m => getCalendarDelayDateList(k, m.name).length));
+  }
+  // 延緩期別選單：只列行事曆有排課的期，預設選已經開始上課的最後一期
+  function refreshDelayTermOptions() {
+    const sel = document.getElementById('delayTermSelect');
+    if (!sel) return;
+    const terms = calendarLoaded ? delayTermsWithDates() : Object.keys(DELAY_TERM_DEFS);
+    const keep = sel.value;
+    sel.innerHTML = (terms.length ? terms : ['T1']).map(k => `<option value="${k}">${DELAY_TERM_DEFS[k].title}${calendarLoaded && !terms.length ? '（行事曆沒有延緩課）' : ''}</option>`).join('');
+    const today = new Date().toISOString().slice(0, 10);
+    const started = terms.filter(k => masterInstructors.some(m => (getCalendarDelayDateList(k, m.name)[0] || '9999') <= today));
+    sel.value = terms.includes(keep) && delayTermPicked ? keep : (started[started.length - 1] || terms[0] || 'T1');
+  }
+  let delayTermPicked = false;
+
 
   function formatRocDateFull(isoStr) {
     const parts = String(isoStr || '').split('-');
@@ -623,6 +643,7 @@
     calendarDates = {};
     calendarDelayDates = {};
     calendarTimes = {};
+    delayTermOf = {};
     calendarLoaded = false;
     if (!supabaseClient) {
       updateCalDiag('尚未連線資料庫，無法讀取行事曆天數（暫以 1 天計，可手動修改）');
@@ -636,7 +657,7 @@
       while (true) {
         const { data, error } = await supabaseClient
           .from('course_schedules')
-          .select('id, course_date, plan_type, course_name, instructor_name, time_slot')
+          .select('*')
           .gte('course_date', `${adYear}-01-01`)
           .lte('course_date', `${adYear}-12-31`)
           .order('course_date', { ascending: true })
@@ -691,6 +712,8 @@
           if (isDelayPlan) {
             if (!delaySets[nm]) delaySets[nm] = new Set();
             delaySets[nm].add(r.course_date);
+            const tm = `${r.plan_name || ''} ${pType} ${cName}`.match(/延緩\s*第?\s*([1-3一二三])\s*期/);
+            if (tm) { if (!delayTermOf[nm]) delayTermOf[nm] = {}; delayTermOf[nm][r.course_date] = 'T' + ({ '一': 1, '二': 2, '三': 3 }[tm[1]] || tm[1]); }
             return;
           }
           if (isCarePlan && !isLtcPlan) {
@@ -751,7 +774,7 @@
       calDays = calendarLoaded ? getCalendarDays(instName, colKey) : (unitAmt > 0 ? 1 : 0);
       sess = isManual ? Number(savedEntry.sessions) : calDays;
     } else {
-      calDays = unitAmt > 0 ? DELAY_DEFAULT_SESSIONS : 0;
+      calDays = unitAmt > 0 ? (calendarLoaded ? getCalendarDelayDateList(blk.periodKey, instName).length : DELAY_DEFAULT_SESSIONS) : 0;
       sess = isManual ? Number(savedEntry.sessions) : calDays;
     }
     // 直接依設定時數與天數/堂數算共幾堂（若單堂時數 > 1 則 days * hrsPerDay，否則直接以天數/堂數計）
@@ -1530,8 +1553,8 @@
                 <div class="receipt-time-row no-print">
                   <span>時段：</span>
                   <input type="text" class="receipt-time-input" value="${escapeAttr(getReceiptTimeSlot(blk.program, blk.periodKey, colKey, instName))}" onchange="onReceiptTimeSlotChange('${escapeAttr(blk.program)}', '${escapeAttr(blk.periodKey)}', '${escapeAttr(colKey)}', '${escapeAttr(instName)}', this.value)">
-                  ${timeSlotNoteHtml(blk.program, blk.periodKey, colKey, instName)}
                 </div>
+                ${timeSlotNoteHtml(blk.program, blk.periodKey, colKey, instName) ? `<div class="no-print" style="margin:-2px 0 4px 0;">${timeSlotNoteHtml(blk.program, blk.periodKey, colKey, instName)}</div>` : ''}
                 <div class="receipt-preview-text">${escapeHtml(isLtc ? buildLtcReceiptText(colKey, instName, cell) : buildDelayReceiptText(blk.periodKey, colKey, instName, cell))}</div>
               </div>` : '';
 
@@ -1696,6 +1719,7 @@
     renderRateBenchmarkTable();
     renderGeneratedValueTable();
     renderLtcPeriodView();
+    refreshDelayTermOptions();
     renderDelayPeriodView();
   }
 
@@ -2054,6 +2078,8 @@
     const man = manualTimeSlot(program, periodKey, colKey, instName), cal = calendarTimeSlot(program, periodKey, colKey, instName);
     const args = `'${escapeAttr(program)}', '${escapeAttr(periodKey)}', '${escapeAttr(colKey)}', '${escapeAttr(instName)}'`;
     if (man && man !== cal) return `<span class="sess-manual">手動</span> <button type="button" class="sess-restore" onclick="onReceiptTimeSlotChange(${args}, '')">還原行事曆${cal ? '（' + escapeHtml(cal) + '）' : ''}</button>`;
+    const dates = program === 'LTC' ? getCalendarDateList(instName, colKey) : getCalendarDelayDateList(periodKey, instName);
+    if (!dates.length) return '';
     return cal ? '<span style="font-size:0.75rem; color:#64748b;">依行事曆核銷時間</span>' : '<span style="font-size:0.75rem; color:#b45309;">行事曆沒有填核銷時間</span>';
   }
 
