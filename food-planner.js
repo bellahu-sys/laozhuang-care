@@ -73,8 +73,8 @@
       <div class="how-in">
         <h3 class="care">關懷：業務費＋食材費，要超過核定業務費</h3>
         <div class="settings">
-          <label>單月核定業務費 <input type="number" id="careMonthlyApprovedInput" value="15000" step="1000" oninput="LZ_FOOD.resetTargetsAndRecalc()"> 元</label>
-          <button class="sm" onclick="LZ_FOOD.reloadCareApproved()">重新帶入</button>
+          <label>年度核定 <input type="number" id="careAnnualInput" value="180000" step="10000" oninput="LZ_FOOD.onCareAnnualInput(this)"> 元</label>
+          <label>÷ 12 ＝ 單月 <input type="number" id="careMonthlyApprovedInput" value="15000" step="1000" oninput="LZ_FOOD.onCareMonthlyInput(this)"> 元</label>
           <label>每月最多可超出 <input type="number" id="overAllowCareInput" value="1000" step="100" min="0" style="width:5rem" oninput="LZ_FOOD.resetTargetsAndRecalc()"> 元</label>
         </div>
         <div class="hint" id="careApprovedSrc"></div>
@@ -125,18 +125,30 @@
       meal: Math.round(Number(cfg.meal_annual) / 12 + Number(cfg.meal_town)),
       tier: Math.round(Number(cfg.tier_annual) / 12)
     };
-    return { monthly: Math.round(monthly), found };
+    return { monthly: Math.round(monthly), annual: Math.round(monthly * 12), found };
   }
   function showCareSrc(found) {
     setText('careBonusSrc', `達標加領（單月）：2.餐飲加值費 ${fmt(CARE_BONUS.meal)} 元、3.據點加值費 ${fmt(CARE_BONUS.tier)} 元（同樣帶入自「關懷每季核銷統計」核定設定）。`);
     document.getElementById('careApprovedSrc').textContent = found
-      ? '關懷單月核定業務費：已自動帶入「關懷每季核銷統計」的核定金額設定（縣府1級＋社家署1級 ÷ 12）。'
-      : '關懷單月核定業務費：尚未讀到「關懷每季核銷統計」的設定，暫用預設值（縣府1級＋社家署1級 ÷ 12）；調整後按「重新帶入」。';
+      ? '年度核定：自動帶入「關懷每季核銷統計」的「1.業務費」（縣府1級＋社家署1級）。'
+      : '年度核定：尚未讀到「關懷每季核銷統計」的核定設定，暫用預設值，可直接修改。';
+  }
+  // 關懷：改年度 → 單月 ÷ 12；改單月 → 年度 × 12（與長照相同）
+  function onCareAnnualInput(el) {
+    const v = parseFloat(el.value); if (isNaN(v)) return;
+    document.getElementById('careMonthlyApprovedInput').value = Math.round(v / 12);
+    resetTargetsAndRecalc();
+  }
+  function onCareMonthlyInput(el) {
+    const v = parseFloat(el.value); if (isNaN(v)) return;
+    document.getElementById('careAnnualInput').value = Math.round(v * 12);
+    resetTargetsAndRecalc();
   }
   function reloadCareApproved() {
     const rocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
     const r = readCareApprovedMonthly(rocYear);
     document.getElementById('careMonthlyApprovedInput').value = r.monthly;
+    document.getElementById('careAnnualInput').value = r.monthly * 12;
     showCareSrc(r.found);
     resetTargetsAndRecalc();
   }
@@ -452,7 +464,7 @@
       const r = readCareApprovedMonthly(rocYear);
       careMonthlyDefault = r.monthly;
       const inp = document.getElementById('careMonthlyApprovedInput');
-      if (inp) { inp.value = r.monthly; showCareSrc(r.found); }
+      if (inp) { inp.value = r.monthly; document.getElementById('careAnnualInput').value = r.annual; showCareSrc(r.found); }
     }
     shownKey = key;
     targetDirty = {};
@@ -555,5 +567,5 @@ ${menuLines}`;
   function mount(el, c) { client = c; addCss(); el.classList.add('fp'); el.innerHTML = TPL; watch(); return refresh(); }
   function mountLine(el, kind, c) { client = c; addCss(); lineEl = el; lineKind = kind; el.classList.add('fp-line'); el.textContent = '計算中…'; watch(); return refresh(); }
 
-  window.LZ_FOOD = { mount, mountLine, refresh, resetTargetsAndRecalc, onLtcMonthlyInput, reloadCareApproved, copyAIPrompt, onMonthInput };
+  window.LZ_FOOD = { mount, mountLine, refresh, resetTargetsAndRecalc, onLtcMonthlyInput, onCareAnnualInput, onCareMonthlyInput, reloadCareApproved, copyAIPrompt, onMonthInput };
 })();
