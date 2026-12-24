@@ -87,24 +87,6 @@
     table.act-table td.merged-row-cell {
       text-align: center; font-weight: bold; background: #ffffff;
     }
-    table.act-table textarea.cell-ta {
-      width: 100%; border: 1px solid transparent; background: transparent;
-      text-align: center; font-size: 0.94rem; font-family: inherit;
-      line-height: 1.38; resize: none; overflow: hidden; padding: 2px 4px;
-      color: #000; display: block;
-    }
-    table.act-table textarea.cell-ta:hover, table.act-table textarea.cell-ta:focus {
-      border: 1px dashed #6366f1; background: #fafaff; outline: none; border-radius: 3px;
-    }
-    table.act-table input.time-inp {
-      width: 100%; border: 1px solid transparent; background: transparent;
-      text-align: center; font-weight: bold; font-size: 0.94rem; padding: 2px 4px;
-      color: #000;
-    }
-    table.act-table input.time-inp:hover, table.act-table input.time-inp:focus {
-      border: 1px dashed #6366f1; background: #fafaff; outline: none; border-radius: 3px;
-    }
-
     .course-notes-box {
       margin-top: 16px;
       padding: 12px 14px;
@@ -123,24 +105,9 @@
       font-size: 1.02rem;
       color: #000;
     }
-    textarea.notes-ta {
-      width: 100%;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      background: #fff;
-      padding: 8px 10px;
-      font-size: 0.95rem;
-      font-family: inherit;
-      line-height: 1.6;
-      color: #000;
-      resize: vertical;
-      overflow: hidden;
-      min-height: 120px;
-      display: block;
-    }
-    textarea.notes-ta:focus {
-      outline: 2px solid #c7d2fe;
-      border-color: var(--indigo);
+    .notes-view {
+      white-space: pre-wrap; padding: 2px 4px; font-size: 0.95rem;
+      line-height: 1.6; color: #000;
     }
 
     #dbStatus { font-size: 0.88rem; font-weight: bold; color: #0f766e; }
@@ -168,10 +135,6 @@
       .sheet-title-banner { font-size: 16pt; padding: 0 0 10px 0; }
       table.act-table { font-size: 10.5pt; }
       table.act-table th, table.act-table td { padding: 4px 6px !important; }
-      table.act-table textarea.cell-ta, table.act-table input.time-inp {
-        border: none !important; background: transparent !important; padding: 0 !important;
-        font-size: 10.5pt !important;
-      }
       .course-notes-box {
         border: none !important;
         background: transparent !important;
@@ -179,14 +142,7 @@
         margin-top: 10px !important;
       }
       .course-notes-label { font-size: 11pt !important; }
-      textarea.notes-ta {
-        border: none !important;
-        background: transparent !important;
-        padding: 2px 0 0 0 !important;
-        font-size: 10.5pt !important;
-        line-height: 1.5 !important;
-        resize: none !important;
-      }
+      .notes-view { padding: 2px 0 0 0 !important; font-size: 10.5pt !important; line-height: 1.5 !important; }
     }
 
   </style>
@@ -231,10 +187,6 @@
       </label>
       <span id="dbStatus"></span>
       <div style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-blue btn-sm" onclick="importFromCalendar()" title="依行事曆本月實際排的關懷課（長照核銷），帶入分類、主題、講師、核銷時間；帶入後仍可手動修改，會自動存到雲端">從行事曆帶入</button>
-        <button type="button" class="btn btn-indigo btn-sm" onclick="addActivityRow()">＋ 新增時段列</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="resetDefaultTemplate()">套用預設</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="loadFromDatabase()">重新載入</button>
         <span id="printBtnSlot"></span>
         <button type="button" class="btn btn-blue btn-sm" onclick="window.print()">直接列印</button>
       </div>
@@ -264,9 +216,8 @@
       <div class="course-notes-box">
         <div class="course-notes-header">
           <div class="course-notes-label">課程說明：</div>
-          <button type="button" class="btn btn-outline btn-sm no-print" onclick="appendCourseNoteLine()">＋ 新增一項課程說明</button>
         </div>
-        <textarea id="courseNotesTextarea" class="notes-ta" oninput="autoResizeAll(); onCourseNotesChange(this.value)" placeholder="請輸入課程說明，例如：&#10;肌力課程：課程內容主要是帶領長輩運動，增加肌力訓練。"></textarea>
+        <div id="courseNotesView" class="notes-view"></div>
       </div>
     </div>
   </div>
@@ -284,23 +235,9 @@
   let currentMonth = 10;
   let sheetRows = [];
   let courseNotes = '';
-  let loadOk = false;      // 讀取成功才允許自動存檔，避免讀取失敗時用預設值蓋掉雲端資料
-  let saveTimer = null;
-
-  // 任何修改後 1 秒自動存到雲端（不用再按儲存）
-  function scheduleSave() {
-    if (!loadOk) return;
-    clearTimeout(saveTimer);
-    setStatus('有修改，準備自動存檔…');
-    saveTimer = setTimeout(() => { saveTimer = null; saveToDatabase(true); }, 1000);
-  }
-  async function flushSave() {
-    if (!saveTimer) return;
-    clearTimeout(saveTimer);
-    saveTimer = null;
-    await saveToDatabase(true);
-  }
-  window.addEventListener('beforeunload', () => { if (saveTimer) saveToDatabase(true); });
+  let beforeSync = null;   // 改成自動同步前的手動內容（只留一份在雲端 rows_data.before_sync，供查詢）
+  let savedSig = '';       // 雲端目前內容；同步後不同才存檔
+  let syncToken = 0;       // 切換月份或重新同步時，作廢還沒跑完的舊讀取
 
   const DEFAULT_COURSE_NOTES = [
     '肌力課程：課程內容主要是帶領長輩運動，增加肌力訓練。',
@@ -317,28 +254,16 @@
     el.textContent = msg;
   }
 
-  function escapeAttr(s) {
-    return String(s || '').replace(/"/g, '&quot;');
+  function escapeHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
   // 列印（按鈕或 Ctrl+P）前改用列印版表格，印完恢復
   window.addEventListener('beforeprint', () => renderTable(true));
   window.addEventListener('afterprint', () => renderTable());
 
-  function autoResizeAll() {
-    document.querySelectorAll('textarea.cell-ta').forEach(ta => {
-      ta.style.height = 'auto';
-      ta.style.height = Math.max(24, ta.scrollHeight) + 'px';
-    });
-    const notesEl = document.getElementById('courseNotesTextarea');
-    if (notesEl) {
-      notesEl.style.height = 'auto';
-      notesEl.style.height = Math.max(110, notesEl.scrollHeight) + 'px';
-    }
-  }
-
   function createDefaultRows() {
-    return LZPrivate.get('課程活動表#1');
+    return JSON.parse(JSON.stringify(LZPrivate.get('課程活動表#1') || []));
   }
 
   function updateBannerTitle() {
@@ -348,171 +273,139 @@
     document.title = `${titleStr} - 老庄社區照顧關懷據點`;
   }
 
-  function renderNotesTextarea() {
-    const notesEl = document.getElementById('courseNotesTextarea');
-    if (notesEl) {
-      notesEl.value = courseNotes;
-    }
-    autoResizeAll();
+  function renderNotes() {
+    const el = document.getElementById('courseNotesView');
+    if (el) el.textContent = courseNotes;
   }
 
-  async function loadFromDatabase() {
-    currentYear = parseInt(document.getElementById('yearSelect').value, 10) || 115;
-    currentMonth = parseInt(document.getElementById('monthSelect').value, 10) || 10;
+  function sheetSig() { return JSON.stringify([sheetRows, courseNotes]); }
+
+  // 讀取這個月的課表，並完全依行事曆更新。本表沒有手動修改：
+  //   上午 4 列與課程說明 ← 年度課程安排行事曆、課程主題管理
+  //   其他固定時段（預備、午餐、健康促進…） ← 雲端存檔或預設版面
+  async function loadFromDatabase(quiet) {
+    const token = ++syncToken;
+    const y = currentYear = parseInt(document.getElementById('yearSelect').value, 10) || 115;
+    const m = currentMonth = parseInt(document.getElementById('monthSelect').value, 10) || 10;
     updateBannerTitle();
-    loadOk = false;
-    setStatus('正在從資料庫讀取課程活動表...');
+    if (!quiet) { setStatus('正在依行事曆更新…'); renderSyncBar('', ''); }
 
     if (!supabaseClient) {
-      sheetRows = createDefaultRows();
-      courseNotes = DEFAULT_COURSE_NOTES;
-      renderTable();
-      renderNotesTextarea();
+      clearSheet();
       setStatus('尚未連線至 Supabase 資料庫，請確認 config.js 設定', true);
       return;
     }
-
     try {
-      const { data, error } = await supabaseClient
-        .from('course_activity_sheets')
-        .select('*')
-        .eq('roc_year', currentYear)
-        .eq('month', currentMonth)
-        .maybeSingle();
+      const { data, error } = await supabaseClient.from('course_activity_sheets').select('*')
+        .eq('roc_year', y).eq('month', m).maybeSingle();
+      if (token !== syncToken) return;
+      if (error) throw error;
 
-      if (error) {
-        sheetRows = createDefaultRows();
-        courseNotes = DEFAULT_COURSE_NOTES;
+      const rd = data && data.rows_data;
+      const savedRows = Array.isArray(rd) ? rd : (rd && Array.isArray(rd.rows) ? rd.rows : []);
+      const hasSaved = savedRows.length > 0;
+      sheetRows = hasSaved ? savedRows : createDefaultRows();
+      courseNotes = (rd && !Array.isArray(rd) && rd.notes !== undefined) ? String(rd.notes || '') : DEFAULT_COURSE_NOTES;
+      beforeSync = (rd && !Array.isArray(rd) && rd.before_sync) || null;
+      savedSig = hasSaved ? sheetSig() : '';
+      if (hasSaved && !(rd && rd.auto_sync) && !beforeSync) {
+        beforeSync = { rows: JSON.parse(JSON.stringify(sheetRows)), notes: courseNotes, at: new Date().toISOString() };
+      }
+
+      const res = await buildFromCalendar();
+      if (token !== syncToken) return;
+
+      if (!res.total) {
+        // 行事曆這個月沒有關懷課：不改、也不存檔
+        if (!hasSaved) clearAmCells();
         renderTable();
-        renderNotesTextarea();
-        setStatus('讀取資料庫失敗：' + error.message, true);
+        renderNotes();
+        renderSyncBar('warn', hasSaved
+          ? `行事曆 ${m} 月沒有關懷課，顯示的是之前存檔的內容。到「年度課程安排行事曆」排課後，這裡會自動更新。`
+          : `行事曆 ${m} 月還沒有排關懷課。到「年度課程安排行事曆」排課後，這裡會自動顯示。`);
+        setStatus('');
         return;
       }
 
-      if (data && data.rows_data) {
-        if (Array.isArray(data.rows_data) && data.rows_data.length > 0) {
-          sheetRows = data.rows_data;
-          courseNotes = DEFAULT_COURSE_NOTES;
-        } else if (typeof data.rows_data === 'object' && Array.isArray(data.rows_data.rows)) {
-          sheetRows = data.rows_data.rows.length > 0 ? data.rows_data.rows : createDefaultRows();
-          courseNotes = (data.rows_data.notes !== undefined) ? data.rows_data.notes : DEFAULT_COURSE_NOTES;
-        } else {
-          sheetRows = createDefaultRows();
-          courseNotes = DEFAULT_COURSE_NOTES;
+      if (!amRows()) {
+        const def = createDefaultRows();
+        if (!AM_ROW_IDS.every(id => def.some(r => r.id === id))) {
+          renderTable();
+          renderNotes();
+          renderSyncBar('err', '找不到上午課程的版面，無法同步，本表沒有更動。');
+          setStatus('');
+          return;
         }
-        setStatus(`已載入 ${currentYear}年${currentMonth}月 課程活動表與課程說明`);
-      } else {
-        sheetRows = createDefaultRows();
-        courseNotes = DEFAULT_COURSE_NOTES;
-        setStatus(`${currentYear}年${currentMonth}月 尚未存檔，已載入預設版面（修改後會自動存到雲端）`);
+        sheetRows = def;
       }
-      loadOk = true;
+      applyCalendar(res);
       renderTable();
-      renderNotesTextarea();
-      checkCalendarDiff();
+      renderNotes();
+      if (sheetSig() !== savedSig) {
+        if (!(await saveToDatabase(y, m, token))) return;
+      }
+      if (token !== syncToken) return;
+      const n = new Date();
+      setStatus(`已和行事曆同步（${pad2(n.getHours())}:${pad2(n.getMinutes())}）`);
+      renderSyncBar('', `<b>${m} 月課表依行事曆自動更新</b><span class="cs-detail">要修改課程、講師、時間、停課或調課，請改「年度課程安排行事曆」；要修改課程說明，請改「課程主題管理」。</span>`);
     } catch (e) {
-      sheetRows = createDefaultRows();
-      courseNotes = DEFAULT_COURSE_NOTES;
-      renderTable();
-      renderNotesTextarea();
-      setStatus('讀取發生錯誤：' + e.message, true);
+      if (token !== syncToken) return;
+      if (!quiet) clearSheet();
+      setStatus('', true);
+      renderSyncBar('err', '讀取失敗，課表沒有更新，請先不要列印：' + escapeHtml(e.message || e));
     }
+  }
+
+  function clearSheet() {
+    sheetRows = [];
+    courseNotes = '';
+    renderTable();
+    renderNotes();
+  }
+
+  // 沒有排課的新月份：不顯示預設版面裡的課程與講師，以免誤印
+  function clearAmCells() {
+    (amRows() || []).forEach(r => { r.cols = { mon: '', tue: '', wed: '', thu: '', fri: '' }; });
+    courseNotes = '';
+  }
+
+  // 把行事曆整理好的內容放進上午 4 列與課程說明
+  function applyCalendar(res) {
+    const rows = amRows();
+    for (let d = 1; d <= 5; d++) {
+      const c = res.cells[d] || res.otherCells[d] || ['', '', '', ''];
+      const k = DAY_KEYS[d];
+      rows.forEach((r, i) => {
+        if (!r.cols) r.cols = { mon: '', tue: '', wed: '', thu: '', fri: '' };
+        if (i === 0 && !c[0]) return;   // 課程主題管理沒有設定分類時，保留版面原本的分類
+        r.cols[k] = c[i];
+      });
+    }
+    courseNotes = res.fullNotes;
   }
 
   async function onYearMonthChange() {
-    await flushSave();
     await loadFromDatabase();
   }
 
-  function addActivityRow() {
-    sheetRows.push({
-      id: 'r_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      time_label: '',
-      merged_text: '',
-      cols: { mon: '', tue: '', wed: '', thu: '', fri: '' }
-    });
-    renderTable();
-    scheduleSave();
-  }
+  // 在行事曆改完切回這一頁：自動重新同步
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadFromDatabase(true); });
 
-  function appendCourseNoteLine() {
-    const cName = prompt('請輸入課程名稱（例如：舞蹈運動）：');
-    if (!cName || !cName.trim()) return;
-    const cDesc = prompt(`請輸入「${cName.trim()}」的課程內容說明：`) || '';
-    const line = `${cName.trim()}：${cDesc.trim()}`;
-    courseNotes = courseNotes ? `${courseNotes.replace(/\s+$/, '')}\n${line}` : line;
-    renderNotesTextarea();
-    scheduleSave();
-    const notesEl = document.getElementById('courseNotesTextarea');
-    if (notesEl) notesEl.focus();
-  }
-
-  function onCourseNotesChange(val) {
-    courseNotes = val;
-    scheduleSave();
-  }
-
-  function resetDefaultTemplate() {
-    if (!confirm(`確定要將 ${currentYear}年${currentMonth}月 恢復為預設課表與課程說明嗎？`)) return;
-    sheetRows = createDefaultRows();
-    courseNotes = DEFAULT_COURSE_NOTES;
-    renderTable();
-    renderNotesTextarea();
-    scheduleSave();
-  }
-
-  function onTimeChange(rowId, val) {
-    const r = sheetRows.find(x => x.id === rowId);
-    if (r) r.time_label = val;
-    scheduleSave();
-  }
-
-  function onMergedTextChange(rowId, val) {
-    const r = sheetRows.find(x => x.id === rowId);
-    if (r) r.merged_text = val;
-    scheduleSave();
-  }
-
-  function onColTextChange(rowId, colKey, val) {
-    const r = sheetRows.find(x => x.id === rowId);
-    if (r) {
-      if (!r.cols) r.cols = { mon: '', tue: '', wed: '', thu: '', fri: '' };
-      r.cols[colKey] = val;
+  async function saveToDatabase(y, m, token) {
+    const payload = { rows: sheetRows, notes: courseNotes, auto_sync: true };
+    if (beforeSync) payload.before_sync = beforeSync;
+    const sig = sheetSig();
+    const { error } = await supabaseClient.from('course_activity_sheets').upsert({
+      roc_year: y, month: m, rows_data: payload, updated_at: new Date().toISOString()
+    }, { onConflict: 'roc_year,month' });
+    if (token !== syncToken) return false;
+    if (error) {
+      setStatus('', true);
+      renderSyncBar('err', '課表已依行事曆更新，但存到雲端失敗：' + escapeHtml(error.message));
+      return false;
     }
-    scheduleSave();
-  }
-
-  async function saveToDatabase(silent = false) {
-    if (!supabaseClient) {
-      if (!silent) alert('尚未連線至 Supabase 資料庫，請確認 config.js 設定。');
-      return;
-    }
-    setStatus('正在存到雲端…');
-    try {
-      const payloadData = {
-        rows: sheetRows,
-        notes: courseNotes
-      };
-      const { error } = await supabaseClient
-        .from('course_activity_sheets')
-        .upsert({
-          roc_year: currentYear,
-          month: currentMonth,
-          rows_data: payloadData,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'roc_year,month' });
-
-      if (error) {
-        setStatus('自動存檔失敗：' + error.message, true);
-        if (!silent) alert('儲存至資料庫失敗：' + error.message);
-        return;
-      }
-      const n = new Date();
-      setStatus(`已自動存到雲端（${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}:${String(n.getSeconds()).padStart(2, '0')}）`);
-    } catch (e) {
-      setStatus('自動存檔發生錯誤：' + e.message, true);
-      if (!silent) alert('儲存發生錯誤：' + e.message);
-    }
+    savedSig = sig;
+    return true;
   }
 
   // 只有「上課時間」列可以選擇不印（存在 rows_data 該列的 print_hide，不改資料表）；其他列一律列印
@@ -535,28 +428,23 @@
     const chk = document.getElementById('showSubChk');
     if (chk) chk.checked = !isHideSub();
   }
+  // 兩個勾選只影響顯示方式，勾選後立即存檔並重新同步
+  async function saveOptionAndSync() {
+    const token = ++syncToken;
+    try { if (!(await saveToDatabase(currentYear, currentMonth, token))) return; } catch (e) { renderSyncBar('err', '存到雲端失敗：' + escapeHtml(e.message || e)); return; }
+    await loadFromDatabase(true);
+  }
   function onShowSubToggle(checked) {
     const r = sheetRows.find(x => x.id === 'r_0930_c');
-    if (!r) { alert('找不到上午課程的講師列，請先按「套用預設」或「從行事曆帶入」。'); syncShowSubChk(); return; }
+    if (!r) { syncShowSubChk(); return; }
     r.hide_sub = !checked;
-    scheduleSave();
-    importFromCalendar();   // 依新設定重新帶入（會先跳出確認）；按取消則保留原內容，上方會提示和行事曆不一致
+    saveOptionAndSync();
   }
-  async function onPrintTimeToggle(checked) {
+  function onPrintTimeToggle(checked) {
+    if (!sheetRows.some(isTimeRow)) { syncPrintTimeChk(); return; }
     sheetRows.forEach(r => { if (isTimeRow(r)) r.print_hide = !checked; });
     renderTable();
-    // 課程說明裡的「※ 課程異動」自動說明跟著切換：有勾才寫時間（手寫的說明不動）
-    if (supabaseClient) {
-      try {
-        const res = await buildFromCalendar();
-        if (res.total) {
-          courseNotes = [stripAutoNotes(courseNotes), ...res.notes].filter(Boolean).join('\n');
-          renderNotesTextarea();
-        }
-      } catch (e) {}
-    }
-    scheduleSave();
-    checkCalendarDiff();
+    saveOptionAndSync();
   }
 
   // 列印用的列：拿掉不印的列；被拿掉的列若帶著時段文字，改由同時段下一個要印的列帶
@@ -607,7 +495,7 @@
         const rowspanAttr = (info && info.span > 1) ? ` rowspan="${info.span}"` : '';
         timeTdHtml = `
           <td class="time-col"${rowspanAttr}>
-            ${forPrint ? `<div class="print-cell" style="font-weight:bold;">${escapeAttr(r.time_label || '')}</div>` : `<input type="text" class="time-inp" value="${escapeAttr(r.time_label || '')}" placeholder="時段" oninput="onTimeChange('${r.id}', this.value)">`}
+            <div class="print-cell" style="font-weight:bold;">${escapeHtml(r.time_label)}</div>
           </td>
         `;
       }
@@ -620,7 +508,7 @@
           <tr${trCls}>
             ${timeTdHtml}
             <td colspan="5" class="merged-row-cell">
-              ${forPrint ? `<div class="print-cell">${escapeAttr(r.merged_text || '')}</div>` : `<textarea rows="1" class="cell-ta" placeholder="輸入全天／跨欄活動說明（如：課程預備、長輩量血壓、額溫）" oninput="autoResizeAll(); onMergedTextChange('${r.id}', this.value)">${escapeAttr(r.merged_text || '')}</textarea>`}
+              <div class="print-cell">${escapeHtml(r.merged_text)}</div>
             </td>
           </tr>
         `;
@@ -630,7 +518,7 @@
         const val = (r.cols && r.cols[k]) || '';
         return `
           <td>
-            ${forPrint ? `<div class="print-cell">${escapeAttr(val)}</div>` : `<textarea rows="1" class="cell-ta" oninput="autoResizeAll(); onColTextChange('${r.id}', '${k}', this.value)">${escapeAttr(val)}</textarea>`}
+            <div class="print-cell">${escapeHtml(val)}</div>
           </td>
         `;
       }).join('');
@@ -645,14 +533,14 @@
 
     syncPrintTimeChk();
     syncShowSubChk();
-    autoResizeAll();
   }
 
 
   // =========================================================================
-  // 與「年度課程安排行事曆」連動（手動帶入）
-  // 課程活動表是核銷文件，內容以手動為準；按「從行事曆帶入本月課表」才會依行事曆本月實際排的
-  // 關懷課（長照核銷）更新上午 4 列：分類、主題（課程名稱）、講師、核銷時間。
+  // 與「年度課程安排行事曆」完全同步（沒有手動修改）
+  // 開啟頁面、切換月份、從別頁切回來時，都依行事曆本月實際排的關懷課（長照核銷）更新上午 4 列：
+  // 分類、主題（課程名稱）、講師、核銷時間，內容有變才存到雲端。
+  // 整個月某個星期幾只有其他計畫（例如週一延緩）時，格子顯示該計畫的課。
   // 同一個星期幾在本月有不同的課（換老師、代課、改主題）時，格子內分別標註日期，
   // 並在「課程說明」最後自動加上「※ 課表異動」說明；停課的日期也會列出。
   // 同一個星期幾有幾天排的是其他計畫（例如週一延緩模組）時，格子標出關懷課的日期，並在說明註明。
@@ -695,7 +583,8 @@
     if (hideSub) (tf.data || []).forEach(r => {
       try { const f = JSON.parse(r.note || '{}') || {}; if (f.mode === 'sub' && String(f.orig || '').trim()) subOrig[String(r.scope_key)] = String(f.orig).trim(); } catch (e) {}
     });
-    if (cs.error) throw cs.error;
+    // 任何一項讀取失敗就停止，避免用不完整的資料蓋掉課表
+    [cs, ch, th, tf].forEach(x => { if (x.error) throw x.error; });
     const changes = {};
     (ch.data || []).forEach(r => { try { changes[String(r.scope_key)] = JSON.parse(r.note || '{}'); } catch (e) {} });
 
@@ -725,7 +614,7 @@
         return;
       }
       if (c.plan_type !== '關懷') {
-        (others[d] = others[d] || []).push({ date: c.course_date, plan: c.plan_type || '', name: stripSessionNo(themeOfName(c.course_name)) });
+        (others[d] = others[d] || []).push({ date: c.course_date, plan: c.plan_type || '', name: stripSessionNo(themeOfName(c.course_name)), inst: subOrig[String(c.id)] || String(c.instructor_name || '').trim(), time: String(c.time_slot || '').trim() });
         return;
       }
       careTotal++;
@@ -755,6 +644,20 @@
         return list.map((v, i) => `${vals[i]}（${v.dates.map(md).join('、')}）`).join('\n');
       };
       cells[d] = [catByDay[d] || '', col(v => v.name, true), col(v => instLabel(v.inst)), col(v => v.time)];
+    }
+
+    // 整個月都沒有關懷課的星期：顯示當天其他計畫的課（同一欄內容不同時標日期）
+    const otherCells = {};
+    for (let d = 1; d <= 5; d++) {
+      const list = others[d];
+      if (cells[d] || !list || !list.length) continue;
+      const col = fn => {
+        const g = {};
+        list.forEach(o => { const v = fn(o); (g[v] = g[v] || []).push(o.date); });
+        const ks = Object.keys(g);
+        return ks.length === 1 ? ks[0] : ks.map(v => `${v}（${[...new Set(g[v])].map(md).join('、')}）`).join('\n');
+      };
+      otherCells[d] = [catByDay[d] || '', col(o => o.name), col(o => instLabel(o.inst)), col(o => o.time)];
     }
 
     // 課程說明：每天一行「分類（主題）：授課內容大綱」，大綱取自課程主題管理
@@ -819,27 +722,11 @@
     const emptyDays = [];
     for (let d = 1; d <= 5; d++) if (!days[d]) emptyDays.push(DAY_TXT[d]);
     const fullNotes = descLines.concat(notes).join('\n');
-    return { cells, notes, descLines, fullNotes, days, others, emptyDays, total: careTotal };
+    return { cells, otherCells, notes, descLines, fullNotes, days, others, emptyDays, total: careTotal };
   }
 
   function stripAutoNotes(text) {
     return String(text || '').split('\n').filter(l => !l.trim().startsWith(AUTO_NOTE_MARK)).join('\n').replace(/\s+$/, '');
-  }
-
-  // 現在的表和行事曆比，列出不一樣的星期
-  function diffDays(res) {
-    const rows = amRows();
-    if (!rows) return null;
-    const out = [];
-    for (let d = 1; d <= 5; d++) {
-      const c = res.cells[d];
-      if (!c) continue;
-      const k = DAY_KEYS[d];
-      const same = c.every((val, i) => i === 0 && !val ? true : String((rows[i].cols || {})[k] || '').trim() === String(val).trim());
-      if (!same) out.push(DAY_TXT[d]);
-    }
-    const norm = t => String(t || '').split('\n').map(l => l.trim()).filter(Boolean).join('\n');
-    return { days: out, notesDiff: norm(res.fullNotes) !== norm(courseNotes) };
   }
 
   function renderSyncBar(cls, html) {
@@ -847,69 +734,6 @@
     if (!el) return;
     el.className = 'cal-sync no-print' + (cls ? ' ' + cls : '');
     el.innerHTML = html || '';
-  }
-
-  async function checkCalendarDiff() {
-    if (!supabaseClient) return;
-    const y = currentYear, m = currentMonth;
-    try {
-      const res = await buildFromCalendar();
-      if (y !== currentYear || m !== currentMonth) return;
-      if (!res.total) { renderSyncBar('', `行事曆 ${m} 月還沒有排關懷課，本表維持手動內容。`); return; }
-      const df = diffDays(res);
-      if (!df) { renderSyncBar('warn', '找不到上午課程的 4 列（分類、主題、講師、時間），無法和行事曆比對。可先按「套用預設課表與說明」。'); return; }
-      const multi = Object.keys(res.days).filter(d => res.days[d].length > 1).map(d => DAY_TXT[d]);
-      const extra = (multi.length ? `本月 ${multi.join('、')} 有兩種以上的課（換老師或代課）。` : '') +
-        (res.emptyDays.length ? `${res.emptyDays.join('、')} 本月沒有排關懷課（可能排了其他計畫），帶入時不會改這幾天的格子。` : '');
-      if (!df.days.length && !df.notesDiff) {
-        renderSyncBar('', `<b>和行事曆 ${m} 月一致</b>${extra ? `<span class="cs-detail">${extra}</span>` : ''}`);
-      } else {
-        renderSyncBar('warn', `<b>本表和行事曆 ${m} 月不一致</b>：${df.days.length ? df.days.join('、') + ' 的課程不同' : ''}${df.days.length && df.notesDiff ? '；' : ''}${df.notesDiff ? '課程說明和課程主題管理／課表異動不同' : ''}
-（要更新請按上方「從行事曆帶入」，刻意手動修改的可不理會）
-          ${extra ? `<span class="cs-detail">${extra}</span>` : ''}`);
-      }
-    } catch (e) {
-      renderSyncBar('err', '讀取行事曆失敗：' + (e.message || e));
-    }
-  }
-
-  async function importFromCalendar() {
-    if (!supabaseClient) { alert('尚未連線至 Supabase 資料庫'); return; }
-    let rows = amRows();
-    if (!rows) {
-      if (!confirm('目前的表找不到上午課程的 4 列（分類、主題、講師、時間）。\n要先套用預設版面再帶入嗎？（原本的表格內容會被取代）')) return;
-      sheetRows = createDefaultRows();
-      rows = amRows();
-    }
-    setStatus('正在讀取行事曆…');
-    let res;
-    try { res = await buildFromCalendar(); } catch (e) { setStatus('讀取行事曆失敗：' + (e.message || e), true); return; }
-    if (!res.total) { alert(`行事曆 ${currentYear} 年 ${currentMonth} 月還沒有排關懷課。`); setStatus(''); return; }
-
-    const lines = [];
-    for (let d = 1; d <= 5; d++) {
-      const list = res.days[d];
-      if (!list) { lines.push(`${DAY_TXT[d]}：本月沒有關懷課，保留原內容`); continue; }
-      lines.push(`${DAY_TXT[d]}：` + list.map(v => `${v.name}／${instLabel(v.inst)}／${v.time}${list.length > 1 ? '（' + v.dates.map(md).join('、') + '）' : ''}`).join('　＋　'));
-    }
-    lines.push('', '課程說明會改成（大綱取自課程主題管理）：', ...res.descLines.map(l => l.length > 60 ? l.slice(0, 60) + '…' : l), ...res.notes);
-    if (!confirm(`依行事曆 ${currentYear} 年 ${currentMonth} 月實際排的關懷課，更新上午的分類、主題、講師、核銷時間：\n\n${lines.join('\n')}\n\n原本的課程說明會被取代。帶入後會自動存到雲端，仍可再手動修改。要帶入嗎？`)) { setStatus(''); return; }
-
-    for (let d = 1; d <= 5; d++) {
-      const c = res.cells[d];
-      if (!c) continue;
-      const k = DAY_KEYS[d];
-      rows.forEach((r, i) => {
-        if (!r.cols) r.cols = { mon: '', tue: '', wed: '', thu: '', fri: '' };
-        if (i === 0 && !c[0]) return;   // 沒有固定分類時保留原本的
-        r.cols[k] = c[i];
-      });
-    }
-    courseNotes = res.fullNotes || stripAutoNotes(courseNotes);
-    renderTable();
-    renderNotesTextarea();
-    scheduleSave();
-    checkCalendarDiff();
   }
 
   // ===== 套印（Word 範本）：變數對應 範本/課程活動表_套印範本.docx =====
