@@ -122,10 +122,24 @@
     .t-v.a-left { align-items: flex-start; }
     .ln { white-space: pre; }
     /* 郵寄：直式 */
-    .mv { writing-mode: vertical-rl; text-orientation: upright; flex-direction: column; justify-content: space-between; padding: 2mm 1mm; }
-    .mv .ra { font-size: 0.55em; letter-spacing: 0.04em; }
-    .mv .ru { font-weight: 700; letter-spacing: 0.12em; align-self: center; text-align: center; }
-    .mv .sd { font-size: 0.42em; text-align: end; }
+    /* 四欄位置依原始 Word 標籤量測：收件地址（右）、收件單位（中）、寄件地址、寄件單位（左） */
+    .lb .mv { inset: 0; display: block; }
+    .mv .col { position: absolute; bottom: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; line-height: 1; white-space: pre; }
+    .mv .col > * { flex: none; }
+    .mv .z { font-size: 0.9em; margin-bottom: 0.15em; }
+    .mv .v { writing-mode: vertical-rl; text-orientation: mixed; }
+    .mv .tcy { text-combine-upright: all; }
+    .mv .to { display: flex; flex-direction: column; align-items: center; padding-bottom: 0.8em; }
+    .mv .to.fix { min-height: 51.6%; box-sizing: border-box; }
+    .mv .gap { margin-top: 0.4em; }
+    .mv .c1 { left: 92.6%; top: 0.6%; font-size: 0.5em; }
+    .mv .c2 { left: 52.2%; top: 5.4%; font-weight: 700; }
+    .mv .c2 .gap { margin-top: 0.5em; }
+    .mv .c3 { left: 17.5%; top: 20.3%; font-size: 0.5em; }
+    .mv .c4 { left: 8%; top: 37.2%; font-size: 0.5em; }
+    .mv .c4 .gap { margin-top: 1.1em; }
+    .mv .li { font-family: "文鼎中隸","文鼎粗隸","華康隸書體","華康隸書體W5","AR LiShu Heavy","隸書","LiSu","DFKai-SB","標楷體",serif; }
+    .mid-cut { position: absolute; width: 0; border-left: 0.25mm dashed #333; }
     /* 郵寄：小標籤 */
     .ms { flex-direction: column; justify-content: space-between; }
     .ms .sd { font-size: 0.5em; line-height: 1.3; }
@@ -322,6 +336,11 @@
     spine: { name: '資料夾側標', fields: [['top', '上方編號（可換行）', 'ta'], ['name', '名稱（直書）', 'i'], ['bottom', '下方備註', 's']] },
   };
   const MAIL_FIELDS = [['zip', '郵遞區號', 'xs'], ['addr', '收件地址', 'i'], ['unit', '收件單位', 'i'], ['person', '承辦人', 's'], ['title', '稱謂', 'xs'], ['tel', '電話', 's']];
+  // 郵寄標籤的兩個版本：核銷文件只寫單位；補件才印承辦人、稱謂、電話
+  const MAIL_VERS = [['send', '核銷文件（只寫單位）'], ['fix', '補件（指名承辦人與電話）']];
+  const PERSON_KEYS = ['person', 'title', 'tel'];
+  function noPerson() { return !!cur && KINDS[cur.kind].mail && cur.ver === 'send'; }
+  function forVer(r) { return noPerson() ? Object.assign({}, r, { person: '', title: '', tel: '' }) : r; }
   function fieldsOf(kind) { return KINDS[kind].mail ? MAIL_FIELDS : KINDS[kind].fields; }
 
   // 常用收件人（整理自上傳的郵寄標籤檔）
@@ -342,7 +361,7 @@
   const PRESETS = [
     // 郵寄
     { id: 'mail_v', cat: 'mail', kind: 'mailV', name: '直式大標籤（A4 橫，一頁 2 張，貼大信封）', src: '00／01-1／02／04 郵寄標籤_核銷文件、核銷補件、課程成果報告、志工保險',
-      layout: L('A4L', 2, 1, 136, 182, 14, 10, 5, 0, { size: 34, font: 'jh', bold: false, border: 'cut' }), rows: recRows(2) },
+      layout: L('A4L', 2, 1, 136, 182, 14, 10, 5, 0, { size: 40, font: 'kai', bold: false, border: 'cut' }), rows: recRows(2) },
     { id: 'mail_s', cat: 'mail', kind: 'mailS', name: '小標籤（A4 橫，一頁 6 張）', src: '02／03／04 小標籤（伯公、關懷核銷、志工）',
       layout: L('A4L', 2, 3, 133, 52, 15, 12.7, 6, 13, { size: 16, font: 'ming', border: 'cut' }), rows: recRows(6) },
     { id: 'mail_big', cat: 'mail', kind: 'mailBig', name: '大字橫式（A4 直，一頁 2 張）', src: LZPrivate.get('標籤套印#2'),
@@ -472,6 +491,7 @@
   async function saveCurrent() {
     if (!cur) return;
     const obj = { id: cur.id, cat: cur.cat, kind: cur.kind, name: cur.name, layout: cur.layout, rows: cur.rows, src: cur.src || '' };
+    if (cur.ver) obj.ver = cur.ver;
     cloud[cur.id] = clone(obj);
     await putCloud(cur.id, '標籤套印：' + cur.name, obj);
     renderSetTable();
@@ -504,6 +524,14 @@
     curId = id;
     const s = id ? findSet(id) : null;
     cur = s ? clone(s) : null;
+    if (cur && KINDS[cur.kind].mail && !cur.ver) {
+      // 舊存檔沒有版本：直式大標籤預設「核銷文件」，其他維持原本會印承辦人的樣子
+      cur.ver = cur.id === 'mail_v' ? 'send' : 'fix';
+      if (cur.id === 'mail_v') {   // 舊版預設字級／字型改成與原始 Word 相同
+        if (cur.layout.size === 34) cur.layout.size = 40;
+        if (cur.layout.font === 'jh') cur.layout.font = 'kai';
+      }
+    }
     $('startAt').value = 1;
     renderSetTable(); renderLayout(); renderTools(); renderRows(); renderPreview();
     renderWordTplPanel();
@@ -587,7 +615,8 @@
       F.forEach(([k, , tp]) => {
         const v = esc(r[k]);
         const w = tp === 'xs' ? 'style="width:4.5em"' : tp === 's' ? 'style="min-width:7em"' : '';
-        h += `<td class="${r.on ? '' : 'off'}">` + (tp === 'ta' ? `<textarea data-f="${k}" rows="${Math.min(5, Math.max(1, String(r[k] || '').split('\n').length))}">${v}</textarea>` : `<input type="text" data-f="${k}" value="${v}" ${w}>`) + '</td>';
+        const unused = noPerson() && PERSON_KEYS.includes(k);
+        h += `<td class="${r.on && !unused ? '' : 'off'}${unused ? ' c' : ''}">` + (tp === 'ta' ? `<textarea data-f="${k}" rows="${Math.min(5, Math.max(1, String(r[k] || '').split('\n').length))}">${v}</textarea>` : `<input type="text" data-f="${k}" value="${v}" ${w}>`) + '</td>';
       });
       h += `<td><input type="number" min="0" data-f="n" value="${r.n}" style="width:4.5em"></td>
             <td class="c"><button class="btn sm" data-a="up">↑</button> <button class="btn sm" data-a="dn">↓</button> <button class="btn sm danger" data-a="del">刪</button></td></tr>`;
@@ -666,6 +695,7 @@
     if (!cur) { t.innerHTML = ''; return; }
     let h = '';
     if (KINDS[cur.kind].mail) {
+      h += `<span class="lbl">版本</span>` + MAIL_VERS.map(([v, n]) => `<label><input type="radio" name="mailVer" value="${v}"${cur.ver === v ? ' checked' : ''}> ${n}</label>`).join('') + '<span style="flex-basis:100%"></span>';
       h += `<span class="lbl">加入收件人</span><select id="recSel"><option value="">— 常用收件人 —</option>${RECIPIENTS.map((r, i) => `<option value="r${i}">${esc(r.tag)}</option>`).join('')}</select>
             <button class="btn sm" onclick="addRecipient()">加入</button>
             <button class="btn sm" onclick="loadContacts()">從「聯絡電話」讀取更多收件人</button>`;
@@ -689,6 +719,7 @@
     }
     t.innerHTML = h;
     t.style.display = h ? 'flex' : 'none';
+    t.querySelectorAll('[name=mailVer]').forEach(el => el.onchange = () => { cur.ver = el.value; saveSoon(); renderRows(); renderPreview(); });
   }
   function rocYear() { return String(new Date().getFullYear() - 1911); }
   let contactsLoaded = false;
@@ -783,7 +814,10 @@
   }
   function spaced(s) { return String(s || '').split('').join(' '); }
   function lines(s) { return String(s || '').split('\n'); }
+  // 直書文字：3 碼以內的數字（門牌）橫排在同一格，較長的電話整串轉向
+  function vt(s) { return esc(s).replace(/\d+/g, (d, i, a) => d.length <= 3 && a[i - 1] !== '#' && a[i - 1] !== '&' ? `<span class="tcy">${d}</span>` : d); }
   function labelInner(r) {
+    r = forVer(r);
     const l = cur.layout, S = settings;
     if (cur.kind === 'text') {
       const ls = lines(r.t);
@@ -791,11 +825,12 @@
       return `<div class="in ${cls}">` + ls.map((x, i) => `<div class="ln"${i === 0 && l.size2 > 0 ? ` style="font-size:${(l.size2 / l.size).toFixed(3)}em"` : ''}>${esc(x) || '&nbsp;'}</div>`).join('') + '</div>';
     }
     if (cur.kind === 'mailV') {
-      const who = [r.person ? r.person + (r.title ? '　' + r.title : '') : '', r.tel].filter(Boolean).join('　');
+      const tel = String(S.sTel || '').replace(/^[(（](\d+)[)）]\s*/, '$1-');
       return `<div class="in mv">
-        <div class="ra">${esc(r.zip)}　${esc(r.addr)}${who ? '<br>' + esc(who) : ''}</div>
-        <div class="ru">${esc(r.unit)}　收</div>
-        <div class="sd">${esc(S.sZip)}　${esc(S.sAddr)}<br>${esc(S.sOrg)}　${esc(S.sTel)}</div></div>`;
+        <div class="col c1"><div class="to${r.person || r.tel ? ' fix' : ''}"><div class="z">${esc(r.zip)}</div><div class="v">${vt(r.addr)}</div></div>${r.person ? `<div class="v">${esc(r.person)}</div>` : ''}${r.tel ? `<div class="v${r.person ? ' gap' : ''}">${esc(r.tel)}</div>` : ''}</div>
+        <div class="col c2"><div class="v">${vt(r.unit)}</div><div class="v gap">收</div></div>
+        <div class="col c3 li"><div class="z">${esc(S.sZip)}</div><div class="v">${vt(S.sAddr)}</div></div>
+        <div class="col c4 li"><div class="v">${esc(S.sOrg)}</div><div class="v gap">${esc(tel)}</div></div></div>`;
     }
     if (cur.kind === 'mailS') {
       return `<div class="in ms">
@@ -843,13 +878,16 @@
       sh.className = 'sheet';
       sh.style.cssText = `width:${P.w}mm;height:${P.h}mm;font-family:${font}`;
       let h = '';
+      // 直式大標籤照原稿：不框每一張，只在兩張中間畫裁切虛線
+      const midCut = cur.kind === 'mailV' && l.border === 'cut' && l.rows === 1 && l.cols > 1;
+      if (midCut) for (let c = 1; c < l.cols; c++) h += `<div class="mid-cut" style="left:${l.ml + c * (l.w + l.gx) - l.gx / 2 + ox}mm;top:${l.mt + oy}mm;height:${l.h}mm"></div>`;
       for (let k = 0; k < per; k++) {
         const idx = p * per + k;
         if (idx >= cells.length) break;
         const c = k % l.cols, rr = Math.floor(k / l.cols);
         const x = l.ml + c * (l.w + l.gx) + ox, y = l.mt + rr * (l.h + l.gy) + oy;
         const r = cells[idx];
-        const cls = 'lb' + (l.border === 'cut' ? ' b-cut' : l.border === 'line' ? ' b-line' : '') + (l.bold ? ' bold' : '') + (r ? '' : ' skip');
+        const cls = 'lb' + (midCut ? '' : l.border === 'cut' ? ' b-cut' : l.border === 'line' ? ' b-line' : '') + (l.bold ? ' bold' : '') + (r ? '' : ' skip');
         h += `<div class="${cls}" data-size="${l.size}" style="left:${x}mm;top:${y}mm;width:${l.w}mm;height:${l.h}mm;font-size:${l.size}pt">${r ? labelInner(r) : ''}</div>`;
       }
       sh.innerHTML = h;
@@ -862,6 +900,13 @@
   function fitLabels(root) {
     root.querySelectorAll('.lb').forEach(lb => {
       const inner = lb.querySelector('.in'); if (!inner) return;
+      if (inner.classList.contains('mv')) {   // 直式郵寄：哪一欄太長就只縮那一欄
+        inner.querySelectorAll('.col').forEach(col => {
+          let fs = parseFloat(getComputedStyle(col).fontSize), g = 0;
+          while (col.scrollHeight > col.clientHeight + 1 && g++ < 40) { fs *= 0.96; col.style.fontSize = fs.toFixed(2) + 'px'; }
+        });
+        return;
+      }
       const nm = lb.querySelector('.nm');
       let size = parseFloat(lb.dataset.size) || 12, guard = 0;
       while ((overflowing(inner) || (nm && overflowing(nm))) && size > 5 && guard++ < 40) {
@@ -965,6 +1010,7 @@
   }
 
   function mapLabelItemForWord(r) {
+    r = forVer(r);
     const S = settings || DEFAULT_SETTINGS;
     if (KINDS[cur.kind] && KINDS[cur.kind].mail) {
       const fullWho = [r.person, r.title].filter(Boolean).join(' ');
