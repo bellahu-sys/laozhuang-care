@@ -75,6 +75,43 @@ table.t input{width:4.6rem;text-align:right}
 .modal.on{display:flex}
 .modal .box{background:var(--card);border-radius:10px;padding:1rem;width:min(900px,94vw);max-height:90vh;display:flex;flex-direction:column;gap:.6rem}
 .modal textarea{flex:1;min-height:45vh;font-family:Consolas,"Microsoft JhengHei",monospace;font-size:.85rem}
+/* 關懷據點：每月記錄表 */
+.scroll{overflow-x:auto}
+table.mt{border-collapse:collapse;width:100%;min-width:62rem;table-layout:fixed;font-size:.95rem}
+table.mt th{background:var(--accent-soft);font-weight:normal;padding:.3rem .2rem;text-align:center}
+table.mt td{text-align:center}
+table.mt tbody td.lb{background:#eef3f7}
+table.mt input{text-align:center!important;font-size:.95rem}
+table.mt tr.sumrow td{background:#eef3f7}
+table.mt tr.first td,table.mt tr.first th{border-top:2px solid #475569}
+table.mt td.yr{background:#e3ebf2;font-weight:bold}
+table.mt.word-table input.auto::placeholder{color:#4d6d8c;opacity:1}
+table.mt.word-table input.auto:focus::placeholder{color:#94a3b8}
+table.mt .ref{color:#8a98a6;font-weight:normal}
+table.mt .diff{color:var(--warn);font-weight:bold}
+/* 關懷據點：附件3 表格（直接在表格裡輸入） */
+.af{background:#fbfcfd;border:1px solid var(--line);padding:1.2rem 1rem;max-width:60rem;margin:.6rem auto 0;font-family:"標楷體","DFKai-SB","BiauKai",serif;color:#1c2630;font-size:1.05rem}
+.af .tt{text-align:center;font-weight:bold;font-size:1.25rem;margin:.1rem 0 .4rem}
+.af table{border-collapse:collapse;width:100%;border:2px solid #1c2630}
+.af td{border:1px solid #1c2630;padding:.35rem .5rem;vertical-align:middle}
+.af td.c{text-align:center}
+.af input[type=text],.af input[type=date]{font-family:inherit;font-size:1.05rem;background:transparent;border:0;border-bottom:1px solid #7b8894;border-radius:0;padding:0 .2rem;text-align:center}
+.af input.wide{width:100%;text-align:left;border-bottom-color:transparent}
+.af input.wide:hover{border-bottom-color:#7b8894}
+.af textarea{font-family:inherit;font-size:1.05rem;background:transparent;border:0;border-radius:0;padding:.2rem;min-height:9rem}
+.af .v{display:inline-block;min-width:2.6rem;border-bottom:1px solid #1c2630;text-align:center;font-weight:bold;color:var(--accent)}
+.af mark{background:#fff36b;color:inherit}
+.af .tools{font-family:"Microsoft JhengHei",sans-serif}
+/* 關懷據點：照片三格 */
+.pg{border-top:1px solid var(--line);padding:.7rem 0}
+.pg .nm{display:flex;gap:.6rem;align-items:center;margin-bottom:.45rem;flex-wrap:wrap}
+.pg .nm b{min-width:4.5rem}
+.pg .nm input[type=text]{flex:1;min-width:14rem;max-width:34rem}
+.pg .three{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}
+.slot{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:13.5rem;border:1px dashed #8fa1b2;border-radius:8px;background:var(--card2);color:var(--sub);cursor:pointer;text-align:center;padding:.5rem}
+.slot:hover{background:var(--accent-soft)}
+.wd{font-size:.82rem;color:var(--warn)}
+@media(max-width:700px){.pg .three{grid-template-columns:1fr}}
 #printArea{display:none}
 /* 列印用版面（也用於匯出 Word） */
 .pr{font-family:"標楷體","DFKai-SB","BiauKai",serif;font-size:12pt;color:#000;line-height:1.5}
@@ -90,6 +127,7 @@ table.t input{width:4.6rem;text-align:right}
   body.printing #printArea{display:block}
 }
 </style>
+<script src="word-table.js"></script>
 </head>
 <body>
 <div class="wrap" id="app">
@@ -101,13 +139,12 @@ table.t input{width:4.6rem;text-align:right}
     <span class="status" id="status">載入中…</span>
   </div>
   <div class="bar" style="position:static;margin-top:.5rem">
-    <button class="pri" onclick="saveNow()">儲存</button>
     <button onclick="printReport(false)">列印成果報告</button>
     <button onclick="printReport(true)">列印照片頁</button>
     <button onclick="exportWord()">匯出 Word（含照片）</button>
     <span class="grow"></span>
-    <button onclick="openAIPack()">AI 撰寫資料包</button>
-    <button onclick="openPaste()">貼上 AI 回覆</button>
+    <button class="notcare" onclick="openAIPack()">AI 撰寫資料包</button>
+    <button class="notcare" onclick="openPaste()">貼上 AI 回覆</button>
     <button onclick="saveAsTemplate()">存為預設範本</button>
     <button onclick="exportJSON()">下載備份</button>
   </div>
@@ -122,6 +159,23 @@ table.t input{width:4.6rem;text-align:right}
   <div class="flex" style="justify-content:flex-end" id="mBtns"></div>
 </div></div>
 
+<div class="modal" id="aiModal"><div class="box" style="overflow:auto">
+  <div class="flex"><b style="flex:1">AI 幫我寫「實際效益評估」</b><button onclick="closeCareAI()">關閉</button></div>
+  <div><b>① 今年的特別狀況</b> <span class="hint">（可不填；例如：搬遷、新課程、特別活動、長輩的改變。請不要寫長輩姓名）</span>
+    <textarea id="aiNote" rows="3" style="min-height:0;font-family:inherit;font-size:.95rem" oninput="onAiNote()"></textarea></div>
+  <div class="flex"><b>② 複製指令，貼給 AI</b>
+    <label class="hint">字數 <select id="aiLen" onchange="buildCarePrompt()"><option value="200">約 200 字</option><option value="300" selected>約 300 字</option><option value="500">約 500 字</option></select></label>
+    <span class="grow" style="flex:1"></span>
+    <button class="pri" onclick="copyPlain($('#aiPrompt').value,'已複製指令，請到 Gemini 或 Claude 按 Ctrl＋V 貼上')">複製指令</button>
+    <button onclick="window.open('https://gemini.google.com/app','_blank')">開啟 Gemini</button>
+    <button onclick="window.open('https://claude.ai/new','_blank')">開啟 Claude</button></div>
+  <div class="note" id="aiWarn" style="margin:0"></div>
+  <textarea id="aiPrompt" readonly style="min-height:11rem;flex:none"></textarea>
+  <div><b>③ 把 AI 的回覆貼回來</b>
+    <textarea id="aiAnswer" rows="6" style="min-height:0;font-family:inherit;font-size:.95rem"></textarea></div>
+  <div class="flex" style="justify-content:flex-end"><button class="pri" onclick="applyCareAI()">填進成果報告表</button></div>
+</div></div>
+
 <div id="printArea"></div>
 
 <script>
@@ -132,21 +186,23 @@ const PLANS = {
   diverse: {name:'多元創新方案', full:'多元創新方案計畫課程(活動)成果報告表'},
   bogong:  {name:'伯公計畫',   full:'伯公計畫課程(活動)成果報告表（通用格式）'}
 };
+/* 關懷每月記錄：儲存位置 monthly.{月}.{k}.{單位}.{m男|f女|n場}（沿用原本的欄位，不可改名）
+   src＝每月每季固定統計（期程表）對應的服務代號，用來核對與帶入場次 */
 const MI = [
-  {k:'visit',  cat:'服務情形', name:'關懷訪視',          u:['p','t']},
-  {k:'phone',  cat:'服務情形', name:'電話問安諮詢轉介',  u:['p','t']},
-  {k:'mealC',  cat:'服務情形', name:'餐飲服務｜集中用餐',u:['p','t']},
-  {k:'mealD',  cat:'服務情形', name:'餐飲服務｜送餐服務',u:['p','t']},
-  {k:'health', cat:'服務情形', name:'健康促進活動',      u:['s','p','t']},
-  {k:'volDuty',cat:'志工管理', name:'值班時數',          u:['p','h']},
-  {k:'volTrain',cat:'志工管理',name:'參與研習',          u:['s','p']},
-  {k:'volJoin',cat:'志工管理', name:'加入祥和志工隊',    u:['p']},
-  {k:'refer',  cat:'轉介長期照顧管理中心', name:'轉介長照管理中心', u:['p','t']}
+  {k:'visit',  name:'關懷訪視',          src:'visit',  u:['p','t']},
+  {k:'phone',  name:'電話問安諮詢',      src:'phone',  u:['p','t']},
+  {k:'mealC',  name:'餐飲服務',          src:'meal',   u:['p','t']},
+  {k:'mealD',  name:'餐飲服務（送餐）',  src:'',       u:['p','t'], opt:true},
+  {k:'health', name:'健康促進活動',      src:'health', u:['s','p','t']}
 ];
-const UL = {p:'人', t:'人次', s:'場', h:'時'};
+const FORM = [['visit','關懷訪視'],['phone','電話問安<br>諮詢'],['meal','餐飲服務'],['health','健康促進<br>活動']];
+const UL = {p:'人', t:'人次', s:'場'};
+const DAYS = ['','週一','週二','週三','週四','週五'];
+const OLD_GROUPS = ['關懷訪視','電話問安','餐飲服務','健康促進活動'];
 
 let SB = null, Y = new Date().getFullYear() - 1911, P = 'care';
-let R = null, PHOTOS = [], saveTimer = null, pending = false, curMonth = 1;
+let R = null, PHOTOS = [], saveTimer = null, pending = false;
+let REF = {}, COURSES = {};   // 期程表數字（核對用）、星期一到五的關懷課程名稱
 const photoTimers = {};
 
 /* ===================== 內建預設內容 ===================== */
@@ -156,18 +212,17 @@ function builtin(plan, y){
   if(plan === 'care'){
     const pt = () => ({p:{m:'',f:''}, t:{m:'',f:''}});
     return {
-      unit: UNIT, uniNo:'', planKind:'A', planNo:'',
+      unit: UNIT, uniNo:'', planKind:'B', planNo:'',
       periodFrom:`${W}-01-01`, periodTo:`${W}-12-31`,
-      place:'', openHours:'每週一～週五 上午9點至下午4點（共　時段）', level:'',
-      services:{visit:true, phone:true, meal:true, health:true},
+      place:'老庄社區活動中心', openHours:'每週一～週五 上午8點－下午5點', sessions:'10', level:'3',
+      services:{visit:false, phone:true, meal:true, health:true},
       vol:{total:'', book:'', over65:''},
       expected:{visit:{p:'',t:''}, phone:{p:'',t:''}, meal:{p:'',t:''}, health:{s:'',p:'',t:''}},
       actual:{visit:pt(), phone:pt(), meal:pt(), health:Object.assign({s:{n:''}}, pt())},
       benefit:'', leader:'', tel:'',
-      monthly:{}, annualOverride:{},
-      reporter: UNIT,
-      planTitle:'布建社區照顧關懷據點計畫',
-      photoGroups:['關懷訪視','電話問安','餐飲服務','健康促進活動']
+      monthly:{}, annualOverride:{}, peopleMode:'sum',
+      planTitle:'布建社區照顧關懷據點及巷弄長照站計畫',
+      photoGroups:[], photoNames:{}, aiNote:''
     };
   }
   if(plan === 'diverse'){
@@ -280,7 +335,8 @@ async function load(){
   setStatus('載入中…');
   const {data, error} = await SB.from('outcome_reports').select('*').eq('roc_year', Y).eq('plan_key', P).maybeSingle();
   if(error){ setStatus('讀取失敗', 'warn'); $('#editor').innerHTML = `<div class="note">讀取雲端資料失敗：${esc(error.message)}<br>若是第一次使用，請先在 Supabase SQL Editor 執行建表 SQL（outcome_reports、outcome_report_photos）。</div>`; return; }
-  if(data){ R = dm(builtin(P), data.data || {}); await loadPhotos(); setStatus('已載入', 'ok'); render(); }
+  if(P === 'care') await loadCareRefs();
+  if(data){ R = dm(builtin(P), data.data || {}); if(P === 'care') upgradeCare(); await loadPhotos(); setStatus('已載入', 'ok'); render(); }
   else { setStatus('此年度尚未建立'); renderEmpty(); }
   loadYearsInfo();
 }
@@ -300,8 +356,8 @@ async function loadPhotos(){
   if(!error && data) PHOTOS = data;
 }
 function scheduleSave(){
-  pending = true; setStatus('尚未儲存…', 'warn');
-  clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 1500);
+  pending = true; setStatus('自動儲存中…');
+  clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 800);
 }
 async function saveNow(){
   clearTimeout(saveTimer);
@@ -313,6 +369,7 @@ async function saveNow(){
   pending = false;
   setStatus('已儲存 ' + new Date().toTimeString().slice(0,5), 'ok');
 }
+document.addEventListener('visibilitychange', () => { if(document.hidden && pending) saveNow(); });
 window.addEventListener('beforeunload', e => { if(pending){ e.preventDefault(); e.returnValue = ''; } });
 
 /* ===================== 建立新年度 ===================== */
@@ -320,7 +377,7 @@ function renderEmpty(){
   const prevY = Y - 1;
   $('#editor').innerHTML = `<div class="empty">
     <div style="font-size:1.1rem"><b>${Y} 年度「${PLANS[P].name}」成果報告尚未建立</b></div>
-    <div class="hint" style="margin-top:.4rem">建議用前一年度或預設範本複製：文字會保留當底稿，人數、人次、月報表數字會清空，日期自動換成 ${Y} 年。</div>
+    <div class="hint" style="margin-top:.4rem">建議用前一年度或預設範本複製：${P === 'care' ? '單位資料與預期人數會保留，每月人數、實際效益評估與照片從空白開始' : '文字會保留當底稿，人數、人次會清空'}，日期自動換成 ${Y} 年。</div>
     <div class="flex">
       <button class="pri" onclick="createFrom('prev')">以 ${prevY} 年度複製建立</button>
       <button onclick="createFrom('default')">以預設範本建立</button>
@@ -333,7 +390,7 @@ function cleanForNewYear(d, fromY, toY){
   if(P === 'care'){
     const b = builtin('care', toY);
     d.periodFrom = b.periodFrom; d.periodTo = b.periodTo;
-    d.actual = b.actual; d.monthly = {}; d.annualOverride = {};
+    d.actual = b.actual; d.monthly = {}; d.annualOverride = {}; d.benefit = ''; d.photoNames = {}; d.aiNote = '';
   } else {
     (d.courses || []).forEach(c => { c.from = shiftIso(c.from, n); c.to = shiftIso(c.to, n); c.m = ''; c.f = ''; });
   }
@@ -383,7 +440,12 @@ function onEdit(e){
   else if(el.type === 'radio'){ if(el.checked) set(k, el.value); }
   else set(k, el.value);
   updateComputed();
-  if(k.startsWith('monthly.')){ renderAnnual(); markMonths(); }
+  if(P === 'care'){
+    updateCare();
+    if(k.startsWith('services.')) renderPhotos();
+    if(k === 'benefit') fitBenefit();
+    if(k === 'planKind'){ const t = R.planTitle; if(!t || t === KIND_TITLE.A || t === KIND_TITLE.B) R.planTitle = KIND_TITLE[R.planKind]; }
+  }
   if(/^courses\.\d+\.(name|series)$/.test(k)) refreshCourseTitles();
   scheduleSave();
 }
@@ -397,148 +459,335 @@ function updateComputed(){
 function render(){
   if(!R){ renderEmpty(); return; }
   $('#editor').innerHTML = P === 'care' ? careHTML() : courseHTML();
-  if(P === 'care'){ renderMonth(); renderAnnual(); markMonths(); }
+  document.querySelectorAll('.notcare').forEach(b => { b.style.display = P === 'care' ? 'none' : ''; });
+  if(P === 'care'){ updateCare(); fitBenefit(); }
   renderPhotos();
   updateComputed();
 }
 
 /* ---------- 關懷據點 ---------- */
+const KIND_TITLE = {A:'布建社區照顧關懷據點計畫', B:'布建社區照顧關懷據點及巷弄長照站計畫'};
+/* 之前建立、還沒填過內容的年度：補上附件3 的預設內容；已填過的不動 */
+function upgradeCare(){
+  const b = builtin('care');
+  if(R.place === '' && R.level === ''){
+    ['place','openHours','level','planKind','services'].forEach(k => { R[k] = b[k]; });
+    if(R.planTitle === KIND_TITLE.A) R.planTitle = KIND_TITLE.B;
+  } else if(/（共　時段）/.test(R.openHours)) R.openHours = R.openHours.replace('（共　時段）', '');
+  R.photoGroups = (R.photoGroups || []).filter(g => !OLD_GROUPS.includes(g));
+}
+/* 讀期程表（每月每季固定統計）與星期一到五的關懷課程名稱；讀不到不影響輸入 */
+async function loadCareRefs(){
+  REF = {}; COURSES = {};
+  if(!SB) return;
+  const W = Y + 1911;
+  const [st, th, cs] = await Promise.all([
+    SB.from('daily_work_checklists').select('note').eq('roc_year', 0).eq('scope_type', 'local_sync').eq('scope_key', 'lz_monthly_quarter_stats_v1').maybeSingle(),
+    SB.from('course_theme_store').select('data').eq('store_key', 'main').maybeSingle(),
+    SB.from('course_schedules').select('course_date,course_name').eq('plan_type', '關懷').gte('course_date', `${W}-01-01`).lte('course_date', `${W}-12-31`)
+  ].map(q => Promise.resolve(q).catch(() => ({}))));
+  try{ REF = (JSON.parse(st.data.note).years || {})[Y] || {}; }catch(e){}
+  const cat = {}, theme = {}, cnt = {};
+  const plans = (th.data && th.data.data && th.data.data.plans) || [];
+  const plan = plans.find(p => p.kind === 'care' && String(p.year) === String(Y));
+  ((plan && plan.courses) || []).forEach(c => {
+    const d = DAYS.indexOf(c.day); if(d < 1 || c.enabled === false) return;
+    if(!cat[d] && c.category) cat[d] = String(c.category).trim();
+    if(!theme[d] && c.courseName) theme[d] = courseTheme(c.courseName);
+  });
+  (cs.data || []).forEach(r => {
+    const d = dow(r.course_date), n = courseTheme(r.course_name);
+    if(d < 1 || d > 5 || !n) return;
+    (cnt[d] = cnt[d] || {})[n] = (cnt[d][n] || 0) + 1;
+  });
+  for(let d = 1; d <= 5; d++){
+    const top = Object.keys(cnt[d] || {}).sort((a, b) => cnt[d][b] - cnt[d][a])[0] || theme[d] || '';
+    const c = cat[d] || '';
+    COURSES[d] = c && top && !top.includes(c) ? `${c}（${top}）` : (top || c);
+  }
+}
+/* 與課程活動表相同的名稱整理：去掉「｜」前的分類與最後的期數堂次 */
+function courseTheme(n){
+  n = String(n || ''); const i = n.indexOf('｜');
+  n = i >= 0 ? (n.slice(i + 1).trim() || n.slice(0, i).trim()) : n.trim();
+  return n.replace(/\d*-+\d+$/, '').trim() || n;
+}
+function dow(iso){ const p = String(iso || '').slice(0, 10).split('-').map(Number); return p.length === 3 && p[0] ? new Date(p[0], p[1] - 1, p[2]).getDay() : -1; }
+
+/* ===== 數字計算 ===== */
+const mv = (m, k, u, f) => { const v = (((R.monthly[m] || {})[k] || {})[u] || {})[f]; return v == null ? '' : String(v).trim(); };
+const refOf = (m, k) => { const it = MI.find(x => x.k === k); return (it.src && REF[it.src] && REF[it.src][m]) || {}; };
+const refSessions = m => String(refOf(m, 'health').dates || '').split(/[、,，;；\s]+/).filter(Boolean).length;
+const itemShown = it => !it.opt || JSON.stringify(Object.keys(R.monthly).map(m => (R.monthly[m] || {})[it.k] || '')).match(/"[mf]":"\d/);
+/* 某月合計；沒填回傳 '' */
+function monthSum(m, k, u){
+  if(u === 's'){ const n = mv(m, k, 's', 'n'); return n !== '' ? num(n) : (refSessions(m) || ''); }
+  const a = mv(m, k, u, 'm'), b = mv(m, k, u, 'f');
+  return a === '' && b === '' ? '' : num(a) + num(b);
+}
+/* 全年：{m, f, n}；整年沒填回傳 '' */
+function annualAuto(k, u, f){
+  let any = false, sum = 0, max = 0;
+  for(let m = 1; m <= 12; m++){
+    const v = u === 's' ? monthSum(m, k, 's') : mv(m, k, u, f);
+    if(v === '') continue;
+    any = true; sum += num(v); max = Math.max(max, num(v));
+  }
+  return any ? (u === 'p' && R.peopleMode === 'max' ? max : sum) : '';
+}
+function annual(k, u, f){
+  if(u === 'p'){ const o = ((R.annualOverride[k] || {}).p || {})[f]; if(o != null && String(o).trim() !== '') return num(o); }
+  return annualAuto(k, u, f);
+}
+const add = (a, b) => a === '' && b === '' ? '' : num(a) + num(b);
+/* 成果報告表「實際」欄：餐飲＝集中用餐＋送餐；每月都沒填時沿用以前直接輸入的數字 */
+function actual(svc, u, f){
+  let v = svc === 'meal' ? add(annual('mealC', u, f), annual('mealD', u, f)) : annual(svc, u, f);
+  if(v === ''){ const o = ((R.actual[svc] || {})[u] || {})[f]; if(o != null && String(o).trim() !== '') v = num(o); }
+  return v;
+}
+const actualSum = (svc, u) => add(actual(svc, u, 'm'), actual(svc, u, 'f'));
+
+/* ===== 畫面 ===== */
 function careHTML(){
   return `
-  <details class="card" open><summary>一、基本資料</summary><div class="in grid">
-    <label class="l">受獎助單位</label><div>${inp('unit')}</div>
-    <label class="l">統一編號</label><div>${inp('uniNo','','12rem')}</div>
-    <label class="l">計畫名稱</label><div>${rad('planKind','A','布建社區照顧關懷據點')}${rad('planKind','B','布建社區照顧關懷據點及巷弄長照站')}</div>
-    <label class="l">計畫編號</label><div>${inp('planNo','','16rem')}</div>
-    <label class="l">計畫負責人</label><div>${inp('leader','','12rem')}</div>
-    <label class="l">聯絡電話</label><div>${inp('tel','','16rem')}</div>
-    <label class="l">照片頁計畫名稱</label><div>${inp('planTitle')}<div class="hint">照片頁標題「（核定計畫名稱）活動成果照片」用</div></div>
-  </div></details>
-
-  <details class="card" open><summary>二、計畫執行概況</summary><div class="in grid">
-    <label class="l">時間</label><div class="flex">自 ${inp('periodFrom','','','date')} 至 ${inp('periodTo','','','date')}</div>
-    <label class="l">地點</label><div>${inp('place','據點地址')}</div>
-    <label class="l">開放時段</label><div>${inp('openHours')}</div>
-    <label class="l">級別</label><div>${rad('level','1','第1級')}${rad('level','2','第2級')}${rad('level','3','第3級')}</div>
-    <label class="l">服務項目</label><div>${cb('services.visit','關懷訪視')}${cb('services.phone','電話問安')}${cb('services.meal','餐飲服務')}${cb('services.health','健康促進活動')}</div>
-    <label class="l">志工人數</label><div class="flex">志工 ${inp('vol.total','','4.5rem')} 人（含志願服務紀錄冊 ${inp('vol.book','','4.5rem')} 人），65歲以上志工 ${inp('vol.over65','','4.5rem')} 人</div>
-  </div></details>
-
-  <details class="card" open><summary>三、每月成果月報表數據（社區照顧關懷網後台 1–12 月）</summary><div class="in">
-    <div class="hint">依「關懷據點執行成果月報表」每月填一次（次月 5 日前）。人次、場次、時數會自動加總成全年；「人」是不重複人數，全年預設取各月最大值，可在年度彙總手動改。</div>
-    <div class="months" id="monthTabs"></div>
-    <div id="monthGrid"></div>
-    <div class="flex" style="margin-top:.5rem">
-      <button onclick="printMonthly()">列印本月月報表</button>
-      <button onclick="importHealthFromCalendar()">從行事曆帶入各月健康促進場次</button>
+  <details class="card" open><summary>一、每月受益人數／人次記錄</summary><div class="in">
+    <div class="hint">照「社區照顧關懷網後台成果月報表」每月填男、女，小計與全年自動計算，並帶到下面的成果報告表。按 Enter 跳到下一格；也可以從 Excel 複製一整塊貼上。</div>
+    <div class="flex" style="margin:.4rem 0">
+      <label>全年「人」的算法 <select id="peopleMode" onchange="R.peopleMode=this.value;updateCare();scheduleSave()">
+        <option value="sum" ${R.peopleMode !== 'max' ? 'selected' : ''}>12 個月相加</option>
+        <option value="max" ${R.peopleMode === 'max' ? 'selected' : ''}>人數最多的那個月</option></select></label>
+      <span class="hint">後台若有全年人數，可以直接改「全年」欄的人；清空就恢復自動。</span>
     </div>
-    <h4 style="margin:1rem 0 .4rem">全年彙總</h4>
-    <div id="annualGrid"></div>
-    <div class="flex" style="margin-top:.5rem"><button class="pri" onclick="fillActualFromAnnual()">全年彙總 → 帶入「實際受益人數/人次」</button></div>
+    <div class="scroll" id="monthGrid">${monthTable()}</div>
+    <div class="hint" style="margin-top:.4rem"><span style="color:#8a98a6">灰色括號</span>＝<a href="每月每季固定統計.html">每月每季固定統計</a>的數字，只供參考、不計入；<span style="color:var(--warn)">橘色</span>＝小計和它不同，請核對。場次沒填時，自動用該頁健康促進的上課天數（藍字）。</div>
   </div></details>
 
-  <details class="card" open><summary>四、受益人數／人次</summary><div class="in">
-    <table class="t">
-      <tr><th>服務項目</th><th>預期受益人數／人次</th><th>實際受益人數／人次</th></tr>
-      ${[['visit','關懷訪視'],['phone','電話問安諮詢'],['meal','餐飲服務'],['health','健康促進活動']].map(([k,n]) => `
-      <tr><td>${n}</td>
-        <td class="left">${k==='health' ? inp('expected.health.s','','4rem')+' 場/年<br>' : ''}${inp('expected.'+k+'.p','','4.5rem')} 人/年；${inp('expected.'+k+'.t','','4.5rem')} 人次/年</td>
-        <td class="left">${k==='health' ? inp('actual.health.s.n','','4rem')+' 場/年<br>' : ''}${mf('actual.'+k+'.p')} 人/年<br>${mf('actual.'+k+'.t')} 人次/年</td></tr>`).join('')}
-    </table>
+  <details class="card" open><summary>二、成果報告表（附件3）</summary><div class="in">
+    <div class="flex">
+      <button class="pri" onclick="copyCare('bene')">複製受益人數／人次（整區）</button>
+      <button onclick="copyCare('actual')">只複製「實際」欄 4 格</button>
+      <button onclick="copyCare('all')">複製整張表</button>
+      <span class="hint">到 Word 選取相同的格子後貼上</span>
+    </div>
+    ${careForm()}
   </div></details>
 
-  <details class="card" open><summary>五、實際效益評估</summary><div class="in">
-    ${ta('benefit', 10, '可按「AI 撰寫資料包」複製給 Claude 撰寫後，再用「貼上 AI 回覆」填回')}
-  </div></details>
-
-  <details class="card" open><summary>六、活動成果照片（每項服務至少 3 張）</summary><div class="in" id="photoBox"></div></details>`;
+  <details class="card" open><summary>三、活動成果照片</summary><div class="in">
+    <div class="hint">課程名稱依<a href="年度課程安排行事曆.html">行事曆</a>星期一到五的關懷課程自動帶入，可以直接修改。點空格選照片，一次可選多張；沒放照片的空格也會印出來。</div>
+    <div id="photoBox"></div></div></details>`;
 }
-function renderMonth(){
-  const box = $('#monthTabs'); if(!box) return;
-  box.innerHTML = Array.from({length:12}, (_, i) => `<button data-mon="${i+1}" class="${curMonth===i+1?'on':''}" onclick="curMonth=${i+1};renderMonth();markMonths()">${i+1}月</button>`).join('');
-  const m = curMonth;
-  let h = `<table class="t"><tr><th>類別</th><th>項目</th><th>單位</th><th>男</th><th>女</th><th>合計</th></tr>`;
-  MI.forEach(it => it.u.forEach((u, j) => {
-    const base = `monthly.${m}.${it.k}.${u}`;
-    const catRows = MI.filter(x => x.cat === it.cat).reduce((s,x) => s + x.u.length, 0);
-    const firstOfCat = MI.find(x => x.cat === it.cat) === it && j === 0;
-    h += `<tr>${firstOfCat ? `<td rowspan="${catRows}">${it.cat}</td>` : ''}${j===0 ? `<td rowspan="${it.u.length}" class="left">${it.name}</td>` : ''}<td>${UL[u]}</td>`;
-    if(u === 's') h += `<td colspan="2">${inp(base+'.n','','5rem','number')}</td><td></td>`;
-    else h += `<td>${inp(base+'.m','','','number')}</td><td>${inp(base+'.f','','','number')}</td><td><span class="sum" data-sum="${base}"></span></td>`;
-    h += '</tr>';
-  }));
-  h += '</table>';
-  $('#monthGrid').innerHTML = h;
-  updateComputed();
-}
-function markMonths(){
-  document.querySelectorAll('#monthTabs button').forEach(b => {
-    const mo = R.monthly && R.monthly[b.dataset.mon];
-    const has = mo && JSON.stringify(mo).match(/"[mfn]":"\d/);
-    b.classList.toggle('has', !!has);
+function monthTable(){
+  let h = `<table class="mt word-table"><colgroup><col style="width:7rem"><col style="width:3.2rem"><col style="width:3.2rem">${'<col>'.repeat(12)}<col style="width:5rem"></colgroup><thead><tr><th>服務項目</th><th>單位</th><th></th>${Array.from({length:12}, (_, i) => `<th>${i+1}月</th>`).join('')}<th>全年</th></tr></thead><tbody>`;
+  MI.filter(itemShown).forEach(it => {
+    const span = it.u.reduce((n, u) => n + (u === 's' ? 1 : 3), 0);
+    it.u.forEach((u, j) => {
+      const lines = u === 's' ? [['n','']] : [['m','男'],['f','女'],['','小計']];
+      lines.forEach(([f, lab], i) => {
+        const first = j === 0 && i === 0;
+        h += `<tr class="${first ? 'first ' : ''}${f ? '' : 'sumrow'}">${first ? `<td class="lb" rowspan="${span}">${it.name}</td>` : ''}`;
+        h += u === 's' ? `<td class="lb" colspan="2">場</td>` : `${i === 0 ? `<td class="lb" rowspan="3">${UL[u]}</td>` : ''}<td class="lb">${lab}</td>`;
+        for(let m = 1; m <= 12; m++){
+          if(!f) h += `<td data-c="ms|${it.k}|${u}|${m}"></td>`;
+          else h += `<td><input type="text" inputmode="numeric" class="cell${u === 's' ? ' auto' : ''}" data-m="${m}" data-k="monthly.${m}.${it.k}.${u}.${f}" value="${esc(mv(m, it.k, u, f))}" ${u === 's' ? `placeholder="${refSessions(m) || ''}"` : ''} aria-label="${m}月 ${it.name} ${UL[u]} ${lab}"></td>`;
+        }
+        if(f && u === 'p') h += `<td class="yr"><input type="text" inputmode="numeric" class="auto" data-ph="${it.k}|${f}" data-k="annualOverride.${it.k}.p.${f}" value="${esc(((R.annualOverride[it.k] || {}).p || {})[f] || '')}" aria-label="全年 ${it.name} 人 ${lab}"></td>`;
+        else h += `<td class="yr" data-c="ys|${it.k}|${u}|${f}"></td>`;
+        h += '</tr>';
+      });
+    });
   });
+  return h + '</tbody></table>';
 }
-function annualVal(k, u){
-  const ov = (R.annualOverride[k] || {})[u] || {};
-  let m = 0, f = 0, n = 0, mm = 0, ff = 0;
-  for(let i = 1; i <= 12; i++){
-    const c = (((R.monthly[i] || {})[k] || {})[u]) || {};
-    if(u === 's'){ n += num(c.n); continue; }
-    m += num(c.m); f += num(c.f); mm = Math.max(mm, num(c.m)); ff = Math.max(ff, num(c.f));
-  }
-  if(u === 's') return {n, m:'', f:''};
-  if(u === 'p'){
-    return {m: ov.m !== undefined && ov.m !== '' ? num(ov.m) : mm, f: ov.f !== undefined && ov.f !== '' ? num(ov.f) : ff, autoM:mm, autoF:ff};
-  }
-  return {m, f};
+function careForm(){
+  const n = (k, w) => inp(k, '', w || '3.2rem');
+  const v = (s, u, f) => `<span class="v" data-c="ac|${s}|${u}|${f}"></span>`;
+  const act = k => `男：${v(k,'p','m')} 女：${v(k,'p','f')} 小計：${v(k,'p','')}人/年；<br>男：${v(k,'t','m')} 女：${v(k,'t','f')} 小計：${v(k,'t','')}人次/年`;
+  const wide = k => inp(k).replace('<input', '<input class="wide"');
+  return `<div class="af"><div>附件3</div>
+  <div class="tt">衛生福利部長照服務發展基金獎助經費</div><div class="tt">布建社區照顧關懷據點及巷弄長照站計畫成果報告</div>
+  <table><colgroup><col style="width:16%"><col style="width:14%"><col style="width:30%"><col style="width:12%"><col style="width:28%"></colgroup>
+    <tr><td class="c">受獎助單位</td><td colspan="2">${wide('unit')}</td><td class="c">統一編號</td><td>${wide('uniNo')}</td></tr>
+    <tr><td class="c">計畫名稱</td><td colspan="2">${rad('planKind','A','布建社區照顧關懷據點')}<br>${rad('planKind','B','布建社區照顧關懷據點及巷弄長照站')}</td><td class="c">計畫編號</td><td>${wide('planNo')}</td></tr>
+    <tr><td class="c" rowspan="6">計畫執行概況</td><td class="c">時間</td><td colspan="3">自 ${inp('periodFrom','','10rem','date')} 至 ${inp('periodTo','','10rem','date')}</td></tr>
+    <tr><td class="c">地點</td><td colspan="3">${wide('place')}</td></tr>
+    <tr><td class="c">開放時段</td><td colspan="3">${inp('openHours','','22rem').replace('text-align','')}（共 ${n('sessions')} 時段）</td></tr>
+    <tr><td class="c">級別</td><td colspan="3">${rad('level','1','第1級')}${rad('level','2','第2級')}${rad('level','3','第3級')}</td></tr>
+    <tr><td class="c">服務項目</td><td colspan="3">${cb('services.visit','關懷訪視')}${cb('services.phone','電話問安')}${cb('services.meal','餐飲服務')}${cb('services.health','健康促進活動')}</td></tr>
+    <tr><td class="c">志工人數</td><td colspan="3">志工：${n('vol.total')}人（含志願服務紀錄冊：${n('vol.book')}人），65歲以上志工：${n('vol.over65')}人</td></tr>
+    <tr><td class="c" rowspan="5">受益人數/人次</td><td class="c">服務項目</td><td class="c">預期受益人數/人次</td><td class="c" colspan="2">實際受益人數/人次<br><mark>（★請檢附社區照顧關懷網後台1-12月系統成果月報表）</mark></td></tr>
+    ${FORM.map(([k, name]) => `<tr><td class="c">${name}</td><td>${k === 'health' ? n('expected.health.s') + '場/年<br>' : ''}${n('expected.' + k + '.p')}人/年；${n('expected.' + k + '.t', '3.8rem')}人次/年</td><td colspan="2">${k === 'health' ? v('health','s','n') + '場/年<br>' : ''}${act(k)}</td></tr>`).join('')}
+    <tr><td class="c">實際效益評估</td><td colspan="4"><div class="flex tools"><button class="pri" onclick="openCareAI()">AI 幫我寫</button><button onclick="copyPlain(R.benefit,'已複製實際效益評估')">複製文字</button></div>${ta('benefit', 7)}</td></tr>
+    <tr><td class="c">計畫負責人<br>簽章</td><td colspan="2" style="height:4.5rem">${wide('leader')}</td><td class="c" colspan="2" rowspan="2" style="vertical-align:top">單位圖記</td></tr>
+    <tr><td class="c">聯絡電話</td><td colspan="2">${wide('tel')}</td></tr>
+  </table></div>`;
 }
-function renderAnnual(){
-  const box = $('#annualGrid'); if(!box) return;
-  let h = `<table class="t"><tr><th>項目</th><th>單位</th><th>男</th><th>女</th><th>合計</th><th>說明</th></tr>`;
-  MI.forEach(it => it.u.forEach((u, j) => {
-    const a = annualVal(it.k, u);
-    h += `<tr>${j===0 ? `<td rowspan="${it.u.length}" class="left">${it.name}</td>` : ''}<td>${UL[u]}</td>`;
-    if(u === 's') h += `<td colspan="3"><b>${a.n}</b></td><td class="left hint">各月加總</td>`;
-    else if(u === 'p'){
-      const ov = (R.annualOverride[it.k] || {}).p || {};
-      h += `<td><input type="number" data-k="annualOverride.${it.k}.p.m" value="${esc(ov.m||'')}" placeholder="${a.autoM}"></td><td><input type="number" data-k="annualOverride.${it.k}.p.f" value="${esc(ov.f||'')}" placeholder="${a.autoF}"></td><td><b>${a.m + a.f}</b></td><td class="left hint">空白＝各月最大值；可填後台全年不重複人數</td>`;
-    } else h += `<td>${a.m}</td><td>${a.f}</td><td><b>${a.m + a.f}</b></td><td class="left hint">各月加總</td>`;
-    h += '</tr>';
-  }));
-  box.innerHTML = h + '</table>';
-}
-document.addEventListener('change', e => { if(e.target.dataset && (e.target.dataset.k||'').startsWith('annualOverride.')) renderAnnual(); });
-function fillActualFromAnnual(){
-  if(!confirm('用全年彙總覆蓋「實際受益人數/人次」？')) return;
-  const A = (k,u) => annualVal(k,u);
-  const put = (dst, a) => { set(dst+'.m', String(a.m)); set(dst+'.f', String(a.f)); };
-  put('actual.visit.p', A('visit','p')); put('actual.visit.t', A('visit','t'));
-  put('actual.phone.p', A('phone','p')); put('actual.phone.t', A('phone','t'));
-  const sum = (x, y) => ({m: x.m + y.m, f: x.f + y.f});
-  put('actual.meal.p', sum(A('mealC','p'), A('mealD','p'))); put('actual.meal.t', sum(A('mealC','t'), A('mealD','t')));
-  set('actual.health.s.n', String(A('health','s').n));
-  put('actual.health.p', A('health','p')); put('actual.health.t', A('health','t'));
-  render(); scheduleSave();
-}
-async function importHealthFromCalendar(){
-  if(!SB){ alert('未連上雲端。'); return; }
-  const kw = prompt('行事曆中要計入「健康促進活動」的計畫關鍵字（比對計畫來源或計畫名稱，可用逗號分隔多個）', '關懷,長照');
-  if(kw == null) return;
-  const kws = kw.split(/[,，、\s]+/).filter(Boolean);
-  const W = Y + 1911;
-  const {data, error} = await SB.from('course_schedules').select('*').gte('course_date', `${W}-01-01`).lte('course_date', `${W}-12-31`);
-  if(error){ alert('讀取行事曆失敗：' + error.message); return; }
-  const cnt = {};
-  (data || []).forEach(r => {
-    const s = (r.plan_type || '') + ' ' + (r.plan_name || '');
-    if(!kws.some(k => s.includes(k))) return;
-    const mo = +String(r.course_date).slice(5,7); cnt[mo] = (cnt[mo] || 0) + 1;
+function fitBenefit(){ const t = document.querySelector('.af textarea'); if(t){ t.style.height = 'auto'; t.style.height = (t.scrollHeight + 4) + 'px'; } }
+/* 更新所有自動計算的格子（不重畫，輸入時游標不會跳掉） */
+function updateCare(){
+  document.querySelectorAll('#editor [data-c]').forEach(el => {
+    const [t, k, u, x] = el.dataset.c.split('|');
+    if(t === 'ms'){
+      const s = monthSum(x, k, u), r = String(refOf(x, k)[u === 'p' ? 'people' : 'times'] || '').trim();
+      el.className = s === '' ? 'ref' : (r && num(r) !== s ? 'diff' : '');
+      el.textContent = s === '' ? (r ? `(${r})` : '') : s;
+      el.title = r ? `每月每季固定統計：${r}${UL[u]}` : '';
+    } else if(t === 'ys') el.textContent = x ? annual(k, u, x) : add(annual(k, u, 'm'), annual(k, u, 'f'));
+    else el.textContent = x ? actual(k, u, x) : actualSum(k, u);
   });
-  if(!Object.keys(cnt).length){ alert('找不到符合的課程。'); return; }
-  const msg = Object.keys(cnt).sort((a,b)=>a-b).map(m => `${m}月 ${cnt[m]}場`).join('、');
-  if(!confirm('將帶入各月健康促進活動場次：\n' + msg + '\n\n（會覆蓋這些月份原本的場次）')) return;
-  Object.keys(cnt).forEach(m => set(`monthly.${m}.health.s.n`, String(cnt[m])));
-  renderMonth(); renderAnnual(); markMonths(); scheduleSave();
+  document.querySelectorAll('#editor [data-ph]').forEach(el => { const [k, f] = el.dataset.ph.split('|'); el.placeholder = annualAuto(k, 'p', f); });
+}
+/* 每月表：Enter／↓ 到同月份下一個輸入格，↑ 往上（跳過小計列） */
+function cellMove(el, step){
+  const col = [...document.querySelectorAll(`.mt input.cell[data-m="${el.dataset.m}"]`)], i = col.indexOf(el) + step;
+  if(col[i]){ col[i].focus(); col[i].select(); }
+}
+document.addEventListener('keydown', e => {
+  const el = e.target;
+  if(!el.matches || !el.matches('.mt input.cell') || e.isComposing) return;
+  const st = {Enter:1, ArrowDown:1, ArrowUp:-1}[e.key]; if(!st) return;
+  e.preventDefault(); e.stopPropagation(); cellMove(el, st);
+}, true);
+/* 從 Excel 貼上一整塊：往右是月份、往下是下一個輸入格 */
+document.addEventListener('paste', e => {
+  const el = e.target;
+  if(!el.matches || !el.matches('.mt input.cell')) return;
+  const text = (e.clipboardData.getData('text/plain') || '').replace(/\r/g, '').replace(/\n+$/, '');
+  if(!/[\t\n]/.test(text)) return;
+  e.preventDefault();
+  const m0 = +el.dataset.m, i0 = [...document.querySelectorAll(`.mt input.cell[data-m="${m0}"]`)].indexOf(el);
+  text.split('\n').forEach((line, r) => line.split('\t').forEach((val, c) => {
+    const t = document.querySelectorAll(`.mt input.cell[data-m="${m0 + c}"]`)[i0 + r];
+    val = val.replace(/[,\s]/g, '');
+    if(!t || (val !== '' && !/^\d+$/.test(val))) return;
+    t.value = val; set(t.dataset.k, val);
+  }));
+  updateCare(); scheduleSave();
+});
+
+/* ===== 複製到 Word ===== */
+function copyRich(html, tip){
+  const box = document.createElement('div'); box.innerHTML = html;
+  box.style.cssText = 'position:fixed;left:-9999px;top:0;background:#fff';
+  box.querySelectorAll('table').forEach(t => { t.setAttribute('border', '1'); t.setAttribute('cellspacing', '0'); t.style.cssText += ';border-collapse:collapse;'; });
+  box.querySelectorAll('td').forEach(t => { t.style.cssText = 'border:1px solid #000;padding:3pt 5pt;vertical-align:middle;font-family:標楷體;font-size:12pt;color:#000;' + (t.className === 'c' ? 'text-align:center;' : '') + t.style.cssText; });
+  document.body.appendChild(box);
+  const plain = box.innerText, out = box.innerHTML;
+  const old = () => { const r = document.createRange(); r.selectNodeContents(box); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const ok = document.execCommand('copy'); s.removeAllRanges(); return ok; };
+  const done = ok => { box.remove(); setStatus(ok ? tip : '複製失敗，請再按一次', ok ? 'ok' : 'warn'); };
+  if(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)
+    navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([out], {type:'text/html'}), 'text/plain':new Blob([plain], {type:'text/plain'})})]).then(() => done(true), () => done(old()));
+  else done(old());
+}
+function copyPlain(t, tip){
+  if(!String(t || '').trim()){ setStatus('還沒有內容可以複製', 'warn'); return; }
+  const old = () => { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); setStatus(ok ? tip : '複製失敗', ok ? 'ok' : 'warn'); };
+  if(navigator.clipboard) navigator.clipboard.writeText(t).then(() => setStatus(tip, 'ok'), old); else old();
+}
+function copyCare(what){
+  if(what === 'all') return copyRich(careDoc(), '已複製整張表，請到 Word 貼上');
+  if(what === 'actual') return copyRich(`<table style="width:8.5cm">${FORM.map(([k]) => `<tr><td>${actTxt(k)}</td></tr>`).join('')}</table>`, '已複製「實際」欄 4 格，請到 Word 選取那 4 格後貼上');
+  copyRich(`<table style="width:18.4cm">${beneRows()}</table>`, '已複製受益人數／人次，請到 Word 貼上');
+}
+
+/* ===== AI 幫我寫「實際效益評估」 ===== */
+let prevBenefit = '';
+async function openCareAI(){
+  $('#aiNote').value = R.aiNote || ''; $('#aiAnswer').value = '';
+  $('#aiModal').classList.add('on');
+  buildCarePrompt();
+  if(!SB) return;
+  const {data} = await SB.from('outcome_reports').select('data').eq('roc_year', Y - 1).eq('plan_key', 'care').maybeSingle();
+  prevBenefit = (data && data.data && data.data.benefit) || '';
+  buildCarePrompt();
+}
+function closeCareAI(){ $('#aiModal').classList.remove('on'); }
+function onAiNote(){ R.aiNote = $('#aiNote').value; buildCarePrompt(); scheduleSave(); }
+function buildCarePrompt(){
+  const lines = [], warn = [];
+  FORM.forEach(([k, name]) => {
+    name = name.replace('<br>', '');
+    if(!R.services[k] && actualSum(k, 't') === '') return;
+    const src = k === 'meal' ? 'mealC' : k, miss = [], trend = [];
+    for(let m = 1; m <= 12; m++){ const t = monthSum(m, src, 't'); if(t === '') miss.push(m); else trend.push(`${m}月${add(t, k === 'meal' ? monthSum(m, 'mealD', 't') : '')}`); }
+    if(miss.length) warn.push(`${name}：${miss.length === 12 ? '整年' : miss.join('、') + '月'}`);
+    const row = (u, unit) => {
+      const s = u === 's' ? actual(k, 's', 'n') : actualSum(k, u), ex = num(R.expected[k][u]);
+      if(s === '') return `${unit}：實際尚無資料`;
+      const sex = u === 's' ? '' : `（男${num(actual(k, u, 'm'))}、女${num(actual(k, u, 'f'))}）`;
+      return `實際${s}${unit}/年${sex}` + (ex ? `，預期${ex}${unit}/年，達成率${Math.round(s / ex * 100)}%` : '，未填預期值');
+    };
+    lines.push(`■ ${name}`);
+    if(k === 'health') lines.push('  ' + row('s', '場'));
+    lines.push('  ' + row('p', '人') + (R.peopleMode === 'max' || ((R.annualOverride[src] || {}).p || {}).m ? '' : '（各月人數累計，不是不重複人數）'));
+    lines.push('  ' + row('t', '人次') + (trend.length ? `，有資料的${trend.length}個月平均每月${Math.round(actualSum(k, 't') / trend.length)}人次` : ''));
+    if(trend.length) lines.push('  各月人次：' + trend.join('、'));
+  });
+  const cs = [1,2,3,4,5].filter(d => slotName(DAYS[d])).map(d => `${DAYS[d]}：${slotName(DAYS[d])}`);
+  $('#aiWarn').style.display = warn.length ? '' : 'none';
+  $('#aiWarn').textContent = '還有月份沒填人次，AI 會以目前的數字來寫。' + warn.join('；');
+  $('#aiPrompt').value = `你是社區照顧關懷據點的承辦人，請撰寫 ${Y} 年度成果報告表裡的「實際效益評估」，要給縣政府與衛生福利部看。
+
+【寫作要求】
+1. 約 ${$('#aiLen').value} 字，台灣繁體中文，語氣平實具體，像據點自己寫的。
+2. 分點寫（一、二、三…），內容包含：各項服務的達成情形、對長輩身心與社會參與的效益、整體結語。
+3. 數字只能用下面提供的，不可自行推算或編造；沒有提供的滿意度、前後測、醫療效果都不要寫。
+4. 達成率沒有到 100% 的項目，照實寫實際數字，並用正向、中性的方式說明；原因只能用【今年的特別狀況】提到的。
+5. 不要出現任何長輩、志工或講師的姓名。
+6. 只回覆可以直接貼進表格的純文字，不要標題、粗體、星號、表格或其他說明。
+
+【據點】${R.unit}，第${R.level}級據點，${R.openHours}
+
+【${Y} 年度數字】
+${lines.join('\n') || '（尚未填寫）'}
+
+【星期一到五的健康促進課程】
+${cs.join('\n') || '（無）'}
+
+【今年的特別狀況】
+${(R.aiNote || '').trim() || '（無）'}${prevBenefit ? `\n\n【去年的寫法（參考語氣，文字和數字都不要照抄）】\n${prevBenefit}` : ''}`;
+}
+function applyCareAI(){
+  const t = $('#aiAnswer').value.replace(/\r/g, '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').replace(/\n{2,}/g, '\n').trim();
+  if(!t){ alert('請先把 AI 的回覆貼在第 ③ 格。'); return; }
+  if(R.benefit.trim() && !confirm('要用新的內容取代目前的「實際效益評估」嗎？')) return;
+  R.benefit = t;
+  const el = document.querySelector('.af textarea'); el.value = t; fitBenefit();
+  closeCareAI(); scheduleSave(); el.scrollIntoView({block:'center'});
+}
+
+/* ===== 照片：每堂課、每項服務各 3 格 ===== */
+const autoName = slot => { const d = DAYS.indexOf(slot); return d > 0 ? (COURSES[d] || '') : slot; };
+const slotName = slot => (R.photoNames || {})[slot] || autoName(slot);
+function careSlots(){
+  const g = DAYS.slice(1);
+  if(R.services.phone) g.push('電話問安');
+  if(R.services.meal) g.push('餐飲服務');
+  if(R.services.visit) g.push('關懷訪視');
+  (R.photoGroups || []).concat(PHOTOS.map(p => p.slot)).forEach(x => { if(!g.includes(x)) g.push(x); });
+  return g;
+}
+function setPhotoName(slot, v){ R.photoNames = R.photoNames || {}; R.photoNames[slot] = v.trim() === autoName(slot) ? '' : v.trim(); scheduleSave(); }
+function dayWarn(slot, iso){
+  const d = DAYS.indexOf(slot), w = dow(iso);
+  return d > 0 && w >= 0 && w !== d ? `這天是星期${'日一二三四五六'[w]}` : '';
+}
+function renderCarePhotos(box){
+  box.innerHTML = careSlots().map(g => {
+    const list = PHOTOS.filter(p => p.slot === g), day = DAYS.includes(g), q = esc(g).replace(/'/g, "\\'"), nm = slotName(g);
+    const pick = t => `<label class="slot">${t}<input type="file" accept="image/*" multiple style="display:none" onchange="addPhotos(this,'${q}')"></label>`;
+    return `<div class="pg"><div class="nm"><b>${day ? '星期' + g.slice(1) : esc(g)}</b>
+      <input type="text" value="${esc(nm)}" placeholder="${day ? '行事曆這天沒有關懷課程，請輸入課程名稱' : '內容說明'}" oninput="setPhotoName('${q}',this.value)" onchange="renderPhotos()">
+      <span class="hint">${list.length} 張${list.length < 3 ? `，還缺 ${3 - list.length} 張` : ''}</span>
+      ${list.length >= 3 ? `<label class="hint" style="cursor:pointer;text-decoration:underline">再加照片<input type="file" accept="image/*" multiple style="display:none" onchange="addPhotos(this,'${q}')"></label>` : ''}
+      ${(R.photoGroups || []).includes(g) && !list.length ? `<button class="sm del" onclick="R.photoGroups=R.photoGroups.filter(x=>x!=='${q}');renderPhotos();scheduleSave()">刪除此項</button>` : ''}</div>
+      <div class="three">${list.map(p => `<div class="ph"><img src="${p.image}" alt="">
+        <input type="text" value="${esc(p.caption || nm)}" aria-label="內容說明" oninput="editPhoto(${p.id},'caption',this.value.trim()===slotName('${q}')?'':this.value)">
+        <div class="flex"><input type="date" value="${esc(p.photo_date || '')}" onchange="editPhoto(${p.id},'photo_date',this.value);renderPhotos()">
+        <span class="wd">${dayWarn(g, p.photo_date)}</span><span style="flex:1"></span>
+        <button class="sm" title="往前" onclick="movePhoto(${p.id},-1)">←</button><button class="sm" title="往後" onclick="movePhoto(${p.id},1)">→</button><button class="sm del" onclick="delPhoto(${p.id})">刪</button></div></div>`).join('')}
+      ${Array.from({length: Math.max(0, 3 - list.length)}, (_, i) => pick(`第 ${list.length + i + 1} 張<br><span class="hint">點這裡選照片</span>`)).join('')}</div></div>`;
+  }).join('') + `<div class="flex" style="margin-top:.6rem"><button class="sm" onclick="addGroup()">＋ 新增其他項目</button></div>`;
 }
 
 /* ---------- 多元 / 伯公（課程成果表） ---------- */
@@ -608,7 +857,6 @@ async function importCourseDates(i){
 
 /* ===================== 照片 ===================== */
 function photoGroups(){
-  if(P === 'care') return R.photoGroups || [];
   const g = (R.courses || []).map(c => c.name).filter(Boolean);
   (R.photoGroups || []).forEach(x => { if(!g.includes(x)) g.push(x); });
   PHOTOS.forEach(p => { if(!g.includes(p.slot)) g.push(p.slot); });
@@ -616,6 +864,7 @@ function photoGroups(){
 }
 function renderPhotos(){
   const box = $('#photoBox'); if(!box) return;
+  if(P === 'care'){ renderCarePhotos(box); return; }
   const gs = photoGroups();
   box.innerHTML = (gs.length ? '' : '<div class="hint">尚無課程名稱，請先填課程。</div>') + gs.map(g => {
     const list = PHOTOS.filter(p => p.slot === g);
@@ -627,7 +876,7 @@ function renderPhotos(){
         <div class="flex"><input type="date" value="${esc(p.photo_date||'')}" onchange="editPhoto(${p.id},'photo_date',this.value)">
         <span class="grow"></span><button class="sm" onclick="movePhoto(${p.id},-1)">←</button><button class="sm" onclick="movePhoto(${p.id},1)">→</button><button class="sm del" onclick="delPhoto(${p.id})">刪</button></div>
       </div>`).join('')}</div></div>`;
-  }).join('') + (P === 'care' ? `<div class="flex" style="margin-top:.8rem"><button class="sm" onclick="addGroup()">＋ 新增照片分類</button></div>` : `<div class="flex" style="margin-top:.8rem"><button class="sm" onclick="addGroup()">＋ 新增其他照片分類</button></div>`);
+  }).join('') + `<div class="flex" style="margin-top:.8rem"><button class="sm" onclick="addGroup()">＋ 新增其他照片分類</button></div>`;
 }
 function addGroup(){ const n = prompt('照片分類名稱'); if(!n) return; R.photoGroups = R.photoGroups || []; R.photoGroups.push(n); renderPhotos(); scheduleSave(); }
 function resizeImg(file){
@@ -642,13 +891,35 @@ function resizeImg(file){
     fr.onerror = bad; fr.readAsDataURL(file);
   });
 }
+/* 讀照片的拍攝日期（手機原始檔才有；LINE 傳過的照片會被拿掉，就留空白） */
+async function exifDate(file){
+  try{
+    const v = new DataView(await file.slice(0, 131072).arrayBuffer());
+    if(v.getUint16(0) !== 0xFFD8) return '';
+    let o = 2;
+    while(o + 4 < v.byteLength){
+      const mk = v.getUint16(o), len = v.getUint16(o + 2);
+      if(mk === 0xFFE1 && v.getUint32(o + 4) === 0x45786966){
+        const t = o + 10, le = v.getUint16(t) === 0x4949;
+        const find = (ifd, tag) => { const n = v.getUint16(ifd, le); for(let i = 0; i < n; i++){ const e = ifd + 2 + i * 12; if(v.getUint16(e, le) === tag) return v.getUint32(e + 8, le); } return 0; };
+        const sub = find(t + v.getUint32(t + 4, le), 0x8769); if(!sub) return '';
+        const at = find(t + sub, 0x9003); if(!at) return '';
+        let s = ''; for(let i = 0; i < 10; i++) s += String.fromCharCode(v.getUint8(t + at + i));
+        return /^20\d\d:\d\d:\d\d$/.test(s) ? s.replace(/:/g, '-') : '';
+      }
+      if((mk & 0xFF00) !== 0xFF00) return '';
+      o += 2 + len;
+    }
+  }catch(e){}
+  return '';
+}
 async function addPhotos(input, group){
   const files = [...input.files]; if(!files.length) return;
   setStatus('上傳照片中…');
   let base = Date.now();
   for(const f of files){
     const img = await resizeImg(f);
-    const row = {roc_year:Y, plan_key:P, slot:group, sort:base++, caption:'', photo_date:'', image:img};
+    const row = {roc_year:Y, plan_key:P, slot:group, sort:base++, caption:'', photo_date: await exifDate(f), image:img};
     if(SB){
       const {data, error} = await SB.from('outcome_report_photos').insert(row).select().single();
       if(error){ alert('照片上傳失敗：' + error.message); break; }
@@ -682,36 +953,59 @@ async function movePhoto(id, d){
 
 /* ===================== 列印 / Word 版面 ===================== */
 const CK = b => b ? '■' : '□';
+const bl = v => `<u>${v === '' || v == null ? '　　' : ' ' + v + ' '}</u>`;
+function actTxt(k){
+  const line = (u, unit) => `男:${bl(actual(k,u,'m'))}女:${bl(actual(k,u,'f'))}小計:${bl(actualSum(k,u))}${unit}/年`;
+  return `${k === 'health' ? bl(actual('health','s','n')) + '場/年<br>' : ''}${line('p','人')}；<br>${line('t','人次')}`;
+}
+/* 受益人數／人次區塊（5 列）：成果報告表與「複製整區」共用 */
+function beneRows(cs){
+  const e = R.expected, c2 = cs ? ` colspan="${cs}"` : '';
+  return `<tr><td class="c" rowspan="5" style="width:2.75cm">受益人數<br>/人次</td><td class="c" style="width:2.3cm">服務項目</td><td class="c" style="width:5.4cm">預期受益人數/人次</td><td class="c"${c2}>實際受益人數/人次<br><span style="background:yellow">(★請檢附社區照顧關懷網後台<br>1-12月系統成果月報表)</span></td></tr>` +
+    FORM.map(([k, n]) => `<tr><td class="c">${n}</td><td>${k === 'health' ? bl(esc(e.health.s)) + '場/年<br>' : ''}${bl(esc(e[k].p))}人/年；${bl(esc(e[k].t))}人次/年</td><td${c2}>${actTxt(k)}</td></tr>`).join('');
+}
 function careDoc(){
-  const r = R, a = r.actual, e = r.expected;
-  const f = roc(r.periodFrom), t = roc(r.periodTo);
-  const tot = x => (num(x.m) + num(x.f)) || ((x.m === '' && x.f === '') ? '　' : 0);
-  const act = (k) => `男:${blank(a[k].p.m)} 女:${blank(a[k].p.f)} 小計:${tot(a[k].p)}人/年；<br>男:${blank(a[k].t.m)} 女:${blank(a[k].t.f)} 小計:${tot(a[k].t)}人次/年`;
-  const exp = (k) => `${blank(e[k].p)}人/年；${blank(e[k].t)}人次/年`;
-  const lv = v => CK(r.level === v);
-  return `<div class="pr">
+  const r = R, f = roc(r.periodFrom), t = roc(r.periodTo), lv = v => CK(r.level === v);
+  return `<div class="pr" style="line-height:1.35">
   <p style="margin:0">附件3</p>
   <p class="ttl">衛生福利部長照服務發展基金獎助經費</p>
   <p class="ttl">布建社區照顧關懷據點及巷弄長照站計畫成果報告</p>
-  <table>
-    <colgroup><col style="width:14%"><col style="width:14%"><col style="width:30%"><col style="width:14%"><col style="width:28%"></colgroup>
+  <table style="border:2px solid #000;table-layout:fixed">
+    <colgroup><col style="width:2.75cm"><col style="width:2.3cm"><col style="width:5.4cm"><col style="width:2.2cm"><col style="width:5.8cm"></colgroup>
     <tr><td class="c">受獎助單位</td><td colspan="2">${esc(r.unit)}</td><td class="c">統一編號</td><td>${esc(r.uniNo)}</td></tr>
     <tr><td class="c">計畫名稱</td><td colspan="2">${CK(r.planKind==='A')}布建社區照顧關懷據點<br>${CK(r.planKind==='B')}布建社區照顧關懷據點及巷弄長照站</td><td class="c">計畫編號</td><td>${esc(r.planNo)}</td></tr>
     <tr><td class="c" rowspan="6">計畫<br>執行概況</td><td class="c">時間</td><td colspan="3">自${f.y}年${f.mi||'　'}月${f.di||'　'}日至${t.y}年${t.mi||'　'}月${t.di||'　'}日</td></tr>
     <tr><td class="c">地點</td><td colspan="3">${esc(r.place)}</td></tr>
-    <tr><td class="c">開放時段</td><td colspan="3">${esc(r.openHours)}</td></tr>
+    <tr><td class="c">開放時段</td><td colspan="3">${esc(r.openHours)}　(共${bl(esc(r.sessions))}時段)</td></tr>
     <tr><td class="c">級別</td><td colspan="3">${lv('1')}第1級　${lv('2')}第2級　${lv('3')}第3級</td></tr>
     <tr><td class="c">服務項目</td><td colspan="3">${CK(r.services.visit)}關懷訪視　${CK(r.services.phone)}電話問安　${CK(r.services.meal)}餐飲服務　${CK(r.services.health)}健康促進活動</td></tr>
-    <tr><td class="c">志工人數</td><td colspan="3">志工:${blank(r.vol.total)}人(含志願服務紀錄冊:${blank(r.vol.book)}人)，65歲以上志工:${blank(r.vol.over65)}人</td></tr>
-    <tr><td class="c" rowspan="5">受益人數<br>/人次</td><td class="c">服務項目</td><td class="c">預期受益人數/人次</td><td class="c" colspan="2">實際受益人數/人次<br><span style="font-size:10pt">(★請檢附社區照顧關懷網後台1-12月系統成果月報表)</span></td></tr>
-    <tr><td class="c">關懷訪視</td><td>${exp('visit')}</td><td colspan="2">${act('visit')}</td></tr>
-    <tr><td class="c">電話問安<br>諮詢</td><td>${exp('phone')}</td><td colspan="2">${act('phone')}</td></tr>
-    <tr><td class="c">餐飲服務</td><td>${exp('meal')}</td><td colspan="2">${act('meal')}</td></tr>
-    <tr><td class="c">健康促進<br>活動</td><td>${blank(e.health.s)}場/年<br>${exp('health')}</td><td colspan="2">${blank(a.health.s.n)}場/年<br>${act('health')}</td></tr>
-    <tr><td class="c">實際<br>效益評估</td><td colspan="4" style="height:6cm;vertical-align:top">${esc(r.benefit).replace(/\n/g,'<br>')}</td></tr>
-    <tr><td class="c">計畫負責人<br>簽章</td><td colspan="2" style="height:2.2cm">${esc(r.leader)}</td><td class="c">單位圖記</td><td></td></tr>
-    <tr><td class="c">聯絡電話</td><td colspan="4">${esc(r.tel)}</td></tr>
+    <tr><td class="c">志工人數</td><td colspan="3">志工:${bl(esc(r.vol.total))}人(含志願服務紀錄冊:${bl(esc(r.vol.book))}人)，65歲以上志工:${bl(esc(r.vol.over65))}人</td></tr>
+    ${beneRows(2)}
+    <tr><td class="c">實際<br>效益評估</td><td colspan="4" style="height:3.5cm">${esc(r.benefit).replace(/\n/g,'<br>')}</td></tr>
+    <tr><td class="c">計畫負責人<br>簽章</td><td colspan="2" style="height:1.8cm">${esc(r.leader)}</td><td class="c" colspan="2" rowspan="2" style="vertical-align:top">單位圖記</td></tr>
+    <tr><td class="c">聯絡電話</td><td colspan="2" style="height:1.1cm">${esc(r.tel)}</td></tr>
   </table></div>`;
+}
+/* 照片頁：一頁 2 張，每堂課、每項服務至少 3 格，沒有照片就印空格 */
+function carePhotosDoc(imgSrc){
+  const fr = [];
+  careSlots().forEach(g => {
+    const list = PHOTOS.filter(p => p.slot === g);
+    for(let i = 0; i < Math.max(3, list.length); i++) fr.push([list[i], slotName(g)]);
+  });
+  const what = ['健康促進活動'].concat(R.services.phone ? '電話問安' : [], R.services.meal ? '餐飲服務' : [], R.services.visit ? '關懷訪視' : []).join('、');
+  let h = '', idx = 0;
+  for(let i = 0; i < fr.length; i += 2){
+    h += `<div class="pr pb"><p style="page-break-before:always;margin:0;font-size:1pt;line-height:1pt">&nbsp;</p>`;
+    if(i === 0) h += `<p class="ttl"><u>${esc(R.unit)}</u></p><p class="ttl"><u>${esc(R.planTitle || '')}活動成果照片</u></p><p style="text-align:center;margin:0">(每項服務至少3張)</p><p style="text-align:center;font-size:14pt;margin:4pt 0 6pt"><u>辦理${what}活動成果照片</u></p>`;
+    fr.slice(i, i + 2).forEach(([p, nm]) => {
+      const d = roc(p && p.photo_date), has = p && p.photo_date;
+      h += `<table align="center" style="width:15.5cm;margin:0 auto"><tr><td class="c" colspan="2" style="height:9cm">${p ? imgSrc(p, idx++) : '&nbsp;'}</td></tr>
+        <tr><td style="border:0;width:10cm;height:1.2cm;vertical-align:top">內容說明：${esc((p && p.caption) || nm)}</td><td style="border:0;vertical-align:top">日期：${has ? d.y : '　　'}年${has ? d.mi : '　'}月${has ? d.di : '　'}日</td></tr></table>`;
+    });
+    h += '</div>';
+  }
+  return h;
 }
 function courseDoc(){
   const h1 = (R.header1 || '').replace(/\{年\}/g, Y);
@@ -737,6 +1031,7 @@ function courseDoc(){
   }).join('');
 }
 function photosDoc(imgSrc){
+  if(P === 'care') return carePhotosDoc(imgSrc);
   const gs = photoGroups().filter(g => PHOTOS.some(p => p.slot === g));
   if(!gs.length) return '';
   let html = '', first = true, idx = 0;
@@ -760,48 +1055,32 @@ function docBody(imgSrc){
   return (P === 'care' ? careDoc() : courseDoc()) + photosDoc(imgSrc);
 }
 function doPrint(html){
-  $('#printArea').innerHTML = html;
+  // 關懷成果報告表用附件3 原檔的邊界，才能印在一頁
+  $('#printArea').innerHTML = (P === 'care' ? '<style>@page{size:A4;margin:1cm 1.27cm}.pr td{padding:3pt 4pt}</style>' : '') + html;
   document.body.classList.add('printing');
   setTimeout(() => { window.print(); document.body.classList.remove('printing'); }, 300);
 }
 function printReport(photosOnly){
   if(!R) return;
-  const img = p => `<img src="${p.image}" style="max-width:15cm;max-height:9.5cm">`;
+  const img = p => `<img src="${p.image}" style="max-width:14.6cm;max-height:${P === 'care' ? 8.6 : 9.5}cm">`;
   if(photosOnly){
     const h = photosDoc(img);
     if(!h){ alert('尚未上傳照片。'); return; }
-    doPrint(h.replace('class="pr pb"', 'class="pr"'));
+    doPrint(h.replace('class="pr pb"', 'class="pr"').replace('page-break-before:always;', ''));
   } else doPrint(P === 'care' ? careDoc() : courseDoc());
-}
-function printMonthly(){
-  const m = curMonth;
-  let rows = '';
-  MI.forEach(it => it.u.forEach((u, j) => {
-    const c = (((R.monthly[m] || {})[it.k] || {})[u]) || {};
-    const catRows = MI.filter(x => x.cat === it.cat).reduce((s,x) => s + x.u.length, 0);
-    const firstOfCat = MI.find(x => x.cat === it.cat) === it && j === 0;
-    rows += '<tr>' + (firstOfCat ? `<td class="c" rowspan="${catRows}">${it.cat}</td>` : '') + (j === 0 ? `<td rowspan="${it.u.length}">${it.name}</td>` : '') + `<td class="c">${UL[u]}</td>`;
-    if(u === 's') rows += `<td class="c">${esc(c.n||0)}</td><td></td><td class="c">${esc(c.n||0)}</td>`;
-    else rows += `<td class="c">${num(c.m)}</td><td class="c">${num(c.f)}</td><td class="c">${num(c.m)+num(c.f)}</td>`;
-    rows += '</tr>';
-  }));
-  doPrint(`<div class="pr"><p class="ttl">${esc(R.unit)}關懷據點執行成果月報表</p>
-    <p>填報月份：${Y}年${String(m).padStart(2,'0')}月　　填報人：${esc(R.reporter||R.unit)}</p>
-    <table><tr><td class="c">類別</td><td class="c">項目</td><td class="c">單位</td><td class="c">男</td><td class="c">女</td><td class="c">合計</td></tr>${rows}
-    <tr><td colspan="6" style="font-size:10pt">備註：1.本表每月統計一次，並請於次月5日前填報完畢彙整。2.各類別統計請依表確實填寫人數、次數、場次。※「電話問安、諮詢及轉介服務」不含「轉介長期照顧管理中心」人數(次)。</td></tr></table></div>`);
 }
 function imgSize(src){ return new Promise(ok => { const im = new Image(); im.onload = () => ok([im.naturalWidth, im.naturalHeight]); im.onerror = () => ok([800,600]); im.src = src; }); }
 async function exportWord(){
   if(!R) return;
   setStatus('產生 Word 中…');
   const sizes = {};
-  for(const p of PHOTOS){ const [w,h] = await imgSize(p.image); const s = Math.min(567 / w, 359 / h, 1); sizes[p.id] = [Math.round(w*s), Math.round(h*s)]; }
+  for(const p of PHOTOS){ const [w,h] = await imgSize(p.image); const s = Math.min(567 / w, (P === 'care' ? 325 : 359) / h, 1); sizes[p.id] = [Math.round(w*s), Math.round(h*s)]; }
   const parts = [];
   const body = docBody((p, i) => { const name = `img${i+1}.jpg`; parts.push({name, data:p.image.split(',')[1]}); const [w,h] = sizes[p.id]; return `<img src="file:///C:/lzreport/${name}" width="${w}" height="${h}">`; });
   const css = [...document.querySelectorAll('style')].map(s => s.textContent).join('').match(/\.pr[^{]*\{[^}]*\}/g).join('\n');
   const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(PLANS[P].name)}成果報告</title>
-<style>@page WordSection1{size:21.0cm 29.7cm;margin:1.8cm 1.8cm 1.8cm 1.8cm} div.WordSection1{page:WordSection1} body{font-family:"標楷體";font-size:12pt}
-${css}</style></head><body><div class="WordSection1">${body}</div></body></html>`;
+<style>@page WordSection1{size:21.0cm 29.7cm;margin:${P === 'care' ? '1cm 1.27cm 1cm 1.27cm' : '1.8cm 1.8cm 1.8cm 1.8cm'}} div.WordSection1{page:WordSection1} body{font-family:"標楷體";font-size:12pt}
+${css}${P === 'care' ? ' .pr td{padding:3pt 4pt}' : ''}</style></head><body><div class="WordSection1">${body}</div></body></html>`;
   const b64 = s => btoa(unescape(encodeURIComponent(s))).replace(/(.{76})/g, '$1\r\n');
   const B = '----=_NextPart_LZREPORT';
   let mht = `MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="${B}"; type="text/html"\r\n\r\n--${B}\r\nContent-Type: text/html; charset="utf-8"\r\nContent-Transfer-Encoding: base64\r\nContent-Location: file:///C:/lzreport/report.htm\r\n\r\n${b64(html)}\r\n`;
@@ -816,24 +1095,15 @@ ${css}</style></head><body><div class="WordSection1">${body}</div></body></html>
 
 /* ===================== AI 撰寫資料包 ===================== */
 function textOnly(d){
-  if(!d) return null;
-  d = clone(d); delete d.monthly; delete d.annualOverride; return d;
+  return d ? clone(d) : null;
 }
 async function openAIPack(){
   if(!R) return;
   let prev = null;
   if(SB){ const {data} = await SB.from('outcome_reports').select('data').eq('roc_year', Y-1).eq('plan_key', P).maybeSingle(); prev = data ? textOnly(data.data) : null; }
   const cur = textOnly(R);
-  if(P === 'care'){
-    cur.全年彙總 = {};
-    MI.forEach(it => it.u.forEach(u => { const a = annualVal(it.k, u); cur.全年彙總[it.name + '(' + UL[u] + ')'] = u === 's' ? a.n : {男:a.m, 女:a.f}; }));
-  }
-  const ask = P === 'care'
-    ? `請撰寫「實際效益評估」（約 300–500 字，分點條列，數字以全年彙總與實際受益人數為準，不要寫缺點）。`
-    : `請為每門課撰寫「辦理情形簡述」（約 120–180 字）與「檢討與回饋」（1–2 點，一行一點；回饋寫具體觀察與下期改進方向，避免直接寫講師缺點）。課程名稱、系列沿用目前資料，若我有特別說明再改。`;
-  const fmt = P === 'care'
-    ? `{"benefit":"實際效益評估全文"}`
-    : `{"courses":[{"name":"課程名稱（用來對應）","summary":"辦理情形簡述","review":"第一點\\n第二點"}]}`;
+  const ask = `請為每門課撰寫「辦理情形簡述」（約 120–180 字）與「檢討與回饋」（1–2 點，一行一點；回饋寫具體觀察與下期改進方向，避免直接寫講師缺點）。課程名稱、系列沿用目前資料，若我有特別說明再改。`;
+  const fmt = `{"courses":[{"name":"課程名稱（用來對應）","summary":"辦理情形簡述","review":"第一點\\n第二點"}]}`;
   const txt = `【老庄據點｜${Y}年度 ${PLANS[P].full} 撰寫資料包】
 ${ask}
 回覆時請在最後附上一段 JSON，格式：
@@ -858,8 +1128,7 @@ function applyPaste(){
   if(a < 0 || b < a){ alert('找不到 JSON。'); return; }
   let j; try{ j = JSON.parse(s.slice(a, b+1)); }catch(e){ alert('JSON 格式錯誤：' + e.message); return; }
   let n = 0;
-  if(P === 'care'){ ['benefit','openHours','place'].forEach(k => { if(j[k]){ R[k] = j[k]; n++; } }); }
-  else if(Array.isArray(j.courses)){
+  if(Array.isArray(j.courses)){
     j.courses.forEach((c, i) => {
       let t = R.courses.find(x => c.name && x.name === c.name) || R.courses[i];
       if(!t) return;
