@@ -813,6 +813,17 @@
         notes.push(`${AUTO_NOTE_MARK} ${currentMonth}月${DAY_TXT[d]}：${othTxt}，本月${DAY_TXT[d]}沒有關懷課程。`);
       }
     }
+    // 調課（行事曆按「調課」互換的關懷課）：寫明原訂日期或原講師，供核銷人員對照
+    (cs.data || []).forEach(c => {
+      const x = changes[String(c.id)];
+      if (c.plan_type !== '關懷' || !x || x.kind !== 'swap') return;
+      const p = (cs.data || []).find(o => String(o.id) === String(x.partnerId));
+      const pName = stripSessionNo(themeOfName(p ? p.course_name : x.partnerLabel));
+      const withTxt = pName ? `與${p && p.plan_type && p.plan_type !== '停課' ? p.plan_type + '課程' : ''}「${pName}」` : '';
+      const head = `${AUTO_NOTE_MARK} 調課說明：${mdw(c.course_date)}${instLabel(c.instructor_name)}「${stripSessionNo(themeOfName(c.course_name))}」`;
+      if (x.mode === 'date' && x.origDate && x.origDate !== c.course_date) notes.push(`${head}原訂 ${mdw(x.origDate)}上課，${withTxt}互調日期。`);
+      else if (x.mode !== 'date' && x.origInstructor && x.origInstructor !== c.instructor_name) notes.push(`${head}原訂由${instLabel(x.origInstructor)}授課，${withTxt}互調講師。`);
+    });
     cancelled.sort((a, b) => a.date.localeCompare(b.date)).forEach(c =>
       notes.push(`${AUTO_NOTE_MARK} ${mdw(c.date)}${c.name ? '「' + c.name + '」' : ''}${c.reason}，該堂未上課、不列入核銷。`));
 
