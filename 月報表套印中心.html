@@ -135,6 +135,14 @@
     }
     .chip-btn:hover { background: #cbd5e1; font-weight: bold; }
 
+    .shift-box { border: 1px solid var(--border); border-radius: 8px; padding: 18px; margin-bottom: 14px; background: #f8fafc; }
+    .shift-table { width: 100%; border-collapse: collapse; margin: 10px 0 6px; background: #fff; table-layout: fixed; }
+    .shift-table th, .shift-table td { border: 1px solid #64748b; padding: 0; text-align: center; height: 40px; }
+    .shift-table thead th { background: #e2e8f0; }
+    .shift-table th:first-child { width: 80px; }
+    .shift-table .now { background: #fef3c7; }
+    .shift-table select { width: 100%; height: 40px; border: 0; background: transparent; font: inherit; text-align: center; text-align-last: center; cursor: pointer; }
+    .shift-table select:focus { outline: 2px solid #2563eb; outline-offset: -2px; }
     .word-box {
       border: 1px solid var(--border); border-radius: 8px; padding: 18px;
       margin-bottom: 14px; background: #f8fafc;
@@ -340,6 +348,7 @@
         <div class="word-desc">
           選擇匯出對象：
           <select id="tempStaffSelect" style="padding:4px 8px;">
+            <option value="SHIFT">本季輪班（主廚、助手各一頁）</option>
             <option value="ALL">全部「服務中」臨時人員（一人一頁合併）</option>
           </select>
         </div>
@@ -352,6 +361,15 @@
           <button class="btn btn-word" onclick="exportF04()">下載 Word (.docx)</button>
         </div>
       </div>
+    </div>
+    <div class="shift-box">
+      <div class="word-title"><span id="shiftYear"></span> 年 主廚與助手每季輪班設定</div>
+      <div class="word-desc">選好就自動存雲端，之後照上方選的月份自動帶出當季的人，直接按列印即可。新年度沒設定時，沿用前一年度同一季的人。</div>
+      <table class="shift-table">
+        <thead><tr><th>職務</th><th>1～3月</th><th>4～6月</th><th>7～9月</th><th>10～12月</th></tr></thead>
+        <tbody id="shiftBody"></tbody>
+      </table>
+      <div class="word-desc" id="shiftStatus"></div>
     </div>
   </div>
 
@@ -815,21 +833,95 @@
     }
   }
 
+  /* 主廚、助手每季輪班：存在 daily_work_checklists，roc_year = 民國年、scope_type = 'temp_shift'、
+     scope_key = '季-職務'（例：1-主廚）、task_key = 'staff'、note = 姓名（空白＝不排人）。人名只存雲端，不可寫在程式裡 */
+  const SHIFT_SCOPE = 'temp_shift', SHIFT_ROLES = ['主廚', '助手'];
+  let allTempStaff = [], shifts = {}, shiftsOk = false;
+  function setShiftStatus(msg, bad) {
+    const el = document.getElementById('shiftStatus');
+    el.textContent = msg; el.style.color = bad ? '#dc2626' : '#166534';
+  }
+  async function loadShifts() {
+    const { data, error } = await supabaseClient.from('daily_work_checklists').select('roc_year, scope_key, note').eq('scope_type', SHIFT_SCOPE);
+    shiftsOk = !error; shifts = {};
+    (data || []).forEach(x => { shifts[`${x.roc_year}-${x.scope_key}`] = x.note || ''; });
+    renderShifts();
+    if (error) setShiftStatus('輪班設定讀取失敗，請重新整理頁面：' + error.message, true);
+  }
+  // 這一年沒設定時，往前找最近一年同一季的設定
+  function shiftName(year, q, role) {
+    for (let y = year; y > year - 10; y--) {
+      const v = shifts[`${y}-${q}-${role}`];
+      if (v !== undefined) return v;
+    }
+    return '';
+  }
+  function currentQuarter() { return Math.ceil(parseInt(document.getElementById('monthSelect').value, 10) / 3); }
+  function renderShifts() {
+    const year = parseInt(document.getElementById('rocYearSelect').value, 10), nowQ = currentQuarter();
+    document.getElementById('shiftYear').textContent = year;
+    document.querySelectorAll('.shift-table thead th').forEach((th, i) => th.classList.toggle('now', i === nowQ));
+    document.getElementById('shiftBody').innerHTML = SHIFT_ROLES.map(role => `<tr><th>${role}</th>` + [1, 2, 3, 4].map(q => {
+      const cur = shiftName(year, q, role), known = allTempStaff.some(s => s.name === cur);
+      const opts = allTempStaff.filter(s => s.status === '服務中' || s.name === cur).map(s =>
+        `<option value="${escapeXml(s.name)}"${s.name === cur ? ' selected' : ''}>${escapeXml(s.name)}${s.status === '服務中' ? '' : '（非服務中）'}</option>`).join('');
+      return `<td class="${q === nowQ ? 'now' : ''}"><select aria-label="${role} 第${q}季" ${shiftsOk ? '' : 'disabled'} onchange="saveShift(${year}, ${q}, '${role}', this.value)">` +
+        `<option value="">未排</option>${cur && !known ? `<option value="${escapeXml(cur)}" selected>${escapeXml(cur)}（查無資料）</option>` : ''}${opts}</select></td>`;
+    }).join('') + '</tr>').join('');
+    const names = SHIFT_ROLES.map(role => `${role} ${shiftName(year, nowQ, role) || '未排'}`).join('、');
+    const opt = document.querySelector('#tempStaffSelect option[value="SHIFT"]');
+    if (opt) opt.textContent = `${nowQ * 3 - 2}～${nowQ * 3}月輪班：${names}`;
+  }
+  async function saveShift(year, q, role, name) {
+    const key = `${year}-${q}-${role}`, had = key in shifts, old = shifts[key];
+    shifts[key] = name; renderShifts(); setShiftStatus('儲存中…');
+    let error;
+    try {
+      ({ error } = await supabaseClient.from('daily_work_checklists').upsert([{
+        roc_year: year, scope_type: SHIFT_SCOPE, scope_key: `${q}-${role}`, task_key: 'staff', task_label: '主廚助手每季輪班',
+        is_done: !!name, note: name, updated_at: new Date().toISOString()
+      }], { onConflict: 'roc_year,scope_type,scope_key,task_key' }));
+    } catch (e) { error = e; }
+    if (error) {
+      if (had) shifts[key] = old; else delete shifts[key];
+      renderShifts(); setShiftStatus('沒有存到雲端，請再選一次：' + error.message, true);
+    } else setShiftStatus(`已存到雲端：${year} 年 ${q * 3 - 2}～${q * 3}月 ${role} ${name || '未排'}`);
+  }
+  // 04 要印的人：本季輪班（主廚、助手）／全部服務中／指定一人
+  function getF04Targets() {
+    const v = document.getElementById('tempStaffSelect').value;
+    if (v !== 'SHIFT') {
+      const list = v === 'ALL' ? tempStaffList : tempStaffList.filter(s => String(s.id) === String(v));
+      if (list.length === 0) throw new Error('尚無服務中的臨時人員資料！');
+      return list;
+    }
+    const year = parseInt(document.getElementById('rocYearSelect').value, 10), q = currentQuarter(), list = [];
+    SHIFT_ROLES.forEach(role => {
+      const name = shiftName(year, q, role);
+      if (!name) throw new Error(`${year} 年 ${q * 3 - 2}～${q * 3}月的${role}還沒排人，請先在下方「每季輪班設定」選好再列印。`);
+      const s = allTempStaff.find(x => x.name === name && x.status === '服務中') || allTempStaff.find(x => x.name === name);
+      if (!s) throw new Error(`「臨時人員資料」裡找不到「${name}」，請確認姓名，或在下方「每季輪班設定」重新選擇。`);
+      if (!list.includes(s)) list.push(s);
+    });
+    return list;
+  }
+
   async function loadStaffAndInstructors() {
     const { data: tData } = await supabaseClient
       .from('temp_staff')
       .select('*')
-      .eq('status', '服務中')
       .order('staff_number', { ascending: true });
-    tempStaffList = tData || [];
+    allTempStaff = tData || [];
+    tempStaffList = allTempStaff.filter(s => s.status === '服務中');
     const tSel = document.getElementById('tempStaffSelect');
-    tSel.innerHTML = '<option value="ALL">全部「服務中」臨時人員（一人一頁合併）</option>';
+    tSel.innerHTML = '<option value="SHIFT">本季輪班（主廚、助手各一頁）</option><option value="ALL">全部「服務中」臨時人員（一人一頁合併）</option>';
     tempStaffList.forEach(s => {
       const opt = document.createElement('option');
       opt.value = s.id;
       opt.textContent = `${s.staff_number || ''} - ${s.name}`;
       tSel.appendChild(opt);
     });
+    await loadShifts();
 
     const { data: iData } = await supabaseClient
       .from('instructors')
@@ -1210,11 +1302,7 @@
     try {
       const workdays = currentDays.filter(d => d.is_workday);
       if (workdays.length === 0) { alert('本月尚無勾選上班日！'); return; }
-      const targetId = document.getElementById('tempStaffSelect').value;
-      const targets = (targetId === 'ALL')
-        ? tempStaffList
-        : tempStaffList.filter(s => String(s.id) === String(targetId));
-      if (targets.length === 0) { alert('尚無服務中的臨時人員資料！'); return; }
+      const targets = getF04Targets();
 
       const buf = await getTemplateBuffer('f04');
       const rocYear = document.getElementById('rocYearSelect').value;
@@ -1420,9 +1508,7 @@
 
     if (formKey === 'f04') {
       if (workdays.length === 0) throw new Error('本月尚無勾選上班日！');
-      const targetId = document.getElementById('tempStaffSelect').value;
-      const targets = (targetId === 'ALL') ? tempStaffList : tempStaffList.filter(s => String(s.id) === String(targetId));
-      if (targets.length === 0) throw new Error('尚無服務中的臨時人員資料！');
+      const targets = getF04Targets();
       const pagesHtml = targets.map(s => {
         let rowsHtml = '';
         const rowCount = Math.max(workdays.length, 18);
@@ -1588,6 +1674,7 @@
     const month = parseInt(document.getElementById('monthSelect').value, 10);
     try { sessionStorage.setItem(MONTH_KEY, JSON.stringify({ roc, month })); } catch (e) {}
     updateMonthBadge();
+    renderShifts();
     loadMonthData();
   }
 
