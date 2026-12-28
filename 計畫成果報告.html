@@ -88,11 +88,16 @@ table.mt td.yr{background:#e3ebf2;font-weight:bold}
 table.mt.word-table input.auto::placeholder{color:#4d6d8c;opacity:1}
 table.mt.word-table input.auto:focus::placeholder{color:#94a3b8}
 table.mt .ref{color:#8a98a6;font-weight:normal}
-table.mt.word-table input.fix{color:#e00000!important;font-weight:bold}
-table.mt.word-table input.fix:placeholder-shown{background:#ffe1e1!important}
-.fixbox{border:1px solid #e3a3a3;border-radius:8px;background:#fff6f6;padding:.5rem .7rem;margin-top:.6rem}
-.fixbox div{display:flex;gap:.6rem;align-items:center;padding:.15rem 0;flex-wrap:wrap}
-.fixbox b.r{color:#e00000}
+table.mt.word-table input.c-red{color:#e00000!important;font-weight:bold}
+table.mt.word-table input.c-blue{color:#1d4ed8!important;font-weight:bold}
+table.mt.word-table input.c-green{color:#15803d!important;font-weight:bold}
+#colorTools{display:flex;align-items:center;gap:.3rem;margin-left:.6rem}
+#colorTools button{font-weight:bold;padding:.25rem .65rem}
+/* 月份標題列往下捲時固定在年度列下方；螢幕較窄時改成表格自己捲動 */
+table.mt thead th{position:sticky;top:calc(var(--lz-nav-h,0px) + 3px + var(--bar-h,0px));z-index:10;box-shadow:inset 0 1px 0 #64748b,inset 0 -2px 0 #475569}
+table.mt input{scroll-margin:calc(var(--lz-nav-h,0px) + var(--bar-h,0px) + 4rem) 0 2rem}
+@media(min-width:1180px){#monthGrid{overflow:visible}}
+@media(max-width:1179px){#monthGrid{overflow:auto;max-height:75vh}table.mt thead th{top:0}table.mt input{scroll-margin:3.5rem 0 1rem}}
 table.mt .diff{color:var(--warn);font-weight:bold}
 /* 關懷據點：附件3 表格（直接在表格裡輸入） */
 .af{background:#fbfcfd;border:1px solid var(--line);padding:1.2rem 1rem;max-width:60rem;margin:.6rem auto 0;font-family:"標楷體","DFKai-SB","BiauKai",serif;color:#1c2630;font-size:1.05rem}
@@ -148,6 +153,8 @@ table.mt .diff{color:var(--warn);font-weight:bold}
   <div class="bar">
     <label>年度 <select id="selYear"></select></label>
     <div class="tabs" id="planTabs"></div>
+    <div id="colorTools" onmousedown="event.preventDefault()"><span class="hint">數字顏色</span>
+      <button style="color:#e00000" onclick="setColor('red')">紅</button><button style="color:#1d4ed8" onclick="setColor('blue')">藍</button><button style="color:#15803d" onclick="setColor('green')">綠</button><button onclick="setColor('')">黑</button></div>
     <span class="grow"></span>
     <span class="status" id="status">載入中…</span>
   </div>
@@ -349,7 +356,7 @@ async function load(){
   const {data, error} = await SB.from('outcome_reports').select('*').eq('roc_year', Y).eq('plan_key', P).maybeSingle();
   if(error){ setStatus('讀取失敗', 'warn'); $('#editor').innerHTML = `<div class="note">讀取雲端資料失敗：${esc(error.message)}<br>若是第一次使用，請先在 Supabase SQL Editor 執行建表 SQL（outcome_reports、outcome_report_photos）。</div>`; return; }
   if(P === 'care') await loadCareRefs();
-  if(data){ R = dm(builtin(P), data.data || {}); if(P === 'care') upgradeCare(); MONTH0 = clone(R.monthly || {}); await loadPhotos(); setStatus('已載入', 'ok'); render(); }
+  if(data){ R = dm(builtin(P), data.data || {}); if(P === 'care') upgradeCare(); await loadPhotos(); setStatus('已載入', 'ok'); render(); }
   else { setStatus('此年度尚未建立'); renderEmpty(); }
   loadYearsInfo();
 }
@@ -403,7 +410,7 @@ function cleanForNewYear(d, fromY, toY){
   if(P === 'care'){
     const b = builtin('care', toY);
     d.periodFrom = b.periodFrom; d.periodTo = b.periodTo;
-    d.actual = b.actual; d.monthly = {}; d.annualOverride = {}; d.benefit = ''; d.photoNames = {}; d.photoInfo = {}; d.monthMarks = {}; d.aiNote = '';
+    d.actual = b.actual; d.monthly = {}; d.annualOverride = {}; d.benefit = ''; d.photoNames = {}; d.photoInfo = {}; d.monthColors = {}; d.aiNote = '';
   } else {
     (d.courses || []).forEach(c => { c.from = shiftIso(c.from, n); c.to = shiftIso(c.to, n); c.m = ''; c.f = ''; });
   }
@@ -451,7 +458,7 @@ function onEdit(e){
   if(!k || !R) return;
   if(el.type === 'checkbox') set(k, el.checked);
   else if(el.type === 'radio'){ if(el.checked) set(k, el.value); }
-  else { set(k, el.value); if(e.type === 'input' && el.matches('.mt input.cell') && markEdit(k, el._from == null ? '' : el._from)) el._from = el.value.trim(); }
+  else set(k, el.value);
   updateComputed();
   if(P === 'care'){
     updateCare();
@@ -473,6 +480,7 @@ function render(){
   if(!R){ renderEmpty(); return; }
   $('#editor').innerHTML = P === 'care' ? careHTML() : courseHTML();
   document.querySelectorAll('.notcare').forEach(b => { b.style.display = P === 'care' ? 'none' : ''; });
+  $('#colorTools').style.display = P === 'care' ? '' : 'none';
   if(P === 'care'){ updateCare(); fitBenefit(); }
   renderPhotos();
   updateComputed();
@@ -482,6 +490,7 @@ function render(){
 const KIND_TITLE = {A:'布建社區照顧關懷據點計畫', B:'布建社區照顧關懷據點及巷弄長照站計畫'};
 /* 之前建立、還沒填過內容的年度：補上附件3 的預設內容；已填過的不動 */
 function upgradeCare(){
+  delete R.monthMarks;  // 舊的自動紅字記錄，已取消
   const b = builtin('care');
   if(R.place === '' && R.level === ''){
     ['place','openHours','level','planKind','services'].forEach(k => { R[k] = b[k]; });
@@ -572,10 +581,8 @@ function careHTML(){
         <option value="max" ${R.peopleMode === 'max' ? 'selected' : ''}>人數最多的那個月</option></select></label>
       <span class="hint">後台若有全年人數，可以直接改「全年」欄的人；清空就恢復自動。</span>
     </div>
-    <div class="flex" style="margin:.4rem 0"><button onmousedown="event.preventDefault()" onclick="toggleMark()">標成紅字／取消紅字</button>
-      <span class="hint">點格子就能直接修改，改過的數字會自動變<b style="color:#e00000">紅字</b>，並列在表格下方，提醒你去平台同步修改。要自己標記時，先點格子再按這個按鈕。</span></div>
+    <div class="hint" style="margin:.4rem 0">要變更數字顏色：先點表格裡的格子，再按上方固定列的「紅、藍、綠」；按「黑」恢復。顏色只是自己做記號，不會印在成果報告上。</div>
     <div class="scroll" id="monthGrid">${monthTable()}</div>
-    <div id="fixList"></div>
     <div class="hint" style="margin-top:.4rem"><span style="color:#8a98a6">灰色括號</span>＝<a href="每月每季固定統計.html">每月每季固定統計</a>的數字，只供參考、不計入；<span style="color:var(--warn)">橘色</span>＝小計和它不同，請核對。場次沒填時，自動用該頁健康促進的上課天數（藍字）。</div>
   </div></details>
 
@@ -653,48 +660,24 @@ function updateCare(){
     } else if(t === 'ys') el.textContent = x ? annual(k, u, x) : add(annual(k, u, 'm'), annual(k, u, 'f'));
     else el.textContent = x ? actual(k, u, x) : actualSum(k, u);
   });
-  paintMarks();
+  paintColors();
   document.querySelectorAll('#editor [data-ph]').forEach(el => { const [k, f] = el.dataset.ph.split('|'); el.placeholder = annualAuto(k, 'p', f); });
 }
-/* 每月表的紅字：改過、還沒到平台同步的格子。R.monthMarks = {格子: 修改前的數字}
-   第一次填的空白格不標；空白格只有在「同月同項目的男或女原本已有數字」時才算修改 */
-let MONTH0 = {}, lastCell = null;
-document.addEventListener('focusin', e => {
-  const el = e.target;
-  if(el.matches && el.matches('.mt input.cell')){ el._from = el.value.trim(); lastCell = el.dataset.k; }
-});
-function markEdit(k, from){
-  const M = R.monthMarks = R.monthMarks || {}, now = String(get(k) == null ? '' : get(k)).trim();
-  if(k in M){ if(M[k] !== now) return false; delete M[k]; return true; }  // 改回原本的數字就取消紅字
-  if(now === from) return;
-  if(from === ''){
-    const other = k.replace(/\.([mf])$/, (_, f) => f === 'm' ? '.f' : '.m').split('.').slice(1).reduce((o, x) => o == null ? o : o[x], MONTH0);
-    if(!/\.[mf]$/.test(k) || other == null || String(other).trim() === '') return;
-  }
-  M[k] = from;
+/* 每月表的數字顏色：只由使用者手動設定，存在 R.monthColors = {格子: red|blue|green}；修改數字時不會自動變色 */
+let colorCell = null;
+['focusin','pointerdown'].forEach(t => document.addEventListener(t, e => {
+  const el = e.target; if(!el.closest || el.closest('#colorTools')) return;
+  colorCell = el.matches('.mt input[data-k]') ? el.dataset.k : null;
+}));
+function setColor(c){
+  if(!colorCell){ alert('請先點表格裡要變更顏色的格子。'); return; }
+  R.monthColors = R.monthColors || {};
+  if(c) R.monthColors[colorCell] = c; else delete R.monthColors[colorCell];
+  paintColors(); scheduleSave();
 }
-function toggleMark(){
-  if(!lastCell){ alert('請先點表格裡要標記的格子。'); return; }
-  const M = R.monthMarks = R.monthMarks || {};
-  if(lastCell in M) delete M[lastCell]; else M[lastCell] = String(get(lastCell) == null ? '' : get(lastCell)).trim();
-  paintMarks(); scheduleSave();
-}
-function doneMark(k){
-  if(k) delete R.monthMarks[k];
-  else { if(!confirm('平台都改好了嗎？全部紅字會恢復成黑字。')) return; R.monthMarks = {}; }
-  paintMarks(); scheduleSave();
-}
-function paintMarks(){
-  const M = R.monthMarks || {}, box = $('#fixList'); if(!box) return;
-  document.querySelectorAll('.mt input.cell').forEach(el => {
-    const on = el.dataset.k in M; el.classList.toggle('fix', on); if(on && !el.placeholder) el.placeholder = ' ';
-  });
-  const ks = Object.keys(M).map(k => { const [, m, it, u, f] = k.split('.'); return {k, m:+m, i:MI.findIndex(x => x.k === it), u, f}; })
-    .filter(x => x.i >= 0).sort((a, b) => a.m - b.m || a.i - b.i || (a.u < b.u ? -1 : a.u > b.u ? 1 : 0) || (a.f === 'm' ? -1 : 1));
-  const show = v => v === '' || v == null ? '空白' : esc(v);
-  box.innerHTML = !ks.length ? '' : `<div class="fixbox"><div><b class="r">還沒到平台同步的修改：${ks.length} 格</b><span class="hint">平台改好後按「已同步」，紅字就恢復成黑字</span><span style="flex:1"></span><button class="sm" onclick="doneMark()">全部已同步</button></div>` +
-    ks.map(x => { const now = String(get(x.k) == null ? '' : get(x.k)).trim();
-      return `<div><span>${x.m}月　${MI[x.i].name}　${x.f === 'm' ? '男 ' : x.f === 'f' ? '女 ' : ''}${UL[x.u]}：${now === M[x.k] ? `<b class="r">${show(now)}</b>（自己標記）` : `${show(M[x.k])} → <b class="r">${show(now)}</b>`}</span><button class="sm" onclick="doneMark('${x.k}')">已同步</button></div>`; }).join('') + '</div>';
+function paintColors(){
+  const M = R.monthColors || {};
+  document.querySelectorAll('.mt input[data-k]').forEach(el => ['red','blue','green'].forEach(c => el.classList.toggle('c-' + c, M[el.dataset.k] === c)));
 }
 /* 每月表：Enter／↓ 到同月份下一個輸入格，↑ 往上（跳過小計列） */
 function cellMove(el, step){
@@ -719,8 +702,7 @@ document.addEventListener('paste', e => {
     const t = document.querySelectorAll(`.mt input.cell[data-m="${m0 + c}"]`)[i0 + r];
     val = val.replace(/[,\s]/g, '');
     if(!t || (val !== '' && !/^\d+$/.test(val))) return;
-    const from = String(get(t.dataset.k) == null ? '' : get(t.dataset.k)).trim();
-    t.value = val; set(t.dataset.k, val); markEdit(t.dataset.k, from);
+    t.value = val; set(t.dataset.k, val);
   }));
   updateCare(); scheduleSave();
 });
@@ -1306,6 +1288,8 @@ function exportJSON(){
 
 /* ===================== 啟動 ===================== */
 function initUI(){
+  const bar = document.querySelector('.bar'), fit = () => document.documentElement.style.setProperty('--bar-h', bar.offsetHeight + 'px');
+  fit(); if(window.ResizeObserver) new ResizeObserver(fit).observe(bar); else window.addEventListener('resize', fit);
   const sel = $('#selYear');
   for(let y = Y + 2; y >= Y - 5; y--) sel.insertAdjacentHTML('beforeend', `<option value="${y}" ${y===Y?'selected':''}>${y} 年</option>`);
   sel.onchange = async () => { if(pending) await saveNow(); Y = +sel.value; load(); };
