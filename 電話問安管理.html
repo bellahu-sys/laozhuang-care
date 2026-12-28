@@ -1397,8 +1397,7 @@
       setStatusPart('checkins', '「' + item.case_name + '」的日期已改到 ' + ym.year + ' 年 ' + ym.month + ' 月，已一併移過去（' + tStr + '）', false);
       return;
     }
-    sortMonthCheckinsByDate();
-    renderCheckinTable();
+    refreshRowValues(id); // 不可重畫整張表格，否則正在打字的游標會不見
     setStatusPart('checkins', '已即時儲存「' + normalizePersonName(item.case_name) + '」修改至雲端（' + tStr + '）', false);
     if (showToast) alert('已更新「' + item.case_name + '」的電話問安記錄！');
   }
@@ -1412,6 +1411,31 @@
     const sp = splitCombined(rawVal, item[colKey + '_other']);
     item[colKey + '_status'] = sp.code;
     item[colKey + '_other'] = sp.other;
+  }
+
+  // 存檔後只更新這一列「沒有在打字」的格子，表格與游標都不動
+  function refreshRowValues(id) {
+    const item = findCheckin(id);
+    if (!item) return;
+    document.querySelectorAll('#checkinTableBody input[data-col]').forEach(function(el) {
+      if (el.dataset.id !== String(id) || el === document.activeElement) return;
+      const c = el.dataset.col;
+      const v = (c === 'call_datetime' || c === 'remark') ? (item[c] || '') : fmtCombined(item[c + '_status'], item[c + '_other']);
+      if (el.value !== v) el.value = v;
+    });
+  }
+
+  // 改過電訪日期後要重新排序：等游標離開表格才重排
+  let needResort = false;
+  function resortWhenIdle() {
+    if (!needResort) return;
+    setTimeout(function() {
+      if (!needResort || document.getElementById('checkinTableBody').contains(document.activeElement)) return;
+      needResort = false;
+      sortMonthCheckinsByDate();
+      renderCheckinTable();
+      updateMonthStats();
+    }, 400);
   }
 
   function renderCheckinTable() {
@@ -1472,17 +1496,27 @@
     if (tb) {
       tb.addEventListener('input', function(ev) {
         const t = ev.target;
-        if (t.dataset && t.dataset.col) {
+        // 備註邊打邊存（注音選字中先不存）；日期與代碼打到一半不完整，離開格子才存
+        if (t.dataset && t.dataset.col === 'remark' && !ev.isComposing) {
           onInlineEdit(t.dataset.id, t.dataset.col, t.value);
           scheduleInlineCloudSave(t.dataset.id);
         }
       });
+      tb.addEventListener('compositionend', function(ev) {
+        const t = ev.target;
+        if (t.dataset && t.dataset.col === 'remark') {
+          onInlineEdit(t.dataset.id, t.dataset.col, t.value);
+          scheduleInlineCloudSave(t.dataset.id);
+        }
+      });
+      tb.addEventListener('focusout', resortWhenIdle);
       tb.addEventListener('change', function(ev) {
         const t = ev.target;
         if (t.dataset && t.dataset.col) {
           const key = String(t.dataset.id);
           if (inlineSaveTimers[key]) { clearTimeout(inlineSaveTimers[key]); delete inlineSaveTimers[key]; }
           onInlineEdit(t.dataset.id, t.dataset.col, t.value);
+          if (t.dataset.col === 'call_datetime') { needResort = true; resortWhenIdle(); }
           saveInlineRow(t.dataset.id, false);
         }
       });
