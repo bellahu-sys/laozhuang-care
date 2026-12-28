@@ -143,6 +143,10 @@
     .shift-table .now { background: #fef3c7; }
     .shift-table select { width: 100%; height: 40px; border: 0; background: transparent; font: inherit; text-align: center; text-align-last: center; cursor: pointer; }
     .shift-table select:focus { outline: 2px solid #2563eb; outline-offset: -2px; }
+    .bento-names th:first-child { width: auto; }
+    .bento-names textarea { display: block; width: 100%; border: 0; padding: 8px 10px; font: inherit; line-height: 1.7; resize: vertical; background: transparent; box-sizing: border-box; }
+    .bento-names textarea:focus { outline: 2px solid #2563eb; outline-offset: -2px; }
+    .duplex-note { color: #b45309; font-weight: bold; margin-top: 6px; }
     .word-box {
       border: 1px solid var(--border); border-radius: 8px; padding: 18px;
       margin-bottom: 14px; background: #f8fafc;
@@ -168,6 +172,31 @@
     .doc-a4-page:last-child { page-break-after: auto; break-after: auto; }
     .doc-a4-page table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     .doc-a4-page th, .doc-a4-page td { border: 1px solid #000; padding: 5px 6px; color: #000; }
+
+    /* 06 每月菜單、07 便當統計表：尺寸照原始 Excel */
+    .sheet-page { background: #fff; color: #000; box-sizing: border-box; overflow: hidden; position: relative; break-after: page; font-family: "DFKai-SB", "BiauKai", "標楷體", "Microsoft JhengHei", serif; }
+    .sheet-page:last-child { break-after: auto; }
+    .sheet-page table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .sheet-page td, .sheet-page th { border: 1px solid #000; padding: 0 1mm; color: #000; overflow: hidden; text-align: center; vertical-align: middle; font-weight: bold; }
+    .menu-page { width: 297mm; height: 209.5mm; padding: 7mm 6mm; }
+    .menu-page .t { height: 11mm; line-height: 10mm; text-align: center; font-size: 22pt; font-weight: bold; }
+    .menu-page .d td { height: 8mm; font-size: 16pt; }
+    .menu-page .m td { font-size: 14pt; line-height: 1.25; }
+    .bento-page { width: 210mm; height: 296.5mm; padding: 8mm 7mm 0; }
+    .bento-page .t { height: 12mm; line-height: 12mm; text-align: center; font-size: 20pt; font-weight: bold; }
+    .bento-page .h { display: flex; height: 9mm; align-items: center; font-size: 14pt; font-weight: bold; }
+    .bento-page .h div { width: 50%; }
+    .bento-page tr { height: 10.6mm; }
+    .bento-page th { background: #d9d9d9; font-size: 14pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .bento-page th.k { font-size: 10pt; line-height: 1.1; }
+    .bento-page td.n { font-size: 16pt; }
+    .bento-page td.n.l { font-size: 11pt; }
+    .bento-page table { border: 2px solid #000; }
+    .bento-page .mid { border-right: 2px solid #000; }
+    .bento-page .foot td { border-top: 2px solid #000; }
+    .bento-page .note { text-align: left; vertical-align: top; font-size: 14pt; padding: 1.5mm; }
+    .bento-page .sum { background: #d9d9d9; font-size: 14pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .bento-page .p { position: absolute; left: 0; right: 0; bottom: 5mm; text-align: center; font-size: 10pt; }
 
     @media print {
       body.printing-form > *:not(#directPrintArea) { display: none !important; }
@@ -212,6 +241,8 @@
     <button class="tab-btn" onclick="switchTab('tabF03', this)">03 志工值班簽到表</button>
     <button class="tab-btn" onclick="switchTab('tabF04', this)">04 臨時人員簽到表</button>
     <button class="tab-btn" onclick="switchTab('tabF05', this)">05 授課時數記錄表</button>
+    <button class="tab-btn" onclick="switchTab('tabF06', this)">06 每月菜單</button>
+    <button class="tab-btn" onclick="switchTab('tabF07', this)">07 便當統計表</button>
   </div>
 
   <!-- 本月上班日設定 -->
@@ -370,6 +401,60 @@
         <tbody id="shiftBody"></tbody>
       </table>
       <div class="word-desc" id="shiftStatus"></div>
+    </div>
+  </div>
+
+  <div id="tabF06" class="tab-panel">
+    <!-- 06 每月菜單（橫式 A4 一張） -->
+    <div class="word-box">
+      <div class="word-info">
+        <div class="word-title">06 每月菜單（橫式 A4 一張，日期自動帶入）</div>
+        <div class="word-desc">
+          <label style="cursor:pointer;"><input type="checkbox" id="menuFill" checked> 帶入「每日菜單管理」已登錄的菜色</label>
+          <div>沒登錄的日子留空白，可以手寫；不勾選就印整張空白菜單。國定假日會印出假日名稱。</div>
+        </div>
+      </div>
+      <div class="word-actions">
+        <div class="btn-row-3">
+          <button class="btn btn-print-direct" onclick="printSheet('f06', 'print')">直接列印</button>
+          <button class="btn btn-pdf" onclick="printSheet('f06', 'pdf')">下載 PDF</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tabF07" class="tab-panel">
+    <!-- 07 便當統計表（直式 A4，正反面） -->
+    <div class="word-box">
+      <div class="word-info">
+        <div class="word-title">07 便當統計表（老庄關懷據點備餐統計表，正反面）</div>
+        <div class="word-desc">
+          列印內容：
+          <select id="bentoDates" style="padding:4px 8px;">
+            <option value="BLANK">空白日期，1 張（正反面）</option>
+            <option value="ALL">本月每個上班日各 1 張，日期自動帶入</option>
+          </select>
+          <div class="duplex-note">列印視窗請選「雙面列印」→「長邊翻頁」。沒看到時，先按「更多設定」。</div>
+        </div>
+      </div>
+      <div class="word-actions">
+        <div class="btn-row-3">
+          <button class="btn btn-print-direct" onclick="printSheet('f07', 'print')">直接列印</button>
+          <button class="btn btn-pdf" onclick="printSheet('f07', 'pdf')">下載 PDF</button>
+        </div>
+      </div>
+    </div>
+    <div class="shift-box">
+      <div class="word-title">固定姓名（每次列印自動帶入）</div>
+      <div class="word-desc">一行一個姓名，每面最多 40 人，照順序先填左欄再填右欄。輸入後自動存雲端。</div>
+      <table class="shift-table bento-names">
+        <thead><tr><th>正面（P.1）</th><th>背面（P.2）</th></tr></thead>
+        <tbody><tr>
+          <td><textarea id="bentoFront" rows="8" disabled oninput="queueBentoNames('front')" aria-label="正面固定姓名"></textarea></td>
+          <td><textarea id="bentoBack" rows="8" disabled oninput="queueBentoNames('back')" aria-label="背面固定姓名"></textarea></td>
+        </tr></tbody>
+      </table>
+      <div class="word-desc" id="bentoStatus"></div>
     </div>
   </div>
 
@@ -1637,6 +1722,126 @@
     }
   }
 
+  /* ===== 06 每月菜單、07 便當統計表 ===== */
+  // 每一列是一週（週一到週五），國定假日印假日名稱
+  async function buildMenuPages() {
+    const rocYear = parseInt(document.getElementById('rocYearSelect').value, 10), month = parseInt(document.getElementById('monthSelect').value, 10);
+    const ad = rocYear + 1911, last = new Date(ad, month, 0).getDate(), menus = {};
+    if (document.getElementById('menuFill').checked) {
+      const { data, error } = await supabaseClient.from('daily_menus').select('menu_date, dishes')
+        .gte('menu_date', `${ad}-${pad2(month)}-01`).lte('menu_date', `${ad}-${pad2(month)}-${pad2(last)}`);
+      if (error) throw new Error('讀取菜單失敗：' + error.message);
+      (data || []).forEach(x => { menus[String(x.menu_date).slice(0, 10)] = x.dishes || ''; });
+    }
+    const info = {}; currentDays.forEach(d => { info[String(d.work_date).slice(0, 10)] = d; });
+    const weeks = []; let wk = null;
+    for (let d = 1; d <= last; d++) {
+      const w = new Date(ad, month - 1, d).getDay();
+      if (w < 1 || w > 5) continue;
+      if (!wk || w === 1) { wk = ['', '', '', '', '']; weeks.push(wk); }
+      wk[w - 1] = d;
+    }
+    const cellH = (183 / weeks.length - 8).toFixed(2);
+    const rows = weeks.map(w => '<tr class="d">' + w.map(d => `<td>${d ? `${month}/${d}` : ''}</td>`).join('') + '</tr><tr class="m">' + w.map(d => {
+      if (!d) return `<td style="height:${cellH}mm"></td>`;
+      const iso = `${ad}-${pad2(month)}-${pad2(d)}`, x = info[iso];
+      const items = (menus[iso] || (x && !x.is_workday ? x.holiday_name || '休息' : '')).split(/[、,，;；\n]+/).map(t => t.trim()).filter(Boolean);
+      return `<td style="height:${cellH}mm"><div>${items.map(escapeXml).join('<br>')}</div></td>`;
+    }).join('') + '</tr>').join('');
+    return { landscape: true, cellH: +cellH, filename: `${rocYear}年${month}月_每月菜單.pdf`,
+      html: `<div class="sheet-page menu-page"><div class="t">${month} 月 份 每 日 菜 單</div><table>${rows}</table></div>` };
+  }
+
+  function bentoNames(side) {
+    return document.getElementById(side === 'front' ? 'bentoFront' : 'bentoBack').value.split('\n').map(t => t.trim()).filter(Boolean);
+  }
+  function buildBentoPages() {
+    if (!bentoOk) throw new Error('固定姓名還沒從雲端讀到，請重新整理頁面再列印。');
+    const rocYear = document.getElementById('rocYearSelect').value, month = document.getElementById('monthSelect').value;
+    let dates = [''];
+    if (document.getElementById('bentoDates').value === 'ALL') {
+      dates = currentDays.filter(d => d.is_workday).map(d => `${rocYear} 年 ${d.month} 月 ${d.day} 日（${WEEKDAYS[new Date(+rocYear + 1911, d.month - 1, d.day).getDay()]}）`);
+      if (!dates.length) throw new Error('本月尚無勾選上班日！');
+    }
+    const cols = [13.7, 8, 8, 5.5, 14.8], col = '<colgroup>' + cols.concat(cols).map(w => `<col style="width:${w}%">`).join('') + '</colgroup>';
+    const head = ['', ''].map((_, i) => `<th>姓名</th><th>數量</th><th>金額</th><th class="k">預繳天數</th><th class="${i ? '' : 'mid'}">備註</th>`).join('');
+    const page = (names, date, foot) => {
+      const nm = i => `<td class="n${(names[i] || '').length > 4 ? ' l' : ''}">${escapeXml(names[i] || '')}</td><td></td><td></td><td></td>`;
+      let rows = '';
+      for (let i = 0; i < 20; i++) rows += `<tr>${nm(i)}<td class="mid"></td>${nm(i + 20)}<td></td></tr>`;
+      return `<div class="sheet-page bento-page"><div class="t">老庄關懷據點備餐統計表</div><div class="h"><div>日期:${date ? ' ' + date : ''}</div><div>實收金額:</div></div>
+        <table>${col}<tr>${head}</tr>${rows}<tr class="foot"><td class="note" colspan="8" rowspan="2">支出備註:</td><td class="sum" colspan="2">總計</td></tr><tr><td colspan="2"></td></tr></table><div class="p">${foot}</div></div>`;
+    };
+    const f = bentoNames('front'), b = bentoNames('back');
+    if (f.length > 40 || b.length > 40) throw new Error('固定姓名每面最多 40 人，請減少後再列印。');
+    return { landscape: false, duplex: true, filename: `${rocYear}年${month}月_便當統計表.pdf`,
+      html: dates.map(d => page(f, d, 'P.1 請翻背面') + page(b, d, 'P.2')).join('') };
+  }
+
+  // 直接列印／下載 PDF；便當統計表的 PDF 會註記「雙面、長邊翻頁」
+  async function printSheet(key, mode) {
+    const area = document.getElementById('directPrintArea');
+    try {
+      const o = key === 'f06' ? await buildMenuPages() : buildBentoPages();
+      area.innerHTML = o.html;
+      // 菜色太多時自動縮小字級，避免把格子撐高、最後一週被切掉
+      const maxH = o.cellH * 96 / 25.4 - 4;
+      area.querySelectorAll('.menu-page .m div').forEach(el => { for (let pt = 14; pt > 6 && el.offsetHeight > maxH; pt -= 0.5) el.style.fontSize = pt - 0.5 + 'pt'; });
+      if (mode === 'print') {
+        const st = document.createElement('style');
+        st.textContent = `@media print{@page{size:A4 ${o.landscape ? 'landscape' : 'portrait'};margin:0}}`;
+        document.head.appendChild(st);
+        document.body.classList.add('printing-form');
+        const done = () => { document.body.classList.remove('printing-form'); st.remove(); area.innerHTML = ''; window.removeEventListener('afterprint', done); };
+        window.addEventListener('afterprint', done);
+        setTimeout(() => window.print(), 150);
+        return;
+      }
+      if (typeof html2pdf === 'undefined') throw new Error('PDF 轉檔元件載入中，請確認網路連線後再試一次，或改按「直接列印」並選擇「另存為 PDF」！');
+      const dir = o.landscape ? 'landscape' : 'portrait', pages = [...area.children];
+      let w = html2pdf().set({ margin: 0, filename: o.filename, image: { type: 'jpeg', quality: 0.95 },
+        html2canvas: { scale: 2, logging: false, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: dir }, pagebreak: { mode: [] } }).from(pages[0]).toPdf();
+      pages.slice(1).forEach(pg => { w = w.get('pdf').then(pdf => { pdf.addPage('a4', dir); }).from(pg).toContainer().toCanvas().toPdf(); });
+      if (o.duplex) w = w.get('pdf').then(pdf => { if (pdf.viewerPreferences) pdf.viewerPreferences({ Duplex: 'DuplexFlipLongEdge' }); });
+      await w.save();
+      area.innerHTML = '';
+    } catch (err) { area.innerHTML = ''; alert(err.message); }
+  }
+
+  /* 便當統計表固定姓名：存在 daily_work_checklists，roc_year = 0、scope_type = 'bento_names'、scope_key = front／back、
+     task_key = 'names'、note = 一行一個姓名。姓名只存雲端，不可寫在程式裡 */
+  const BENTO_SCOPE = 'bento_names', bentoTimers = {};
+  let bentoOk = false;
+  function setBentoStatus(msg, bad) { const el = document.getElementById('bentoStatus'); el.textContent = msg; el.style.color = bad ? '#dc2626' : '#166534'; }
+  async function loadBentoNames() {
+    const { data, error } = await supabaseClient.from('daily_work_checklists').select('scope_key, note').eq('roc_year', 0).eq('scope_type', BENTO_SCOPE);
+    if (error) { setBentoStatus('固定姓名讀取失敗，請重新整理頁面：' + error.message, true); return; }
+    [['front', 'bentoFront'], ['back', 'bentoBack']].forEach(([k, id]) => {
+      const x = (data || []).find(v => v.scope_key === k), el = document.getElementById(id);
+      el.value = x ? x.note || '' : ''; el.disabled = false;
+    });
+    bentoOk = true;
+  }
+  function queueBentoNames(side) {
+    setBentoStatus('儲存中…');
+    clearTimeout(bentoTimers[side]);
+    bentoTimers[side] = setTimeout(() => saveBentoNames(side), 600);
+  }
+  async function saveBentoNames(side) {
+    clearTimeout(bentoTimers[side]); delete bentoTimers[side];
+    const names = bentoNames(side);
+    let error;
+    try {
+      ({ error } = await supabaseClient.from('daily_work_checklists').upsert([{
+        roc_year: 0, scope_type: BENTO_SCOPE, scope_key: side, task_key: 'names', task_label: '便當統計表固定姓名',
+        is_done: names.length > 0, note: names.join('\n'), updated_at: new Date().toISOString()
+      }], { onConflict: 'roc_year,scope_type,scope_key,task_key' }));
+    } catch (e) { error = e; }
+    if (error) { setBentoStatus('還沒存到雲端，10 秒後自動重試：' + error.message, true); bentoTimers[side] = setTimeout(() => saveBentoNames(side), 10000); }
+    else if (!bentoTimers[side]) setBentoStatus(`已存到雲端（正面 ${bentoNames('front').length} 人、背面 ${bentoNames('back').length} 人）`);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) Object.keys(bentoTimers).forEach(saveBentoNames); });
+
   // 年月：預設今天的月份；同一個瀏覽器分頁內換頁再回來，保留剛剛選的月份
   const MONTH_KEY = 'lz_monthly_print_month';
   function initMonthSelectors() {
@@ -1683,6 +1888,7 @@
   autoLoadTemplates();
   loadStaffAndInstructors();
   loadMonthData();
+  loadBentoNames();
 </script>
 </body>
 </html>
