@@ -111,6 +111,14 @@ table.mt .diff{color:var(--warn);font-weight:bold}
 .slot{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:13.5rem;border:1px dashed #8fa1b2;border-radius:8px;background:var(--card2);color:var(--sub);cursor:pointer;text-align:center;padding:.5rem}
 .slot:hover{background:var(--accent-soft)}
 .wd{font-size:.82rem;color:var(--warn)}
+.pc{display:flex;flex-direction:column;min-width:0}
+.pc .slot{flex:none}
+.pc>img{width:100%;height:13.5rem;object-fit:contain;border-radius:8px;background:#d9e0e7}
+.pl{display:flex;align-items:baseline;gap:.2rem;margin-top:.4rem;flex-wrap:wrap}
+.pl.cap{flex-wrap:nowrap}
+.pl input[type=text]{border:0;border-bottom:1px solid #8fa1b2;border-radius:0;background:transparent;padding:.1rem .2rem;min-width:0}
+.pl.cap input{flex:1}
+.pl.dt input{width:2.6rem;text-align:center}
 @media(max-width:700px){.pg .three{grid-template-columns:1fr}}
 #printArea{display:none}
 /* 列印用版面（也用於匯出 Word） */
@@ -390,7 +398,7 @@ function cleanForNewYear(d, fromY, toY){
   if(P === 'care'){
     const b = builtin('care', toY);
     d.periodFrom = b.periodFrom; d.periodTo = b.periodTo;
-    d.actual = b.actual; d.monthly = {}; d.annualOverride = {}; d.benefit = ''; d.photoNames = {}; d.aiNote = '';
+    d.actual = b.actual; d.monthly = {}; d.annualOverride = {}; d.benefit = ''; d.photoNames = {}; d.photoInfo = {}; d.aiNote = '';
   } else {
     (d.courses || []).forEach(c => { c.from = shiftIso(c.from, n); c.to = shiftIso(c.to, n); c.m = ''; c.f = ''; });
   }
@@ -574,7 +582,9 @@ function careHTML(){
   </div></details>
 
   <details class="card" open><summary>三、活動成果照片</summary><div class="in">
-    <div class="hint">課程名稱依<a href="年度課程安排行事曆.html">行事曆</a>星期一到五的關懷課程自動帶入，可以直接修改。點空格選照片，一次可選多張；沒放照片的空格也會印出來。</div>
+    <div class="hint">課程名稱依<a href="年度課程安排行事曆.html">行事曆</a>星期一到五的關懷課程自動帶入，可以直接修改。點空格選照片，一次可選多張。每張照片下面填「內容說明」和「日期」，還沒放照片也可以先填；沒放照片的空格也會印出來。</div>
+    <div class="flex" style="margin:.5rem 0"><button class="pri" onclick="photoWord()">套印照片到 Word</button>
+      <span class="hint">照附件3 成果相片的格式，每項服務一個標題、一頁 2 張，照片、內容說明、日期都會放好</span></div>
     <div id="photoBox"></div></div></details>`;
 }
 function monthTable(){
@@ -772,21 +782,55 @@ function dayWarn(slot, iso){
   const d = DAYS.indexOf(slot), w = dow(iso);
   return d > 0 && w >= 0 && w !== d ? `這天是星期${'日一二三四五六'[w]}` : '';
 }
+/* 還沒放照片的空格，先填的內容說明與日期存在 R.photoInfo[項目][第幾格]；放照片時會帶到照片上 */
+const slotDraft = (g, i) => ((R.photoInfo || {})[g] || {})[i] || {};
+function setDraft(g, i, k, v){
+  R.photoInfo = R.photoInfo || {}; const o = R.photoInfo[g] = R.photoInfo[g] || {};
+  o[i] = Object.assign({}, o[i], {[k]: v}); if(!o[i].c && !o[i].d) delete o[i];
+  scheduleSave();
+}
+/* 這一項要印的格子（至少 3 格）：照片、內容說明、日期 */
+function slotCells(g){
+  const list = PHOTOS.filter(p => p.slot === g), nm = slotName(g);
+  return Array.from({length: Math.max(3, list.length)}, (_, i) => {
+    const p = list[i], d = p ? {} : slotDraft(g, i);
+    return {p, cap: (p ? p.caption : d.c) || nm, date: (p ? p.photo_date : d.d) || ''};
+  });
+}
+function setCellCap(g, i, id, v){
+  v = v.trim() === slotName(g) ? '' : v;
+  if(id) editPhoto(id, 'caption', v); else setDraft(g, i, 'c', v);
+}
+/* 日期：年、月、日三格都填好才存；月、日都清空＝不填日期 */
+function setCellDate(el, g, i, id){
+  const box = el.closest('.dt'), [y, m, d] = [...box.querySelectorAll('input')].map(x => +x.value.normalize('NFKC').trim() || 0), w = box.querySelector('.wd');
+  let iso = '';
+  if(m || d){
+    const t = new Date(y + 1911, m - 1, d);
+    if(!y || !m || !d){ w.textContent = '年、月、日都要填'; return; }
+    if(t.getMonth() !== m - 1 || t.getDate() !== d){ w.textContent = '沒有這一天，請檢查'; return; }
+    iso = `${y + 1911}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  }
+  w.textContent = dayWarn(g, iso);
+  if(id) editPhoto(id, 'photo_date', iso); else setDraft(g, i, 'd', iso);
+}
 function renderCarePhotos(box){
   box.innerHTML = careSlots().map(g => {
-    const list = PHOTOS.filter(p => p.slot === g), day = DAYS.includes(g), q = esc(g).replace(/'/g, "\\'"), nm = slotName(g);
-    const pick = t => `<label class="slot">${t}<input type="file" accept="image/*" multiple style="display:none" onchange="addPhotos(this,'${q}')"></label>`;
+    const n = PHOTOS.filter(p => p.slot === g).length, day = DAYS.includes(g), q = esc(g).replace(/'/g, "\\'");
+    const cell = ({p, cap, date}, i) => {
+      const a = `'${q}',${i},${p ? p.id : 0}`, d = date ? roc(date) : {y:Y, mi:'', di:''};
+      const f = (v, nm) => `<input type="text" inputmode="numeric" maxlength="3" aria-label="${nm}" value="${v}" onchange="setCellDate(this,${a})">${nm}`;
+      return `<div class="pc">${p ? `<img src="${p.image}" alt="">` : `<label class="slot">第 ${i + 1} 張<br><span class="hint">點這裡選照片</span><input type="file" accept="image/*" multiple style="display:none" onchange="addPhotos(this,'${q}')"></label>`}
+        <div class="pl cap">內容說明：<input type="text" value="${esc(cap)}" aria-label="內容說明" oninput="setCellCap(${a},this.value)"></div>
+        <div class="pl dt">日期：${f(d.y, '年')}${f(d.mi, '月')}${f(d.di, '日')} <span class="wd">${dayWarn(g, date)}</span></div>
+        ${p ? `<div class="flex" style="margin-top:.35rem;justify-content:flex-end"><button class="sm" title="往前" onclick="movePhoto(${p.id},-1)">←</button><button class="sm" title="往後" onclick="movePhoto(${p.id},1)">→</button><button class="sm del" onclick="delPhoto(${p.id})">刪</button></div>` : ''}</div>`;
+    };
     return `<div class="pg"><div class="nm"><b>${day ? '星期' + g.slice(1) : esc(g)}</b>
-      <input type="text" value="${esc(nm)}" placeholder="${day ? '行事曆這天沒有關懷課程，請輸入課程名稱' : '內容說明'}" oninput="setPhotoName('${q}',this.value)" onchange="renderPhotos()">
-      <span class="hint">${list.length} 張${list.length < 3 ? `，還缺 ${3 - list.length} 張` : ''}</span>
-      ${list.length >= 3 ? `<label class="hint" style="cursor:pointer;text-decoration:underline">再加照片<input type="file" accept="image/*" multiple style="display:none" onchange="addPhotos(this,'${q}')"></label>` : ''}
-      ${(R.photoGroups || []).includes(g) && !list.length ? `<button class="sm del" onclick="R.photoGroups=R.photoGroups.filter(x=>x!=='${q}');renderPhotos();scheduleSave()">刪除此項</button>` : ''}</div>
-      <div class="three">${list.map(p => `<div class="ph"><img src="${p.image}" alt="">
-        <input type="text" value="${esc(p.caption || nm)}" aria-label="內容說明" oninput="editPhoto(${p.id},'caption',this.value.trim()===slotName('${q}')?'':this.value)">
-        <div class="flex"><input type="date" value="${esc(p.photo_date || '')}" onchange="editPhoto(${p.id},'photo_date',this.value);renderPhotos()">
-        <span class="wd">${dayWarn(g, p.photo_date)}</span><span style="flex:1"></span>
-        <button class="sm" title="往前" onclick="movePhoto(${p.id},-1)">←</button><button class="sm" title="往後" onclick="movePhoto(${p.id},1)">→</button><button class="sm del" onclick="delPhoto(${p.id})">刪</button></div></div>`).join('')}
-      ${Array.from({length: Math.max(0, 3 - list.length)}, (_, i) => pick(`第 ${list.length + i + 1} 張<br><span class="hint">點這裡選照片</span>`)).join('')}</div></div>`;
+      <input type="text" value="${esc(slotName(g))}" placeholder="${day ? '行事曆這天沒有關懷課程，請輸入課程名稱' : '內容說明'}" oninput="setPhotoName('${q}',this.value)" onchange="renderPhotos()">
+      <span class="hint">${n} 張${n < 3 ? `，還缺 ${3 - n} 張` : ''}</span>
+      ${n >= 3 ? `<label class="hint" style="cursor:pointer;text-decoration:underline">再加照片<input type="file" accept="image/*" multiple style="display:none" onchange="addPhotos(this,'${q}')"></label>` : ''}
+      ${(R.photoGroups || []).includes(g) && !n ? `<button class="sm del" onclick="R.photoGroups=R.photoGroups.filter(x=>x!=='${q}');renderPhotos();scheduleSave()">刪除此項</button>` : ''}</div>
+      <div class="three">${slotCells(g).map(cell).join('')}</div></div>`;
   }).join('') + `<div class="flex" style="margin-top:.6rem"><button class="sm" onclick="addGroup()">＋ 新增其他項目</button></div>`;
 }
 
@@ -919,12 +963,14 @@ async function addPhotos(input, group){
   let base = Date.now();
   for(const f of files){
     const img = await resizeImg(f);
-    const row = {roc_year:Y, plan_key:P, slot:group, sort:base++, caption:'', photo_date: await exifDate(f), image:img};
+    const n = PHOTOS.filter(p => p.slot === group).length, dr = P === 'care' ? slotDraft(group, n) : {};
+    const row = {roc_year:Y, plan_key:P, slot:group, sort:base++, caption: dr.c || '', photo_date: dr.d || await exifDate(f), image:img};
     if(SB){
       const {data, error} = await SB.from('outcome_report_photos').insert(row).select().single();
       if(error){ alert('照片上傳失敗：' + error.message); break; }
       PHOTOS.push(data);
     } else { row.id = base; PHOTOS.push(row); }
+    if(dr.c || dr.d){ delete R.photoInfo[group][n]; scheduleSave(); }
   }
   setStatus('照片已上傳', 'ok'); renderPhotos();
 }
@@ -990,18 +1036,17 @@ function careDoc(){
 function carePhotosDoc(imgSrc){
   const fr = [];
   careSlots().forEach(g => {
-    const list = PHOTOS.filter(p => p.slot === g);
-    for(let i = 0; i < Math.max(3, list.length); i++) fr.push([list[i], slotName(g)]);
+    fr.push(...slotCells(g));
   });
   const what = ['健康促進活動'].concat(R.services.phone ? '電話問安' : [], R.services.meal ? '餐飲服務' : [], R.services.visit ? '關懷訪視' : []).join('、');
   let h = '', idx = 0;
   for(let i = 0; i < fr.length; i += 2){
     h += `<div class="pr pb"><p style="page-break-before:always;margin:0;font-size:1pt;line-height:1pt">&nbsp;</p>`;
     if(i === 0) h += `<p class="ttl"><u>${esc(R.unit)}</u></p><p class="ttl"><u>${esc(R.planTitle || '')}活動成果照片</u></p><p style="text-align:center;margin:0">(每項服務至少3張)</p><p style="text-align:center;font-size:14pt;margin:4pt 0 6pt"><u>辦理${what}活動成果照片</u></p>`;
-    fr.slice(i, i + 2).forEach(([p, nm]) => {
-      const d = roc(p && p.photo_date), has = p && p.photo_date;
+    fr.slice(i, i + 2).forEach(({p, cap, date}) => {
+      const d = roc(date), has = date;
       h += `<table align="center" style="width:15.5cm;margin:0 auto"><tr><td class="c" colspan="2" style="height:9cm">${p ? imgSrc(p, idx++) : '&nbsp;'}</td></tr>
-        <tr><td style="border:0;width:10cm;height:1.2cm;vertical-align:top">內容說明：${esc((p && p.caption) || nm)}</td><td style="border:0;vertical-align:top">日期：${has ? d.y : '　　'}年${has ? d.mi : '　'}月${has ? d.di : '　'}日</td></tr></table>`;
+        <tr><td style="border:0;width:10cm;height:1.2cm;vertical-align:top">內容說明：${esc(cap)}</td><td style="border:0;vertical-align:top">日期：${has ? d.y : '　　'}年${has ? d.mi : '　'}月${has ? d.di : '　'}日</td></tr></table>`;
     });
     h += '</div>';
   }
@@ -1091,6 +1136,62 @@ ${css}${P === 'care' ? ' .pr td{padding:3pt 4pt}' : ''}</style></head><body><div
   a.download = `${Y}年度${PLANS[P].name}成果報告.doc`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   setStatus('Word 已下載', 'ok');
+}
+
+/* 套印照片到 Word：照附件3「成果相片」頁的格式產生 .docx（框 15.5×9.16 公分、一頁 2 張、每項服務一個標題） */
+function loadZip(){
+  return window.JSZip ? Promise.resolve() : new Promise((ok, bad) => {
+    const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    s.onload = ok; s.onerror = () => bad(new Error('無法載入 Word 元件，請檢查網路連線')); document.head.appendChild(s);
+  });
+}
+async function photoWord(){
+  if(!R) return;
+  setStatus('產生 Word 中…');
+  try{
+    await loadZip();
+    const x = t => esc(String(t == null ? '' : t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')), cm = n => Math.round(n * 567), emu = n => Math.round(n * 360000);
+    const run = (t, sz, o = '') => `<w:r><w:rPr><w:rFonts w:ascii="標楷體" w:hAnsi="標楷體" w:eastAsia="標楷體" w:cs="標楷體"/>${o.includes('b') ? '<w:b/>' : ''}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>${o.includes('u') ? '<w:u w:val="single"/>' : ''}</w:rPr><w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
+    const para = (inner, {line, before = 0, after = 0, pb, jc = 'center'}) => `<w:p><w:pPr>${pb ? '<w:pageBreakBefore/>' : ''}<w:snapToGrid w:val="0"/><w:spacing w:before="${before}" w:after="${after}"${line ? ` w:line="${line}" w:lineRule="exact"` : ''}/><w:jc w:val="${jc}"/></w:pPr>${inner}</w:p>`;
+    const bd = v => '<w:tcBorders>' + ['top','left','bottom','right'].map(k => `<w:${k} w:val="${v}"${v === 'single' ? ' w:sz="6" w:space="0" w:color="000000"' : ''}/>`).join('') + '</w:tcBorders>';
+    const W1 = cm(9.9), W2 = cm(5.6), media = [];
+    const pic = async p => {
+      const [w, h] = await imgSize(p.image), k = Math.min(15.2 / w, 8.9 / h), cx = emu(w * k), cy = emu(h * k), n = media.length + 1;
+      media.push(p.image.split(',')[1]);
+      return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="照片${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="img${n}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rImg${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    };
+    let body = '', firstPage = true;
+    for(const g of careSlots()){
+      const cells = slotCells(g);
+      for(let i = 0; i < cells.length; i += 2){
+        const pb = !firstPage; firstPage = false;
+        if(i === 0) body += para(run(R.unit, 32, 'bu'), {line:480, pb}) + para(run('辦理社區關懷據點相關成果相片', 32, 'bu'), {line:480}) +
+          para(run('(每項服務至少3張)', 28), {line:400}) + para(run(`辦理　${slotName(g) || '　　　　　　　　'}　活動成果照片`, 32, 'u'), {line:400, before:120, after:160});
+        else body += para('', {line:20, pb});
+        body += `<w:tbl><w:tblPr><w:tblW w:w="${W1 + W2}" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="57" w:type="dxa"/><w:right w:w="57" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="${W1}"/><w:gridCol w:w="${W2}"/></w:tblGrid>`;
+        for(const {p, cap, date} of cells.slice(i, i + 2)){
+          const d = roc(date), dt = date ? `日期：${d.y}年${d.mi}月${d.di}日` : '日期：　　年　月　日';
+          const c = (w, t) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${bd('nil')}</w:tcPr>${para(run(t, 28), {before:100, after:160, jc:'left'})}</w:tc>`;
+          body += `<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="${cm(9.16)}" w:hRule="exact"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="${W1 + W2}" w:type="dxa"/><w:gridSpan w:val="2"/>${bd('single')}<w:vAlign w:val="center"/></w:tcPr>${para(p ? await pic(p) : '', {})}</w:tc></w:tr>
+<w:tr><w:trPr><w:cantSplit/></w:trPr>${c(W1, '內容說明：' + cap)}${c(W2, dt)}</w:tr>`;
+        }
+        body += '</w:tbl>';
+      }
+    }
+    body += para('', {line:20});
+    const H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PK = 'http://schemas.openxmlformats.org/package/2006/';
+    const z = new JSZip();
+    z.file('[Content_Types].xml', `${H}<Types xmlns="${PK}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
+    z.file('_rels/.rels', `${H}<Relationships xmlns="${PK}relationships"><Relationship Id="rId1" Type="${OD}/officeDocument" Target="word/document.xml"/></Relationships>`);
+    z.file('word/_rels/document.xml.rels', `${H}<Relationships xmlns="${PK}relationships">${media.map((_, i) => `<Relationship Id="rImg${i + 1}" Type="${OD}/image" Target="media/img${i + 1}.jpg"/>`).join('')}</Relationships>`);
+    media.forEach((b, i) => z.file(`word/media/img${i + 1}.jpg`, b, {base64:true}));
+    z.file('word/document.xml', `${H}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${OD}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="567" w:right="720" w:bottom="720" w:left="720" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await z.generateAsync({type:'blob', mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
+    a.download = `${Y}年度關懷據點活動成果照片.docx`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    setStatus('照片 Word 已下載', 'ok');
+  }catch(e){ setStatus('產生 Word 失敗', 'warn'); alert('產生 Word 失敗：' + e.message); }
 }
 
 /* ===================== AI 撰寫資料包 ===================== */
