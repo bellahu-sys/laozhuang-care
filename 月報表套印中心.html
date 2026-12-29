@@ -200,10 +200,16 @@
 
     /* 08 黏貼憑證用紙：邊界、字型、字級照原始 Word（上、左邊界 993 twips＝49.65pt，固定行高 14pt，標楷體 11pt／14pt） */
     .voucher-page { width: 210mm; height: 296.5mm; }
+    .voucher-page, .voucher-page * { font-family: "DFKai-SB", "標楷體", "BiauKai", "KaiTi", serif; }   /* 本頁的 * 會強制微軟正黑體，這裡要指定回來 */
     .voucher-page .v { position: absolute; left: 49.65pt; top: 49.65pt; height: 14pt; line-height: 14pt; font-size: 11pt; white-space: nowrap; }
     .voucher-page .v b { font-size: 14pt; font-weight: normal; line-height: 14pt; }
     .voucher-view { width: 105mm; height: 148.5mm; margin-top: 14px; border: 1px solid #cbd5e1; overflow: hidden; }
-    .voucher-view .voucher-page { transform: scale(0.5); transform-origin: 0 0; }
+    .voucher-view .voucher-page, .voucher-view section { transform: scale(0.5); transform-origin: 0 0; }
+    .voucher-view.pdf { width: 100%; height: 80vh; }
+    .voucher-view iframe { width: 100%; height: 100%; border: 0; }
+    .voucher-view .msg { padding: 14px; line-height: 1.7; }
+    .voucher-file { margin-top: 10px; padding-top: 10px; border-top: 1px solid #cbd5e1; }
+    .voucher-file .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 
     @media print {
       body.printing-form > *:not(#directPrintArea) { display: none !important; }
@@ -472,14 +478,24 @@
       <div class="word-info">
         <div class="word-title">08 黏貼憑證用紙（直式 A4 空白用紙）</div>
         <div class="word-desc">
-          列印張數：<input type="number" id="voucherCount" value="1" min="1" max="100" style="width:5em; padding:4px 8px;"> 張
-          <div>格式固定照原始檔，不帶入任何資料，和上方選的年月無關。列印視窗請選「縮放：100%（實際大小）」。</div>
+          <div id="voucherCountBox">列印張數：<input type="number" id="voucherCount" value="1" min="1" max="100" style="width:5em; padding:4px 8px;"> 張</div>
+          <div id="voucherHint"></div>
+          <div class="voucher-file">
+            <div id="voucherStatus">讀取原檔中…</div>
+            <div class="btns">
+              <input type="file" id="voucherFile" accept=".pdf,.docx,.doc" style="display:none" onchange="uploadVoucher(this.files[0]); this.value='';">
+              <button class="btn btn-primary" id="voucherUp" disabled onclick="document.getElementById('voucherFile').click()">上傳原檔</button>
+              <button class="btn btn-sec" id="voucherDown" style="display:none" onclick="downloadVoucher()">下載原檔</button>
+              <button class="btn btn-sec" id="voucherReset" style="display:none" onclick="resetVoucher()">刪除原檔，改用內建格式</button>
+            </div>
+            <div>可上傳 PDF 或 Word。<b>PDF 最準</b>：用 Word 打開原檔 →「另存新檔」→ 選 PDF → 上傳，印出來就跟 Word 一模一樣。</div>
+          </div>
         </div>
       </div>
       <div class="word-actions">
         <div class="btn-row-3">
-          <button class="btn btn-print-direct" onclick="printSheet('f08', 'print')">直接列印</button>
-          <button class="btn btn-pdf" onclick="printSheet('f08', 'pdf')">下載 PDF</button>
+          <button class="btn btn-print-direct" id="voucherPrint" onclick="printVoucher()">直接列印</button>
+          <button class="btn btn-pdf" id="voucherPdf" onclick="printSheet('f08', 'pdf')">下載 PDF</button>
         </div>
       </div>
     </div>
@@ -1813,7 +1829,88 @@
     if (!Number.isInteger(n) || n < 1 || n > 100) throw new Error('列印張數請填 1 到 100。');
     return { landscape: false, filename: '黏貼憑證用紙空白.pdf', html: VOUCHER_PAGE.repeat(n) };
   }
-  document.getElementById('voucherView').innerHTML = VOUCHER_PAGE;
+
+  /* 上傳的原檔：存在 daily_work_checklists，roc_year = 0、scope_type = 'original_form'、scope_key = 'voucher'、
+     task_key = 'file'、note = {name, type, b64, at}。PDF 原封不動列印；docx 用 print.js 排版；doc 瀏覽器無法排版，改下載給 Word 印 */
+  const VOUCHER_ROW = { roc_year: 0, scope_type: 'original_form', scope_key: 'voucher', task_key: 'file' };
+  const VOUCHER_MIME = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+  let voucherFile = null, voucherUrl = '';
+  const voucherEl = id => document.getElementById(id);
+  function voucherBlob() {
+    const bin = atob(voucherFile.b64), u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return new Blob([u], { type: VOUCHER_MIME[voucherFile.type] });
+  }
+  async function renderVoucher() {
+    const f = voucherFile, view = voucherEl('voucherView');
+    if (voucherUrl) { URL.revokeObjectURL(voucherUrl); voucherUrl = ''; }
+    voucherEl('voucherUp').textContent = f ? '更換原檔' : '上傳原檔';
+    voucherEl('voucherDown').style.display = voucherEl('voucherReset').style.display = f ? '' : 'none';
+    voucherEl('voucherCountBox').style.display = f ? 'none' : '';
+    voucherEl('voucherPdf').style.display = f ? 'none' : '';
+    voucherEl('voucherPrint').textContent = f && f.type === 'doc' ? '下載原檔，用 Word 列印' : '直接列印';
+    voucherEl('voucherStatus').innerHTML = f ? `目前使用：<b>您上傳的「${escapeXml(f.name)}」</b>` : '目前使用：<b>內建格式</b>（尚未上傳原檔）';
+    voucherEl('voucherHint').textContent = !f ? '列印視窗的「縮放」請選 100%（實際大小）。'
+      : f.type === 'doc' ? '舊版 Word（.doc）瀏覽器無法直接印：按右邊按鈕下載後，用 Word 打開列印。想在這裡直接印，請改上傳 PDF。'
+      : '列印視窗的「縮放」請選 100%（實際大小）；要印多張，在「份數」填張數。';
+    view.classList.toggle('pdf', !!f && f.type === 'pdf');
+    if (!f) { view.innerHTML = VOUCHER_PAGE; return; }
+    if (f.type === 'doc') { view.innerHTML = '<div class="msg">舊版 Word（.doc）無法在網頁預覽。</div>'; return; }
+    if (f.type === 'pdf') {
+      voucherUrl = URL.createObjectURL(voucherBlob());
+      view.innerHTML = '<iframe id="voucherFrame" title="黏貼憑證用紙原檔"></iframe>';
+      voucherEl('voucherFrame').src = voucherUrl;
+      return;
+    }
+    try { await window.LZ_PRINT.renderDocxPages(voucherBlob(), view); }
+    catch (e) { view.innerHTML = '<div class="msg">無法預覽這個 Word 檔，請改上傳 PDF。</div>'; }
+  }
+  async function loadVoucher() {
+    const { data, error } = await supabaseClient.from('daily_work_checklists').select('note').match(VOUCHER_ROW);
+    if (error) { voucherEl('voucherStatus').textContent = '原檔讀取失敗，請重新整理頁面：' + error.message; voucherEl('voucherPrint').disabled = voucherEl('voucherPdf').disabled = true; return; }
+    try { voucherFile = data && data[0] ? JSON.parse(data[0].note) : null; } catch (e) { voucherFile = null; }
+    voucherEl('voucherUp').disabled = false;
+    renderVoucher();
+  }
+  async function uploadVoucher(file) {
+    if (!file) return;
+    const type = (file.name.match(/\.(pdf|docx|doc)$/i) || [])[1];
+    if (!type) return alert('請選擇 PDF 或 Word 檔（.pdf、.docx、.doc）。');
+    if (file.size > 3 * 1024 * 1024) return alert('檔案超過 3 MB，請換小一點的檔案。');
+    voucherEl('voucherStatus').textContent = '上傳中…';
+    try {
+      const url = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(new Error('檔案讀取失敗')); fr.readAsDataURL(file); });
+      const rec = { name: file.name, type: type.toLowerCase(), b64: String(url).split(',')[1] || '', at: new Date().toISOString() };
+      if (!rec.b64) throw new Error('檔案是空的');
+      const { error } = await supabaseClient.from('daily_work_checklists').upsert([Object.assign({}, VOUCHER_ROW, {
+        task_label: '黏貼憑證用紙原檔', is_done: true, note: JSON.stringify(rec), updated_at: rec.at
+      })], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+      if (error) throw error;
+      voucherFile = rec;
+    } catch (e) { alert('上傳失敗，沒有存到雲端：' + e.message); }
+    renderVoucher();
+  }
+  function downloadVoucher() {
+    const a = document.createElement('a'), u = URL.createObjectURL(voucherBlob());
+    a.href = u; a.download = voucherFile.name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(u); a.remove(); }, 1800);
+  }
+  async function resetVoucher() {
+    if (!confirm('要刪除上傳的原檔，改用內建格式嗎？')) return;
+    const { error } = await supabaseClient.from('daily_work_checklists').delete().match(VOUCHER_ROW);
+    if (error) return alert('刪除失敗：' + error.message);
+    voucherFile = null; renderVoucher();
+  }
+  async function printVoucher() {
+    if (!voucherFile) return printSheet('f08', 'print');
+    if (voucherFile.type === 'doc') return downloadVoucher();
+    if (voucherFile.type === 'pdf') {
+      try { const w = voucherEl('voucherFrame').contentWindow; w.focus(); w.print(); }
+      catch (e) { window.open(voucherUrl, '_blank'); }   // 瀏覽器不給直接列印時，另開 PDF 讓使用者按列印
+      return;
+    }
+    try { await window.LZ_PRINT.printDocx(voucherBlob(), { mode: 'print' }); } catch (e) { alert(e.message); }
+  }
 
   // 直接列印／下載 PDF；便當統計表的 PDF 會註記「雙面、長邊翻頁」
   async function printSheet(key, mode) {
@@ -1926,6 +2023,7 @@
   loadStaffAndInstructors();
   loadMonthData();
   loadBentoNames();
+  loadVoucher();
 </script>
 </body>
 </html>
