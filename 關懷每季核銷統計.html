@@ -206,7 +206,7 @@
             <th style="width:20%;">獎助項目</th>
             <th style="width:44%;">核定金額設定（可輸入）</th>
             <th style="width:13%;">單月金額</th>
-            <th style="width:23%;">本次代入核定補助經費</th>
+            <th style="width:23%;" id="approvedColHead">核定補助金額</th>
           </tr>
         </thead>
         <tbody id="approvedConfigBody"></tbody>
@@ -684,6 +684,7 @@
     ft_salary: 35000,       // 專職人員月薪
     ft_burden: 6000,        // 雇主每月勞健保等負擔
     ft_bonus_months: 1.5,   // 年終獎金月數（僅計入含12月之期別）
+    ft_bonus_served: 12,    // 當年度實際做滿的月數（年終按 ÷12 比例計算，整年在職＝12）
     equip_curr: 0,          // 設備費-經常門（不分月，直接代入）
     equip_cap: 0            // 設備費-資本門（不分月，直接代入）
   };
@@ -711,6 +712,7 @@
     const cleaned = String(val).replace(/,/g, '').trim();
     const num = Number(cleaned);
     approvedCfg[key] = (cleaned === '' || isNaN(num)) ? 0 : Math.max(0, num);
+    if (key === 'ft_bonus_served') approvedCfg[key] = Math.min(12, Math.floor(approvedCfg[key]));
     saveApprovedCfg();
     setStatus('已更新核定金額設定');
     renderAllTables();
@@ -723,6 +725,12 @@
     saveApprovedCfg();
     setStatus('已還原預設核定金額');
     renderAllTables();
+  }
+
+  // 年終獎金＝月薪 × 年終月數 × 實際做滿月數 ÷ 12
+  function calcYearEndBonus() {
+    const c = approvedCfg;
+    return Math.round(Number(c.ft_salary) * Number(c.ft_bonus_months) * Number(c.ft_bonus_served) / 12);
   }
 
   // 依項目 key 計算：單月金額、年終加計、本次統計月份的核定補助合計
@@ -740,7 +748,7 @@
       monthly = Number(c.tier_annual) / 12;
     } else if (key === 'fulltime') {
       monthly = Number(c.ft_salary) + Number(c.ft_burden);
-      if (has12) bonus = Math.round(Number(c.ft_salary) * Number(c.ft_bonus_months));
+      if (has12) bonus = calcYearEndBonus();
     } else if (key === 'equip_curr') {
       return { monthly: null, bonus: 0, total: Math.round(Number(c.equip_curr)) };
     } else if (key === 'equip_cap') {
@@ -759,7 +767,7 @@
   function cfgInput(key, w) {
     ensureApprovedCfg();
     const v = approvedCfg[key];
-    const shown = (key === 'ft_bonus_months') ? String(v) : fmtNum(v);
+    const shown = (key === 'ft_bonus_months' || key === 'ft_bonus_served') ? String(v) : fmtNum(v);
     return `<input type="text" class="cfg-input" ${w ? `style="width:${w}px;"` : ''} value="${shown}" onchange="onCfgInput('${key}', this.value)">`;
   }
 
@@ -777,6 +785,9 @@
       hint.textContent = `目前統計月份：${mTxt}。核定補助經費 ＝ 單月金額 × 月數，已自動代入下方考核表；專職人員年終獎金僅在統計月份含 12 月時加入。` +
         (periodFinalized ? '　※ 本期已定稿：下方考核表使用定稿時的送件數字，這裡的設定不會改到它。' : '');
     }
+
+    const colHead = document.getElementById('approvedColHead');
+    if (colHead) colHead.textContent = (n > 0 ? periodLabelOf(selectedMonths) : '') + '核定補助金額';
 
     const calc = {};
     ['biz', 'meal_bonus', 'tier_bonus', 'fulltime', 'equip_curr', 'equip_cap'].forEach(k => { calc[k] = calcApproved(k); });
@@ -814,7 +825,8 @@
         <div class="cfg-line"><span>年度核定</span>${cfgInput('tier_annual')}<span>÷ 12 個月 ＝ 單月 ${fmtNum(Number(c.tier_annual) / 12)} 元</span></div>`, 'tier_bonus') +
       rowHtml('4.專職人員服務費<br><span class="cfg-sub">（含勞、健保等雇主應負擔費用，必有自籌款）</span>', `
         <div class="cfg-line"><span>每月薪資</span>${cfgInput('ft_salary', 84)}<span>＋ 雇主勞健保負擔</span>${cfgInput('ft_burden', 76)}<span>＝ 單月 ${fmtNum(ftMonthly)} 元</span></div>
-        <div class="cfg-line"><span>年終獎金</span>${cfgInput('ft_bonus_months', 52)}<span>個月 × 月薪 ＝ ${fmtNum(Number(c.ft_salary) * Number(c.ft_bonus_months))} 元</span><span class="cfg-sub">（${has12 ? '本次含 12 月，已加計' : '本次不含 12 月，未加計'}）</span></div>`, 'fulltime') +
+        <div class="cfg-line"><span>年終獎金</span>${cfgInput('ft_bonus_months', 52)}<span>個月 × 月薪 × 今年做滿</span>${cfgInput('ft_bonus_served', 44)}<span>個月 ÷ 12 ＝ ${fmtNum(calcYearEndBonus())} 元</span><span class="cfg-sub">（${has12 ? '本次含 12 月，已加計' : '本次不含 12 月，未加計'}）</span></div>
+        <div class="cfg-line"><span class="cfg-sub">做滿整年填 12；年中到職只算做滿整月的月數，例如 7～12 月填 6。</span></div>`, 'fulltime') +
       rowHtml('5-1.設備費-經常門（物品）', `<div class="cfg-line"><span>核定金額</span>${cfgInput('equip_curr')}</div>`, 'equip_curr') +
       rowHtml('5-2.設備費-資本門（財產）', `<div class="cfg-line"><span>核定金額</span>${cfgInput('equip_cap')}</div>`, 'equip_cap') +
       `<tr class="total-row">
