@@ -198,6 +198,13 @@
     .bento-page .sum { background: #d9d9d9; font-size: 14pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .bento-page .p { position: absolute; left: 0; right: 0; bottom: 5mm; text-align: center; font-size: 10pt; }
 
+    /* 08 黏貼憑證用紙：邊界、字型、字級照原始 Word（上、左邊界 993 twips＝49.65pt，固定行高 14pt，標楷體 11pt／14pt） */
+    .voucher-page { width: 210mm; height: 296.5mm; }
+    .voucher-page .v { position: absolute; left: 49.65pt; top: 49.65pt; height: 14pt; line-height: 14pt; font-size: 11pt; white-space: nowrap; }
+    .voucher-page .v b { font-size: 14pt; font-weight: normal; line-height: 14pt; }
+    .voucher-view { width: 105mm; height: 148.5mm; margin-top: 14px; border: 1px solid #cbd5e1; overflow: hidden; }
+    .voucher-view .voucher-page { transform: scale(0.5); transform-origin: 0 0; }
+
     @media print {
       body.printing-form > *:not(#directPrintArea) { display: none !important; }
       body.printing-form #directPrintArea {
@@ -243,6 +250,7 @@
     <button class="tab-btn" onclick="switchTab('tabF05', this)">05 授課時數記錄表</button>
     <button class="tab-btn" onclick="switchTab('tabF06', this)">06 每月菜單</button>
     <button class="tab-btn" onclick="switchTab('tabF07', this)">07 便當統計表</button>
+    <button class="tab-btn" onclick="switchTab('tabF08', this)">08 黏貼憑證用紙</button>
   </div>
 
   <!-- 本月上班日設定 -->
@@ -456,6 +464,26 @@
       </table>
       <div class="word-desc" id="bentoStatus"></div>
     </div>
+  </div>
+
+  <div id="tabF08" class="tab-panel">
+    <!-- 08 黏貼憑證用紙（直式 A4，固定格式，沒有套印欄位） -->
+    <div class="word-box">
+      <div class="word-info">
+        <div class="word-title">08 黏貼憑證用紙（直式 A4 空白用紙）</div>
+        <div class="word-desc">
+          列印張數：<input type="number" id="voucherCount" value="1" min="1" max="100" style="width:5em; padding:4px 8px;"> 張
+          <div>格式固定照原始檔，不帶入任何資料，和上方選的年月無關。列印視窗請選「縮放：100%（實際大小）」。</div>
+        </div>
+      </div>
+      <div class="word-actions">
+        <div class="btn-row-3">
+          <button class="btn btn-print-direct" onclick="printSheet('f08', 'print')">直接列印</button>
+          <button class="btn btn-pdf" onclick="printSheet('f08', 'pdf')">下載 PDF</button>
+        </div>
+      </div>
+    </div>
+    <div class="voucher-view" id="voucherView" aria-label="黏貼憑證用紙預覽"></div>
   </div>
 
   <div id="tabF05" class="tab-panel">
@@ -1778,11 +1806,20 @@
       html: dates.map(d => page(f, d, 'P.1 請翻背面') + page(b, d, 'P.2')).join('') };
   }
 
+  // 08 黏貼憑證用紙：核銷文件固定格式，文字與減號數量不可更改
+  const VOUCHER_PAGE = `<div class="sheet-page voucher-page"><div class="v">${'-'.repeat(29)}<b>憑---證---黏---貼---</b>${'-'.repeat(29)}</div></div>`;
+  function buildVoucherPages() {
+    const n = Number(document.getElementById('voucherCount').value);
+    if (!Number.isInteger(n) || n < 1 || n > 100) throw new Error('列印張數請填 1 到 100。');
+    return { landscape: false, filename: '黏貼憑證用紙空白.pdf', html: VOUCHER_PAGE.repeat(n) };
+  }
+  document.getElementById('voucherView').innerHTML = VOUCHER_PAGE;
+
   // 直接列印／下載 PDF；便當統計表的 PDF 會註記「雙面、長邊翻頁」
   async function printSheet(key, mode) {
     const area = document.getElementById('directPrintArea');
     try {
-      const o = key === 'f06' ? await buildMenuPages() : buildBentoPages();
+      const o = key === 'f06' ? await buildMenuPages() : key === 'f08' ? buildVoucherPages() : buildBentoPages();
       area.innerHTML = o.html;
       // 菜色太多時自動縮小字級，避免把格子撐高、最後一週被切掉
       const maxH = o.cellH * 96 / 25.4 - 4;
