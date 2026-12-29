@@ -85,10 +85,11 @@
     .excel-table tr.sub-total-row td {
       background: #eef2ff; font-weight: bold; color: #3730a3;
     }
-    .excel-table input.cell-edit {
-      width: 92px; text-align: right; padding: 3px 6px; font-size: 0.86rem;
-      border: 1px solid #cbd5e1; border-radius: 4px; font-variant-numeric: tabular-nums;
-    }
+    /* Word 樣式表格（word-table.js）：金額沒有框，點格子直接輸入 */
+    .excel-table input.cell-edit { text-align: right; font-size: inherit; color: inherit; font-weight: inherit; }
+    table.word-table tbody td.num-col:not(:has(input)) { padding-right: 9px !important; }
+    table.word-table tbody tr.total-row:hover td { background: #c7d2fe; }
+    table.word-table tbody tr.sub-total-row:hover td { background: #eef2ff; }
 
     .picker-dropdown-wrap { position: relative; display: inline-block; z-index: 350; }
     .picker-panel {
@@ -127,6 +128,7 @@
       .section-card { break-inside: avoid; }
     }
   </style>
+  <script src="word-table.js"></script>
   <script src="nav.js" defer></script>
 </head>
 <body>
@@ -183,7 +185,7 @@
       </div>
     </div>
     <div style="overflow-x:auto;">
-      <table class="excel-table" id="taxSummaryTable"></table>
+      <table class="excel-table word-table" id="taxSummaryTable"></table>
     </div>
   </section>
 
@@ -199,7 +201,7 @@
       </div>
     </div>
     <div style="overflow-x:auto;">
-      <table class="excel-table" id="bogongTaxTable"></table>
+      <table class="excel-table word-table" id="bogongTaxTable"></table>
     </div>
   </section>
 
@@ -217,7 +219,7 @@
       </div>
     </div>
     <div style="overflow-x:auto;">
-      <table class="excel-table" id="tempStaffTaxTable"></table>
+      <table class="excel-table word-table" id="tempStaffTaxTable"></table>
     </div>
   </section>
 </div>
@@ -761,33 +763,40 @@
     renderTempStaffTable();
   }
 
-  function onMainCellEdit(rowKey, instName, type, rawVal) {
-    const cleaned = String(rawVal || '').replace(/,/g, '').trim();
+  // 只更新這一格與同一欄的「核銷金額」，不重畫整張表，Enter／Tab 換格時游標才不會跑掉
+  function refreshEditedCell(el, num, total) {
+    el.value = fmtNum(num);
+    const cell = el.closest('table').querySelector('tr.total-row').cells[el.closest('td').cellIndex];
+    if (cell) cell.textContent = fmtNum(total);
+  }
+
+  function onMainCellEdit(rowKey, instName, type, el) {
+    const cleaned = String(el.value || '').replace(/,/g, '').trim();
     const num = cleaned === '' ? 0 : (Number.isFinite(Number(cleaned)) ? Number(cleaned) : 0);
     if (type === 'amt') {
       manualMainAmt[`${rowKey}__${instName}`] = num;
     } else {
       manualMainSess[`${rowKey}__${instName}`] = num;
     }
-    renderTaxSummaryTable();
+    refreshEditedCell(el, num, MAIN_TAX_ROWS.reduce((t, r) => t + Number(computeMainRowCell(r, instName).amount || 0), 0));
   }
 
-  function onBogongCellEdit(instName, type, rawVal) {
-    const cleaned = String(rawVal || '').replace(/,/g, '').trim();
+  function onBogongCellEdit(instName, type, el) {
+    const cleaned = String(el.value || '').replace(/,/g, '').trim();
     const num = cleaned === '' ? 0 : (Number.isFinite(Number(cleaned)) ? Number(cleaned) : 0);
     if (type === 'amt') {
       manualBogongAmt[instName] = num;
     } else {
       manualBogongSess[instName] = num;
     }
-    renderBogongTaxTable();
+    refreshEditedCell(el, num, computeBogongCell(instName).amount);
   }
 
-  function onTempCellEdit(rowKey, staffName, rawVal) {
-    const cleaned = String(rawVal || '').replace(/,/g, '').trim();
+  function onTempCellEdit(rowKey, staffName, el) {
+    const cleaned = String(el.value || '').replace(/,/g, '').trim();
     const num = cleaned === '' ? 0 : (Number.isFinite(Number(cleaned)) ? Number(cleaned) : 0);
     manualTempAmt[`${rowKey}__${staffName}`] = num;
-    renderTempStaffTable();
+    refreshEditedCell(el, num, TEMP_TAX_ROWS.reduce((t, r) => t + computeTempCell(r.key, staffName), 0));
   }
 
   function renderTaxSummaryTable() {
@@ -817,7 +826,7 @@
         instSessions[instName] += Number(c.sessions || 0);
         return `
           <td class="num-col">
-            <input type="text" inputmode="decimal" class="cell-edit" value="${escapeAttr(String(c.amount))}" onchange="onMainCellEdit('${escapeAttr(rowDef.key)}', '${escapeAttr(instName)}', 'amt', this.value)">
+            <input type="text" inputmode="decimal" class="cell-edit" value="${fmtNum(c.amount)}" onchange="onMainCellEdit('${escapeAttr(rowDef.key)}', '${escapeAttr(instName)}', 'amt', this)">
           </td>`;
       }).join('');
       return `
@@ -877,7 +886,7 @@
       const c = computeBogongCell(n);
       return `
         <td class="num-col">
-          <input type="text" inputmode="decimal" class="cell-edit" value="${escapeAttr(String(c.amount))}" onchange="onBogongCellEdit('${escapeAttr(n)}', 'amt', this.value)">
+          <input type="text" inputmode="decimal" class="cell-edit" value="${fmtNum(c.amount)}" onchange="onBogongCellEdit('${escapeAttr(n)}', 'amt', this)">
         </td>`;
     }).join('');
 
@@ -893,7 +902,7 @@
         <td class="center-col">上課次數</td>
         ${bogongTeachers.map(n => {
           const s = computeBogongCell(n).sessions;
-          return `<td class="num-col"><input type="text" inputmode="decimal" class="cell-edit" value="${escapeAttr(String(s))}" onchange="onBogongCellEdit('${escapeAttr(n)}', 'sess', this.value)"></td>`;
+          return `<td class="num-col"><input type="text" inputmode="decimal" class="cell-edit" value="${fmtNum(s)}" onchange="onBogongCellEdit('${escapeAttr(n)}', 'sess', this)"></td>`;
         }).join('')}
       </tr>
     `;
@@ -941,7 +950,7 @@
         totals[stName] += Number(val || 0);
         return `
           <td class="num-col">
-            <input type="text" inputmode="decimal" class="cell-edit" value="${escapeAttr(String(val))}" onchange="onTempCellEdit('${escapeAttr(r.key)}', '${escapeAttr(stName)}', this.value)">
+            <input type="text" inputmode="decimal" class="cell-edit" value="${fmtNum(val)}" onchange="onTempCellEdit('${escapeAttr(r.key)}', '${escapeAttr(stName)}', this)">
           </td>`;
       }).join('');
       return `
