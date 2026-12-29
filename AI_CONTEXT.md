@@ -28,6 +28,7 @@
 | `print.js` | 各頁「套印」引擎（範本存 `print_templates`） |
 | `office-calendar.js` | 政府辦公日曆、國定假日判斷 |
 | `food-planner.js` | 食材收據要開多少（關懷、長照一起算）與 Gemini 指令；食材費收據管理用完整版，關懷／長照核銷食材費各顯示一行 |
+| `care-calc.js` | 關懷核銷計算：核定補助、實支自動帶入、待補判斷；關懷每季核銷統計與年度執行概況考核表共用，改算法只改這裡 |
 | `word-table.js` | 可輸入表格的 Word 樣式：表格 class 加 `word-table`。使用者不喜歡一格一個輸入框，新做的輸入表格一律用這個 |
 | `temp-hours-auto.js` | 臨時人員當月天數每天自動更新到今天（nav.js 自動載入） |
 | `backup.js` | 交接打包、Excel 備份、雲端快照 |
