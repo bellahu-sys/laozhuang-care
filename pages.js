@@ -281,6 +281,7 @@ window.LZ_REGISTRY = {
     { file: 'office-calendar.js', role: '政府辦公日曆', desc: '匯入行政院辦公日曆 CSV，判斷國定假日、補行上班與據點照常服務日。', usedBy: '年度課程安排行事曆', sendWhen: '假日判斷、匯入辦公日曆、填滿本月／全年跳過假日的規則' },
     { file: 'food-planner.js', role: '食材收據要開多少', desc: '關懷、長照食材費還要補多少的計算、Gemini 採購估算指令、經費計算過程。', usedBy: '食材費收據管理（完整）、關懷核銷食材費與長照核銷食材費（各一行）', sendWhen: '食材收據金額算錯、分配方式或 Gemini 指令要改' },
     { file: 'care-calc.js', role: '關懷核銷計算', desc: '核定補助金額（含年終獎金）、實際支出自動帶入與「還沒齊」的判斷，兩頁共用同一套算法。', usedBy: '關懷每季核銷統計、年度執行概況考核表', sendWhen: '核定金額、實際支出或待補提醒算錯' },
+    { file: 'compare-window.js', role: '對照視窗', desc: '導覽列「對照」按鈕：像子母畫面一樣在旁邊開另一頁比對數字，可浮動、並排或移到其他程式上面。', usedBy: 'nav.js 自動載入（所有頁面，手機不顯示）', sendWhen: '對照視窗打不開、位置或大小不對、預設對照頁要改' },
     { file: 'word-table.js', role: 'Word 表格樣式', desc: '可輸入的表格平常只看到格線與文字，點格子才顯示藍框輸入；Enter 跳下一列。表格 class 加 word-table 即可套用。', usedBy: '個人所得稅、每月業務費記錄、專職人員薪資記錄、臨時人員時數記錄、講師鐘點費記錄、講師鐘點費核銷、米糧需求表', sendWhen: '要把其他頁的輸入框改成 Word 表格樣式，或調整格子外觀' },
     { file: 'regular-cases.js', role: '常來名單', desc: '判斷與設定常來個案的共用程式，勾選後立刻存到個案資料（cases 的 is_regular、regular_tags）。', usedBy: '常來名單、電話問安管理、延緩前測管理', sendWhen: '常來名單勾了沒存、各頁常來名單對不起來' },
     { file: 'temp-hours-auto.js', role: '臨時人員天數自動更新', desc: '每天第一次打開系統時，把臨時人員當月天數依行事曆更新到今天並存到雲端；月份結束後補足到月底並定案；手動改過的不更動。', usedBy: 'nav.js 自動載入、臨時人員時數記錄、個人所得稅（實際與預估金額）', sendWhen: '臨時人員天數沒有自動更新或算錯' },

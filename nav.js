@@ -506,6 +506,14 @@
     if (window.ResizeObserver) new ResizeObserver(setH).observe(root);
     window.dispatchEvent(new Event('lz-nav-ready'));
 
+    // 對照視窗（子母畫面）：導覽列「對照」按鈕，功能都在 compare-window.js
+    if (!window.LZ_COMPARE && !document.querySelector('script[data-lz-compare]')) {
+      var cw = document.createElement('script');
+      cw.src = 'compare-window.js?v=20261229a';
+      cw.setAttribute('data-lz-compare', '1');
+      document.head.appendChild(cw);
+    }
+
     // 載入共用提醒中心（未指派講師、定期提醒、每月固定工作未完成等）
     if (!window.LZ_REMIND && !document.querySelector('script[data-lz-remind]')) {
       var rs = document.createElement('script');

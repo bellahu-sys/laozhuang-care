@@ -89,6 +89,7 @@
     .doc-table td .c-todo, .doc-table td.c-todo, .doc-table tr.total-row td.c-todo { color: #b45309; }
     .doc-table td .mini.c-live { font-size: 0.92rem; font-weight: bold; }
     .doc-table td .todo-note { display: block; font-size: 0.78rem; color: #b45309; line-height: 1.4; max-width: 190px; margin-left: auto; }
+    .src-link { border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
     .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.86rem; margin-bottom: 10px; align-items: center; }
     .mini { display: block; font-size: 0.78rem; color: #64748b; font-weight: normal; line-height: 1.5; white-space: nowrap; }
     .mode-group { display: inline-flex; gap: 12px; align-items: center; font-size: 0.88rem; }
@@ -176,6 +177,7 @@
       <span><span class="pill-fin">已定稿</span> 送件數字，不會變</span>
       <span><span class="pill-live">先算好</span> <span style="color:#1d4ed8; font-weight:bold;">藍字</span>＝系統已先算好，可以先整理</span>
       <span style="color:#b45309;"><strong>橘字</strong>＝實際支出還沒齊，登錄後自動更新</span>
+      <span>有底線的數字點一下，會打開明細來對照</span>
     </div>
     <div style="overflow-x:auto;">
       <table class="doc-table">
@@ -355,6 +357,15 @@
     return list;
   }
 
+  // 在「對照」視窗改過資料，回到這一頁時重新讀取
+  window.addEventListener('lz-compare-changed', () => loadAll());
+
+  // 點「先算好」的數字：用對照視窗打開明細來源
+  const SOURCE_PAGE = { biz: '每月業務費記錄.html', fulltime: '專職人員薪資記錄.html' };
+  function openSource(key) {
+    if (window.LZ_COMPARE) LZ_COMPARE.open(SOURCE_PAGE[key]); else window.open(SOURCE_PAGE[key], '_blank');
+  }
+
   // 從別頁登錄完回到這一頁時，自動重新讀取（正在輸入時不打斷）
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) loadAll();
@@ -475,9 +486,9 @@
     head.innerHTML = h;
 
     // live：先算好的欄位（藍）；todo：實支還沒齊（橘），note 為待補說明
-    const cell = (app, sub, self, tot, dim, live, todo, note) => {
+    const cell = (app, sub, self, tot, dim, live, todo, note, srcKey) => {
       const act = todo ? 'c-todo' : (live ? 'c-live' : '');
-      return `<td class="num-col ${live ? 'live' : ''}" style="${dim ? 'opacity:0.4;' : ''}"><b class="${act}">${fmtNum(tot)}</b>
+      return `<td class="num-col ${live ? 'live' : ''}" style="${dim ? 'opacity:0.4;' : ''}"><b class="${act}">${srcKey ? `<button type="button" class="src-link" title="打開明細來對照" onclick="openSource('${srcKey}')">${fmtNum(tot)}</button>` : fmtNum(tot)}</b>
       <span class="mini ${live ? 'c-live' : ''}">核 ${fmtNum(app)}</span><span class="mini ${act && todo ? 'c-todo' : ''}">補 ${fmtNum(sub)}／自 ${fmtNum(self)}</span>${note ? `<span class="todo-note">${esc(note)}</span>` : ''}</td>`;
     };
 
@@ -489,7 +500,7 @@
         const app = Number(it.approved || 0), tot = Number(it.actualTotal || 0);
         const sub = it.subsidy != null ? Number(it.subsidy) : Math.min(app, tot);
         const self = it.self != null ? Number(it.self) : Math.max(0, tot - app);
-        b += cell(app, sub, self, tot, !c.inc[r.months], r.live, !!it.pending, it.pending);
+        b += cell(app, sub, self, tot, !c.inc[r.months], r.live, !!it.pending, it.pending, r.live && SOURCE_PAGE[row.key] ? row.key : '');
       });
       b += cell(row.sumApproved, row.subsidy, row.self, row.total, false, row.hasLive, row.todo) + '</tr>';
     });
