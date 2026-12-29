@@ -5,11 +5,17 @@
  *
  * 計算方式存在 daily_work_checklists：roc_year = 民國年、scope_type = 'temp_hours_mode'、
  *   scope_key = '月-職務'、task_key = 'days'、note = auto（當月自動）／fixed（月份結束已定案）／manual（手動，不更動）
+ * 請假天數：scope_type = 'temp_hours_leave'、scope_key = '月-職務'、task_key = 'days'、note = 天數；天數＝行事曆上班日－請假。
+ * 預估金額（payTable）：還沒結束的月份用「整月上班日－請假」計算，只顯示、不寫入 temp_staff_hours。
+ * 每季輪班（temp_shift，在月報表套印中心設定）用來帶出未來月份的姓名。
  * 只更新天數；月份結束後補足到月底並改成 fixed。讀不到行事曆時不更動任何資料。
  * ========================================================================= */
 (function () {
   'use strict';
-  var MODE_SCOPE = 'temp_hours_mode', DAY_KEY = 'lz_temp_hours_auto_day', ROLES = ['主廚', '助手'];
+  var MODE_SCOPE = 'temp_hours_mode', LEAVE_SCOPE = 'temp_hours_leave', SHIFT_SCOPE = 'temp_shift', DAY_KEY = 'lz_temp_hours_auto_day', ROLES = ['主廚', '助手'];
+  // 還沒填單價時的預設時薪＝當年最低工資（勞動部公告：115 年 196 元、116 年 1 月起 205 元）。以後調整時加一行，舊年度不要改
+  var RATES = { 115: 196, 116: 205 };
+  function defaultRate(y) { for (var i = y; i >= 115; i--) if (RATES[i]) return RATES[i]; return 196; }
   function p2(n) { return String(n).padStart(2, '0'); }
   function todayIso() { var d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
 
@@ -46,14 +52,78 @@
     return map;
   }
 
+  // 各月「整月」上班日數：月行事曆有資料的月份用月行事曆，沒有的用政府辦公日曆，再沒有就以週一到週五粗估（rough）
+  async function fullWorkdays(c, rocYear) {
+    var ad = rocYear + 1911, map = { rough: {} }, has = {}, m;
+    var q = await Promise.all([
+      c.from('work_calendar').select('work_date, month, is_workday').eq('roc_year', rocYear).eq('is_workday', true),
+      c.from('office_calendar').select('date, is_holiday').gte('date', ad + '-01-01').lte('date', ad + '-12-31')
+    ]);
+    for (m = 1; m <= 12; m++) map[m] = 0;
+    if (!q[0].error) (q[0].data || []).forEach(function (x) { map[x.month] = (map[x.month] || 0) + 1; has[x.month] = true; });
+    var office = !q[1].error && q[1].data && q[1].data.length >= 365 ? {} : null;
+    if (office) q[1].data.forEach(function (x) { office[String(x.date).slice(0, 10)] = x.is_holiday; });
+    for (m = 1; m <= 12; m++) {
+      if (has[m]) continue;
+      if (!office) map.rough[m] = true;
+      for (var d = 1, last = new Date(ad, m, 0).getDate(); d <= last; d++) {
+        var wd = new Date(ad, m - 1, d).getDay();
+        if (wd >= 1 && wd <= 5 && !(office && office[ad + '-' + p2(m) + '-' + p2(d)])) map[m]++;
+      }
+    }
+    return map;
+  }
+
+  // 每季輪班姓名：回傳 (年, 月, 職務) → 姓名；這一年沒設定就沿用最近一年同一季
+  async function shiftLookup(c) {
+    var map = {}, q = await c.from('daily_work_checklists').select('roc_year, scope_key, note').eq('scope_type', SHIFT_SCOPE);
+    (q.data || []).forEach(function (x) { map[x.roc_year + '-' + x.scope_key] = x.note || ''; });
+    return function (y, m, role) {
+      for (var i = y; i > y - 10; i--) { var v = map[i + '-' + Math.ceil(m / 3) + '-' + role]; if (v !== undefined) return v; }
+      return '';
+    };
+  }
+
+  function monthDiff(y, m) { var n = new Date(); return (y * 12 + m) - ((n.getFullYear() - 1911) * 12 + n.getMonth() + 1); }
+  // 這個月結束時預計的天數：已結束的月份＝實際；手動改過的照手動；其餘＝整月上班日－請假
+  function forecastDays(y, m, mode, days, leave, full) {
+    var diff = monthDiff(y, m);
+    if (diff < 0 || mode === 'manual' || (diff > 0 && days > 0)) return days;
+    return Math.max(days, (full[m] || 0) - leave, 0);
+  }
+
+  // 全年每月、每個職務的實際與預估金額（個人所得稅頁用）
+  async function payTable(c, y) {
+    var q = await Promise.all([
+      c.from('temp_staff_hours').select('*').eq('roc_year', y),
+      c.from('daily_work_checklists').select('scope_type, scope_key, note').eq('roc_year', y).in('scope_type', [MODE_SCOPE, LEAVE_SCOPE]),
+      fullWorkdays(c, y), shiftLookup(c)
+    ]);
+    if (q[0].error || q[1].error) throw (q[0].error || q[1].error);
+    var modes = {}, leaves = {}, rows = {}, out = [];
+    (q[1].data || []).forEach(function (x) { if (x.scope_type === MODE_SCOPE) modes[x.scope_key] = x.note; else leaves[x.scope_key] = Number(x.note) || 0; });
+    (q[0].data || []).forEach(function (x) { rows[x.month + '-' + x.role_label] = x; });
+    for (var m = 1; m <= 12; m++) ROLES.forEach(function (role) {
+      var k = m + '-' + role, x = rows[k] || {}, days = Number(x.work_days) || 0, unit = (Number(x.hours_per_day) || 3) * (Number(x.hourly_rate) || defaultRate(y));
+      out.push({ month: m, role: role, open: monthDiff(y, m) >= 0, pay: Math.round(days * unit),
+        name: String(x.staff_name || '').trim() || (monthDiff(y, m) >= 0 ? q[3](y, m, role) : ''),
+        forecast: Math.round(forecastDays(y, m, modes[k], days, leaves[k] || 0, q[2]) * unit) });
+    });
+    return out;
+  }
+
   // 更新所有「自動」的月份；上個月有使用自動記錄、這個月還沒有時，也會建立這個月
   async function refresh(c) {
     var now = new Date(), cy = now.getFullYear() - 1911, cm = now.getMonth() + 1, nowIdx = cy * 12 + cm;
     var q = await Promise.all([
       c.from('daily_work_checklists').select('roc_year, scope_key, note').eq('scope_type', MODE_SCOPE),
-      c.from('temp_staff_hours').select('*').in('roc_year', [cy - 1, cy])
+      c.from('temp_staff_hours').select('*').in('roc_year', [cy - 1, cy]),
+      c.from('daily_work_checklists').select('roc_year, scope_key, note').eq('scope_type', LEAVE_SCOPE),
+      shiftLookup(c)
     ]);
-    if (q[0].error || q[1].error) return false;
+    if (q[0].error || q[1].error || q[2].error) return false;
+    var leaves = {};
+    (q[2].data || []).forEach(function (x) { leaves[x.roc_year + '-' + x.scope_key] = Number(x.note) || 0; });
     var modes = {}, rows = {}, cal = {}, hours = [], marks = [];
     (q[0].data || []).forEach(function (x) { modes[x.roc_year + '-' + x.scope_key] = x.note; });
     (q[1].data || []).forEach(function (x) { rows[x.roc_year + '-' + x.month + '-' + x.role_label] = x; });
@@ -67,10 +137,10 @@
         if (mode !== 'auto' && !start) continue;
         if (!cal[y]) cal[y] = await workdays(c, y);
         if (!cal[y].reliable || !cal[y][m]) continue;
-        var next = idx === nowIdx ? 'auto' : 'fixed';
-        if (row && Number(row.work_days) === cal[y][m] && mode === next) continue;
-        hours.push({ roc_year: y, month: m, role_label: role, staff_name: (row && row.staff_name) || '',
-          work_days: cal[y][m], hours_per_day: 3, hourly_rate: Number(row && row.hourly_rate) || 196 });
+        var next = idx === nowIdx ? 'auto' : 'fixed', days = Math.max(cal[y][m] - (leaves[key] || 0), 0);
+        if (row && Number(row.work_days) === days && mode === next) continue;
+        hours.push({ roc_year: y, month: m, role_label: role, staff_name: (row && row.staff_name) || q[3](y, m, role) || '',
+          work_days: days, hours_per_day: 3, hourly_rate: Number(row && row.hourly_rate) || defaultRate(y) });
         marks.push({ roc_year: y, scope_type: MODE_SCOPE, scope_key: m + '-' + role, task_key: 'days',
           task_label: '臨時人員天數計算方式', is_done: true, note: next, updated_at: new Date().toISOString() });
       }
@@ -96,6 +166,6 @@
     } catch (e) {}
   }
 
-  window.LZ_TEMP_HOURS = { workdays: workdays, refresh: refresh, daily: daily };
+  window.LZ_TEMP_HOURS = { defaultRate: defaultRate, workdays: workdays, fullWorkdays: fullWorkdays, shiftLookup: shiftLookup, forecastDays: forecastDays, payTable: payTable, refresh: refresh, daily: daily };
   if (document.readyState === 'complete') daily(); else window.addEventListener('load', daily);
 })();

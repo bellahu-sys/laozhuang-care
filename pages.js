@@ -58,7 +58,7 @@ window.LZ_REGISTRY = {
     courseNotes: { file: '排課注意事項.html', name: '排課注意事項', desc: '手動記錄排課要注意的規則、講師與計畫限制、特殊日期與核銷文件提醒，依分類整理並即時存雲端，方便記憶與交接。', badge: '排課備忘 ＋ 交接' },
     courseSheet: { file: '課程活動表.html', name: '課程活動表', desc: '依年度／月份編排週一至週五課程活動表、講師與時間，支援資料庫儲存與列印。', badge: '課程安排' },
     lecturerFee: { file: '講師鐘點費記錄.html', name: '講師鐘點費記錄', desc: '講師鐘點費設定（薪資／核銷）、鐘點費計算、個人所得稅計算（講師／臨時人員）。', badge: '課程安排', hot: true, js: ['word-table.js'] },
-    incomeTax: { file: '個人所得稅.html', name: '個人所得稅', desc: '彙整各年度講師長照分季與延緩 1–3 期核銷金額與累計上課堂數，自動連動來源資料並支援儲存至資料庫。', badge: '所得稅彙總＋雲端儲存', hot: true, js: ['word-table.js'] },
+    incomeTax: { file: '個人所得稅.html', name: '個人所得稅', desc: '彙整各年度講師長照分季與延緩 1–3 期核銷金額與累計上課堂數，自動連動來源資料並支援儲存至資料庫。', badge: '所得稅彙總＋雲端儲存', hot: true, js: ['word-table.js', 'temp-hours-auto.js'] },
     printSetup: { file: '報表套印設定.html', name: '報表套印總管', desc: '依首頁分類總覽各資料分頁已上傳的 Word／Excel 與標籤範本，可設預設範本、下載含變數範本修改、刪除或一鍵前往各分頁直接套印。', badge: '各頁範本總管', hot: true, js: ['print.js'] },
     printCase: { file: '個案基本資料表套印.html', name: '個案基本資料表套印', desc: '依個案資料批次套印 Word 檔、合併 1 份 PDF 檔或直接網頁 A4 列印。', badge: '人事報表套印', js: ['print.js'] },
     printHealth: { file: '健康管理表套印.html', name: '健康管理表套印', desc: '批次套印服務中長輩健康管理表單（自動排除暫停／結案，一人一頁合併 Word 檔）。', badge: '人事報表套印', js: ['print.js'] },
@@ -282,7 +282,7 @@ window.LZ_REGISTRY = {
     { file: 'food-planner.js', role: '食材收據要開多少', desc: '關懷、長照食材費還要補多少的計算、Gemini 採購估算指令、經費計算過程。', usedBy: '食材費收據管理（完整）、關懷核銷食材費與長照核銷食材費（各一行）', sendWhen: '食材收據金額算錯、分配方式或 Gemini 指令要改' },
     { file: 'word-table.js', role: 'Word 表格樣式', desc: '可輸入的表格平常只看到格線與文字，點格子才顯示藍框輸入；Enter 跳下一列。表格 class 加 word-table 即可套用。', usedBy: '個人所得稅、每月業務費記錄、專職人員薪資記錄、臨時人員時數記錄、講師鐘點費記錄、講師鐘點費核銷、米糧需求表', sendWhen: '要把其他頁的輸入框改成 Word 表格樣式，或調整格子外觀' },
     { file: 'regular-cases.js', role: '常來名單', desc: '判斷與設定常來個案的共用程式，勾選後立刻存到個案資料（cases 的 is_regular、regular_tags）。', usedBy: '常來名單、電話問安管理、延緩前測管理', sendWhen: '常來名單勾了沒存、各頁常來名單對不起來' },
-    { file: 'temp-hours-auto.js', role: '臨時人員天數自動更新', desc: '每天第一次打開系統時，把臨時人員當月天數依行事曆更新到今天並存到雲端；月份結束後補足到月底並定案；手動改過的不更動。', usedBy: 'nav.js 自動載入、臨時人員時數記錄', sendWhen: '臨時人員天數沒有自動更新或算錯' },
+    { file: 'temp-hours-auto.js', role: '臨時人員天數自動更新', desc: '每天第一次打開系統時，把臨時人員當月天數依行事曆更新到今天並存到雲端；月份結束後補足到月底並定案；手動改過的不更動。', usedBy: 'nav.js 自動載入、臨時人員時數記錄、個人所得稅（實際與預估金額）', sendWhen: '臨時人員天數沒有自動更新或算錯' },
     { file: 'backup.js', role: '備份工具', desc: '交接打包頁的打包下載、Excel 備份、雲端快照；在交接打包頁勾「這台電腦負責定時備份」後，nav.js 也會自動載入它，定時把雲端資料下載到這台電腦。', usedBy: 'nav.js（只在負責備份的電腦）、交接打包', sendWhen: '打包或 Excel 備份少了資料表、資料表中文名稱不對、定時備份沒有執行、雲端快照有問題' },
 
     /* --- 以下 group: 'phone' 顯示在「手機 App」分頁 --- */
