@@ -462,6 +462,7 @@
 
   async function finalizePeriod() {
     if (!selectedMonths.length) { alert('請先勾選統計月份'); return; }
+    if (staffPayMissing()) { alert('專職人員的每月薪資或雇主勞健保負擔還沒填，請先到「核定金額設定區」填好再定稿。'); return; }
     const label = `${currentRocYear} 年 ${periodLabelOf(selectedMonths)}`;
     if (!confirm(`確定把 ${label} 的考核表定稿嗎？\n\n定稿後「核定補助經費」與「實際支出合計」會固定為目前畫面上的數字（就是送件數字），\n年度執行概況考核表會累計這一期。之後仍可按「解除定稿」修改。`)) return;
     applyApprovedToItems();
@@ -687,8 +688,8 @@
     meal_annual: 120000,    // 餐飲加值費（年度）
     meal_town: 2000,        // 鎮公所每月補貼
     tier_annual: 300000,    // 第2級/第3級據點加值費（年度）
-    ft_salary: 35000,       // 專職人員月薪
-    ft_burden: 6000,        // 雇主每月勞健保等負擔
+    ft_salary: null,        // 專職人員月薪：只存雲端，不可把金額寫在這裡
+    ft_burden: null,        // 雇主每月勞健保等負擔：只存雲端，不可把金額寫在這裡
     ft_bonus_months: 1.5,   // 年終獎金月數（僅計入含12月之期別）
     ft_bonus_served: 12,    // 當年度實際做滿的月數（年終按 ÷12 比例計算，整年在職＝12）
     equip_curr: 0,          // 設備費-經常門（不分月，直接代入）
@@ -706,7 +707,27 @@
       const raw = localStorage.getItem(getCfgStorageKey());
       if (raw) approvedCfg = { ...approvedCfg, ...JSON.parse(raw) };
     } catch (e) {}
+    fillStaffPayFromOtherYear();
     approvedCfgYear = currentRocYear;
+  }
+
+  // 本年度還沒填月薪／勞健保負擔時，沿用雲端裡最近一個年度填過的數字（先找以前，再找以後）
+  function fillStaffPayFromOtherYear() {
+    const keys = ['ft_salary', 'ft_burden'];
+    for (let d = 1; d <= 10; d++) {
+      for (const y of [currentRocYear - d, currentRocYear + d]) {
+        if (keys.every(k => approvedCfg[k] != null)) return;
+        try {
+          const o = JSON.parse(localStorage.getItem(`lz_care_approved_cfg_${y}`) || 'null');
+          if (o) keys.forEach(k => { if (approvedCfg[k] == null && o[k] != null) approvedCfg[k] = Number(o[k]); });
+        } catch (e) {}
+      }
+    }
+  }
+
+  function staffPayMissing() {
+    ensureApprovedCfg();
+    return !(Number(approvedCfg.ft_salary) > 0) || approvedCfg.ft_burden == null;
   }
 
   function saveApprovedCfg() {
@@ -725,8 +746,9 @@
   }
 
   function resetApprovedConfig() {
-    if (!confirm('確定要將核定金額還原為預設值嗎？')) return;
-    approvedCfg = { ...DEFAULT_APPROVED_CFG };
+    if (!confirm('確定要將核定金額還原為預設值嗎？\n\n專職人員的每月薪資與雇主勞健保負擔會保留目前的數字。')) return;
+    ensureApprovedCfg();
+    approvedCfg = { ...DEFAULT_APPROVED_CFG, ft_salary: approvedCfg.ft_salary, ft_burden: approvedCfg.ft_burden };
     approvedCfgYear = currentRocYear;
     saveApprovedCfg();
     setStatus('已還原預設核定金額');
@@ -773,7 +795,7 @@
   function cfgInput(key, w) {
     ensureApprovedCfg();
     const v = approvedCfg[key];
-    const shown = (key === 'ft_bonus_months' || key === 'ft_bonus_served') ? String(v) : fmtNum(v);
+    const shown = v == null ? '' : (key === 'ft_bonus_months' || key === 'ft_bonus_served') ? String(v) : fmtNum(v);
     return `<input type="text" class="cfg-input" ${w ? `style="width:${w}px;"` : ''} value="${shown}" onchange="onCfgInput('${key}', this.value)">`;
   }
 
@@ -838,6 +860,10 @@
         `${periodLabelOf(selectedMonths)}核定補助金額合計 ${fmtNum(sum)} 元` +
         (has12 ? `（含年終獎金 ${fmtNum(calc.fulltime.bonus)} 元）` : '（不含年終獎金，勾選到 12 月才會加計）') +
         (periodFinalized ? '　※ 本期已定稿，下方考核表使用定稿時的送件數字。' : '');
+      if (staffPayMissing()) {
+        summary.textContent = '專職人員的每月薪資或雇主勞健保負擔還沒填，合計不正確。請按「展開設定」填寫，填一次就會存到雲端。';
+      }
+      summary.style.color = staffPayMissing() ? '#b91c1c' : '';
     }
 
     tbody.innerHTML =
