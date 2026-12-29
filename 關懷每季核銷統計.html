@@ -192,12 +192,17 @@
     <div class="period-bar" id="periodBar"></div>
   </div>
 
-  <!-- 核定金額輸入區：設定各項目年度核定金額，自動算出單月金額並依勾選月份代入下方考核表 -->
+  <!-- 核定金額設定區（預設收合，只顯示摘要）：設定各項目年度核定金額，自動算出單月金額並依勾選月份代入下方考核表 -->
   <div class="card">
     <div class="section-header-bar">
-      <h2>核定金額輸入區</h2>
-      <button type="button" class="btn btn-outline btn-sm" onclick="resetApprovedConfig()">還原預設核定金額</button>
+      <h2>核定金額設定區</h2>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-sm" id="approvedResetBtn" onclick="resetApprovedConfig()" hidden>還原預設核定金額</button>
+        <button type="button" class="btn btn-outline btn-sm" id="approvedToggleBtn" aria-expanded="false" aria-controls="approvedPanel" onclick="toggleApprovedPanel()">展開設定</button>
+      </div>
     </div>
+    <div id="approvedSummary" style="font-size:0.92rem;"></div>
+    <div id="approvedPanel" hidden>
     <div class="sync-hint-banner" id="approvedHint"></div>
     <div style="overflow-x:auto;">
       <table class="doc-table">
@@ -211,6 +216,7 @@
         </thead>
         <tbody id="approvedConfigBody"></tbody>
       </table>
+    </div>
     </div>
   </div>
 
@@ -470,7 +476,7 @@
   }
 
   async function unfinalizePeriod() {
-    if (!confirm('解除定稿後，核定補助經費會改回依「核定金額輸入區」自動計算，確定嗎？')) return;
+    if (!confirm('解除定稿後，核定補助經費會改回依「核定金額設定區」自動計算，確定嗎？')) return;
     periodFinalized = false;
     applyApprovedToItems();
     try {
@@ -527,7 +533,7 @@
     } else {
       el.className = 'period-state draft';
       const savedTxt = rec ? '已存雲端（未定稿）' : '尚未存雲端';
-      el.innerHTML = `<span class="mode-pill-man">${savedTxt}</span><span>${label} 的核定補助經費依「核定金額輸入區」自動計算。送件後請按「定稿」，年度考核表才會以送件數字累計。</span>
+      el.innerHTML = `<span class="mode-pill-man">${savedTxt}</span><span>${label} 的核定補助經費依「核定金額設定區」自動計算。送件後請按「定稿」，年度考核表才會以送件數字累計。</span>
         <button type="button" class="btn btn-primary btn-sm" style="margin-left:auto;" onclick="finalizePeriod()">定稿（存為本期送件數字）</button>`;
     }
   }
@@ -674,7 +680,7 @@
     return total;
   }
 
-  // ===== 核定金額輸入區 =====
+  // ===== 核定金額設定區 =====
   const DEFAULT_APPROVED_CFG = {
     biz_county: 34200,      // 縣府1級業務費（年度）
     biz_ncfa: 145800,       // 社家署1級業務費（年度）
@@ -758,7 +764,7 @@
     return { monthly, bonus, total };
   }
 
-  // 將核定金額輸入區算出的結果代入考核表（不再手動輸入）
+  // 將核定金額設定區算出的結果代入考核表（不再手動輸入）
   function applyApprovedToItems() {
     if (periodFinalized) return; // 已定稿：核定補助經費固定為送件數字
     assessmentItems.forEach(it => { it.approved = calcApproved(it.key).total; });
@@ -769,6 +775,18 @@
     const v = approvedCfg[key];
     const shown = (key === 'ft_bonus_months' || key === 'ft_bonus_served') ? String(v) : fmtNum(v);
     return `<input type="text" class="cfg-input" ${w ? `style="width:${w}px;"` : ''} value="${shown}" onchange="onCfgInput('${key}', this.value)">`;
+  }
+
+  // 核定金額設定區：每次開頁預設收合，收合時只顯示一行摘要
+  function toggleApprovedPanel() {
+    const panel = document.getElementById('approvedPanel');
+    const open = panel.hidden;
+    panel.hidden = !open;
+    document.getElementById('approvedSummary').hidden = open;
+    document.getElementById('approvedResetBtn').hidden = !open;
+    const btn = document.getElementById('approvedToggleBtn');
+    btn.textContent = open ? '收合' : '展開設定';
+    btn.setAttribute('aria-expanded', String(open));
   }
 
   function renderApprovedConfig() {
@@ -813,6 +831,14 @@
 
     let sum = 0;
     Object.keys(calc).forEach(k => { sum += calc[k].total; });
+
+    const summary = document.getElementById('approvedSummary');
+    if (summary) {
+      summary.textContent = n === 0 ? '尚未勾選月份' :
+        `${periodLabelOf(selectedMonths)}核定補助金額合計 ${fmtNum(sum)} 元` +
+        (has12 ? `（含年終獎金 ${fmtNum(calc.fulltime.bonus)} 元）` : '（不含年終獎金，勾選到 12 月才會加計）') +
+        (periodFinalized ? '　※ 本期已定稿，下方考核表使用定稿時的送件數字。' : '');
+    }
 
     tbody.innerHTML =
       rowHtml('1.業務費', `
