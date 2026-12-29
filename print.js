@@ -1577,6 +1577,7 @@
 .lzp-ff-msg{margin-top:4px;color:#166534;font-weight:700;font-size:.82rem}
 #lzp-docx-print{position:fixed;left:-99999px;top:0;background:#fff}
 #lzp-docx-print section.lzpdoc{box-shadow:none!important;margin:0!important}
+#lzp-docx-print,#lzp-docx-print *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
 @media print{
   body.lzp-docx-printing>*:not(#lzp-docx-print){display:none!important}
   body.lzp-docx-printing{background:#fff!important;margin:0!important;padding:0!important}
