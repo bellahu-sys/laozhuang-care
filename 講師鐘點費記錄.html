@@ -179,6 +179,7 @@
     .ov button, .link-del, .link-back { background: none; border: 0; padding: 0; font: inherit; color: #1d4ed8; cursor: pointer; }
     .link-del { color: #b91c1c; font-size: 0.88rem; }
     .ov button:hover, .link-del:hover, .link-back:hover { text-decoration: underline; }
+    table.word-table select.paid-to { appearance: auto !important; -webkit-appearance: auto !important; height: 1.7rem; margin-top: 2px; font-size: 0.8rem; font-weight: normal; color: #166534; }
     .deleted-note { font-size: 0.84rem; color: #64748b; margin-top: 5px; }
   </style>
   <script src="word-table.js"></script>
@@ -310,7 +311,8 @@
       </div>
 
       <div class="sync-hint-banner no-print" id="cloudSyncNotice">
-        天數依行事曆自動計算，修改後會即時存到雲端，不用按儲存。自己改過的數字會標示「手動」，之後不會被行事曆蓋掉；想恢復就點「改回」。
+        天數依行事曆自動計算，修改後會即時存到雲端，不用按儲存。自己改過的數字會標示「手動」，之後不會被行事曆蓋掉；想恢復就點「改回」。<br>
+        會計付款後勾「已匯款」，該筆就不列入下方總計；同一計畫只付了一部分時，在勾選下方選「匯到哪一天」，之後的課會另外列一筆未匯款。
       </div>
 
       <div id="feeTablesContainer"></div>
@@ -443,10 +445,115 @@
     return source ? source.replace(/計畫$/, '課程') : '關懷課程';
   }
 
+  // 行事曆上寫明的延緩期別（延緩2期、延緩第2期都認得），沒寫回傳空字串
+  function delayTermMark(c) {
+    const m = `${c.plan_name || ''} ${c.project_name || ''} ${c.plan_type || ''} ${c.course_name || ''}`.match(/延緩\s*第?\s*([1-3一二三])\s*期/);
+    return m ? ({ '一': '1', '二': '2', '三': '3' }[m[1]] || m[1]) : '';
+  }
+  // 決定每堂課算在哪個計畫（用全年資料判斷，看單月時期別才不會跑掉）。
+  // 延緩每期 12 堂：行事曆有分期就照寫的；沒分期（或全寫同一期卻超過 12 堂）就依日期先後每 12 堂一期
+  const DELAY_TERM_SESSIONS = 12;
+  function assignPlanLabels(schedules) {
+    const delayBy = {};
+    schedules.forEach(c => {
+      c._plan = normalizePlanLabel(c);
+      const pt = String(c.plan_type || '').trim();
+      if (pt === '提醒' || pt === '停課' || !c._plan.startsWith('延緩')) return;
+      (delayBy[c.instructor_name] = delayBy[c.instructor_name] || []).push(c);
+    });
+    Object.values(delayBy).forEach(list => {
+      const dates = [...new Set(list.map(c => String(c.course_date).slice(0, 10)))].sort();
+      const terms = [...new Set(list.map(delayTermMark).filter(Boolean))];
+      if (terms.length === 1 && dates.length <= DELAY_TERM_SESSIONS) { list.forEach(c => { c._plan = `延緩${terms[0]}期`; }); return; }
+      if (terms.length > 1) {
+        let last = delayTermMark(list.find(delayTermMark));
+        list.forEach(c => { last = delayTermMark(c) || last; c._plan = `延緩${last}期`; });
+        return;
+      }
+      list.forEach(c => { c._plan = `延緩${Math.floor(dates.indexOf(String(c.course_date).slice(0, 10)) / DELAY_TERM_SESSIONS) + 1}期`; });
+    });
+  }
+
+  // ===== 已匯款：每個計畫記住匯過哪幾段日期 [{ s, e }]，存在手動修改紀錄（paid 欄位）=====
+  const mdText = iso => { const q = String(iso).split('-'); return `${parseInt(q[1], 10)}/${parseInt(q[2], 10)}`; };
+  const dateOf = c => String(c.course_date || '').slice(0, 10);
+  function getPaidSegs(inst, plan) { return (getOv(inst, plan, 'paid') || []).slice().sort((a, b) => a.s.localeCompare(b.s)); }
+  function setPaidSegs(inst, plan, segs) { setOv(inst, plan, 'paid', segs.length ? segs : undefined); }
+  // 這位講師這個計畫全年的上課日期
+  function planYearDates(inst, plan) {
+    return [...new Set(cachedYearSchedules.filter(c => {
+      const pt = String(c.plan_type || '').trim();
+      return pt !== '提醒' && pt !== '停課' && c._plan === plan && String(c.instructor_name || '').trim() === inst && dateOf(c);
+    }).map(dateOf))].sort();
+  }
+  // 依已匯款的日期把同一計畫拆成數列；沒有匯款紀錄就是一列
+  function splitByPaid(inst, plan, dates) {
+    const segs = getPaidSegs(inst, plan);
+    if (!segs.length) return [{ key: plan, dates, seg: null }];
+    const parts = [];
+    dates.forEach(d => {
+      const seg = segs.find(x => d >= x.s && d <= x.e) || null;
+      const prev = segs.filter(x => x.e < d).pop();
+      const key = `${plan}#${seg ? seg.s : (prev ? 'after' + prev.e : 'before')}`;
+      const last = parts[parts.length - 1];
+      if (last && last.key === key) last.dates.push(d); else parts.push({ key, dates: [d], seg });
+    });
+    return parts;
+  }
+  function onCalendarRemitted(item, inst, checked) {
+    const plan = item.course_name, segs = getPaidSegs(inst, plan);
+    if (!item.dates || !item.dates.length) { setStatus('行事曆還沒讀取完成，請重新整理頁面再勾選', true); return; }
+    if (!checked) {
+      setPaidSegs(inst, plan, segs.filter(x => !(item.seg && x.s === item.seg.s)));
+    } else {
+      const n = new Date(), today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+      const own = f => findOv(inst, item.row_key, f);
+      const manualDays = own('days') || own('period_text');
+      const past = item.dates.filter(d => d <= today);
+      const pick = new Set(manualDays || !past.length ? item.dates : past);   // 還沒上的課先不算已匯款
+      const added = [];
+      let open = null;
+      planYearDates(inst, plan).forEach(d => {
+        if (!pick.has(d)) { open = null; return; }
+        if (open) open.e = d; else { open = { s: d, e: d }; added.push(open); }
+      });
+      setPaidSegs(inst, plan, segs.concat(added));
+      if (added.length) {
+        const newKey = `${plan}#${added[0].s}`;
+        ['hours', 'rate'].concat(added.length === 1 ? ['days', 'period_text'] : []).forEach(f => { const o = own(f); if (o) setOv(inst, newKey, f, o.value); });
+        if (item.remark) setOv(inst, newKey, 'remark', item.remark);
+      }
+    }
+    calculateFromCalendar(false);
+  }
+  // 改「匯到哪一天」：後面的課會另外列一筆未匯款
+  function onPaidToChange(rowId, inst, value) {
+    const owner = inst || currentFeeInstructor;
+    const item = getActiveRowsForInstructor(owner).find(x => String(x.id) === String(rowId));
+    if (!item || !item.seg) return;
+    setPaidSegs(owner, item.course_name, getPaidSegs(owner, item.course_name).map(x => x.s === item.seg.s ? { s: x.s, e: value } : x));
+    ['days', 'period_text'].forEach(f => { if (getOv(owner, item.row_key, f) !== undefined) setOv(owner, item.row_key, f, undefined); });
+    calculateFromCalendar(false);
+  }
+  function paidToHtml(r, inst, ownerArg) {
+    if (!r.seg) return '';
+    const segs = getPaidSegs(inst, r.course_name), next = segs.find(x => x.s > r.seg.s);
+    const opts = planYearDates(inst, r.course_name).filter(d => d >= r.seg.s && (!next || d < next.s));
+    if (opts.length < 2) return '';
+    const cur = opts.filter(d => d <= r.seg.e).pop();
+    return `<select class="paid-to no-print" title="匯款付到哪一天的課" onchange="onPaidToChange('${r.id}', ${ownerArg}, this.value)">${opts.map(d => `<option value="${d}" ${d === cur ? 'selected' : ''}>匯到 ${mdText(d)}</option>`).join('')}</select>`;
+  }
+
   function getConfiguredPlanRule(instName, planName) {
     if (!instName || !planName) return null;
     const map = instructorPlanRates[instName] || {};
-    const rule = map[planName];
+    let rule = map[planName];
+    // 延緩某一期還沒設定鐘點費：先沿用其他期的設定（與講師鐘點費核銷相同）
+    const noRate = x => !x || (typeof x === 'object' && x.mode !== 'none' && !(Number(x.rate) > 0));
+    if (/^延緩\d期$/.test(planName) && noRate(rule)) {
+      const other = Object.keys(map).sort().find(k => k.includes('延緩') && !noRate(map[k]) && map[k].mode !== 'none');
+      if (other) rule = map[other];
+    }
     if (!rule) return null;
     if (typeof rule === 'number') return { mode: 'per_hour', rate: rule, hours: 1 };
     let mode = 'per_hour';
@@ -776,6 +883,12 @@
   const PERIOD_FIELDS = ['days', 'period_text'];
   function ovKey(inst, plan, field) { return `${inst}|${plan}|${PERIOD_FIELDS.includes(field) ? periodKey() : '*'}`; }
   function getOv(inst, plan, field) { return (overrides[ovKey(inst, plan, field)] || {})[field]; }
+  // 找某一列實際採用的手動值：拆開的列先看自己的，時數與費用再沿用整個計畫的
+  function findOv(inst, rowKey, field) {
+    const keys = ['hours', 'rate'].includes(field) && rowKey.includes('#') ? [rowKey, rowKey.split('#')[0]] : [rowKey];
+    for (const k of keys) { const v = getOv(inst, k, field); if (v !== undefined) return { key: k, value: v }; }
+    return null;
+  }
   // value 為 undefined 表示取消手動
   function setOv(inst, plan, field, value) {
     if (!overridesOk) { setStatus('手動修改紀錄讀取失敗，這次修改沒有存檔，請重新整理頁面', true); return; }
@@ -811,13 +924,21 @@
     calculateFromCalendar(false);
   }
   function ovHtml(instName, plan, field) {
-    if (getOv(instName, plan, field) === undefined) return '';
+    const found = findOv(instName, plan, field);
+    if (!found) return '';
+    plan = found.key;
     return `手動 <button type="button" onclick="restoreOv('${escapeAttr(instName)}', '${escapeAttr(plan)}', '${field}')">改回</button>`;
+  }
+  function rowKeyText(k) {
+    const [plan, part] = k.split('#');
+    if (!part) return plan;
+    if (part === 'before') return `${plan}（較早未匯款）`;
+    return part.startsWith('after') ? `${plan}（${mdText(part.slice(5))} 之後）` : `${plan}（${mdText(part)} 起）`;
   }
   function deletedNoteHtml(instName) {
     const names = Object.keys(overrides).filter(k => k.startsWith(instName + '|') && k.endsWith('|*') && overrides[k].deleted).map(k => k.split('|')[1]);
     if (feeInputMode !== 'calendar' || !names.length) return '';
-    return `<div class="deleted-note no-print">已刪除、不計算：${names.map(n => `${escapeHtml(n)} <button type="button" class="link-back" onclick="restoreOv('${escapeAttr(instName)}', '${escapeAttr(n)}', 'deleted')">恢復</button>`).join('、')}</div>`;
+    return `<div class="deleted-note no-print">已刪除、不計算：${names.map(n => `${escapeHtml(rowKeyText(n))} <button type="button" class="link-back" onclick="restoreOv('${escapeAttr(instName)}', '${escapeAttr(n)}', 'deleted')">恢復</button>`).join('、')}</div>`;
   }
 
   function getModeStorageKey(mode, instName) {
@@ -1190,6 +1311,7 @@
 
     const tr = document.querySelector(`tr[data-fee-row-id="${rowId}"]`);
 
+    if (field === 'remitted' && feeInputMode === 'calendar') { onCalendarRemitted(item, ownerName, Boolean(value)); return; }
     if (field === 'remitted') {
       item.remitted = Boolean(value);
       if (item.remitted && !String(item.remark || '').includes('已匯款')) {
@@ -1213,18 +1335,20 @@
     }
     persistModeLocal(feeInputMode, ownerName);
     if (feeInputMode === 'manual') { queueRows('manual', ownerName, list); return; }
-    setOv(ownerName, item.course_name, field, value);
-    if (tr) { const o = tr.querySelector(`.ov[data-f="${field}"]`); if (o) o.innerHTML = ovHtml(ownerName, item.course_name, field); }
+    const rowKey = item.row_key || item.course_name;
+    setOv(ownerName, rowKey, field, value);
+    if (tr) { const o = tr.querySelector(`.ov[data-f="${field}"]`); if (o) o.innerHTML = ovHtml(ownerName, rowKey, field); }
     saveCalendarRows(ownerName);
   }
 
-  function isRowRemittedInManual(r) {
+  function isRowRemitted(r) {
+    if (feeInputMode === 'calendar') return r.remitted === true;
     return feeInputMode === 'manual' && (r.remitted === true || r.remitted === 'true' || String(r.remark || '').includes('已匯款'));
   }
 
   function sumUnremittedAmount(rows) {
     return (rows || []).reduce((s, r) => {
-      if (isRowRemittedInManual(r)) return s;
+      if (isRowRemitted(r)) return s;
       return s + (Number(r.amount) || 0);
     }, 0);
   }
@@ -1269,7 +1393,7 @@
     if (!target) return;
     if (feeInputMode === 'calendar') {
       if (!confirm(`確定不計算 ${owner} 的「${target.course_name}」嗎？\n（只是這裡不計算，行事曆不受影響，之後可以按「恢復」）`)) return;
-      setOv(owner, target.course_name, 'deleted', true);
+      setOv(owner, target.row_key || target.course_name, 'deleted', true);
       calculateFromCalendar(false);
       return;
     }
@@ -1287,35 +1411,40 @@
   function buildPlanGroupedRowsFromSchedules(instName, instSchedules, existingMapForInst = null) {
     const map = new Map();
     instSchedules.forEach(c => {
-      const planLabel = normalizePlanLabel(c);
+      const planLabel = c._plan || normalizePlanLabel(c);
       if (!feeCourseOptions.includes(planLabel)) feeCourseOptions.push(planLabel);
       if (!map.has(planLabel)) map.set(planLabel, []);
-      const p = String(c.course_date || '').split('-');
-      if (p.length === 3) map.get(planLabel).push(`${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`);
+      if (dateOf(c)) map.get(planLabel).push(dateOf(c));
     });
 
     const prevByPlan = new Map();
     if (Array.isArray(existingMapForInst)) {
       existingMapForInst.forEach(pr => {
-        if (pr.course_name) prevByPlan.set(pr.course_name, pr);
+        if (!pr.course_name) return;
+        if (!prevByPlan.has(pr.course_name)) prevByPlan.set(pr.course_name, []);
+        prevByPlan.get(pr.course_name).push(pr);
       });
     }
 
     const builtRows = [];
-    map.forEach((dates, cName) => {
+    map.forEach((allDates, cName) => {
       if (getOv(instName, cName, 'deleted')) return;
+      splitByPaid(instName, cName, allDates).forEach((part, partIdx) => {
+      if (part.key !== cName && getOv(instName, part.key, 'deleted')) return;
+      const dates = part.dates.map(mdText);
       const days = dates.length;
       const period = dates.length > 1 ? `${dates[0]}-${dates[dates.length - 1]}` : (dates[0] || '');
       const rule = getConfiguredPlanRule(instName, cName);
-      const prev = prevByPlan.get(cName);
+      const prevs = prevByPlan.get(cName) || [], prev = prevs[partIdx];
+      const ref = prev || prevs[0];
 
       const hrsVal = rule
         ? (rule.mode === 'per_session' ? '' : rule.hours)
-        : (prev && prev.hours !== '' && prev.hours !== undefined ? prev.hours : 1);
+        : (ref && ref.hours !== '' && ref.hours !== undefined ? ref.hours : 1);
       const rateVal = rule
         ? (rule.mode === 'none' ? '' : rule.rate)
-        : (prev && prev.rate !== '' && prev.rate !== undefined ? prev.rate : '');
-      const remarkVal = prev ? (prev.remark || '') : '';
+        : (ref && ref.rate !== '' && ref.rate !== undefined ? ref.rate : '');
+      const remarkVal = prev && part.key === cName ? (prev.remark || '') : '';   // 拆開的列只用自己的備註
 
       const rowObj = {
         id: (prev && prev.id) ? prev.id : ('cal_' + instName + '_' + cName + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5)),
@@ -1326,11 +1455,16 @@
         rate: rateVal,
         pay_mode: rule ? rule.mode : 'per_hour',
         amount: 0,
-        remark: remarkVal
+        remark: remarkVal,
+        row_key: part.key,
+        dates: part.dates,
+        seg: part.seg,
+        remitted: !!part.seg
       };
-      ['days', 'period_text', 'hours', 'rate', 'remark'].forEach(f => { const v = getOv(instName, cName, f); if (v !== undefined) rowObj[f] = v; });
+      ['days', 'period_text', 'hours', 'rate', 'remark'].forEach(f => { const o = findOv(instName, part.key, f); if (o) rowObj[f] = o.value; });
       rowObj.amount = calcRowTotalByRule(rowObj, instName);
       builtRows.push(rowObj);
+      });
     });
     return builtRows;
   }
@@ -1385,6 +1519,7 @@
             .map(c => { const o = creditOrig(c); return o ? Object.assign({}, c, { instructor_name: o }) : c; })
             .filter(c => targets.includes(String(c.instructor_name || '').trim()))
             .sort((a, b) => String(a.course_date).localeCompare(String(b.course_date)));
+          assignPlanLabels(cachedYearSchedules);
           schedulesOk = flagsOk;
         }
       } catch (e) {}
@@ -1443,19 +1578,20 @@
     const planCellHtml = isManual
       ? buildManualCourseCell(r.id, r.course_name, instOwner)
       : `<div class="plan-text">${escapeHtml(r.course_name)}</div>`;
-    const ov = f => isManual ? '' : `<div class="ov no-print" data-f="${f}">${ovHtml(instOwner || currentFeeInstructor, r.course_name, f)}</div>`;
+    const ov = f => isManual ? '' : `<div class="ov no-print" data-f="${f}">${ovHtml(instOwner || currentFeeInstructor, r.row_key || r.course_name, f)}</div>`;
 
-    const remittedChk = isManual ? (r.remitted === true || r.remitted === 'true' || String(r.remark || '').includes('已匯款')) : false;
-    const remittedCellHtml = isManual ? `
+    const remittedChk = isRowRemitted(r);
+    const remittedCellHtml = `
       <td class="center-col" style="${remittedChk ? 'background:#dcfce7;' : ''}">
         <label style="display:inline-flex; align-items:center; justify-content:center; gap:4px; cursor:pointer; font-size:0.84rem; font-weight:bold; color:${remittedChk ? '#166534' : '#475569'};">
           <input type="checkbox" ${remittedChk ? 'checked' : ''} onchange="onFeeFieldChange('${r.id}', 'remitted', this.checked, ${ownerArg})" style="width:auto; margin:0; cursor:pointer;">
           <span>已匯款</span>
         </label>
+        ${isManual ? '' : paidToHtml(r, instOwner || currentFeeInstructor, ownerArg)}
       </td>
-    ` : '';
+    `;
 
-    const strikeStyle = (isManual && remittedChk) ? 'text-decoration:line-through; color:#64748b;' : 'font-weight:bold;';
+    const strikeStyle = remittedChk ? 'text-decoration:line-through; color:#64748b;' : 'font-weight:bold;';
 
     return `
       <tr data-fee-row-id="${r.id}">
@@ -1473,34 +1609,17 @@
   }
 
   function buildFeeTableHeaderHtml() {
-    const isManual = (feeInputMode === 'manual');
-    if (isManual) {
-      return `
-        <thead>
-          <tr>
-            <th style="width:16%;">計畫名稱</th>
-            <th style="width:18%;">課程期間</th>
-            <th style="width:8%;">天數</th>
-            <th style="width:8%;">時數</th>
-            <th style="width:11%;">費用 / 1H</th>
-            <th style="width:12%;">合計</th>
-            <th style="width:9%;">已匯款</th>
-            <th style="width:11%;">備註</th>
-            <th class="no-print" style="width:7%;">操作</th>
-          </tr>
-        </thead>
-      `;
-    }
     return `
       <thead>
         <tr>
-          <th style="width:18%;">計畫名稱</th>
-          <th style="width:19%;">課程期間</th>
-          <th style="width:9%;">天數</th>
-          <th style="width:9%;">時數</th>
-          <th style="width:12%;">費用 / 1H</th>
-          <th style="width:13%;">合計</th>
-          <th style="width:13%;">備註</th>
+          <th style="width:16%;">計畫名稱</th>
+          <th style="width:18%;">課程期間</th>
+          <th style="width:8%;">天數</th>
+          <th style="width:8%;">時數</th>
+          <th style="width:11%;">費用 / 1H</th>
+          <th style="width:12%;">合計</th>
+          <th style="width:9%;">已匯款</th>
+          <th style="width:11%;">備註</th>
           <th class="no-print" style="width:7%;">操作</th>
         </tr>
       </thead>
@@ -1543,7 +1662,7 @@
                     <td></td>
                     <td></td>
                     <td class="num-col sub-amt-val">${fmtNum(subAmt)}</td>
-                    ${isManual ? '<td></td>' : ''}
+                    <td></td>
                     <td></td>
                     <td class="no-print"></td>
                   </tr>
@@ -1560,11 +1679,11 @@
           <table class="excel-table">
             <tbody>
               <tr class="total-row" id="fee_grand_total_row" style="background:#cbd5e1;">
-                <td class="center-col" style="width:37%;">全部勾選講師合計（${feeCheckedInstructors.length} 位）</td>
-                <td class="num-col grand-days-val" style="width:9%;">${grandDays > 0 ? fmtNum(grandDays) : ''}</td>
-                <td style="width:21%;"></td>
-                <td class="num-col grand-amt-val" style="width:13%;">${fmtNum(grandAmt)}</td>
-                <td style="width:13%;"></td>
+                <td class="center-col" style="width:34%;">全部勾選講師合計（${feeCheckedInstructors.length} 位）</td>
+                <td class="num-col grand-days-val" style="width:8%;">${grandDays > 0 ? fmtNum(grandDays) : ''}</td>
+                <td style="width:19%;"></td>
+                <td class="num-col grand-amt-val" style="width:12%;">${fmtNum(grandAmt)}</td>
+                <td style="width:20%;"></td>
                 <td class="no-print" style="width:7%;"></td>
               </tr>
             </tbody>
@@ -1579,7 +1698,7 @@
 
     const rows = getActiveRowsForInstructor(currentFeeInstructor);
     const totalDays = rows.reduce((s, r) => s + (Number(r.days) || 0), 0);
-    const totalAmt = rows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    const totalAmt = sumUnremittedAmount(rows);
 
     container.innerHTML = `
       <div class="sheet-title-banner" style="display:flex; justify-content:center; align-items:center; gap:10px;">
@@ -1600,7 +1719,7 @@
               <td></td>
               <td></td>
               <td class="num-col single-amt-val">${fmtNum(totalAmt)}</td>
-              ${isManual ? '<td></td>' : ''}
+              <td></td>
               <td></td>
               <td class="no-print"></td>
             </tr>
