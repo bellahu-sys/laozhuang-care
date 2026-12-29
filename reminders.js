@@ -48,6 +48,7 @@
  *  9. 必辦事項（導覽列閃爍，按「已完成」才消失，不能按「今天不再提醒」）
  *     ・待辦備忘勾「必辦」：到期提醒到了那天／時間、工作清單排進今天或截止日到了
  *     ・工作事項表勾「必辦」的每月／每季／每年／週期工作：到期當天起（含逾期）
+ *     ・提醒視窗預設把這些必辦合併成一則（設定 mergeMust，在「提醒管理」修改）
  *
  * 工作檢核、待辦備忘、工作注意事項、核銷注意事項都放在 注意事項.html 的分頁裡；
  * 在分頁（iframe）裡載入時不跳提醒視窗，儲存後改請外層頁面更新提醒數。
@@ -123,6 +124,7 @@
     yhPostDays: 1,         // 延緩後測：最後一堂後幾天內要完成
     lineLeadDays: 3,       // LINE 通知講師：上課前幾天開始提醒（0 = 不提醒）
     holidayLead: 1,        // 國定假日：放假前幾個上班日開始提醒告知長輩（0 = 不提醒）
+    mergeMust: 'on',       // 提醒視窗：on 把必辦合併成一則，off 每件各一則
     popup: 'daily'         // daily 每天第一次開啟時彈出；every 每次開啟頁面都彈出；off 不自動彈出
   };
 
@@ -1427,6 +1429,12 @@
     '#lz-nav #lz-remind-btn{animation:none!important}',
     '#lz-remind-box .rm-item.pinned{border-left-color:#b91c1c;background:#fee2e2;border-color:#fca5a5}',
     '#lz-remind-box .rm-item.pinned .rm-title{color:#991b1b;font-size:1.02rem}',
+    '#lz-remind-box .rm-row{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;border-top:1px solid #fca5a5;padding:8px 0;margin-top:8px}',
+    '#lz-remind-box .rm-row + .rm-row{margin-top:0}',
+    '#lz-remind-box .rm-row:last-child{padding-bottom:0}',
+    '#lz-remind-box .rm-row-txt{flex:1 1 220px;min-width:0;word-break:break-word}',
+    '#lz-remind-box .rm-row-title{font-weight:bold;color:#1e293b;font-size:.96rem}',
+    '#lz-remind-box .rm-row .rm-acts{margin-top:0}',
     '@media print{#lz-remind-overlay,#lz-memo-fab,#lz-memo-ov,#lz-pin-alert{display:none!important}}'
   ].join('\n');
 
@@ -1493,6 +1501,54 @@
     btn.title = pins.map(function (x) { return x.title; }).join('\n') + '\n（按一下開啟提醒，確認後就不再閃爍）';
   }
 
+  // 一則提醒的操作按鈕（單獨一則與合併後的每一列共用）
+  function fillActs(it, acts) {
+    if (it.go) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'rm-btn primary'; b.textContent = it.goLabel || '前往處理';
+      b.addEventListener('click', it.go);
+      acts.appendChild(b);
+    }
+    if (it.done) {
+      var d = document.createElement('button');
+      d.type = 'button'; d.className = 'rm-btn primary'; d.textContent = it.doneLabel || '已完成';
+      d.addEventListener('click', async function () {
+        d.disabled = true; d.textContent = '儲存中…';
+        var r = await it.done();
+        if (!r || !r.ok) { d.disabled = false; d.textContent = it.doneLabel || '已完成'; alert('儲存失敗：' + (r && r.error ? r.error : '未知錯誤')); return; }
+        await refresh(true);
+      });
+      acts.appendChild(d);
+    }
+    if (it.del) {
+      var delBtn = document.createElement('button');
+      delBtn.type = 'button'; delBtn.className = 'rm-btn danger'; delBtn.textContent = '刪除';
+      delBtn.title = '直接刪除此提醒（不列入已完成紀錄）';
+      delBtn.addEventListener('click', async function () {
+        if (!confirm('確定要刪除「' + it.title + '」嗎？')) return;
+        delBtn.disabled = true; delBtn.textContent = '刪除中…';
+        var r = await it.del();
+        if (!r || !r.ok) { delBtn.disabled = false; delBtn.textContent = '刪除'; alert('刪除失敗：' + (r && r.error ? r.error : '未知錯誤')); return; }
+        await refresh(true);
+      });
+      acts.appendChild(delBtn);
+    }
+    (it.extra || []).forEach(function (ex) {
+      var e2 = document.createElement('button');
+      e2.type = 'button'; e2.className = 'rm-btn'; e2.textContent = ex.label;
+      e2.addEventListener('click', async function () {
+        e2.disabled = true;
+        var r = await ex.fn();
+        if (r && r.ok === false) { e2.disabled = false; alert('儲存失敗：' + (r.error || '')); return; }
+        if (ex.noRefresh) { e2.disabled = false; e2.textContent = (r && r.msg) || ex.label; setTimeout(function () { e2.textContent = ex.label; }, 2500); return; }
+        await refresh(true);
+      });
+      acts.appendChild(e2);
+    });
+  }
+
+  function mergeMustOn() { return !(lastCfg && lastCfg.settings && lastCfg.settings.mergeMust === 'off'); }
+
   function renderPanel() {
     var body = document.getElementById('rm-body');
     if (!body) return;
@@ -1505,60 +1561,39 @@
     }
     var urgent = vis.filter(function (x) { return x.level === 'urgent'; });
     var soon = vis.filter(function (x) { return x.level !== 'urgent'; });
+    // 必辦合併成一則：備忘錄、工作清單、定期工作勾「必辦」的放在同一張，一列一件、各自按完成
+    //（延緩、國定假日等系統提醒仍各自一則）；要不要合併在「提醒管理」的「必辦合併顯示」設定
+    var musts = mergeMustOn() ? vis.filter(function (x) { return x.kind === 'must'; }) : [];
+    if (musts.length < 2) musts = [];
+    function addMerged() {
+      var el = document.createElement('div');
+      el.className = 'rm-item urgent pinned rm-merged';
+      el.innerHTML = '<div class="rm-title">必辦（' + musts.length + ' 件）</div>';
+      musts.forEach(function (it) {
+        var row = document.createElement('div');
+        row.className = 'rm-row';
+        row.innerHTML = '<div class="rm-row-txt"><div class="rm-row-title">' + esc(it.title.replace(/^【必辦】/, '')) + '</div>' +
+          '<div class="rm-detail">' + esc(it.detail) + '</div></div><div class="rm-acts"></div>';
+        fillActs(it, row.querySelector('.rm-acts'));
+        el.appendChild(row);
+      });
+      body.appendChild(el);
+    }
     body.innerHTML = '';
     function addGroup(label, list) {
       if (!list.length) return;
       var g = document.createElement('div');
       g.className = 'rm-group'; g.textContent = label;
       body.appendChild(g);
+      var mergedShown = false;
       list.forEach(function (it) {
+        if (musts.indexOf(it) >= 0) { if (!mergedShown) { mergedShown = true; addMerged(); } return; }
         var el = document.createElement('div');
         el.className = 'rm-item' + (it.level === 'urgent' ? ' urgent' : '') + (it.pinned ? ' pinned' : '');
         el.innerHTML = '<div class="rm-title">' + esc(it.title) + '</div>' +
           '<div class="rm-detail">' + esc(it.detail) + '</div><div class="rm-acts"></div>';
         var acts = el.querySelector('.rm-acts');
-        if (it.go) {
-          var b = document.createElement('button');
-          b.type = 'button'; b.className = 'rm-btn primary'; b.textContent = it.goLabel || '前往處理';
-          b.addEventListener('click', it.go);
-          acts.appendChild(b);
-        }
-        if (it.done) {
-          var d = document.createElement('button');
-          d.type = 'button'; d.className = 'rm-btn primary'; d.textContent = it.doneLabel || '已完成';
-          d.addEventListener('click', async function () {
-            d.disabled = true; d.textContent = '儲存中…';
-            var r = await it.done();
-            if (!r || !r.ok) { d.disabled = false; d.textContent = it.doneLabel || '已完成'; alert('儲存失敗：' + (r && r.error ? r.error : '未知錯誤')); return; }
-            await refresh(true);
-          });
-          acts.appendChild(d);
-        }
-        if (it.del) {
-          var delBtn = document.createElement('button');
-          delBtn.type = 'button'; delBtn.className = 'rm-btn danger'; delBtn.textContent = '刪除';
-          delBtn.title = '直接刪除此提醒（不列入已完成紀錄）';
-          delBtn.addEventListener('click', async function () {
-            if (!confirm('確定要刪除「' + it.title + '」嗎？')) return;
-            delBtn.disabled = true; delBtn.textContent = '刪除中…';
-            var r = await it.del();
-            if (!r || !r.ok) { delBtn.disabled = false; delBtn.textContent = '刪除'; alert('刪除失敗：' + (r && r.error ? r.error : '未知錯誤')); return; }
-            await refresh(true);
-          });
-          acts.appendChild(delBtn);
-        }
-        (it.extra || []).forEach(function (ex) {
-          var e2 = document.createElement('button');
-          e2.type = 'button'; e2.className = 'rm-btn'; e2.textContent = ex.label;
-          e2.addEventListener('click', async function () {
-            e2.disabled = true;
-            var r = await ex.fn();
-            if (r && r.ok === false) { e2.disabled = false; alert('儲存失敗：' + (r.error || '')); return; }
-            if (ex.noRefresh) { e2.disabled = false; e2.textContent = (r && r.msg) || ex.label; setTimeout(function () { e2.textContent = ex.label; }, 2500); return; }
-            await refresh(true);
-          });
-          acts.appendChild(e2);
-        });
+        fillActs(it, acts);
         if (it.pinned) { body.appendChild(el); return; }   // 常駐提醒：不能略過
         var s = document.createElement('button');
         s.type = 'button'; s.className = 'rm-btn'; s.textContent = '今天不再提醒';
@@ -1901,7 +1936,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
-    version: '20261221b',
+    version: '20261229a',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,
