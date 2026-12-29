@@ -50,9 +50,9 @@
     tr.month-divider td { border-top: 2px solid #1e293b; }
     table.hours-table input[type="number"] { text-align: center; padding: 5px 6px; color: #dc2626; font-weight: bold; }
 
-    th.fc-th { background: #dbeafe !important; }
-    td.fc-cell { background: #eff6ff; color: #1d4ed8; font-weight: bold; }
-    td.fc-cell.num-cell { padding-right: 12px !important; }
+    /* 預估金額：藍字，前面加「預估」（用樣式加上，套印取到的仍是純數字） */
+    table.hours-table td.is-fc, table.hours-table td.is-fc input[type="number"] { color: #1d4ed8 !important; }
+    td.is-fc.fc-tag::before { content: '預估 '; font-size: 0.78rem; font-weight: normal; }
     .fc-note { font-size: 0.78rem; font-weight: normal; color: #64748b; }
     .grand-row td { background: #e2e8f0 !important; font-weight: bold; font-size: 1rem; border-top: 2px solid #1e293b; }
 
@@ -108,8 +108,8 @@
   </div>
 
   <div class="tip-box">
-    說明：1. <strong>自動計算、即時存檔</strong>：當月天數每天第一次打開系統（任何一頁）就會更新並存到雲端；修改任何一格也會自動存檔，不用按儲存。系統從「月行事曆」統計截至今日（<span id="todayLabel"></span>）為止的實際上班日數（例如當月截至今日上班 14 天即自動顯示 14，未來尚未到的月份顯示 0），您也可以隨時手動修改天數；手動改過的月份會標示「手動」，系統就不再更動；想恢復就點天數下方的「改回自動」。<br>
-    2. <strong>實際與預估並列</strong>：左邊是截至今日的實際金額；右邊藍色是整個月上完的預估金額，還沒到的月份也會先算好。有人臨時休假時填「請假天數」，實際與預估都會自動扣掉。月份結束後，預估就等於實際。<br>
+    說明：1. <strong>自動計算、即時存檔</strong>：當月天數每天第一次打開系統（任何一頁）就會更新並存到雲端；修改任何一格也會自動存檔，不用按儲存。系統從「月行事曆」統計截至今日（<span id="todayLabel"></span>）為止的實際上班日數，您也可以隨時手動修改天數；手動改過的月份會標示「手動」，系統就不再更動；想恢復就點天數下方的「改回自動」。<br>
+    2. <strong style="color:#1d4ed8;">藍字「預估」</strong>：還沒上完的月份直接顯示整個月上完的預估天數與金額，天數下方會註明到今天實際幾天；月份上完後自動變回一般顏色，就是實際金額。有人臨時休假時填「請假天數」，金額會自動扣掉。<br>
     3. <strong>姓名選擇或自行輸入</strong>：點姓名格就能從名冊挑選；名冊沒有的人，選最下面的「其他（自行輸入）」。還沒到的月份沒選姓名時，先用「月報表套印中心」的每季輪班設定。
   </div>
 
@@ -119,16 +119,13 @@
         <th style="width:65px;">月份</th>
         <th style="width:65px;">職務</th>
         <th style="width:150px;">姓名</th>
-        <th style="width:90px;">天數<br><span class="fc-note">到今天</span></th>
+        <th style="width:90px;">天數</th>
         <th style="width:70px;">請假<br>天數</th>
         <th class="gray-th">時數<br><span style="font-size:0.82rem; font-weight:normal;">＝天數 × 3H（09:00-12:00）</span></th>
         <th class="gray-th" style="width:90px; color:#dc2626;">單價</th>
-        <th class="gray-th" style="width:110px;">應領金額</th>
-        <th class="gray-th" style="width:110px;">實領金額</th>
-        <th class="peach-th" style="width:105px;">單月合計</th>
-        <th class="fc-th" style="width:75px;">預估<br>天數</th>
-        <th class="fc-th" style="width:100px;">預估金額</th>
-        <th class="fc-th" style="width:105px;">預估<br>單月合計</th>
+        <th class="gray-th" style="width:125px;">應領金額</th>
+        <th class="gray-th" style="width:125px;">實領金額</th>
+        <th class="peach-th" style="width:125px;">單月合計</th>
       </tr>
     </thead>
     <tbody id="hoursBody"></tbody>
@@ -147,7 +144,6 @@
       <table class="hours-table word-table" data-print="temp-staff-hours" data-print-title="臨時人員時數記錄">
         <thead id="tempTaxHead"></thead>
         <tbody id="tempTaxBody"></tbody>
-        <tfoot id="tempTaxFoot" style="white-space:nowrap;"></tfoot>
       </table>
     </div>
   </div>
@@ -448,16 +444,15 @@
     leaveDays[key] = Math.min(Math.max(parseFloat(val) || 0, 0), 31);
     if (monthIndex(rec.roc_year, m) <= currentIndex()) {
       rec.work_days = calOf(m, role);
-      const inp = document.getElementById(`days-${m}-${role}`);
-      if (inp) inp.value = rec.work_days || '';
     }
     queueSave(m, role, undefined, leaveDays[key]);
+    refreshModeLabels(m);
     recalcAll();
   }
   function forecastOf(rec) {
     const m = Number(rec.month), key = `${m}-${rec.role_label}`;
     const days = window.LZ_TEMP_HOURS.forecastDays(rec.roc_year, m, dayMode[key], Number(rec.work_days) || 0, leaveDays[key] || 0, fullDays);
-    return { days, pay: Math.round(days * (Number(rec.hours_per_day) || 3) * (Number(rec.hourly_rate) || defRate(rec.roc_year))) };
+    return { days, est: window.LZ_TEMP_HOURS.isForecast(rec.roc_year, m, Number(rec.work_days) || 0, days), pay: Math.round(days * (Number(rec.hours_per_day) || 3) * (Number(rec.hourly_rate) || defRate(rec.roc_year))) };
   }
   // 還沒結束的月份沒選姓名時，先用每季輪班的人
   function nameOf(rec) {
@@ -485,6 +480,15 @@
     renderTable();
   }
 
+  // 還沒到的月份：取消手動天數，恢復依行事曆預估
+  function useForecastDays(m, role) {
+    (document.getElementById('syncDaysCheckbox').checked ? ROLES : [role]).forEach(r => {
+      monthRoleMap[`${m}-${r}`].work_days = 0;
+      queueSave(m, r, 'auto');
+    });
+    renderTable();
+  }
+
   function monthIndex(rocYear, m) { return rocYear * 12 + m; }
   function currentIndex() { const n = new Date(); return monthIndex(n.getFullYear() - 1911, n.getMonth() + 1); }
   function modeLabel(m, role) {
@@ -492,6 +496,12 @@
     const arrived = monthIndex(rec.roc_year, m) <= currentIndex();
     const can = arrived && calDays.reliable && calDays[m] > 0;
     const link = text => `<button type="button" class="day-link" onclick="useCalendarDays(${m}, '${role}')">${text}</button>`;
+    const est = window.LZ_TEMP_HOURS && forecastOf(rec).est, word = fullDays.rough[m] ? '粗估' : '預估';
+    if (!arrived) {
+      if (mode === 'manual') return `預估（手動） <button type="button" class="day-link" onclick="useForecastDays(${m}, '${role}')">改回自動</button>`;
+      return est ? word : '';
+    }
+    if (est) return `${word}，到今天 ${Number(rec.work_days) || 0} 天`;
     if (mode === 'auto') return '自動';
     if (mode === 'fixed') return '已定案';
     if (mode === 'manual') return can && Number(rec.work_days) !== calOf(m, role) ? `手動 ${link('改回自動')}` : '手動';
@@ -506,51 +516,37 @@
     });
   }
 
+  // 顯示金額或時數；est 為真時標成藍字「預估」
+  function putNum(id, v, est, tag) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = v > 0 ? v.toLocaleString() : '-';
+    el.classList.toggle('is-fc', est && v > 0);
+    el.classList.toggle('fc-tag', est && v > 0 && tag);
+  }
   function recalcAll() {
-    const months = getVisibleMonths();
-    let grandHours = 0;
-    let grandPay = 0;
-    let grandFc = 0;
-
-    months.forEach(m => {
-      let mTotal = 0, mFc = 0;
+    let grandHours = 0, grandPay = 0, grandEst = false;
+    getVisibleMonths().forEach(m => {
+      let mTotal = 0, mEst = false;
       ROLES.forEach(role => {
-        const rec = monthRoleMap[`${m}-${role}`];
-        const days = Number(rec.work_days) || 0;
+        const rec = monthRoleMap[`${m}-${role}`], key = `${m}-${role}`;
+        const { days, est, pay } = forecastOf(rec);     // 上完的月份就是實際
         const hrs = days * (Number(rec.hours_per_day) || 3);
-        const rate = Number(rec.hourly_rate) || defRate(rec.roc_year);
-        const pay = Math.round(hrs * rate);
-
-        grandHours += hrs;
-        grandPay += pay;
-        mTotal += pay;
-        const fc = forecastOf(rec);
-        mFc += fc.pay; grandFc += fc.pay;
-        const rough = fullDays.rough[m] && monthIndex(rec.roc_year, m) >= currentIndex();
-        const fdEl = document.getElementById(`fcd-${m}-${role}`), fpEl = document.getElementById(`fcp-${m}-${role}`);
-        if (fdEl) fdEl.innerHTML = (fc.days > 0 ? fc.days : '-') + (rough && fc.days > 0 ? '<div class="fc-note">粗估</div>' : '');
-        if (fpEl) fpEl.textContent = fc.pay > 0 ? fc.pay.toLocaleString() : '-';
-
-        const hrsEl = document.getElementById(`hrs-${m}-${role}`);
-        const dueEl = document.getElementById(`due-${m}-${role}`);
-        const actEl = document.getElementById(`act-${m}-${role}`);
-        if (hrsEl) hrsEl.textContent = hrs > 0 ? hrs : '-';
-        if (dueEl) dueEl.textContent = pay > 0 ? pay.toLocaleString() : '-';
-        if (actEl) actEl.textContent = pay > 0 ? pay.toLocaleString() : '-';
+        grandHours += hrs; grandPay += pay; mTotal += pay;
+        mEst = mEst || est; grandEst = grandEst || est;
+        const inp = document.getElementById(`days-${key}`);
+        if (inp) {
+          if (inp !== document.activeElement) inp.value = days || '';
+          inp.closest('td').classList.toggle('is-fc', est);
+        }
+        putNum(`hrs-${key}`, hrs, est, false);
+        putNum(`due-${key}`, pay, est, true);
+        putNum(`act-${key}`, pay, est, true);
       });
-
-      const mTotEl = document.getElementById(`mtot-${m}`);
-      if (mTotEl) mTotEl.textContent = mTotal > 0 ? mTotal.toLocaleString() : '-';
-      const mFcEl = document.getElementById(`fcm-${m}`);
-      if (mFcEl) mFcEl.textContent = mFc > 0 ? mFc.toLocaleString() : '-';
+      putNum(`mtot-${m}`, mTotal, mEst, true);
     });
-
-    document.getElementById('grand-hours').textContent = grandHours > 0 ? grandHours : '-';
-    document.getElementById('grand-due').textContent = grandPay > 0 ? grandPay.toLocaleString() : '-';
-    document.getElementById('grand-act').textContent = grandPay > 0 ? grandPay.toLocaleString() : '-';
-    document.getElementById('grand-mtot').textContent = grandPay > 0 ? grandPay.toLocaleString() : '-';
-    document.getElementById('grand-fc').textContent = grandFc > 0 ? grandFc.toLocaleString() : '-';
-    document.getElementById('grand-fcm').textContent = grandFc > 0 ? grandFc.toLocaleString() : '-';
+    putNum('grand-hours', grandHours, grandEst, false);
+    ['grand-due', 'grand-act', 'grand-mtot'].forEach(id => putNum(id, grandPay, grandEst, true));
     renderTempTaxSection();
   }
 
@@ -597,9 +593,6 @@
             <td class="peach-cell" id="due-${m}-${role}">-</td>
             <td class="peach-cell" id="act-${m}-${role}">-</td>
             <td class="num-cell" ${isLastRole ? `id="mtot-${m}"` : ''}></td>
-            <td class="fc-cell" id="fcd-${m}-${role}">-</td>
-            <td class="fc-cell num-cell" id="fcp-${m}-${role}">-</td>
-            <td class="fc-cell num-cell" ${isLastRole ? `id="fcm-${m}"` : ''}></td>
           </tr>
         `);
       });
@@ -614,9 +607,6 @@
         <td style="text-align:right; padding-right:12px;" id="grand-due">-</td>
         <td style="text-align:right; padding-right:12px;" id="grand-act">-</td>
         <td style="text-align:right; padding-right:12px; color:#b91c1c;" id="grand-mtot">-</td>
-        <td></td>
-        <td style="text-align:right; padding-right:12px; color:#1d4ed8;" id="grand-fc">-</td>
-        <td style="text-align:right; padding-right:12px; color:#1d4ed8;" id="grand-fcm">-</td>
       </tr>
     `;
     recalcAll();
@@ -646,18 +636,20 @@
     return merged;
   }
 
-  // 還沒結束的季別的預估列；沒有就回傳空陣列。放在 tfoot，套印只會取實際金額
-  function taxForecastLines(cols) {
-    const recs = Object.values(monthRoleMap), yr = getSelectedRocYear(), lines = [];
-    const sum = (name, months, f) => recs.filter(r => nameOf(r) === name && months.includes(Number(r.month))).reduce((t, r) => t + f(r), 0);
-    [1, 2, 3, 4].forEach(q => {
-      const months = [q * 3 - 2, q * 3 - 1, q * 3];
-      if (monthIndex(yr, months[2]) < currentIndex()) return;
-      lines.push([`關懷${months[0]}-${months[2]}月（預估）`, ...cols.map(n => sum(n, months, r => forecastOf(r).pay))]);
-    });
-    if (lines.length) lines.push(['核銷金額（含預估）', ...cols.map(n => sum(n, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], r => forecastOf(r).pay))]);
-    return lines;
+  // 每人每季與全年金額；est＝裡面含還沒上完的月份（預估）
+  function taxCell(name, months) {
+    return Object.values(monthRoleMap).filter(r => months.includes(Number(r.month)) && nameOf(r) === name).reduce((t, r) => {
+      const f = forecastOf(r);
+      return { v: t.v + f.pay, est: t.est || f.est };
+    }, { v: 0, est: false });
   }
+  const TAX_QUARTERS = [
+    { label: '關懷1-3月', months: [1, 2, 3] },
+    { label: '關懷4-6月', months: [4, 5, 6] },
+    { label: '關懷7-9月', months: [7, 8, 9] },
+    { label: '關懷10-12月', months: [10, 11, 12] }
+  ];
+  const ALL_MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
   function renderTempTaxSection() {
     const yr = getSelectedRocYear();
@@ -675,77 +667,27 @@
       </tr>
     `;
 
-    const quarters = [
-      { label: '關懷1-3月', months: [1, 2, 3] },
-      { label: '關懷4-6月', months: [4, 5, 6] },
-      { label: '關懷7-9月', months: [7, 8, 9] },
-      { label: '關懷10-12月', months: [10, 11, 12] }
-    ];
-
-    const colGrandTotals = {};
-    cols.forEach(n => { colGrandTotals[n] = 0; });
-
-    const allRecs = Object.values(monthRoleMap);
-    const rowsHtml = quarters.map(q => {
-      const tds = cols.map(name => {
-        const sum = allRecs
-          .filter(r => (r.staff_name || '').trim() === name && q.months.includes(Number(r.month)))
-          .reduce((acc, r) => {
-            const days = Number(r.work_days) || 0;
-            const hrs = days * (Number(r.hours_per_day) || 3);
-            const rate = Number(r.hourly_rate) || defRate(r.roc_year);
-            return acc + Math.round(hrs * rate);
-          }, 0);
-        colGrandTotals[name] += sum;
-        return `<td class="num-cell">${sum > 0 ? fmtNum(sum) : ''}</td>`;
-      }).join('');
-      return `
-        <tr>
-          <td style="font-weight:bold;">${q.label}</td>
-          ${tds}
-        </tr>
-      `;
-    }).join('');
-
-    const totalTds = cols.map(n => `<td class="num-cell">${colGrandTotals[n] > 0 ? fmtNum(colGrandTotals[n]) : ''}</td>`).join('');
-
-    bodyEl.innerHTML = `
-      ${rowsHtml}
+    const td = c => `<td class="num-cell${c.est && c.v > 0 ? ' is-fc fc-tag' : ''}">${c.v > 0 ? fmtNum(c.v) : ''}</td>`;
+    bodyEl.innerHTML = TAX_QUARTERS.map(q => `
+      <tr>
+        <td style="font-weight:bold;">${q.label}</td>
+        ${cols.map(n => td(taxCell(n, q.months))).join('')}
+      </tr>`).join('') + `
       <tr class="tax-total-row">
         <td>核銷金額</td>
-        ${totalTds}
+        ${cols.map(n => td(taxCell(n, ALL_MONTHS))).join('')}
       </tr>
     `;
-    const fcLines = taxForecastLines(cols);
-    document.getElementById('tempTaxFoot').innerHTML = fcLines.map(line => `
-      <tr>${line.map((v, i) => i ? `<td class="fc-cell num-cell">${v > 0 ? fmtNum(v) : ''}</td>` : `<td class="fc-cell">${v}</td>`).join('')}</tr>`).join('');
   }
 
   function copyTempTaxTable() {
     const lines = [];
     const cols = getAutoTaxStaffCols();
     lines.push(['關懷季別', ...cols].join('\t'));
-    const quarters = [
-      { label: '關懷1-3月', months: [1, 2, 3] },
-      { label: '關懷4-6月', months: [4, 5, 6] },
-      { label: '關懷7-9月', months: [7, 8, 9] },
-      { label: '關懷10-12月', months: [10, 11, 12] }
-    ];
-    const colGrandTotals = {};
-    cols.forEach(n => { colGrandTotals[n] = 0; });
-    const allRecs = Object.values(monthRoleMap);
-    quarters.forEach(q => {
-      const vals = cols.map(name => {
-        const sum = allRecs
-          .filter(r => (r.staff_name || '').trim() === name && q.months.includes(Number(r.month)))
-          .reduce((acc, r) => acc + Math.round((Number(r.work_days) || 0) * (Number(r.hours_per_day) || 3) * (Number(r.hourly_rate) || defRate(r.roc_year))), 0);
-        colGrandTotals[name] += sum;
-        return sum > 0 ? fmtNum(sum) : '';
-      });
-      lines.push([q.label, ...vals].join('\t'));
+    TAX_QUARTERS.concat([{ label: '核銷金額', months: ALL_MONTHS }]).forEach(q => {
+      const cells = cols.map(n => taxCell(n, q.months));
+      lines.push([q.label + (cells.some(c => c.est) ? '（預估）' : ''), ...cells.map(c => c.v > 0 ? fmtNum(c.v) : '')].join('\t'));
     });
-    lines.push(['核銷金額', ...cols.map(n => colGrandTotals[n] > 0 ? fmtNum(colGrandTotals[n]) : '')].join('\t'));
-    taxForecastLines(cols).forEach(line => lines.push(line.map((v, i) => i ? (v > 0 ? fmtNum(v) : '') : v).join('\t')));
     const text = lines.join('\n');
     const statusEl = document.getElementById('statusText');
     if (navigator.clipboard && window.isSecureContext) {

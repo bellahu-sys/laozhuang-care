@@ -92,7 +92,10 @@
     return Math.max(days, (full[m] || 0) - leave, 0);
   }
 
-  // 全年每月、每個職務的實際與預估金額（個人所得稅頁用）
+  // 這一列顯示的是預估嗎：還沒到的月份，或當月還沒上完
+  function isForecast(y, m, days, fDays) { var diff = monthDiff(y, m); return diff > 0 ? fDays > 0 : diff === 0 && fDays !== days; }
+
+  // 全年每月、每個職務的金額：forecast＝畫面顯示的金額（isForecast 為真時是預估），pay＝截至今天的實際（個人所得稅頁用）
   async function payTable(c, y) {
     var q = await Promise.all([
       c.from('temp_staff_hours').select('*').eq('roc_year', y),
@@ -104,10 +107,10 @@
     (q[1].data || []).forEach(function (x) { if (x.scope_type === MODE_SCOPE) modes[x.scope_key] = x.note; else leaves[x.scope_key] = Number(x.note) || 0; });
     (q[0].data || []).forEach(function (x) { rows[x.month + '-' + x.role_label] = x; });
     for (var m = 1; m <= 12; m++) ROLES.forEach(function (role) {
-      var k = m + '-' + role, x = rows[k] || {}, days = Number(x.work_days) || 0, unit = (Number(x.hours_per_day) || 3) * (Number(x.hourly_rate) || defaultRate(y));
+      var k = m + '-' + role, x = rows[k] || {}, days = Number(x.work_days) || 0, fDays = forecastDays(y, m, modes[k], days, leaves[k] || 0, q[2]), unit = (Number(x.hours_per_day) || 3) * (Number(x.hourly_rate) || defaultRate(y));
       out.push({ month: m, role: role, open: monthDiff(y, m) >= 0, pay: Math.round(days * unit),
         name: String(x.staff_name || '').trim() || (monthDiff(y, m) >= 0 ? q[3](y, m, role) : ''),
-        forecast: Math.round(forecastDays(y, m, modes[k], days, leaves[k] || 0, q[2]) * unit) });
+        forecast: Math.round(fDays * unit), isForecast: isForecast(y, m, days, fDays) });
     });
     return out;
   }
@@ -166,6 +169,6 @@
     } catch (e) {}
   }
 
-  window.LZ_TEMP_HOURS = { defaultRate: defaultRate, workdays: workdays, fullWorkdays: fullWorkdays, shiftLookup: shiftLookup, forecastDays: forecastDays, payTable: payTable, refresh: refresh, daily: daily };
+  window.LZ_TEMP_HOURS = { defaultRate: defaultRate, workdays: workdays, fullWorkdays: fullWorkdays, shiftLookup: shiftLookup, forecastDays: forecastDays, isForecast: isForecast, payTable: payTable, refresh: refresh, daily: daily };
   if (document.readyState === 'complete') daily(); else window.addEventListener('load', daily);
 })();
