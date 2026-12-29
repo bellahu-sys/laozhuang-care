@@ -14,7 +14,7 @@
     body { margin: 0; background: var(--bg); color: var(--text); }
 
     .container {
-      max-width: 1220px; margin: 0 auto 30px auto; background: #fff;
+      max-width: 1400px; margin: 0 auto 30px auto; background: #fff;
       padding: 24px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.08);
     }
     h1 { color: var(--primary); font-size: 1.38rem; margin: 0 0 16px 0; border-bottom: 2px solid var(--primary); padding-bottom: 10px; }
@@ -50,6 +50,10 @@
     tr.month-divider td { border-top: 2px solid #1e293b; }
     table.hours-table input[type="number"] { text-align: center; padding: 5px 6px; color: #dc2626; font-weight: bold; }
 
+    th.fc-th { background: #dbeafe !important; }
+    td.fc-cell { background: #eff6ff; color: #1d4ed8; font-weight: bold; }
+    td.fc-cell.num-cell { padding-right: 12px !important; }
+    .fc-note { font-size: 0.78rem; font-weight: normal; color: #64748b; }
     .grand-row td { background: #e2e8f0 !important; font-weight: bold; font-size: 1rem; border-top: 2px solid #1e293b; }
 
     .section-divider { margin-top: 32px; padding-top: 22px; border-top: 2px solid var(--primary); }
@@ -105,7 +109,8 @@
 
   <div class="tip-box">
     說明：1. <strong>自動計算、即時存檔</strong>：當月天數每天第一次打開系統（任何一頁）就會更新並存到雲端；修改任何一格也會自動存檔，不用按儲存。系統從「月行事曆」統計截至今日（<span id="todayLabel"></span>）為止的實際上班日數（例如當月截至今日上班 14 天即自動顯示 14，未來尚未到的月份顯示 0），您也可以隨時手動修改天數；手動改過的月份會標示「手動」，系統就不再更動；想恢復就點天數下方的「改回自動」。<br>
-    2. <strong>姓名選擇或自行輸入</strong>：點姓名格就能從名冊挑選；名冊沒有的人，選最下面的「其他（自行輸入）」。
+    2. <strong>實際與預估並列</strong>：左邊是截至今日的實際金額；右邊藍色是整個月上完的預估金額，還沒到的月份也會先算好。有人臨時休假時填「請假天數」，實際與預估都會自動扣掉。月份結束後，預估就等於實際。<br>
+    3. <strong>姓名選擇或自行輸入</strong>：點姓名格就能從名冊挑選；名冊沒有的人，選最下面的「其他（自行輸入）」。還沒到的月份沒選姓名時，先用「月報表套印中心」的每季輪班設定。
   </div>
 
   <table class="hours-table word-table">
@@ -114,12 +119,16 @@
         <th style="width:65px;">月份</th>
         <th style="width:65px;">職務</th>
         <th style="width:150px;">姓名</th>
-        <th style="width:90px;">天數</th>
+        <th style="width:90px;">天數<br><span class="fc-note">到今天</span></th>
+        <th style="width:70px;">請假<br>天數</th>
         <th class="gray-th">時數<br><span style="font-size:0.82rem; font-weight:normal;">＝天數 × 3H（09:00-12:00）</span></th>
         <th class="gray-th" style="width:90px; color:#dc2626;">單價</th>
         <th class="gray-th" style="width:110px;">應領金額</th>
         <th class="gray-th" style="width:110px;">實領金額</th>
-        <th class="peach-th" style="width:115px;">單月合計</th>
+        <th class="peach-th" style="width:105px;">單月合計</th>
+        <th class="fc-th" style="width:75px;">預估<br>天數</th>
+        <th class="fc-th" style="width:100px;">預估金額</th>
+        <th class="fc-th" style="width:105px;">預估<br>單月合計</th>
       </tr>
     </thead>
     <tbody id="hoursBody"></tbody>
@@ -138,6 +147,7 @@
       <table class="hours-table word-table" data-print="temp-staff-hours" data-print-title="臨時人員時數記錄">
         <thead id="tempTaxHead"></thead>
         <tbody id="tempTaxBody"></tbody>
+        <tfoot id="tempTaxFoot" style="white-space:nowrap;"></tfoot>
       </table>
     </div>
   </div>
@@ -159,6 +169,7 @@
   let monthRoleMap = {}; // key: `${month}-${role}`
   let tempStaffList = [];
 
+  const defRate = y => window.LZ_TEMP_HOURS.defaultRate(Number(y));   // 每年的預設時薪在 temp-hours-auto.js
   function pad2(n) { return String(n).padStart(2, '0'); }
 
   function getTodayIso() {
@@ -192,6 +203,11 @@
      存在 daily_work_checklists（scope_type = 'temp_hours_mode'，scope_key = '月-職務'，note = 模式）。 */
   const MODE_SCOPE = 'temp_hours_mode';
   let dayMode = {};
+  const LEAVE_SCOPE = 'temp_hours_leave';
+  let leaveDays = {};      // 請假天數，key: '月-職務'
+  let fullDays = { rough: {} };   // 各月整月的上班日數（預估用）
+  let shiftOf = () => '';  // 每季輪班姓名
+  function calOf(m, role) { return Math.max((calDays[m] || 0) - (leaveDays[`${m}-${role}`] || 0), 0); }
   let calDays = {};        // 各月截至今天的行事曆上班日數
   let saveQueue = {};      // key: 年-月-職務 → 待存的列
   let saveTimer = null, savePromise = Promise.resolve(true), loadSeq = 0;
@@ -199,18 +215,18 @@
   function toRow(rec) {
     return {
       roc_year: rec.roc_year, month: rec.month, role_label: rec.role_label, staff_name: rec.staff_name || '',
-      work_days: Number(rec.work_days) || 0, hours_per_day: 3, hourly_rate: Number(rec.hourly_rate) || 196
+      work_days: Number(rec.work_days) || 0, hours_per_day: 3, hourly_rate: Number(rec.hourly_rate) || defRate(rec.roc_year)
     };
   }
   function setStatus(text, color) {
     const el = document.getElementById('statusText');
     el.style.color = color; el.textContent = text;
   }
-  function queueSave(m, role, mode) {
+  function queueSave(m, role, mode, leave) {
     const key = `${m}-${role}`, rec = monthRoleMap[key];
     if (mode) dayMode[key] = mode;
     const qk = `${rec.roc_year}-${key}`, old = saveQueue[qk];
-    saveQueue[qk] = { row: toRow(rec), mode: mode || (old && old.mode) || '' };
+    saveQueue[qk] = { row: toRow(rec), mode: mode || (old && old.mode) || '', leave: leave !== undefined ? leave : (old ? old.leave : undefined) };
     setStatus('儲存中…', '#b45309');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flushSave, 700);
@@ -233,6 +249,14 @@
             task_label: '臨時人員天數計算方式', is_done: true, note: x.mode, updated_at: new Date().toISOString()
           })), { onConflict: 'roc_year,scope_type,scope_key,task_key' });
           err = r2.error;
+        }
+        const leaves = items.filter(x => x.leave !== undefined);
+        if (!err && leaves.length) {
+          const r3 = await supabaseClient.from('daily_work_checklists').upsert(leaves.map(x => ({
+            roc_year: x.row.roc_year, scope_type: LEAVE_SCOPE, scope_key: `${x.row.month}-${x.row.role_label}`, task_key: 'days',
+            task_label: '臨時人員請假天數', is_done: x.leave > 0, note: String(x.leave), updated_at: new Date().toISOString()
+          })), { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+          err = r3.error;
         }
       } catch (e) { err = e; }
       if (err) {
@@ -266,10 +290,13 @@
       await loadTempStaffOptions();
     }
 
-    const [hoursRes, calDaysMap, modeRes] = await Promise.all([
+    const [hoursRes, calDaysMap, modeRes, leaveRes, fullMap, shiftFn] = await Promise.all([
       supabaseClient.from('temp_staff_hours').select('*').eq('roc_year', rocYear),
       getWorkdaysUpToToday(rocYear),
-      supabaseClient.from('daily_work_checklists').select('scope_key, note').eq('roc_year', rocYear).eq('scope_type', MODE_SCOPE)
+      supabaseClient.from('daily_work_checklists').select('scope_key, note').eq('roc_year', rocYear).eq('scope_type', MODE_SCOPE),
+      supabaseClient.from('daily_work_checklists').select('scope_key, note').eq('roc_year', rocYear).eq('scope_type', LEAVE_SCOPE),
+      window.LZ_TEMP_HOURS.fullWorkdays(supabaseClient, rocYear),
+      window.LZ_TEMP_HOURS.shiftLookup(supabaseClient)
     ]);
     if (seq !== loadSeq) return;
 
@@ -280,6 +307,8 @@
     }
 
     calDays = calDaysMap;
+    fullDays = fullMap; shiftOf = shiftFn; leaveDays = {};
+    (leaveRes.data || []).forEach(x => { leaveDays[x.scope_key] = Number(x.note) || 0; });
     dayMode = {};
     (modeRes.data || []).forEach(r => { dayMode[r.scope_key] = r.note; });
     monthRoleMap = {};
@@ -292,7 +321,7 @@
           staff_name: '',
           work_days: 0,
           hours_per_day: 3,
-          hourly_rate: 196
+          hourly_rate: defRate(rocYear)
         };
       });
     }
@@ -323,7 +352,7 @@
       const recs = ROLES.map(role => monthRoleMap[`${m}-${role}`]);
       const allZero = !isSaved(m) || recs.every((r, i) => !savedKeys.has(`${m}-${ROLES[i]}`) || !Number(r.work_days));
       const hasMode = ROLES.some(role => dayMode[`${m}-${role}`]);
-      const canCalc = calDaysMap.reliable && calDaysMap[m] > 0 && !modeRes.error;
+      const canCalc = calDaysMap.reliable && calDaysMap[m] > 0 && !modeRes.error && !leaveRes.error;
 
       if (!hasMode && !isCur) {
         // 過去的月份、沒有自動計算紀錄：照雲端原樣；是 0 天的，天數下方會有「帶入 N 天」可點
@@ -335,13 +364,15 @@
         if (!mode) {
           // 當月第一次啟用：沒存過、是 0，或主廚助手同天數且不超過行事曆 → 視為自動
           const same = recs.every(r => Number(r.work_days) === Number(rec.work_days));
-          mode = (allZero || (same && Number(rec.work_days) <= calDaysMap[m])) ? 'auto' : 'manual';
+          mode = (allZero || (same && Number(rec.work_days) <= calOf(m, role))) ? 'auto' : 'manual';
           if (!isCur) mode = 'fixed';
         }
         if (mode !== 'auto') return;
         if (!canCalc) { if (!noCal.includes(`${m}月`)) noCal.push(`${m}月`); return; }
-        const changed = !savedKeys.has(key) || Number(rec.work_days) !== calDaysMap[m] || !dayMode[key];
-        rec.work_days = calDaysMap[m];
+        const noName = isCur && !rec.staff_name && !!shiftOf(rocYear, m, role);
+        const changed = !savedKeys.has(key) || Number(rec.work_days) !== calOf(m, role) || !dayMode[key] || noName;
+        if (noName) rec.staff_name = shiftOf(rocYear, m, role);   // 當月還沒選人：帶入每季輪班
+        rec.work_days = calOf(m, role);
         if (changed || !isCur) {
           queueSave(m, role, isCur ? 'auto' : 'fixed');  // 月份結束後補足到月底並定案
           if (!autoSaved.includes(`${m}月`)) autoSaved.push(`${m}月`);
@@ -406,6 +437,34 @@
     recalcAll();
   }
 
+  // 請假只算那一個人；天數是系統自動算的月份才能填（手動改過的天數請直接改天數）
+  function canLeave(m, role) {
+    const mode = dayMode[`${m}-${role}`], rec = monthRoleMap[`${m}-${role}`];
+    if (monthIndex(rec.roc_year, m) > currentIndex()) return mode !== 'manual' && !Number(rec.work_days);
+    return (mode === 'auto' || mode === 'fixed') && calDays.reliable && calDays[m] > 0;
+  }
+  function onLeaveChange(m, role, val) {
+    const key = `${m}-${role}`, rec = monthRoleMap[key];
+    leaveDays[key] = Math.min(Math.max(parseFloat(val) || 0, 0), 31);
+    if (monthIndex(rec.roc_year, m) <= currentIndex()) {
+      rec.work_days = calOf(m, role);
+      const inp = document.getElementById(`days-${m}-${role}`);
+      if (inp) inp.value = rec.work_days || '';
+    }
+    queueSave(m, role, undefined, leaveDays[key]);
+    recalcAll();
+  }
+  function forecastOf(rec) {
+    const m = Number(rec.month), key = `${m}-${rec.role_label}`;
+    const days = window.LZ_TEMP_HOURS.forecastDays(rec.roc_year, m, dayMode[key], Number(rec.work_days) || 0, leaveDays[key] || 0, fullDays);
+    return { days, pay: Math.round(days * (Number(rec.hours_per_day) || 3) * (Number(rec.hourly_rate) || defRate(rec.roc_year))) };
+  }
+  // 還沒結束的月份沒選姓名時，先用每季輪班的人
+  function nameOf(rec) {
+    const nm = (rec.staff_name || '').trim();
+    return nm || (monthIndex(rec.roc_year, Number(rec.month)) >= currentIndex() ? shiftOf(rec.roc_year, Number(rec.month), rec.role_label) : '');
+  }
+
   function onRateChange(m, role, val) {
     const rate = parseFloat(val) || 0;
     monthRoleMap[`${m}-${role}`].hourly_rate = rate;
@@ -415,13 +474,12 @@
 
   // 天數下方的連結：手動 → 改回自動；過去月份是 0 天 → 帶入行事曆天數
   function useCalendarDays(m, role) {
-    const cal = calDays[m];
-    if (!cal) return;
+    if (!calDays[m]) return;
     const both = document.getElementById('syncDaysCheckbox').checked;
     const rec0 = monthRoleMap[`${m}-${role}`];
     const isCur = monthIndex(rec0.roc_year, m) === currentIndex();
     (both ? ROLES : [role]).forEach(r => {
-      monthRoleMap[`${m}-${r}`].work_days = cal;
+      monthRoleMap[`${m}-${r}`].work_days = calOf(m, r);
       queueSave(m, r, isCur ? 'auto' : 'fixed');
     });
     renderTable();
@@ -436,13 +494,15 @@
     const link = text => `<button type="button" class="day-link" onclick="useCalendarDays(${m}, '${role}')">${text}</button>`;
     if (mode === 'auto') return '自動';
     if (mode === 'fixed') return '已定案';
-    if (mode === 'manual') return can && Number(rec.work_days) !== calDays[m] ? `手動 ${link('改回自動')}` : '手動';
-    return can && !Number(rec.work_days) ? link(`帶入 ${calDays[m]} 天`) : '';
+    if (mode === 'manual') return can && Number(rec.work_days) !== calOf(m, role) ? `手動 ${link('改回自動')}` : '手動';
+    return can && !Number(rec.work_days) ? link(`帶入 ${calOf(m, role)} 天`) : '';
   }
   function refreshModeLabels(m) {
     ROLES.forEach(role => {
       const el = document.getElementById(`mode-${m}-${role}`);
       if (el) el.innerHTML = modeLabel(m, role);
+      const lv = document.getElementById(`leave-${m}-${role}`);
+      if (lv) lv.disabled = !canLeave(m, role);
     });
   }
 
@@ -450,19 +510,26 @@
     const months = getVisibleMonths();
     let grandHours = 0;
     let grandPay = 0;
+    let grandFc = 0;
 
     months.forEach(m => {
-      let mTotal = 0;
+      let mTotal = 0, mFc = 0;
       ROLES.forEach(role => {
         const rec = monthRoleMap[`${m}-${role}`];
         const days = Number(rec.work_days) || 0;
         const hrs = days * (Number(rec.hours_per_day) || 3);
-        const rate = Number(rec.hourly_rate) || 196;
+        const rate = Number(rec.hourly_rate) || defRate(rec.roc_year);
         const pay = Math.round(hrs * rate);
 
         grandHours += hrs;
         grandPay += pay;
         mTotal += pay;
+        const fc = forecastOf(rec);
+        mFc += fc.pay; grandFc += fc.pay;
+        const rough = fullDays.rough[m] && monthIndex(rec.roc_year, m) >= currentIndex();
+        const fdEl = document.getElementById(`fcd-${m}-${role}`), fpEl = document.getElementById(`fcp-${m}-${role}`);
+        if (fdEl) fdEl.innerHTML = (fc.days > 0 ? fc.days : '-') + (rough && fc.days > 0 ? '<div class="fc-note">粗估</div>' : '');
+        if (fpEl) fpEl.textContent = fc.pay > 0 ? fc.pay.toLocaleString() : '-';
 
         const hrsEl = document.getElementById(`hrs-${m}-${role}`);
         const dueEl = document.getElementById(`due-${m}-${role}`);
@@ -474,12 +541,16 @@
 
       const mTotEl = document.getElementById(`mtot-${m}`);
       if (mTotEl) mTotEl.textContent = mTotal > 0 ? mTotal.toLocaleString() : '-';
+      const mFcEl = document.getElementById(`fcm-${m}`);
+      if (mFcEl) mFcEl.textContent = mFc > 0 ? mFc.toLocaleString() : '-';
     });
 
     document.getElementById('grand-hours').textContent = grandHours > 0 ? grandHours : '-';
     document.getElementById('grand-due').textContent = grandPay > 0 ? grandPay.toLocaleString() : '-';
     document.getElementById('grand-act').textContent = grandPay > 0 ? grandPay.toLocaleString() : '-';
     document.getElementById('grand-mtot').textContent = grandPay > 0 ? grandPay.toLocaleString() : '-';
+    document.getElementById('grand-fc').textContent = grandFc > 0 ? grandFc.toLocaleString() : '-';
+    document.getElementById('grand-fcm').textContent = grandFc > 0 ? grandFc.toLocaleString() : '-';
     renderTempTaxSection();
   }
 
@@ -495,11 +566,11 @@
         const isLastRole = (rIdx === ROLES.length - 1);
         const trClass = (mIdx > 0 && isFirstRole) ? 'month-divider' : '';
         const daysVal = Number(rec.work_days) || 0;
-        const rateVal = Number(rec.hourly_rate) || 196;
+        const rateVal = Number(rec.hourly_rate) || defRate(rec.roc_year);
         const curName = rec.staff_name || '';
 
         const inList = tempStaffList.some(x => x.name === curName);
-        const optionsHtml = '<option value="">點選姓名</option>'
+        const optionsHtml = `<option value="">${escapeHtml(!curName && nameOf(rec) ? `${nameOf(rec)}（輪班）` : '點選姓名')}</option>`
           + tempStaffList.map(x => {
             const statusTag = x.status && x.status !== '服務中' ? `(${x.status})` : '';
             return `<option value="${escapeAttr(x.name)}" ${x.name === curName ? 'selected' : ''}>${escapeHtml(x.name)}${escapeHtml(statusTag)}</option>`;
@@ -518,6 +589,7 @@
               <input type="number" id="days-${m}-${role}" value="${daysVal === 0 ? '' : daysVal}" placeholder="0" min="0" max="31" oninput="onDaysChange(${m}, '${role}', this.value)">
               <div id="mode-${m}-${role}" style="font-size:0.78rem; color:#64748b;">${modeLabel(m, role)}</div>
             </td>
+            <td><input type="number" id="leave-${m}-${role}" value="${leaveDays[`${m}-${role}`] || ''}" min="0" max="31" step="0.5" ${canLeave(m, role) ? '' : 'disabled'} oninput="onLeaveChange(${m}, '${role}', this.value)"></td>
             <td id="hrs-${m}-${role}" style="color:#dc2626; font-weight:bold;">-</td>
             <td>
               <input type="number" value="${rateVal}" style="color:#1e293b;" oninput="onRateChange(${m}, '${role}', this.value)">
@@ -525,6 +597,9 @@
             <td class="peach-cell" id="due-${m}-${role}">-</td>
             <td class="peach-cell" id="act-${m}-${role}">-</td>
             <td class="num-cell" ${isLastRole ? `id="mtot-${m}"` : ''}></td>
+            <td class="fc-cell" id="fcd-${m}-${role}">-</td>
+            <td class="fc-cell num-cell" id="fcp-${m}-${role}">-</td>
+            <td class="fc-cell num-cell" ${isLastRole ? `id="fcm-${m}"` : ''}></td>
           </tr>
         `);
       });
@@ -533,12 +608,15 @@
     tbody.innerHTML = rows.join('');
     document.getElementById('hoursFoot').innerHTML = `
       <tr class="grand-row">
-        <td colspan="4">合計</td>
+        <td colspan="5">合計</td>
         <td id="grand-hours">-</td>
-        <td>196</td>
+        <td>${[...new Set(months.flatMap(m => ROLES.map(role => Number(monthRoleMap[`${m}-${role}`].hourly_rate) || defRate(getSelectedRocYear()))))].join('／')}</td>
         <td style="text-align:right; padding-right:12px;" id="grand-due">-</td>
         <td style="text-align:right; padding-right:12px;" id="grand-act">-</td>
         <td style="text-align:right; padding-right:12px; color:#b91c1c;" id="grand-mtot">-</td>
+        <td></td>
+        <td style="text-align:right; padding-right:12px; color:#1d4ed8;" id="grand-fc">-</td>
+        <td style="text-align:right; padding-right:12px; color:#1d4ed8;" id="grand-fcm">-</td>
       </tr>
     `;
     recalcAll();
@@ -562,10 +640,23 @@
   function getAutoTaxStaffCols() {
     const fromMaster = tempStaffList.map(s => (s.name || '').trim()).filter(Boolean);
     const fromRecords = Object.values(monthRoleMap)
-      .map(r => (r.staff_name || '').trim())
+      .map(nameOf)
       .filter(Boolean);
     const merged = [...new Set([...fromMaster, ...fromRecords])];
     return merged;
+  }
+
+  // 還沒結束的季別的預估列；沒有就回傳空陣列。放在 tfoot，套印只會取實際金額
+  function taxForecastLines(cols) {
+    const recs = Object.values(monthRoleMap), yr = getSelectedRocYear(), lines = [];
+    const sum = (name, months, f) => recs.filter(r => nameOf(r) === name && months.includes(Number(r.month))).reduce((t, r) => t + f(r), 0);
+    [1, 2, 3, 4].forEach(q => {
+      const months = [q * 3 - 2, q * 3 - 1, q * 3];
+      if (monthIndex(yr, months[2]) < currentIndex()) return;
+      lines.push([`關懷${months[0]}-${months[2]}月（預估）`, ...cols.map(n => sum(n, months, r => forecastOf(r).pay))]);
+    });
+    if (lines.length) lines.push(['核銷金額（含預估）', ...cols.map(n => sum(n, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], r => forecastOf(r).pay))]);
+    return lines;
   }
 
   function renderTempTaxSection() {
@@ -602,7 +693,7 @@
           .reduce((acc, r) => {
             const days = Number(r.work_days) || 0;
             const hrs = days * (Number(r.hours_per_day) || 3);
-            const rate = Number(r.hourly_rate) || 196;
+            const rate = Number(r.hourly_rate) || defRate(r.roc_year);
             return acc + Math.round(hrs * rate);
           }, 0);
         colGrandTotals[name] += sum;
@@ -625,6 +716,9 @@
         ${totalTds}
       </tr>
     `;
+    const fcLines = taxForecastLines(cols);
+    document.getElementById('tempTaxFoot').innerHTML = fcLines.map(line => `
+      <tr>${line.map((v, i) => i ? `<td class="fc-cell num-cell">${v > 0 ? fmtNum(v) : ''}</td>` : `<td class="fc-cell">${v}</td>`).join('')}</tr>`).join('');
   }
 
   function copyTempTaxTable() {
@@ -644,13 +738,14 @@
       const vals = cols.map(name => {
         const sum = allRecs
           .filter(r => (r.staff_name || '').trim() === name && q.months.includes(Number(r.month)))
-          .reduce((acc, r) => acc + Math.round((Number(r.work_days) || 0) * (Number(r.hours_per_day) || 3) * (Number(r.hourly_rate) || 196)), 0);
+          .reduce((acc, r) => acc + Math.round((Number(r.work_days) || 0) * (Number(r.hours_per_day) || 3) * (Number(r.hourly_rate) || defRate(r.roc_year))), 0);
         colGrandTotals[name] += sum;
         return sum > 0 ? fmtNum(sum) : '';
       });
       lines.push([q.label, ...vals].join('\t'));
     });
     lines.push(['核銷金額', ...cols.map(n => colGrandTotals[n] > 0 ? fmtNum(colGrandTotals[n]) : '')].join('\t'));
+    taxForecastLines(cols).forEach(line => lines.push(line.map((v, i) => i ? (v > 0 ? fmtNum(v) : '') : v).join('\t')));
     const text = lines.join('\n');
     const statusEl = document.getElementById('statusText');
     if (navigator.clipboard && window.isSecureContext) {
