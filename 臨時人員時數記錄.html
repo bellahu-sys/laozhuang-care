@@ -77,7 +77,6 @@
   <script src="word-table.js"></script>
   <script src="temp-hours-auto.js"></script>
   <script src="nav.js" defer></script>
-  <script src="print.js" defer></script>
 </head>
 <body>
 
@@ -132,16 +131,15 @@
     <tfoot id="hoursFoot"></tfoot>
   </table>
 
-  <!-- 個人所得稅計算_臨時人員：連動本頁全年度 1-12 月時數記錄 -->
+  <!-- 個人所得稅計算_臨時人員：上方檢視區間的每人合計（整年度請看「個人所得稅」頁） -->
   <div class="section-divider">
     <div class="sub-header-bar">
       <h2>個人所得稅計算_臨時人員</h2>
-      <button type="button" class="btn btn-primary btn-sm" onclick="copyTempTaxTable()">複製所得稅統計表</button>
     </div>
 
     <div class="sheet-title-banner" id="tempTaxTitle">115年度廚房臨時人員</div>
     <div style="overflow-x:auto;">
-      <table class="hours-table word-table" data-print="temp-staff-hours" data-print-title="臨時人員時數記錄">
+      <table class="hours-table word-table">
         <thead id="tempTaxHead"></thead>
         <tbody id="tempTaxBody"></tbody>
       </table>
@@ -181,6 +179,7 @@
     if ([...ySel.options].some(o => o.value === String(rocY))) {
       ySel.value = String(rocY);
     }
+    document.getElementById('quarterSelect').value = String(Math.ceil((now.getMonth() + 1) / 3));   // 預設看本季
   })();
 
   async function loadTempStaffOptions() {
@@ -660,8 +659,15 @@
     const bodyEl = document.getElementById('tempTaxBody');
     if (!headEl || !bodyEl) return;
 
-    titleEl.textContent = `${yr}年度廚房臨時人員`;
-    const cols = getAutoTaxStaffCols();
+    // 只列上方「檢視區間」：選某一季就一列合計；選全年才列四季與總計。沒有金額的人不列
+    const shown = getVisibleMonths(), isYear = shown.length > 3;
+    titleEl.textContent = `${yr}年度廚房臨時人員${isYear ? '' : `（${shown[0]}-${shown[shown.length - 1]}月）`}`;
+    const cols = getAutoTaxStaffCols().filter(n => taxCell(n, shown).v > 0);
+    if (!cols.length) {
+      headEl.innerHTML = '';
+      bodyEl.innerHTML = '<tr><td style="color:#64748b;">這段期間還沒有金額</td></tr>';
+      return;
+    }
     headEl.innerHTML = `
       <tr>
         <th style="width:150px;">關懷季別</th>
@@ -670,41 +676,16 @@
     `;
 
     const td = c => `<td class="num-cell${c.est && c.v > 0 ? ' is-fc fc-tag' : ''}">${c.v > 0 ? fmtNum(c.v) : ''}</td>`;
-    bodyEl.innerHTML = TAX_QUARTERS.map(q => `
+    bodyEl.innerHTML = TAX_QUARTERS.filter(q => shown.includes(q.months[0])).map(q => `
       <tr>
         <td style="font-weight:bold;">${q.label}</td>
         ${cols.map(n => td(taxCell(n, q.months))).join('')}
-      </tr>`).join('') + `
+      </tr>`).join('') + (!isYear ? '' : `
       <tr class="tax-total-row">
         <td>核銷金額</td>
         ${cols.map(n => td(taxCell(n, ALL_MONTHS))).join('')}
       </tr>
-    `;
-  }
-
-  function copyTempTaxTable() {
-    const lines = [];
-    const cols = getAutoTaxStaffCols();
-    lines.push(['關懷季別', ...cols].join('\t'));
-    TAX_QUARTERS.concat([{ label: '核銷金額', months: ALL_MONTHS }]).forEach(q => {
-      const cells = cols.map(n => taxCell(n, q.months));
-      lines.push([q.label + (cells.some(c => c.est) ? '（預估）' : ''), ...cells.map(c => c.v > 0 ? fmtNum(c.v) : '')].join('\t'));
-    });
-    const text = lines.join('\n');
-    const statusEl = document.getElementById('statusText');
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(() => {
-        if (statusEl) { statusEl.style.color = '#166534'; statusEl.textContent = '已複製《個人所得稅計算_臨時人員》表格數據！'; }
-      });
-    } else {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      if (statusEl) { statusEl.style.color = '#166534'; statusEl.textContent = '已複製《個人所得稅計算_臨時人員》表格數據！'; }
-    }
+    `);
   }
 
   loadHoursRecords();
