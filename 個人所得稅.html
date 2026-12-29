@@ -91,8 +91,9 @@
     table.word-table tbody tr.total-row:hover td { background: #c7d2fe; }
     table.word-table tbody tr.sub-total-row:hover td { background: #eef2ff; }
 
-    .excel-table tfoot td { background: #eff6ff; color: #1d4ed8; font-weight: bold; }
-    .excel-table tfoot td.num-col { padding-right: 9px; }
+    /* 預估金額：藍字，前面加「預估」 */
+    .excel-table tr td.is-fc { color: #1d4ed8; font-weight: bold; }
+    .excel-table td.is-fc::before { content: '預估 '; font-size: 0.8rem; font-weight: normal; }
     .linked-note { font-size: 0.84rem; color: #64748b; margin: 6px 0 0; }
 
     .picker-dropdown-wrap { position: relative; display: inline-block; z-index: 350; }
@@ -532,26 +533,21 @@
   function tempPeriodState(rowKey) {
     const months = TEMP_TAX_ROWS.find(r => r.key === rowKey).months;
     const linked = tempPay.length > 0 && months.every(m => tempPay.some(x => x.month === m && (x.open || x.pay > 0)));
-    return { months, linked, open: linked && tempPay.some(x => x.open && months.includes(x.month)) };
+    return { months, linked };
   }
   function sumTempPay(months, staffName, field) {
     return tempPay.filter(x => months.includes(x.month) && x.name === staffName).reduce((t, x) => t + x[field], 0);
   }
-  // 含預估的金額：已結束或沒連動的期別就是實際金額
-  function computeTempForecast(rowKey, staffName) {
-    const st = tempPeriodState(rowKey);
-    return st.linked ? sumTempPay(st.months, staffName, 'forecast') : computeTempCell(rowKey, staffName);
+  // 這格金額是不是預估（含還沒上完的月份）；rowKeys 可一次問多期
+  function isTempForecast(rowKeys, staffName) {
+    return rowKeys.some(k => { const st = tempPeriodState(k); return st.linked && tempPay.some(x => x.isForecast && x.name === staffName && st.months.includes(x.month)); });
   }
-  function tempForecastLines(staffList) {
-    const open = TEMP_TAX_ROWS.filter(r => tempPeriodState(r.key).open);
-    if (!open.length) return [];
-    return open.map(r => [`${r.label}（預估）`, ...staffList.map(n => computeTempForecast(r.key, n))])
-      .concat([['核銷金額（含預估）', ...staffList.map(n => TEMP_TAX_ROWS.reduce((t, r) => t + computeTempForecast(r.key, n), 0))]]);
-  }
+  const TEMP_ROW_KEYS = TEMP_TAX_ROWS.map(r => r.key);
+  const tempLabel = (label, keys, staffList) => label + (staffList.some(n => isTempForecast(keys, n)) ? '（預估）' : '');
 
   function computeTempCell(rowKey, staffName) {
     const st = tempPeriodState(rowKey);
-    if (st.linked) return sumTempPay(st.months, staffName, 'pay');
+    if (st.linked) return sumTempPay(st.months, staffName, 'forecast');   // 上完的月份就是實際金額
     const k = `${rowKey}__${staffName}`;
     if (manualTempAmt[k] !== undefined) return Number(manualTempAmt[k] || 0);
     if (currentYear === 115 && EXCEL_SEED_115.tempAmounts[rowKey] && EXCEL_SEED_115.tempAmounts[rowKey][staffName] !== undefined) {
@@ -978,7 +974,7 @@
       const cells = staffList.map(stName => {
         const val = computeTempCell(r.key, stName);
         totals[stName] += Number(val || 0);
-        if (tempPeriodState(r.key).linked) return `<td class="num-col">${fmtNum(val)}</td>`;
+        if (tempPeriodState(r.key).linked) return `<td class="num-col${isTempForecast([r.key], stName) ? ' is-fc' : ''}">${fmtNum(val)}</td>`;
         return `
           <td class="num-col">
             <input type="text" inputmode="decimal" class="cell-edit" value="${fmtNum(val)}" onchange="onTempCellEdit('${escapeAttr(r.key)}', '${escapeAttr(stName)}', this)">
@@ -995,7 +991,7 @@
     const totalRow = `
       <tr class="total-row">
         <td class="center-col">核銷金額</td>
-        ${staffList.map(n => `<td class="num-col">${fmtNum(totals[n])}</td>`).join('')}
+        ${staffList.map(n => `<td class="num-col${isTempForecast(TEMP_ROW_KEYS, n) ? ' is-fc' : ''}">${fmtNum(totals[n])}</td>`).join('')}
       </tr>
     `;
 
@@ -1010,11 +1006,10 @@
         ${bodyRows}
         ${totalRow}
       </tbody>
-      <tfoot>${tempForecastLines(staffList).map(line => `<tr>${line.map((v, i) => `<td class="${i ? 'num-col' : 'center-col'}">${i ? fmtNum(v) : v}</td>`).join('')}</tr>`).join('')}</tfoot>
     `;
     const linkedRows = TEMP_TAX_ROWS.filter(r => tempPeriodState(r.key).linked).map(r => r.label);
     document.getElementById('tempLinkedNote').textContent = linkedRows.length
-      ? `${linkedRows.join('、')}由「臨時人員時數記錄」自動帶入，要修改請到該頁；上方是截至今日的實際金額，藍色是整期上完的預估金額。` : '';
+      ? `${linkedRows.join('、')}由「臨時人員時數記錄」自動帶入，要修改請到該頁；藍字「預估」是把還沒上完的月份算到月底的金額，上完後自動變成實際金額。` : '';
   }
 
   function renderAllTables() {
@@ -1064,10 +1059,9 @@
         tTotals[n] += v;
         return v;
       });
-      lines.push(`${r.label}	${vals.join('	')}`);
+      lines.push(`${tempLabel(r.label, [r.key], tempStaff)}	${vals.join('	')}`);
     });
-    lines.push(`核銷金額	${tempStaff.map(n => tTotals[n]).join('	')}`);
-    tempForecastLines(tempStaff).forEach(line => lines.push(line.join('	')));
+    lines.push(`${tempLabel('核銷金額', TEMP_ROW_KEYS, tempStaff)}	${tempStaff.map(n => tTotals[n]).join('	')}`);
 
     navigator.clipboard?.writeText(lines.join('\n')).then(() => {
       showToast('summaryCopyToast', '已複製完整個人所得稅彙總');
@@ -1126,7 +1120,7 @@
             roc_year: currentYear,
             section_group: 'TEMP_STAFF',
             row_key: r.key,
-            row_label: r.label,
+            row_label: tempLabel(r.label, [r.key], tempStaff),
             person_name: staffName,
             amount: Number(val || 0),
             sessions: 0,
