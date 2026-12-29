@@ -573,9 +573,40 @@
       .filter(name => !bogongSet.has(name) && MAIN_TAX_ROWS.some(r => computeMainRowCell(r, name).amount > 0));
   }
 
+  // 臨時人員排列順序：自己排過的照排，否則主廚在前、助手在後（temp-hours-auto.js）
+  let tempRank = null;
+  function sortTempStaff(names) {
+    if (!tempRank) return names;
+    const first = {};
+    names.forEach(n => {
+      const row = TEMP_TAX_ROWS.find(r => computeTempCell(r.key, n) > 0);
+      if (row) first[n] = row.months[0];
+    });
+    return window.LZ_TEMP_HOURS.sortStaff(names, { ...tempRank, first });
+  }
+  async function saveTempOrder(names) {
+    const yr = currentYear, old = tempRank.saved;
+    tempRank.saved = names;
+    renderTempStaffPicker(); renderTempStaffTable();
+    setStatus('儲存中…');
+    try {
+      await window.LZ_TEMP_HOURS.saveStaffOrder(supabaseClient, yr, names);
+      setStatus(names.length ? '臨時人員順序已存到雲端' : '已恢復自動順序');
+    } catch (e) {
+      if (yr === currentYear) { tempRank.saved = old; renderTempStaffPicker(); renderTempStaffTable(); }
+      setStatus('順序沒有存到雲端，請再試一次：' + (e.message || e), true);
+    }
+  }
+  function moveTempStaff(name, step) {
+    const list = autoTempStaff(), i = list.indexOf(name), j = i + step;
+    if (!tempRank || i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    saveTempOrder(list);
+  }
+
   function autoTempStaff() {
     const base = currentYear === 115 ? [...EXCEL_SEED_115.tempStaff] : [];
-    return [...new Set([...base, ...customTempNames])];
+    return sortTempStaff([...new Set([...base, ...customTempNames])]);
   }
 
   function getMainTeachers() {
@@ -684,9 +715,12 @@
             <input type="checkbox" ${checked ? 'checked' : ''} onchange="onTempPickerToggle('${escapeAttr(name)}', this.checked)">
             <span>${escapeHtml(name)}</span>
           </label>
+          ${tempRank ? `<button type="button" class="picker-tag-btn" onclick="moveTempStaff('${escapeAttr(name)}', -1)">上移</button>
+          <button type="button" class="picker-tag-btn" onclick="moveTempStaff('${escapeAttr(name)}', 1)">下移</button>` : ''}
         </div>`;
     }).join('');
-    panel.innerHTML = quickBar + items;
+    const orderBar = tempRank && tempRank.saved.length ? '<button type="button" class="btn btn-outline btn-sm" style="width:100%; justify-content:center; margin-top:6px;" onclick="saveTempOrder([])">恢復自動順序</button>' : '';
+    panel.innerHTML = quickBar + items + orderBar;
   }
 
   function onMainPickerToggle(name, checked) {
@@ -1285,7 +1319,7 @@
       } catch (e) {}
     }
 
-    tempPay = [];
+    tempPay = []; tempRank = null;
     let tempPayErr = '';
     if (supabaseClient) {
       const yr = currentYear;
@@ -1293,6 +1327,9 @@
         const got = await window.LZ_TEMP_HOURS.payTable(supabaseClient, yr);
         if (yr !== currentYear) return;
         tempPay = got;
+        const rank = await window.LZ_TEMP_HOURS.staffRank(supabaseClient, yr);
+        if (yr !== currentYear) return;
+        tempRank = rank;
       } catch (e) { tempPayErr = e.message || String(e); }
       // 時數記錄裡有金額的人一定要列出來
       [...new Set(tempPay.filter(x => x.name && (x.pay > 0 || x.forecast > 0)).map(x => x.name))].forEach(n => {

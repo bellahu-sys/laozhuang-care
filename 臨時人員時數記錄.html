@@ -202,6 +202,7 @@
   const LEAVE_SCOPE = 'temp_hours_leave';
   let leaveDays = {};      // 請假天數，key: '月-職務'
   let fullDays = { rough: {} };   // 各月整月的上班日數（預估用）
+  let staffRank = null;    // 所得稅表的人員排列順序（在「個人所得稅」頁調整）
   let shiftOf = () => '';  // 每季輪班姓名
   function calOf(m, role) { return Math.max((calDays[m] || 0) - (leaveDays[`${m}-${role}`] || 0), 0); }
   let calDays = {};        // 各月截至今天的行事曆上班日數
@@ -286,13 +287,14 @@
       await loadTempStaffOptions();
     }
 
-    const [hoursRes, calDaysMap, modeRes, leaveRes, fullMap, shiftFn] = await Promise.all([
+    const [hoursRes, calDaysMap, modeRes, leaveRes, fullMap, shiftFn, rank] = await Promise.all([
       supabaseClient.from('temp_staff_hours').select('*').eq('roc_year', rocYear),
       getWorkdaysUpToToday(rocYear),
       supabaseClient.from('daily_work_checklists').select('scope_key, note').eq('roc_year', rocYear).eq('scope_type', MODE_SCOPE),
       supabaseClient.from('daily_work_checklists').select('scope_key, note').eq('roc_year', rocYear).eq('scope_type', LEAVE_SCOPE),
       window.LZ_TEMP_HOURS.fullWorkdays(supabaseClient, rocYear),
-      window.LZ_TEMP_HOURS.shiftLookup(supabaseClient)
+      window.LZ_TEMP_HOURS.shiftLookup(supabaseClient),
+      window.LZ_TEMP_HOURS.staffRank(supabaseClient, rocYear)
     ]);
     if (seq !== loadSeq) return;
 
@@ -303,7 +305,7 @@
     }
 
     calDays = calDaysMap;
-    fullDays = fullMap; shiftOf = shiftFn; leaveDays = {};
+    fullDays = fullMap; shiftOf = shiftFn; staffRank = rank; leaveDays = {};
     (leaveRes.data || []).forEach(x => { leaveDays[x.scope_key] = Number(x.note) || 0; });
     dayMode = {};
     (modeRes.data || []).forEach(r => { dayMode[r.scope_key] = r.note; });
@@ -633,7 +635,7 @@
       .map(nameOf)
       .filter(Boolean);
     const merged = [...new Set([...fromMaster, ...fromRecords])];
-    return merged;
+    return window.LZ_TEMP_HOURS.sortStaff(merged, staffRank);
   }
 
   // 每人每季與全年金額；est＝裡面含還沒上完的月份（預估）

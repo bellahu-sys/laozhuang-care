@@ -7,12 +7,13 @@
  *   scope_key = '月-職務'、task_key = 'days'、note = auto（當月自動）／fixed（月份結束已定案）／manual（手動，不更動）
  * 請假天數：scope_type = 'temp_hours_leave'、scope_key = '月-職務'、task_key = 'days'、note = 天數；天數＝行事曆上班日－請假。
  * 預估金額（payTable）：還沒結束的月份用「整月上班日－請假」計算，只顯示、不寫入 temp_staff_hours。
+ * 人員排列順序：roc_year = 民國年、scope_type = 'temp_staff_order'、scope_key = 'order'、task_key = 'names'、note = 姓名陣列（JSON）；沒設定就自動排。
  * 每季輪班（temp_shift，在月報表套印中心設定）用來帶出未來月份的姓名。
  * 只更新天數；月份結束後補足到月底並改成 fixed。讀不到行事曆時不更動任何資料。
  * ========================================================================= */
 (function () {
   'use strict';
-  var MODE_SCOPE = 'temp_hours_mode', LEAVE_SCOPE = 'temp_hours_leave', SHIFT_SCOPE = 'temp_shift', DAY_KEY = 'lz_temp_hours_auto_day', ROLES = ['主廚', '助手'];
+  var MODE_SCOPE = 'temp_hours_mode', LEAVE_SCOPE = 'temp_hours_leave', SHIFT_SCOPE = 'temp_shift', ORDER_SCOPE = 'temp_staff_order', DAY_KEY = 'lz_temp_hours_auto_day', ROLES = ['主廚', '助手'];
   // 還沒填單價時的預設時薪＝當年最低工資（勞動部公告：115 年 196 元、116 年 1 月起 205 元）。以後調整時加一行，舊年度不要改
   var RATES = { 115: 196, 116: 205 };
   function defaultRate(y) { for (var i = y; i >= 115; i--) if (RATES[i]) return RATES[i]; return 196; }
@@ -82,6 +83,46 @@
       for (var i = y; i > y - 10; i--) { var v = map[i + '-' + Math.ceil(m / 3) + '-' + role]; if (v !== undefined) return v; }
       return '';
     };
+  }
+
+  // 人員排列的依據：saved＝自己排的順序；assistant＝這一年主要當助手的人；first＝最早有金額的月份
+  async function staffRank(c, y) {
+    var q = await Promise.all([
+      c.from('daily_work_checklists').select('note').eq('roc_year', y).eq('scope_type', ORDER_SCOPE),
+      c.from('temp_staff_hours').select('month, role_label, staff_name, work_days').eq('roc_year', y),
+      c.from('personal_income_tax_records').select('row_key, person_name, amount').eq('roc_year', y).eq('section_group', 'TEMP_STAFF'),
+      shiftLookup(c)
+    ]);
+    var rank = { saved: [], assistant: {}, first: {} }, score = {}, start = { CARE_Q1: 1, CARE_Q2: 4, CARE_7_8: 7, CARE_9: 9, CARE_Q4: 10 };
+    try { rank.saved = JSON.parse(q[0].data[0].note) || []; } catch (e) {}
+    function seen(n, m) { if (!(rank.first[n] <= m)) rank.first[n] = m; }
+    function vote(n, role) { if (n) score[n] = (score[n] || 0) + (role === '助手' ? 1 : -1); }
+    var worked = {};
+    (q[1].data || []).forEach(function (x) {
+      var n = String(x.staff_name || '').trim();
+      if (!n) return;
+      worked[x.month + '-' + x.role_label] = true; vote(n, x.role_label);
+      if (Number(x.work_days) > 0) seen(n, Number(x.month));
+    });
+    for (var m = 1; m <= 12; m++) ROLES.forEach(function (role) { if (!worked[m + '-' + role]) vote(q[3](y, m, role), role); });
+    (q[2].data || []).forEach(function (x) { if (Number(x.amount) > 0 && start[x.row_key]) seen(String(x.person_name || '').trim(), start[x.row_key]); });
+    Object.keys(score).forEach(function (n) { if (score[n] > 0) rank.assistant[n] = true; });
+    return rank;
+  }
+  // 自己排過就照排的；其餘主廚在前、助手在後，各自依最早有金額的月份
+  function sortStaff(names, rank) {
+    if (!rank) return names;
+    function key(n) {
+      var i = rank.saved.indexOf(n);
+      return i >= 0 ? i : 1000 + (rank.assistant[n] ? 100 : 0) + (rank.first[n] || 99);
+    }
+    return names.map(function (n, i) { return [key(n), i, n]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
+  }
+  async function saveStaffOrder(c, y, names) {
+    var r = await c.from('daily_work_checklists').upsert([{ roc_year: y, scope_type: ORDER_SCOPE, scope_key: 'order', task_key: 'names',
+      task_label: '臨時人員排列順序', is_done: names.length > 0, note: JSON.stringify(names), updated_at: new Date().toISOString() }],
+      { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    if (r.error) throw r.error;
   }
 
   function monthDiff(y, m) { var n = new Date(); return (y * 12 + m) - ((n.getFullYear() - 1911) * 12 + n.getMonth() + 1); }
@@ -169,6 +210,6 @@
     } catch (e) {}
   }
 
-  window.LZ_TEMP_HOURS = { defaultRate: defaultRate, workdays: workdays, fullWorkdays: fullWorkdays, shiftLookup: shiftLookup, forecastDays: forecastDays, isForecast: isForecast, payTable: payTable, refresh: refresh, daily: daily };
+  window.LZ_TEMP_HOURS = { defaultRate: defaultRate, workdays: workdays, fullWorkdays: fullWorkdays, shiftLookup: shiftLookup, forecastDays: forecastDays, isForecast: isForecast, payTable: payTable, staffRank: staffRank, sortStaff: sortStaff, saveStaffOrder: saveStaffOrder, refresh: refresh, daily: daily };
   if (document.readyState === 'complete') daily(); else window.addEventListener('load', daily);
 })();
