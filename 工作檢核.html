@@ -375,6 +375,34 @@
     .all-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
     .all-bar input[type="search"] { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; min-width: 220px; }
     @media print { .ops, .grp-add, .remc input, .month-nav, .all-bar { display: none !important; } table.ed { table-layout: auto; } }
+    /* ===== 依分類上色：同一個分類在每個分頁都是同一種顏色（顏色由 catCls() 分配） ===== */
+    .cc0 { --cb: #eaf3ff; --cd: #bfdbfe; --cf: #1e40af; }
+    .cc1 { --cb: #fff1e2; --cd: #fed7aa; --cf: #9a3412; }
+    .cc2 { --cb: #eaf8ec; --cd: #bbe7c3; --cf: #166534; }
+    .cc3 { --cb: #f5edff; --cd: #ddd0fb; --cf: #6b21a8; }
+    .cc4 { --cb: #fffbd6; --cd: #fbe77e; --cf: #854d0e; }
+    .cc5 { --cb: #e3f7fa; --cd: #a5e3ec; --cf: #155e75; }
+    .cc6 { --cb: #fdeef7; --cd: #f8c8e4; --cf: #9d174d; }
+    .cc7 { --cb: #f3ede6; --cd: #dccbb8; --cf: #6b4423; }
+    .cc8 { --cb: #f1f8d8; --cd: #d3e88f; --cf: #4d6b0f; }
+    .cc9 { --cb: #eceefc; --cd: #c3c9f7; --cf: #3730a3; }
+    .ccx { --cb: #ffffff; --cd: #e2e8f0; --cf: #475569; }
+    .cat-legend { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 0 0 10px 0; font-size: 0.84rem; color: #475569; }
+    .cat-legend span { background: var(--cd); color: var(--cf); border-left: 5px solid var(--cf); border-radius: 4px; padding: 2px 10px; font-weight: bold; }
+    .cat-legend span small { font-weight: normal; margin-left: 5px; }
+    table.ed.by-cat tbody tr[class*="cc"] td { background: var(--cb); }
+    table.ed.by-cat tbody tr[class*="cc"] td:first-child { border-left: 6px solid var(--cf); }
+    table.ed.by-cat tbody tr[class*="cc"] td.c-cat { background: var(--cd); }
+    table.ed.by-cat td.c-cat select { color: var(--cf); font-weight: bold; }
+    table.ed.by-cat td.c-cat select option { background: #fff; color: #1e293b; font-weight: normal; }
+    /* 完成／逾期改用「狀態」那一格的底色表示，不蓋掉分類顏色 */
+    table.ed.by-cat tbody tr.row-done td.c-st { background: #ccfbf1; }
+    table.ed.by-cat tbody tr.row-over td.c-st { background: #ffe4e6; }
+    table.ed.by-cat tbody tr.inactive td:not(.c-cat) { background: #f8fafc; }
+    table.grid td.cat-cell { background: var(--cb); border-left: 6px solid var(--cf); }
+    .yr-item.cat-line { background: var(--cb); border-left: 5px solid var(--cf); border-radius: 4px; padding: 3px 8px; margin-bottom: 3px; }
+    .cat-name { display: inline-block; font-size: 0.72rem; font-weight: bold; color: var(--cf); background: var(--cd); border-radius: 4px; padding: 1px 7px; margin-left: 6px; vertical-align: middle; }
+    @media print { .cat-legend span, table.ed.by-cat td, table.grid td.cat-cell, .yr-item.cat-line, .cat-name { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
   </style>
   <script src="nav.js" defer></script>
 </head>
@@ -458,6 +486,7 @@
       </h2>
       <p class="tab-hint no-print">所有工作不分分類，<b>依日期先後排列</b>。工作事項、說明直接打字；「日期」是每月幾號要完成；「提醒」選「提醒」會在到期前跳出通知，選「必辦」到期當天起導覽列會閃爍直到完成（每月完成打勾請至「工作檢核表」的 1–12 月檢核總表）。</p>
       <div id="monthOverview" class="mg-overview"></div>
+      <div class="cat-legend" id="monthLegend"></div>
       <div class="table-wrap" id="monthTable"></div>
     </div>
   </div>
@@ -473,6 +502,7 @@
         </span>
       </h2>
       <p class="tab-hint no-print">所有每季與週期工作合併顯示；第一欄可切換「每季月份（如 2、5、8、11 月）」或「週期（如每 2 個月＋起始日）」，並依時間順序排列。</p>
+      <div class="cat-legend" id="quarterLegend"></div>
       <div class="table-wrap" id="quarterTable"></div>
     </div>
   </div>
@@ -487,6 +517,7 @@
         </span>
       </h2>
       <p class="tab-hint no-print">「日期」可一次輸入多個，例如「5/5、9/5、12/5」；「今年完成」每個日期各勾一次。</p>
+      <div class="cat-legend" id="yearLegend"></div>
       <div class="table-wrap" id="yearTable"></div>
     </div>
   </div>
@@ -1432,15 +1463,16 @@ CREATE POLICY lz_admin_all ON daily_work_checklists FOR ALL TO authenticated USI
           const e = monthlyEntry(currentRocYear, m, it.id), due = monthlyDue(it, y, m);
           const cls = !isOn(it) ? '' : (e.done ? 'row-done' : (dayDiff(due, ref) < 0 ? 'row-over' : ''));
           const st = !isOn(it) ? '<span class="muted">暫停</span>' : (e.done ? '<span class="st-done">✓ 已完成</span>' : dueText(due, ref));
-          return trOpen(it, cls) +
+          return trOpen(it, cls + ' ' + catCls(it.cat)) +
             `<td><select data-f="day">${dayOpts(it.day)}</select></td>` +
             `<td>${txtCell(it, 'label', '輸入工作事項（可一次貼上多行）')}</td>` +
             `<td>${txtCell(it, 'note', '說明（選填）')}</td>` +
-            `<td>${catSelect(it.cat, 'monthly')}</td>` + remCell(it) +
-            `<td class="c st">${st}</td>` + opsCell(it) + '</tr>';
+            `<td class="c-cat">${catSelect(it.cat, 'monthly')}</td>` + remCell(it) +
+            `<td class="c st c-st">${st}</td>` + opsCell(it) + '</tr>';
       }).join('');
       if (!items.length) body = emptyRow(N, '還沒有每月工作，按右上「＋ 新增每月工作」。');
-      box.innerHTML = `<table class="ed">${colgroup([92, 0, 0, 128, 150, 96, 96])}<thead><tr><th>每月幾號</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>狀態</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
+      renderLegend('monthLegend', items);
+      box.innerHTML = `<table class="ed by-cat">${colgroup([92, 0, 0, 128, 150, 96, 96])}<thead><tr><th>每月幾號</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>狀態</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
       autoSizeIn(box);
     }
 
@@ -1501,15 +1533,16 @@ CREATE POLICY lz_admin_all ON daily_work_checklists FOR ALL TO authenticated USI
             if (dayDiff(nd, ref) < 0) cls = 'row-over';
           }
         }
-        return trOpen(it, cls) +
+        return trOpen(it, cls + ' ' + catCls(it.cat)) +
           `<td>${sched}</td>` +
           `<td>${txtCell(it, 'label', '輸入工作事項')}</td>` +
           `<td>${txtCell(it, 'note', '說明（選填）')}</td>` +
-          `<td>${catSelect(it.cat, it.freq)}</td>` + remCell(it) +
-          `<td class="c st">${st}</td>` + opsCell(it) + '</tr>';
+          `<td class="c-cat">${catSelect(it.cat, it.freq)}</td>` + remCell(it) +
+          `<td class="c st c-st">${st}</td>` + opsCell(it) + '</tr>';
       }).join('');
       if (!items.length) body = emptyRow(N, '還沒有每季或週期工作，按右上「＋ 新增每季工作」或「＋ 新增週期工作」。');
-      qbox.innerHTML = `<table class="ed">${colgroup([225, 0, 0, 128, 150, 115, 96])}<thead><tr><th>哪幾個月／週期與日期</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>狀態</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
+      renderLegend('quarterLegend', items);
+      qbox.innerHTML = `<table class="ed by-cat">${colgroup([225, 0, 0, 128, 150, 115, 96])}<thead><tr><th>哪幾個月／週期與日期</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>狀態</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
       autoSizeIn(qbox);
     }
   }
@@ -1548,6 +1581,39 @@ CREATE POLICY lz_admin_all ON daily_work_checklists FOR ALL TO authenticated USI
     const out = [];
     CAT_FREQS.forEach(f => catsOf(f).forEach(c => { if (!out.includes(c)) out.push(c); }));
     return out;
+  }
+  // 分類顏色：依名稱固定分配，調整分類順序不會變色；前 10 個分類不重複，超過才會共用顏色
+  const CAT_COLORS = 10;
+  let catColorKey = null, catColorMap = {};
+  function catCls(c) {
+    c = String(c || '').trim();
+    if (!c) return 'ccx';
+    const names = allCats().slice().sort();
+    if (!names.includes(c)) names.push(c);
+    const key = names.join('\n');
+    if (key !== catColorKey) {
+      catColorKey = key; catColorMap = {};
+      let used = {};
+      names.forEach((n, i) => {
+        if (i % CAT_COLORS === 0) used = {};
+        let h = 0;
+        for (const ch of n) h = (h * 31 + ch.codePointAt(0)) % 9973;
+        h %= CAT_COLORS;
+        while (used[h]) h = (h + 1) % CAT_COLORS;
+        used[h] = true; catColorMap[n] = h;
+      });
+    }
+    return 'cc' + catColorMap[c];
+  }
+  function catName(c) { return c ? `<span class="cat-name ${catCls(c)}">${escapeHtml(c)}</span>` : ''; }
+  // 表格上方的顏色說明（只列這張表有用到的分類）
+  function renderLegend(id, items) {
+    const box = document.getElementById(id);
+    if (!box) return;
+    const n = {};
+    items.forEach(it => { const c = String(it.cat || '').trim(); n[c] = (n[c] || 0) + 1; });
+    const list = catOrder(items).map(c => (c === '未分類' ? '' : String(c).trim())).filter((c, i, a) => n[c] && a.indexOf(c) === i);
+    box.innerHTML = list.length ? '分類顏色：' + list.map(c => `<span class="${catCls(c)}">${escapeHtml(c || '未分類')}<small>${n[c]} 項</small></span>`).join('') : '';
   }
   function catSelect(cur, freq) {
     cur = cur || '';
@@ -1678,7 +1744,7 @@ CREATE POLICY lz_admin_all ON daily_work_checklists FOR ALL TO authenticated USI
           const e = monthlyEntry(currentRocYear, m, it.id);
           tds += `<td${cur(m)}><input type="checkbox" class="m-check" data-act="monthly" data-id="${escapeHtml(it.id)}" data-m="${m}" ${e.done ? 'checked' : ''} title="${m}月 - ${escapeHtml(it.label)}"></td>`;
         }
-        return `<tr><td class="left"><b>${nl2br(it.label)}</b><span class="day-sub">${(it.day || 1) >= 31 ? '月底' : (it.day || 1) + ' 日'}</span></td>${tds}</tr>`;
+        return `<tr><td class="left cat-cell ${catCls(it.cat)}"><b>${nl2br(it.label)}</b><span class="day-sub">${(it.day || 1) >= 31 ? '月底' : (it.day || 1) + ' 日'}</span>${catName(it.cat)}</td>${tds}</tr>`;
       }).join('');
     tbl.innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
   }
@@ -1717,14 +1783,14 @@ CREATE POLICY lz_admin_all ON daily_work_checklists FOR ALL TO authenticated USI
         if (type === 'cycle') {
           const done = cycleOccDone(it, occ);
           const cid = `ycc_${it.id}_${occ}`;
-          return `<div class="yr-item ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="cycle" data-id="${escapeHtml(it.id)}" data-occ="${occ}" ${done ? 'checked' : ''}>
-            <label for="${cid}" title="${escapeHtml(it.note || '')}"><b>${+occ.slice(5, 7)}/${+occ.slice(8)}</b> ${nl2br(it.label)}<span class="tag f-cycle">週期</span></label></div>`;
+          return `<div class="yr-item cat-line ${catCls(it.cat)} ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="cycle" data-id="${escapeHtml(it.id)}" data-occ="${occ}" ${done ? 'checked' : ''}>
+            <label for="${cid}" title="${escapeHtml(it.note || '')}"><b>${+occ.slice(5, 7)}/${+occ.slice(8)}</b> ${nl2br(it.label)}<span class="tag f-cycle">週期</span>${catName(it.cat)}</label></div>`;
         }
         const isQ = (type === 'quarterly');
         const en = (isQ ? monthlyEntry : yearlyEntry)(currentRocYear, m, it.id), done = en.done;
         const cid = `yc_${it.id}_${m}`;
-        return `<div class="yr-item ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="${isQ ? 'quarterly' : 'yearly'}" data-id="${escapeHtml(it.id)}" data-m="${m}" ${done ? 'checked' : ''}>
-          <label for="${cid}" title="${escapeHtml(it.note || '')}"><b>${fl ? `${m - 2}–${m} 月` : `${m}/${d}`}</b> ${nl2br(it.label)}${isQ ? `<span class="tag f-quarterly">${fl ? '每季不定日' : '每季'}</span>` : ''}${fl && done && en.note ? `<small class="muted">（${escapeHtml(en.note)}）</small>` : ''}</label></div>`;
+        return `<div class="yr-item cat-line ${catCls(it.cat)} ${done ? 'done' : ''}"><input type="checkbox" class="m-check" id="${cid}" data-act="${isQ ? 'quarterly' : 'yearly'}" data-id="${escapeHtml(it.id)}" data-m="${m}" ${done ? 'checked' : ''}>
+          <label for="${cid}" title="${escapeHtml(it.note || '')}"><b>${fl ? `${m - 2}–${m} 月` : `${m}/${d}`}</b> ${nl2br(it.label)}${isQ ? `<span class="tag f-quarterly">${fl ? '每季不定日' : '每季'}</span>` : ''}${catName(it.cat)}${fl && done && en.note ? `<small class="muted">（${escapeHtml(en.note)}）</small>` : ''}</label></div>`;
       }).join('') || '<span class="muted">—</span>';
 
       const notesList = merged.filter(x => (x.it.note || '').trim()).map(x => {
@@ -1814,15 +1880,16 @@ CREATE POLICY lz_admin_all ON daily_work_checklists FOR ALL TO authenticated USI
             return `<label class="ychk ${done ? 'done' : ''}"><input type="checkbox" class="m-check" data-act="yearly" data-id="${escapeHtml(it.id)}" data-m="${mm}" ${done ? 'checked' : ''} ${isOn(it) ? '' : 'disabled'}>${mm}/${d}</label>`;
           }).join('') || '<span class="muted" style="padding:0 6px;">先填日期</span>';
           const allDone = (it.dates || []).length && it.dates.every(([mm]) => yearlyEntry(currentRocYear, mm, it.id).done);
-          return trOpen(it, isOn(it) && allDone ? 'row-done' : '') +
+          return trOpen(it, (isOn(it) && allDone ? 'row-done ' : '') + catCls(it.cat)) +
             `<td><input type="text" data-f="dates" value="${escapeHtml(datesText(it.dates))}" placeholder="例：5/5、9/5" title="可輸入多個日期，用頓號或空白分開"></td>` +
             `<td>${txtCell(it, 'label', '輸入工作事項')}</td>` +
             `<td>${txtCell(it, 'note', '說明（選填）')}</td>` +
-            `<td>${catSelect(it.cat, 'yearly')}</td>` + remCell(it) +
-            `<td>${chks}</td>` + opsCell(it) + '</tr>';
+            `<td class="c-cat">${catSelect(it.cat, 'yearly')}</td>` + remCell(it) +
+            `<td class="c-st">${chks}</td>` + opsCell(it) + '</tr>';
       }).join('');
       if (!items.length) body = emptyRow(N, '還沒有每年工作，按右上「＋ 新增每年工作」。');
-      ybox.innerHTML = `<table class="ed">${colgroup([150, 0, 0, 128, 150, 150, 96])}<thead><tr><th>日期</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>${currentRocYear} 年完成</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
+      renderLegend('yearLegend', items);
+      ybox.innerHTML = `<table class="ed by-cat">${colgroup([150, 0, 0, 128, 150, 150, 96])}<thead><tr><th>日期</th><th>工作事項</th><th>說明</th><th>分類</th><th>提醒</th><th>${currentRocYear} 年完成</th><th>操作</th></tr></thead><tbody>${body}</tbody></table>`;
       autoSizeIn(ybox);
     }
   }
