@@ -89,7 +89,7 @@
       f = document.createElement('iframe');
       f.title = t.name;
       f.src = t.file + (sub ? '#' + sub : '');
-      f.addEventListener('load', () => { if (cur === t.key) document.getElementById('hubLoading').style.display = 'none'; });
+      f.addEventListener('load', () => { if (cur === t.key) document.getElementById('hubLoading').style.display = 'none'; alignBar(); });
       document.getElementById('hubFrames').appendChild(f);
       frames[t.key] = f;
       document.getElementById('hubLoading').style.display = '';
@@ -110,12 +110,20 @@
     fit();
   }
 
+  // 內容框有捲軸時，內容會往左偏半個捲軸寬；分頁列跟著偏，左右邊才會對齊
+  function alignBar() {
+    let sw = 0;
+    try { const w = frames[cur].contentWindow; sw = w.innerWidth - w.document.documentElement.getBoundingClientRect().width; } catch (e) {}
+    document.querySelector('.hub-bar').style.transform = sw > 0 && sw < 40 ? `translateX(${-sw / 2}px)` : '';
+  }
+
   // 內容框填滿導覽列與分頁列以下的畫面（內容在框裡捲動，彈出視窗才會出現在看得到的位置）
   function fit() {
     const box = document.getElementById('hubFrames');
     const top = box.getBoundingClientRect().top + window.scrollY;
     const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;   // 全站縮放（nav.js 的 LZ_ZOOM）
     box.style.height = Math.max(320, (window.innerHeight - top) / z) + 'px';
+    alignBar();
   }
 
   (function init() {
