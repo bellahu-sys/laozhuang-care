@@ -106,9 +106,6 @@ table.sched th{width:auto}
 .cat-box b{color:var(--accent);font-size:0.95rem}
 .cat-box.self b{color:var(--ok)}
 details summary{font-size:1.06rem}
-.plan-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px;background:var(--panel2);border-radius:8px;margin-bottom:10px}
-.plan-summary span{flex:1;color:var(--muted)}
-.plan-summary b{color:var(--text)}
 #planSettingsWrap{margin-bottom:6px}
 .subpanel{border:1px solid var(--line);border-radius:10px;background:var(--field);padding:14px 16px;margin:10px 0}
 .bk-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:16px}
@@ -197,6 +194,7 @@ details.pm-more>summary:hover,details.pm-more[open]>summary{border-color:var(--a
       <details class="pm-more" id="pmMore">
         <summary>計畫管理 ▾</summary>
         <div class="pm-menu">
+          <button id="btnToggleSettings">修改計畫資料<small>名稱、年度、期程、複製成下一年度、刪除</small></button>
           <button id="btnAddPlan">新增計畫<small>建立其他類型的計畫</small></button>
           <button id="btnBackup">備份與預設<small>備份、還原、預設範本</small></button>
           <button id="btnReload">重新從雲端載入<small>其他電腦改過時使用</small></button>
@@ -204,10 +202,6 @@ details.pm-more>summary:hover,details.pm-more[open]>summary{border-color:var(--a
       </details>
     </div>
     <div id="planTabs" class="tabs"></div>
-    <div class="plan-summary">
-      <span id="planSummary"></span>
-      <button id="btnToggleSettings">展開計畫設定</button>
-    </div>
     <div id="planSettingsWrap" hidden><div id="planSettings" class="grid-settings"></div></div>
     <div id="backupPanel" class="subpanel" hidden>
       <div class="bk-grid">
@@ -649,17 +643,10 @@ function renderTabs(){
   ).join('');
 }
 
-function settingsOpen(){ try { return localStorage.getItem('lz_cts_settings_open') === '1'; } catch(e){ return false; } }
-function renderSummary(){
-  const p = curPlan();
-  document.getElementById('planSummary').innerHTML =
-    '<b>' + esc(p.name) + '</b>｜' + esc(p.year) + '年｜' + esc(KIND_LABEL[p.kind] || p.kind) + '｜期程：' + (p.period ? esc(p.period) : '未填');
-  const open = settingsOpen();
-  document.getElementById('planSettingsWrap').hidden = !open;
-  document.getElementById('btnToggleSettings').textContent = open ? '收合計畫設定' : '展開計畫設定';
-}
+// 計畫資料平常不顯示，從「計畫管理 → 修改計畫資料」打開；換頁或重新整理後自動收起
+let settingsShown = false;
+function showSettings(on){ settingsShown = on; document.getElementById('planSettingsWrap').hidden = !on; }
 function renderSettings(){
-  renderSummary();
   const p = curPlan();
   const kindOpts = Object.keys(KIND_LABEL).map(k => '<option value="' + k + '"' + (p.kind === k ? ' selected' : '') + '>' + KIND_LABEL[k] + '</option>').join('');
   document.getElementById('planSettings').innerHTML =
@@ -671,20 +658,20 @@ function renderSettings(){
     '<div class="span2"><label>期程（課程表用）</label><input type="text" data-pf="period" value="' + esc(p.period) + '" placeholder="例如 116/04/20-116/9/16"></div>' +
     '<div class="span2"><label>備註</label><input type="text" data-pf="note" value="' + esc(p.note) + '"></div>' +
     (p.kind === 'care' ? '<div class="span4"><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-pf="archived"' + (p.archived ? ' checked' : '') + '>只保留記錄（不和行事曆「設定關懷課表」連動）</label></div>' : '') +
-    '<div class="span4 btns"><button data-act="dupPlan">複製成下一年度計畫</button><button data-act="delPlan" class="danger">刪除此計畫</button></div>';
+    '<div class="span4 btns"><button data-act="dupPlan">複製成下一年度計畫</button><button data-act="delPlan" class="danger">刪除此計畫</button><button data-act="closeSettings">收起</button></div>';
 }
 
 function renderRules(){
   const p = curPlan(), el = document.getElementById('ruleBar');
   const on = p.courses.filter(c => c.enabled);
   const unnamed = on.filter(c => !c.courseName).length;
-  let h = '<span>本期開課 <b>' + on.length + '</b> 門</span>';
+  let h = '';   // 沒有問題就不顯示這一列
   if (p.kind === 'multi'){
     const core = on.filter(c => catGroup(c.category) === 'core').length;
     const self = on.filter(c => catGroup(c.category) === 'self').length;
     const none = on.filter(c => !catGroup(c.category)).length;
-    h += '<span>核心課程 <b class="' + (core > CORE_LIMIT ? 'bad' : 'good') + '">' + core + ' / ' + CORE_LIMIT + '</b></span>';
-    h += '<span>自主規劃 <b class="' + (self > SELF_LIMIT ? 'bad' : 'good') + '">' + self + ' / ' + SELF_LIMIT + '</b></span>';
+    if (core > CORE_LIMIT) h += '<span class="bad">核心課程 ' + core + ' 門，超過上限 ' + CORE_LIMIT + ' 門</span>';
+    if (self > SELF_LIMIT) h += '<span class="bad">自主規劃 ' + self + ' 門，超過上限 ' + SELF_LIMIT + ' 門</span>';
     if (none) h += '<span class="bad">' + none + ' 門未選課程類型</span>';
     const noSub = on.filter(c => { const t = themeOf(c); return c.courseName && (!t || !t.sub); }).length;
     if (noSub) h += '<span class="bad">' + noSub + ' 門本期主題未選子項目</span>';
@@ -693,7 +680,7 @@ function renderRules(){
   let dup = 0;
   on.forEach(c => { if (c.courseName && /tag-dup/.test(themeTags(c.courseName, [], c, p))) dup++; });
   if (dup) h += '<span class="bad">' + dup + ' 門名稱與其他課程重複</span>';
-  el.innerHTML = h;
+  el.innerHTML = h; el.style.display = h ? '' : 'none';
 }
 
 /* ===== 畫面：課程 ===== */
@@ -1393,7 +1380,7 @@ document.getElementById('planSettings').addEventListener('input', e => {
   const p = curPlan(); p[f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (f === 'archived'){ renderAll(); scheduleSave(); careSyncAll(); return; }
   if (f === 'kind'){ renderAll(); }
-  else { renderTabs(); renderSummary(); if (f === 'year'){ refreshAllTags(); } softRefresh(); }
+  else { renderTabs(); if (f === 'year'){ refreshAllTags(); } softRefresh(); }
   scheduleSave();
 });
 document.getElementById('planSettings').addEventListener('change', e => {
@@ -1401,11 +1388,11 @@ document.getElementById('planSettings').addEventListener('change', e => {
   if (f === 'year' || f === 'kind'){ if (f === 'year'){ try { localStorage.setItem('lz_cts_view_year', String(curPlan().year)); } catch(err){} renderAll(); } careSyncAll(); }
 });
 document.getElementById('btnToggleSettings').addEventListener('click', () => {
-  try { localStorage.setItem('lz_cts_settings_open', settingsOpen() ? '0' : '1'); } catch(e){}
-  renderSummary();
+  showSettings(!settingsShown);
 });
 document.getElementById('planSettings').addEventListener('click', async e => {
   const a = e.target.dataset.act, p = curPlan();
+  if (a === 'closeSettings'){ showSettings(false); return; }
   if (a === 'dupPlan'){
     await makeBackup('換年前', p.name + ' ' + p.year + '年 複製前');
     const np = clone(p);
