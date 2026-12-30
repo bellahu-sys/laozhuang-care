@@ -491,6 +491,15 @@
       background: rgba(0,0,0,0.07); color: #1e293b;
     }
     .chip-title { font-weight: bold; color: #0f172a; }
+    /* 單獨上色的課程：名稱用色塊白字，左側色條仍是計畫顏色 */
+    .chip-title.is-colored, .sum-item-title strong.is-colored { color: #fff; border-radius: 4px; padding: 1px 6px; -webkit-box-decoration-break: clone; box-decoration-break: clone; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #pasteCtxMenu .ctx-colors { padding: 9px 14px 10px; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; }
+    #pasteCtxMenu .ctx-colors-t { font-weight: bold; color: #1e293b; margin-bottom: 7px; }
+    #pasteCtxMenu .ctx-colors-t small { display: block; font-weight: normal; color: #64748b; }
+    #pasteCtxMenu .ctx-sws { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    #pasteCtxMenu .ctx-sws button { border: none; border-radius: 5px; color: #fff; font-weight: bold; font-size: 0.82rem; padding: 6px 4px; cursor: pointer; }
+    #pasteCtxMenu .ctx-sws button.on { outline: 3px solid #0f172a; outline-offset: 1px; }
+    #pasteCtxMenu .ctx-sws button.ctx-reset { grid-column: 1 / -1; background: #fff; color: #334155; border: 1px solid #cbd5e1; }
     .chip-reimburse-time {
       font-size: 0.78rem; font-weight: bold; color: #1e3a8a; margin-top: 2px;
     }
@@ -1338,6 +1347,7 @@
     'lz_reminder_presets_v1': '常用提醒',
     'lz_reminder_blocks_v2': '提醒積木',
     'lz_course_favs_v1': '常用課程',
+    'lz_course_colors_v1': '課程顏色',
     'lz_care_weekday_config_v1': '週一至週五固定關懷課',
     'lz_flag_care_fixed': '待指派講師標示設定',
     'lz_calendar_pin_year': '固定顯示年份'
@@ -1472,8 +1482,37 @@
     reminderBlocks = Array.isArray(rems) ? rems : [...DEFAULT_REMINDER_BLOCKS];
     const favs = parse(COURSE_FAV_KEY);
     courseFavs = Array.isArray(favs) ? favs : [];
+    const colors = parse(COURSE_COLOR_KEY);
+    courseColors = (colors && typeof colors === 'object' && !Array.isArray(colors)) ? colors : {};
     flagFixedCare = (localStorage.getItem('lz_flag_care_fixed') === '1');
   }
+  // ===== 課程顏色：同計畫、同名稱（不看後面的堂次）的課一起上色；沒設定就用計畫顏色 =====
+  // 不提供紅色（待指派講師、撞假日在用）
+  const COURSE_COLOR_OPTS = [['桃紅', '#be185d'], ['橘', '#c2410c'], ['金黃', '#a16207'], ['棕', '#713f12'], ['水藍', '#0e7490'], ['藍', '#1d4ed8'], ['紫', '#7e22ce'], ['灰', '#475569']];
+  function courseColorKey(plan, name) { return (plan || '關懷') + '__' + getSeriesBaseName(name); }
+  function courseColorOf(c) {
+    const v = courseColors[courseColorKey(c.plan_type, c.course_name)];
+    return /^#[0-9a-f]{6}$/i.test(v || '') ? v : '';
+  }
+  function setCourseColor(courseId, hex) {
+    const c = findCourse(courseId);
+    if (!c) return;
+    const key = courseColorKey(c.plan_type, c.course_name);
+    if (hex) courseColors[key] = hex; else delete courseColors[key];
+    cloudSet(COURSE_COLOR_KEY, JSON.stringify(courseColors));
+    hidePasteMenu();
+    renderCalendar();
+    renderScheduleSummary();
+    setStatus(hex ? `「${getSeriesBaseName(c.course_name)}」已換顏色` : `「${getSeriesBaseName(c.course_name)}」已恢復計畫原色`);
+  }
+  function courseColorMenu(c) {
+    const cur = courseColorOf(c);
+    const n = yearCourses.filter(x => !isCancelled(x) && courseColorKey(x.plan_type, x.course_name) === courseColorKey(c.plan_type, c.course_name)).length;
+    return `<div class="ctx-colors"><div class="ctx-colors-t">課程顏色<small>「${escapeHtml(getSeriesBaseName(c.course_name))}」${currentRocYear} 年 ${n} 堂一起換</small></div><div class="ctx-sws">` +
+      COURSE_COLOR_OPTS.map(([t, h]) => `<button type="button" class="${h === cur ? 'on' : ''}" style="background:${h};" onclick="setCourseColor(${c.id}, '${h}')">${t}</button>`).join('') +
+      (cur ? `<button type="button" class="ctx-reset" onclick="setCourseColor(${c.id}, '')">恢復計畫原色</button>` : '') + '</div></div>';
+  }
+
   function renderSettingsViews() {
     const favSel = document.getElementById('courseFavSelect');
     renderPlanSelectOptions();
@@ -1493,6 +1532,8 @@
 
   // ===== 常用課程（每年都會用的課程設定，雲端儲存） =====
   const COURSE_FAV_KEY = 'lz_course_favs_v1';
+  const COURSE_COLOR_KEY = 'lz_course_colors_v1';
+  let courseColors = {};   // { '計畫__課程名稱': '#色碼' }
   let courseFavs = [];
   try {
     courseFavs = JSON.parse(localStorage.getItem(COURSE_FAV_KEY) || '[]');
@@ -2455,6 +2496,7 @@
         html += `<div class="ctx-item" onclick="openCancelModal(${course.id})">停課（颱風、請假）…</div>`;
         if (swapOf(course)) html += `<div class="ctx-item" onclick="undoSwap(${course.id})">還原這次調課</div>`;
         html += `<div class="ctx-item" onclick="copyCourseToClipboard(null, ${course.id})">複製此課程</div>`;
+        html += courseColorMenu(course);
       }
     }
     if (!course && isoDate) {
@@ -3379,6 +3421,7 @@
           const cancelled = isCancelled(c);
           const swapped = !cancelled && !!swapOf(c);
           const showPlan = cancelled ? origPlanOf(c) : pType;
+          const ownColor = cancelled ? '' : courseColorOf(c);
           const chipCls = [
             'course-chip', 'type-' + showPlan,
             courseClipboard && courseClipboard.id === c.id ? 'is-copied' : '',
@@ -3392,12 +3435,12 @@
             <div class="${chipCls}"
                  draggable="${cancelled ? 'false' : 'true'}"
                  ondragstart="onCalendarCourseDragStart(event, ${c.id})"
-                 style="border-left-color:${escapeHtml(getPlanColor(showPlan))}; background:${hexToRgbaBg(getPlanColor(showPlan), 0.1)};"
+                 style="border-left-color:${escapeHtml(getPlanColor(showPlan))}; background:${ownColor ? hexToRgbaBg(ownColor, 0.16) : hexToRgbaBg(getPlanColor(showPlan), 0.1)};"
                  onclick="onCourseChipClick(${c.id}); event.stopPropagation();"
                  oncontextmenu="onChipContextMenu(event, ${c.id})"
-                 title="${cancelled ? '已停課，不列入核銷與鐘點費。點擊或按右鍵可恢復上課' : swapped ? '調課的課程。點擊編輯，按右鍵可還原調課' : '點擊編輯；按右鍵可調課、停課；按住拖曳到其他日期可複製'}">
+                 title="${cancelled ? '已停課，不列入核銷與鐘點費。點擊或按右鍵可恢復上課' : swapped ? '調課的課程。點擊編輯，按右鍵可還原調課' : '點擊編輯；按右鍵可調課、停課、換顏色；按住拖曳到其他日期可複製'}">
               ${cancelled ? '' : `<button type="button" class="chip-copy-btn no-print" onclick="copyCourseToClipboard(event, ${c.id})" title="複製此課程，再到想要的日期按右鍵貼上（也可直接按住卡片拖曳到目標日期）">複製</button>`}
-              <div>${closedHere && !cancelled ? `<span class="chip-closed-badge" title="${escapeHtml(OfficeCal.closedReason(isoDate))}">撞假日</span>` : ''}${cancelled ? '<span class="chip-cancel-badge">停課</span>' : ''}${swapped ? '<span class="chip-swap-badge">調</span>' : ''}<span class="chip-plan-badge">${escapeHtml(showPlan)}</span><span class="chip-title" title="課程分類">${escapeHtml(nameParts.category)}</span></div>
+              <div>${closedHere && !cancelled ? `<span class="chip-closed-badge" title="${escapeHtml(OfficeCal.closedReason(isoDate))}">撞假日</span>` : ''}${cancelled ? '<span class="chip-cancel-badge">停課</span>' : ''}${swapped ? '<span class="chip-swap-badge">調</span>' : ''}<span class="chip-plan-badge">${escapeHtml(showPlan)}</span><span class="chip-title${ownColor ? ' is-colored' : ''}"${ownColor ? ` style="background:${ownColor};"` : ''} title="課程分類">${escapeHtml(nameParts.category)}</span></div>
               ${nameParts.topic ? `<div class="chip-topic" title="課程主題">${escapeHtml(nameParts.topic)}</div>` : `<div class="chip-topic chip-topic-empty" title="課程主題未填，點卡片可填寫">主題未填</div>`}
               ${c.plan_name ? `<div class="chip-plan-name" title="子計畫：${escapeHtml(c.plan_name)}">${escapeHtml(c.plan_name)}</div>` : ''}
               ${c.time_slot ? `<div class="chip-reimburse-time">${escapeHtml(c.time_slot)}</div>` : ''}
@@ -3701,10 +3744,11 @@
       const itemsHtml = groups.map(g => {
         const shortDates = g.items.map(fmtShort).join('、');
         const instStr = [...g.instructors].join('、');
+        const ownColor = courseColorOf(g.items[0]);
         return `
           <div class="sum-item">
             <div class="sum-item-title">
-              <strong>${escapeHtml(g.title)}</strong>
+              <strong${ownColor ? ` class="is-colored" style="background:${ownColor};"` : ''}>${escapeHtml(g.title)}</strong>
               <span class="muted">${g.items.length}堂${instStr ? '・' + escapeHtml(instStr) : ''}</span>
               ${g.planName ? `<div class="sum-item-plan">${escapeHtml(g.planName)}</div>` : ''}
             </div>
@@ -4160,6 +4204,8 @@
       if (!err && teacherChanged) err = await saveTeacherFlag(s.id, teacherNew, s.course_date + ' ' + (p.course_name || s.course_name));
       if (err) fail++; else ok++;
     }
+    const cFrom = courseColorKey(orig.plan_type, orig.course_name), cTo = courseColorKey(orig.plan_type, payload.course_name);
+    if (catChanged && courseColors[cFrom] && !courseColors[cTo]) { courseColors[cTo] = courseColors[cFrom]; cloudSet(COURSE_COLOR_KEY, JSON.stringify(courseColors)); }
     return `已一併修改同系列 ${ok} 堂` + (fail ? `，${fail} 堂失敗，請重新整理後再試` : '');
   }
 
@@ -4576,6 +4622,14 @@
         return;
       }
     }
+
+    // 課程改名時，顏色跟著新名稱走
+    let colorMoved = false;
+    targets.forEach(t => {
+      const from = courseColorKey(t.plan_type, oldPrefix), to = courseColorKey(t.plan_type, newPrefix);
+      if (courseColors[from] && !courseColors[to]) { courseColors[to] = courseColors[from]; colorMoved = true; }
+    });
+    if (colorMoved) cloudSet(COURSE_COLOR_KEY, JSON.stringify(courseColors));
 
     document.getElementById('renameNewPrefixInput').value = '';
     await loadYearCourses();
