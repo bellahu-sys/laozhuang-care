@@ -81,6 +81,7 @@ tr.chosen .choose{background:var(--ok);color:#fff;border-color:var(--ok);font-we
 .tags:empty{display:none}
 .tags{margin-top:3px}
 .tags span{display:inline-block;font-size:0.8rem;border-radius:10px;padding:1px 8px;margin:1px 2px;white-space:nowrap}
+.tag-grp{display:inline-block;margin-top:3px;font-size:.78rem;color:#4b5b6b}
 .tag-used{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
 .tag-dup{background:var(--warn-soft);color:var(--warn);font-weight:bold}
 .addbox{display:flex;gap:8px;margin-top:8px;align-items:flex-start}
@@ -473,6 +474,40 @@ async function ensureCare115(){
   return true;
 }
 
+/* ===== 116 年關懷計畫：各分類多準備一批候選名稱，週五改為日語課程 =====
+   只加候選，不改「本期主題」；週五原本的繪畫候選全部保留，並標上「繪畫勞作」方便分辨。只自動執行一次。 */
+const CARE_MORE = {
+  '肌力訓練': ['銀髮健步肌力班','穩步防跌練腿力','坐著也能練肌力','動動手腳顧筋骨','活力關節暖身操','數拍子練肌力','起立坐下好腿力','硬朗身體天天練'],
+  '環境教育': ['看天吃飯的智慧','卓蘭四季水果香','廚餘變黃金','天氣變化與生活','家鄉美食說故事','節慶習俗與環保','認識身邊的花草樹木','省水省電過生活'],
+  '手作DIY': ['動手動腦玩創意','紙盒瓶罐大變身','居家小物自己做','雙手萬能手作坊','歡喜手作伴手禮','合力完成大作品','暖身動手樂開懷','長輩的創意百寶箱'],
+  '舞蹈運動': ['跳出好氣色','老歌新舞天天跳','手牽手社區共舞','踏步起舞好心情','經典舞曲大回顧','一起學支新舞步','舞出健康好體力','歡喜扭扭動起來']
+};
+const JP_CAT = '日語課程', ART_CAT = '繪畫勞作';
+const JP_NAMES = ['生活日語輕鬆學','開口說日語','日語問候天天說','五十音慢慢認','日語老歌歡唱學','懷念的日語時光','旅遊日語帶著走','買菜點餐說日語','日本節慶學日語','聽故事學日語'];
+const JP_OUTLINE = '從日常問候、自我介紹、數字與購物用語開始，搭配圖卡、簡單對話與日語歌曲反覆練習，並介紹日本節慶與飲食文化，讓長輩在輕鬆互動中開口說、動腦記，也分享自己的生活回憶。';
+const JP_BENEFIT = '1.參加人數：40人次/月。\n2.透過聽、說、唱與記憶練習活化腦力，增加長輩開口表達與人際互動的機會，提升學習新事物的信心與樂趣。';
+function addCareNames(p){
+  p.courses.forEach(c => {
+    if (c.day === '週五' && c.category === ART_CAT){
+      c.themes.forEach(t => { if (!t.sub) t.sub = ART_CAT; });
+      c.themes = JP_NAMES.filter(n => !c.themes.some(t => t.name === n)).map(n => T(n, JP_CAT)).concat(c.themes);
+      c.category = JP_CAT; c.outline = JP_OUTLINE; c.benefit = JP_BENEFIT;
+      return;
+    }
+    (CARE_MORE[c.category] || []).forEach(n => { if (!c.themes.some(t => t.name === n)) c.themes.push(T(n)); });
+  });
+}
+async function ensureCareNames116(){
+  if (!state || state.seedCareNames116) return false;
+  const p = state.plans.find(x => x.kind === 'care' && String(x.year) === '116' && !x.archived);
+  if (p){
+    if (!await makeBackup('新增前', '116 年關懷計畫加入更多名稱、週五改日語前')) return false;
+    addCareNames(p);
+  }
+  state.seedCareNames116 = true;
+  return true;
+}
+
 /* ===== 讀寫 ===== */
 function readLocal(){ try { const s = localStorage.getItem(LS_KEY); return s ? JSON.parse(s) : null; } catch(e){ return null; } }
 function writeLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e){} }
@@ -486,6 +521,7 @@ async function load(){
       if (data && data.data){ state = data.data; normalize(); setStatus('已從雲端載入', 'ok'); }
       else { state = defaultState(); normalize(); await saveNow(); }
       if (await ensureCare115()) await saveNow();
+      if (await ensureCareNames116()) await saveNow();
     } catch(e){
       console.error(e);
       state = readLocal() || defaultState(); normalize();
@@ -657,7 +693,7 @@ function themeRows(c, p){
     }
     return '<tr data-ti="' + i + '" class="' + (chosen ? 'chosen' : '') + '">' +
       '<td style="width:90px"><button class="choose" data-act="choose" data-ti="' + i + '">' + (chosen ? '本期使用' : '設為本期') + '</button></td>' +
-      '<td><input type="text" data-tf="name" data-ti="' + i + '" value="' + esc(t.name) + '"><div class="tags">' + themeTags(t.name, t.years, c, p) + '</div></td>' + subSel +
+      '<td><input type="text" data-tf="name" data-ti="' + i + '" value="' + esc(t.name) + '">' + (!isMulti && t.sub ? '<span class="tag-grp">' + esc(t.sub) + '</span>' : '') + '<div class="tags">' + themeTags(t.name, t.years, c, p) + '</div></td>' + subSel +
       '<td style="width:70px"><input type="text" data-tf="years" data-ti="' + i + '" value="' + esc(t.years.join('、')) + '" placeholder="年度"></td>' +
       '<td style="width:50px"><button class="link" data-act="delTheme" data-ti="' + i + '">刪除</button></td></tr>';
   }).join('');
@@ -898,6 +934,7 @@ function freshCourses(courses, keepName){
   return clone(courses).map(c => { c.id = uid(); if (!keepName) c.courseName = ''; return c; });
 }
 function afterStateChange(msg){
+  state.seedCareNames116 = true;   // 還原舊備份後，不再自動改一次
   normalize(); renderAll(); scheduleSave(); renderBackupList(); renderTplInfo();
   careQueuePush(curPlan());
   if (msg) setTimeout(() => alert(msg), 50);
@@ -984,6 +1021,7 @@ document.getElementById('backupPanel').addEventListener('click', async e => {
       if (!confirm('把目前計畫的課程改回系統原始內容（關懷／多元的 5 位講師與候選名稱）？（會先自動備份）')) return;
       await makeBackup('套用範本前', p.name + ' ' + p.year + '年 改回原始內容前');
       p.courses = freshCourses(d.courses, String(d.year) === String(p.year));
+      if (p.kind === 'care' && String(p.year) === '116') addCareNames(p);
       afterStateChange('已改回系統原始內容。');
     } else if (act === 'fileOut'){
       const blob = new Blob([JSON.stringify({ meta: { type: '檔案', time: nowISO() }, state }, null, 2)], { type: 'application/json' });
