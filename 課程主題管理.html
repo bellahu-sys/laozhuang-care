@@ -1135,9 +1135,9 @@ document.getElementById('btnFillDrafts').addEventListener('click', async () => {
 });
 
 /* ===== 與行事曆「設定關懷課表」連動 =====
-   關懷計畫週一～週五的「本期主題、核銷時間、實際上課時間、講師」＝行事曆「設定關懷課表」，是同一份資料。
+   關懷計畫週一～週五的「固定分類、本期主題、核銷時間、實際上課時間、講師」＝行事曆「設定關懷課表」，是同一份資料。
    存在 daily_work_checklists（roc_year=0, scope_type='calendar_setting', scope_key='lz_care_weekday_config_v1'）
-   內容：{ years: { '116': { 1~5: {course_name, instructor_name, time_slot, actual_time_slot} } }, 1~5: 今年（舊格式，相容用） } */
+   內容：{ years: { '116': { 1~5: {category, course_name, instructor_name, time_slot, actual_time_slot} } }, 1~5: 今年（舊格式，相容用） } */
 const CARE_KEY = 'lz_care_weekday_config_v1', CARE_NAME = '關懷常態活動', CARE_TIME = '09:00-11:00';
 const CARE_DAYS = ['', '週一', '週二', '週三', '週四', '週五'];
 const CARE_DOWS = [1, 2, 3, 4, 5];
@@ -1153,9 +1153,19 @@ function careTop(store){
   if (!store || !store[1]) return null;
   const t = {}; CARE_DOWS.forEach(d => { if (store[d]) t[d] = store[d]; }); return t;
 }
-function careKey(t){
-  return JSON.stringify(CARE_DOWS.map(d => { const r = (t && t[d]) || {};
-    return [cnorm(r.course_name, CARE_NAME), cnorm(r.time_slot, CARE_TIME), cnorm(r.actual_time_slot), cnorm(r.instructor_name)]; }));
+// 行事曆上的完整名稱：「課程分類｜課程主題」；沒填分類就只有主題
+function careFull(cat, name){
+  const n = cnorm(name, CARE_NAME), c = cnorm(cat);
+  return c && n !== CARE_NAME && n.indexOf('｜') < 0 ? c + '｜' + n : n;
+}
+// 關懷課表還沒存過分類的日子：補上本頁的固定分類
+function careFillCats(p, t){
+  let filled = false;
+  CARE_DOWS.forEach(d => {
+    const c = careCourse(p, d);
+    if (t[d] && t[d].category === undefined && c){ t[d].category = cnorm(c.category); filled = true; }
+  });
+  return filled;
 }
 // 同年度只有第一個關懷計畫和行事曆連動
 function isCareLinked(p){ return !!p && p.kind === 'care' && !p.archived && state.plans.filter(x => !x.archived).find(x => x.kind === 'care' && String(x.year) === String(p.year)) === p; }
@@ -1191,6 +1201,7 @@ function careResolve(store, p){
     CARE_DOWS.forEach(d => {
       const b = (top && top[d]) || {}, c = careCourse(p, d);
       t[d] = {
+        category: c ? cnorm(c.category) : '',
         course_name: (c && c.courseName) || CARE_NAME,
         instructor_name: cnorm(b.instructor_name) || (c ? c.instructor : ''),
         time_slot: cnorm(b.time_slot) || (c && c.time) || CARE_TIME,
@@ -1207,8 +1218,8 @@ function careFromPlan(p, old){
   CARE_DOWS.forEach(d => {
     const c = careCourse(p, d), o = (old && old[d]) || {};
     t[d] = c
-      ? { course_name: c.courseName || CARE_NAME, instructor_name: c.instructor || '', time_slot: c.time || CARE_TIME, actual_time_slot: c.actualTime || '' }
-      : { course_name: cnorm(o.course_name, CARE_NAME), instructor_name: cnorm(o.instructor_name), time_slot: cnorm(o.time_slot, CARE_TIME), actual_time_slot: cnorm(o.actual_time_slot) };
+      ? { category: cnorm(c.category), course_name: c.courseName || CARE_NAME, instructor_name: c.instructor || '', time_slot: c.time || CARE_TIME, actual_time_slot: c.actualTime || '' }
+      : { category: cnorm(o.category), course_name: cnorm(o.course_name, CARE_NAME), instructor_name: cnorm(o.instructor_name), time_slot: cnorm(o.time_slot, CARE_TIME), actual_time_slot: cnorm(o.actual_time_slot) };
   });
   return t;
 }
@@ -1226,6 +1237,7 @@ function careApplyToPlan(p, t){
       if (!name && !inst) return;
       c = mkCourse({ day: CARE_DAYS[d] }); p.courses.push(c); changed = true;
     }
+    if (r.category !== undefined && cnorm(c.category) !== cnorm(r.category)){ c.category = cnorm(r.category); changed = true; }
     if (c.time !== time){ c.time = time; changed = true; }
     if ((c.actualTime || '') !== act){ c.actualTime = act; changed = true; }
     if (inst && c.instructor !== inst){ c.instructor = inst; changed = true; }
@@ -1241,13 +1253,16 @@ function careApplyToPlan(p, t){
 // 行事曆上今天以後已排入、仍是舊設定的關懷課
 function carePatches(rows, oldT, newT){
   const groups = new Map(); let n = 0;
-  const FIELDS = [['course_name', CARE_NAME], ['time_slot', CARE_TIME], ['actual_time_slot', ''], ['instructor_name', '']];
+  const FIELDS = [['time_slot', CARE_TIME], ['actual_time_slot', ''], ['instructor_name', '']];
   rows.forEach(r => {
     const a = String(r.course_date).split('-').map(Number);
     const d = new Date(a[0], a[1] - 1, a[2]).getDay();
     const o = oldT[d], w = newT[d]; if (!o || !w) return;
-    if (cnorm(r.course_name, CARE_NAME) !== cnorm(o.course_name, CARE_NAME)) return;
+    // 舊設定的課：只有主題（還沒補分類），或「舊分類／新分類｜舊主題」
+    const cur = cnorm(r.course_name, CARE_NAME), full = careFull(w.category, w.course_name);
+    if ([cnorm(o.course_name, CARE_NAME), careFull(o.category, o.course_name), careFull(w.category, o.course_name)].indexOf(cur) < 0) return;
     const patch = {};
+    if (cur !== full) patch.course_name = full;
     FIELDS.forEach(([f, def]) => {
       const ov = cnorm(o[f], def), nv = cnorm(w[f], def);
       if (ov !== nv && cnorm(r[f], def) === ov) patch[f] = nv || null;
@@ -1261,7 +1276,7 @@ function carePatches(rows, oldT, newT){
 async function careCheckPlaced(p, cur){
   const y = String(p.year), base = careBase[y];
   if (careInfo.pending && careInfo.pending.year === y) careInfo.pending = null;
-  if (!base || !cur || careKey(base) === careKey(cur)) return;
+  if (!base || !cur) return;   // 設定沒變也要查：找出還沒補上課程分類的課
   const ad = (parseInt(y, 10) || 0) + 1911, today = isoToday();
   const from = (ad + '-01-01') > today ? ad + '-01-01' : today;
   const { data, error } = await client.from('course_schedules')
@@ -1273,7 +1288,7 @@ async function careCheckPlaced(p, cur){
 }
 async function careApplyPending(){
   const pd = careInfo.pending; if (!pd) return;
-  if (!confirm('把行事曆 ' + pd.year + ' 年今天以後已排入的 ' + pd.n + ' 堂關懷課，改成目前的課程名稱／核銷時間／講師？\n（只改仍是舊設定的部分，手動改過的課不動）')) return;
+  if (!confirm('把行事曆 ' + pd.year + ' 年今天以後已排入的 ' + pd.n + ' 堂關懷課，改成目前的課程分類／課程主題／核銷時間／講師？\n（只改仍是舊設定的部分，手動改過的課不動）')) return;
   try {
     for (const g of pd.groups){
       const { error } = await client.from('course_schedules').update(g.patch).in('id', g.ids);
@@ -1300,7 +1315,7 @@ function renderCareLink(){
     return;
   }
   const pd = careInfo.pending && careInfo.pending.year === String(p.year) ? careInfo.pending : null;
-  el.innerHTML = '<span class="cl-main">與行事曆「設定關懷課表」連動（' + esc(p.year) + ' 年）：本期主題＝課程名稱、上課時間＝核銷時間，講師與實際上課時間也同步，兩邊改任一邊都會更新。</span>' +
+  el.innerHTML = '<span class="cl-main">與行事曆「設定關懷課表」連動（' + esc(p.year) + ' 年）：固定分類＝課程分類、本期主題＝課程主題、上課時間＝核銷時間，講師與實際上課時間也同步，兩邊改任一邊都會更新。</span>' +
     (careInfo.msg ? '<span class="cl-msg ' + esc(careInfo.cls) + '">' + esc(careInfo.msg) + '</span>' : '') +
     (pd ? '<button class="primary" data-care="apply">行事曆已排入的 ' + pd.n + ' 堂也一起更新</button>' : '') +
     '<a href="年度課程安排行事曆.html?roc=' + encodeURIComponent(p.year) + '">開啟行事曆</a>';
@@ -1317,14 +1332,15 @@ async function careSyncAll(){
   careBusy = true;
   try {
     const store = await careRead();
-    let created = [], changed = false;
+    let created = [], changed = false, filled = false;
     state.plans.filter(isCareLinked).forEach(p => {
       const y = String(p.year), r = careResolve(store, p);
       if (r.created) created.push(y);
       if (!careBase[y]) careBase[y] = clone((state.careOldTable && state.careOldTable[y]) || r.base || r.t);
+      if (careFillCats(p, r.t)) filled = true;
       if (careApplyToPlan(p, r.t)) changed = true;
     });
-    if (created.length) await careWrite(store);
+    if (created.length || filled) await careWrite(store);
     if (changed){ renderAll(); scheduleSave(); }
     careSet('ok', created.length ? '已建立 ' + created.join('、') + ' 年行事曆關懷課表' : '已讀取行事曆關懷課表 ' + hms());
     const p = curPlan();
@@ -1425,8 +1441,8 @@ list.addEventListener('input', e => {
   if (el.dataset.f){
     const f = el.dataset.f;
     c[f] = el.type === 'checkbox' ? el.checked : el.value;
-    if (f === 'category'){ rerenderCourse(c.id); }
-    else if (['enabled','day','time','actualTime','instructor','courseName'].indexOf(f) >= 0){ refreshHead(card, c); }
+    if (f === 'category' && el.tagName === 'SELECT'){ rerenderCourse(c.id); }
+    else if (['enabled','day','time','actualTime','instructor','category','courseName'].indexOf(f) >= 0){ refreshHead(card, c); }
   } else if (el.dataset.tf){
     const t = c.themes[+el.dataset.ti]; if (!t) return;
     const old = t.name;
@@ -1438,7 +1454,7 @@ list.addEventListener('input', e => {
     }
   } else return;
   softRefresh(); scheduleSave();
-  if (['enabled','day','time','actualTime','instructor','courseName'].indexOf(el.dataset.f) >= 0 || el.dataset.tf === 'name') careQueuePush(p);
+  if (['enabled','day','time','actualTime','instructor','category','courseName'].indexOf(el.dataset.f) >= 0 || el.dataset.tf === 'name') careQueuePush(p);
 });
 list.addEventListener('change', e => { if (e.target.dataset.tf === 'name' || e.target.dataset.tf === 'years' || e.target.dataset.f === 'courseName') { refreshAllTags(); renderRules(); } });
 list.addEventListener('click', async e => {

@@ -639,7 +639,7 @@
     .care-hint { font-size: 0.8rem; color: #64748b; margin: -6px 0 10px 0; line-height: 1.5; }
     .care-hint:empty { display: none; }
     .care-hint a { color: #0f766e; font-weight: bold; }
-    .care-grid { display: grid; grid-template-columns: 56px 1.4fr 1fr 118px 128px; gap: 6px; align-items: center; background: #f8fafc; padding: 7px 8px; border-radius: 6px; border: 1px solid #cbd5e1; }
+    .care-grid { display: grid; grid-template-columns: 56px 1fr 1.4fr 0.9fr 118px 128px; gap: 6px; align-items: center; background: #f8fafc; padding: 7px 8px; border-radius: 6px; border: 1px solid #cbd5e1; }
     .care-grid-head { background: transparent; border: none; padding: 0 8px; font-size: 0.78rem; font-weight: bold; color: #475569; }
     .care-grid input { padding: 6px 8px !important; font-size: 0.86rem !important; }
     .care-grid input.care-reimburse { color: #1e3a8a; font-weight: bold; }
@@ -1491,14 +1491,16 @@
   const COURSE_COLOR_OPTS = [['桃紅', '#be185d'], ['橘', '#c2410c'], ['金黃', '#a16207'], ['棕', '#713f12'], ['水藍', '#0e7490'], ['藍', '#1d4ed8'], ['紫', '#7e22ce'], ['灰', '#475569']];
   function courseColorKey(plan, name) { return (plan || '關懷') + '__' + getSeriesBaseName(name); }
   function courseColorOf(c) {
-    const v = courseColors[courseColorKey(c.plan_type, c.course_name)];
+    // 關懷課補上課程分類後，原本用「課程主題」設定的顏色照樣沿用
+    const v = courseColors[courseColorKey(c.plan_type, c.course_name)] || courseColors[courseColorKey(c.plan_type, parseCourseNameParts(c.course_name).topic)];
     return /^#[0-9a-f]{6}$/i.test(v || '') ? v : '';
   }
   function setCourseColor(courseId, hex) {
     const c = findCourse(courseId);
     if (!c) return;
     const key = courseColorKey(c.plan_type, c.course_name);
-    if (hex) courseColors[key] = hex; else delete courseColors[key];
+    if (hex) courseColors[key] = hex;
+    else { delete courseColors[key]; delete courseColors[courseColorKey(c.plan_type, parseCourseNameParts(c.course_name).topic)]; }
     cloudSet(COURSE_COLOR_KEY, JSON.stringify(courseColors));
     hidePasteMenu();
     renderCalendar();
@@ -4369,7 +4371,7 @@
   };
 
   // 關懷課表依年度分開存：{ years: { '116': { 1~5 } }, 1~5: 今年（舊格式，相容用） }
-  // 和「課程主題管理」的關懷計畫是同一份資料：課程名稱＝本期主題、核銷時間＝上課時間，講師、實際上課時間也同步
+  // 和「課程主題管理」的關懷計畫是同一份資料：課程分類＝固定分類、課程主題（course_name）＝本期主題、核銷時間＝上課時間，講師、實際上課時間也同步
   function realRocYear() { return new Date().getFullYear() - 1911; }
   function readCareStore() {
     try {
@@ -4378,12 +4380,39 @@
     } catch (e) { return {}; }
   }
   // 「課程主題管理」可能剛改過，使用前先抓一次雲端最新的關懷課表
-  async function fetchCareStoreFromCloud() {
+  // 關懷課表還沒存過「課程分類」時，直接讀「課程主題管理」該年關懷計畫已填好的固定分類
+  const careThemeCats = {};   // { '116': { 1~5: 分類 } }
+  async function loadCareThemeCats(rocYear) {
+    const y = String(rocYear), store = readCareStore();
+    const own = store.years && store.years[y];
+    if (own && [1, 2, 3, 4, 5].every(d => own[d] && own[d].category !== undefined)) return;
+    try {
+      const { data, error } = await supabaseClient.from('course_theme_store').select('data').eq('store_key', 'main').maybeSingle();
+      if (error || !data || !data.data) return;
+      const plan = (data.data.plans || []).find(p => p.kind === 'care' && !p.archived && String(p.year) === y);
+      if (!plan) return;
+      const cats = {};
+      ['週一', '週二', '週三', '週四', '週五'].forEach((day, i) => {
+        const c = (plan.courses || []).find(x => x.enabled && x.day === day);
+        if (c && c.category) cats[i + 1] = String(c.category).trim();
+      });
+      careThemeCats[y] = cats;
+    } catch (e) {}
+  }
+  // 行事曆上的完整名稱：「課程分類｜課程主題」；沒填分類就只有主題
+  function careFullName(cfg) {
+    const topic = careNorm(cfg.course_name, '關懷常態活動');
+    const cat = careNorm(cfg.category);
+    return cat && topic !== '關懷常態活動' && !topic.includes('｜') ? formatFullCourseName(cat, topic) : topic;
+  }
+
+  async function fetchCareStoreFromCloud(rocYear) {
     try {
       const { data, error } = await supabaseClient.from('daily_work_checklists').select('note')
         .eq('roc_year', CLOUD_YEAR).eq('scope_type', CLOUD_SCOPE).eq('scope_key', CARE_WEEKDAY_STORAGE_KEY).eq('task_key', 'data').maybeSingle();
       if (!error && data && data.note && !cloudDirty()[CARE_WEEKDAY_STORAGE_KEY]) localStorage.setItem(CARE_WEEKDAY_STORAGE_KEY, data.note);
     } catch (e) {}
+    await loadCareThemeCats(rocYear || currentRocYear);
     return readCareStore();
   }
   function getCareWeekdayConfig(rocYear) {
@@ -4393,6 +4422,7 @@
     const src = (store.years && store.years[y]) || store;   // 該年度還沒設定時沿用目前的設定
     [1, 2, 3, 4, 5].forEach(dow => {
       if (src[dow]) out[dow] = Object.assign({}, out[dow], src[dow]);
+      if (out[dow].category === undefined) out[dow].category = (careThemeCats[y] && careThemeCats[y][dow]) || '';
     });
     return out;
   }
@@ -4402,14 +4432,17 @@
   function carePlacedPatches(rows, oldCfg, newCfg) {
     const groups = new Map();
     let n = 0;
-    const FIELDS = [['course_name', '關懷常態活動'], ['time_slot', '09:00-11:00'], ['actual_time_slot', ''], ['instructor_name', '']];
+    const FIELDS = [['time_slot', '09:00-11:00'], ['actual_time_slot', ''], ['instructor_name', '']];
     rows.forEach(r => {
       const p = String(r.course_date).split('-').map(Number);
       const dow = new Date(p[0], p[1] - 1, p[2]).getDay();
       const o = oldCfg[dow], w = newCfg[dow];
       if (!o || !w) return;
-      if (careNorm(r.course_name, FIELDS[0][1]) !== careNorm(o.course_name, FIELDS[0][1])) return;
+      // 舊設定的課：只有主題（還沒補分類），或「舊分類／新分類｜舊主題」
+      const cur = careNorm(r.course_name, '關懷常態活動'), full = careFullName(w);
+      if (![careNorm(o.course_name, '關懷常態活動'), careFullName(o), careFullName({ category: w.category, course_name: o.course_name })].includes(cur)) return;
       const patch = {};
+      if (cur !== full) patch.course_name = full;
       FIELDS.forEach(([f, def]) => {
         const ov = careNorm(o[f], def), nv = careNorm(w[f], def);
         if (ov !== nv && careNorm(r[f], def) === ov) patch[f] = nv || null;
@@ -4441,7 +4474,7 @@
     document.getElementById('careWeekdayTitle').textContent = `設定 ${y} 年週一至週五固定關懷課程`;
     document.getElementById('careWeekdayYearHint').textContent = hasOwn ? ''
       : `${y} 年還沒有自己的關懷課表，下面先沿用目前的設定；按「儲存設定」就會建立 ${y} 年的課表（也可以到「課程主題管理」的 ${y} 年關懷計畫選好主題，會自動建立）。`;
-    document.getElementById('careApplyExistingText').textContent = `同時更新 ${y} 年今天以後已排入、仍是舊設定的關懷課（手動改過的不動）`;
+    document.getElementById('careApplyExistingText').textContent = `同時更新 ${y} 年今天以後已排入、仍是舊設定的關懷課，並補上課程分類（手動改過的不動）`;
     document.getElementById('careApplyExisting').checked = true;
     document.getElementById('careThemeLink').href = '課程主題管理.html';
     const cfg = getCareWeekdayConfig(currentRocYear);
@@ -4449,14 +4482,15 @@
     const rowsEl = document.getElementById('careWeekdayRows');
     const head = `
         <div class="care-grid care-grid-head">
-          <div></div><div>課程名稱</div><div>授課講師</div><div>核銷時間</div><div>實際上課時間</div>
+          <div></div><div>課程分類</div><div>課程主題</div><div>授課講師</div><div>核銷時間</div><div>實際上課時間</div>
         </div>`;
     rowsEl.innerHTML = head + [1, 2, 3, 4, 5].map(dow => {
       const item = cfg[dow] || { course_name: '關懷常態活動', instructor_name: '', time_slot: '09:00-11:00' };
       return `
         <div class="care-grid">
           <div style="font-weight:bold; color:#1e293b;">${dayLabels[dow]}</div>
-          <input type="text" id="care_name_${dow}" value="${escapeHtml(item.course_name)}" placeholder="課程名稱">
+          <input type="text" id="care_cat_${dow}" value="${escapeHtml(item.category || '')}" placeholder="如：肌力訓練" title="課程分類（課程主題管理的固定分類）">
+          <input type="text" id="care_name_${dow}" value="${escapeHtml(item.course_name)}" placeholder="課程主題" title="課程主題（課程主題管理的本期主題）">
           <input type="text" id="care_inst_${dow}" list="instructorDatalist" value="${escapeHtml(item.instructor_name)}" placeholder="授課講師">
           <input type="text" id="care_time_${dow}" class="care-reimburse" value="${escapeHtml(item.time_slot || '09:00-11:00')}" placeholder="如：09:00-11:00" title="核銷時間（月曆上藍字主顯示）">
           <input type="text" id="care_actual_${dow}" class="care-actual" value="${escapeHtml(item.actual_time_slot || '')}" placeholder="選填" title="實際上課時間（月曆上灰字顯示）">
@@ -4477,10 +4511,14 @@
     const cfg = {};
     [1, 2, 3, 4, 5].forEach(dow => {
       const cName = document.getElementById(`care_name_${dow}`)?.value.trim() || '關懷常態活動';
+      const cat = document.getElementById(`care_cat_${dow}`)?.value.trim() || '';
       const inst = document.getElementById(`care_inst_${dow}`)?.value.trim() || '';
       const tSlot = document.getElementById(`care_time_${dow}`)?.value.trim() || '09:00-11:00';
       const aSlot = document.getElementById(`care_actual_${dow}`)?.value.trim() || '';
-      cfg[dow] = { course_name: cName, instructor_name: inst, time_slot: tSlot, actual_time_slot: aSlot };
+      cfg[dow] = { category: cat, course_name: cName, instructor_name: inst, time_slot: tSlot, actual_time_slot: aSlot };
+      // 分類讀不到（例如斷線）又沒填時不寫入，避免把課程主題管理的分類清空
+      const own = store.years && store.years[String(y)] && store.years[String(y)][dow];
+      if (!cat && !(own && own.category !== undefined) && !careThemeCats[String(y)]) delete cfg[dow].category;
     });
     store.years = Object.assign({}, store.years || {});
     store.years[String(y)] = cfg;
@@ -4506,7 +4544,7 @@
     return {
       course_date: isoDate,
       plan_type: '關懷',
-      course_name: dayCfg.course_name || '關懷常態活動',
+      course_name: careFullName(dayCfg),
       time_slot: dayCfg.time_slot || '09:00-11:00',
       actual_time_slot: dayCfg.actual_time_slot || null,
       instructor_name: dayCfg.instructor_name || null
@@ -4804,11 +4842,11 @@
   </div>
 </div>
 
-<!-- 設定週一至週五固定關懷課程名稱與講師彈窗（免拖曳積木） -->
+<!-- 設定週一至週五固定關懷課程分類、主題與講師彈窗（免拖曳積木） -->
 <div class="modal-backdrop" id="careWeekdayModal">
-  <div class="modal-box" style="max-width: 760px;">
+  <div class="modal-box" style="max-width: 900px;">
     <h4 id="careWeekdayTitle">設定週一至週五固定關懷課程</h4>
-    <div class="care-hint">每一年分開設定，和「<a id="careThemeLink" href="課程主題管理.html">課程主題管理</a>」的關懷計畫是同一份資料：這裡的課程名稱＝本期主題、核銷時間＝上課時間，講師和實際上課時間也同步，改任一邊另一邊都會跟著變。核銷時間在月曆上用藍字顯示，實際上課時間用灰字。</div>
+    <div class="care-hint">每一年分開設定，和「<a id="careThemeLink" href="課程主題管理.html">課程主題管理</a>」的關懷計畫是同一份資料：這裡的課程分類＝固定分類、課程主題＝本期主題、核銷時間＝上課時間，講師和實際上課時間也同步，改任一邊另一邊都會跟著變。核銷時間在月曆上用藍字顯示，實際上課時間用灰字。</div>
     <div class="care-hint" id="careWeekdayYearHint" style="color:#b45309; font-weight:bold;"></div>
     <div id="careWeekdayRows" style="display:flex; flex-direction:column; gap:8px;"></div>
     <label class="f-check" style="margin-top:10px;"><input type="checkbox" id="careApplyExisting" checked> <span id="careApplyExistingText">同時更新今天以後已排入、仍是舊設定的關懷課</span></label>
