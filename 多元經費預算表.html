@@ -278,7 +278,7 @@
     .lecturer-pick { display: flex; align-items: center; gap: 5px; margin-top: 6px; }
     .lecturer-pick .lp-label { font-size: 0.78rem; font-weight: bold; color: #475569; white-space: nowrap; }
     .lecturer-pick .cell-input { font-size: 0.86rem; padding: 3px 6px; }
-    .lecturer-pick .cell-input.is-empty { background: #fff7ed; border-color: #fdba74; }
+    .lecturer-pick .cell-input.is-empty::placeholder { color: #c2703d !important; }   /* 還沒選講師：一直顯示提示字 */
     .lp-hire { font-size: 0.72rem; color: #64748b; white-space: nowrap; }
     .cell-center { text-align: center; }
 
@@ -338,7 +338,25 @@
       .row-subtotal td, .row-grand td { background: #f9fafb !important; color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .page-break { page-break-before: always; break-before: page; }
     }
+
+    /* Word 表格樣式（word-table.js）在本頁的微調：第一欄靠左、輸入框之間用細線分隔 */
+    table.word-table select.cell-input { text-align: left; text-align-last: left; height: 1.75rem; }
+    table.word-table .c-first > .no-print, table.word-table .c-first > input { border-bottom: 1px dotted #cbd5e1 !important; }
+    table.word-table .c-first > .lecturer-pick { border-bottom: 0 !important; margin-top: 0; padding-left: 4px; }
+    table.word-table select.type-core { color: #0c4a6e; }
+    table.word-table select.type-custom { color: #166534; }
+    table.word-table select.series-pick { font-weight: normal; }
+    table.word-table .inline-flex-row { margin-bottom: 0; padding-left: 4px; }
+    table.word-table .inline-flex-row > input[type="text"] { flex: 1; width: auto !important; min-width: 130px; }
+    /* 空白欄位：滑鼠移到該格才顯示提示字，知道哪裡可以填 */
+    table.word-table td:hover input::placeholder { color: #94a3b8; }
+    @media print {
+      table.plan-table.word-table tbody td { padding: 5px 6px !important; }
+      table.plan-table.word-table .cell-input:not(.no-print) { height: auto !important; line-height: 1.4; }
+      table.plan-table.word-table .c-first > input { border-bottom: 0 !important; }
+    }
   </style>
+  <script src="word-table.js"></script>
 </head>
 <body>
 
@@ -359,12 +377,11 @@
   <div class="header-card no-print">
     <div>
       <h1 class="header-title">多元經費預算表</h1>
-      <p class="header-sub">依序整合《01 經費預算表》與《02 經費總表》，區隔「據點核心課程（8-10時段上限4門）」與「其他自主規劃課程（上限1門）」，支援雲端同步儲存與一鍵複製貼上 Word。</p>
-      <div id="syncStatus" class="sync-badge">準備就緒（尚未連線雲端或使用本機儲存）</div>
+      <p class="header-sub">依序整合《01 經費預算表》與《02 經費總表》，區隔「據點核心課程（8-10時段上限4門）」與「其他自主規劃課程（上限1門）」，修改後自動存到雲端，可一鍵複製貼上 Word。</p>
+      <div id="syncStatus" class="sync-badge">讀取中…</div>
     </div>
     <div class="toolbar">
       <button type="button" class="btn btn-amber" onclick="resetToDefaultTemplate()">載入 115 年度預設範本</button>
-      <button type="button" class="btn btn-green" onclick="saveBudgetPlan()">儲存至資料庫</button>
       <button type="button" class="btn btn-primary" onclick="window.print()">直接列印計畫書（A4）</button>
     </div>
   </div>
@@ -432,7 +449,7 @@
     </div>
 
     <div class="table-wrap" id="budgetTableWrap">
-      <table class="plan-table" id="budgetPlanTable">
+      <table class="plan-table word-table" id="budgetPlanTable">
         <thead>
           <tr>
             <th style="width:20%;">課程類型／系列／課程名稱</th>
@@ -461,7 +478,7 @@
     </div>
 
     <div class="table-wrap" id="summaryTableWrap">
-      <table class="plan-table" id="summaryPlanTable">
+      <table class="plan-table word-table" id="summaryPlanTable">
         <thead>
           <tr>
             <th style="width:18%;">課程類型</th>
@@ -758,36 +775,60 @@
     } catch (e) {}
   }
 
+  // 各年度：雲端讀取成功後才允許自動存檔，避免讀取失敗時用預設內容蓋掉雲端資料
+  const cloudReady = {};
+  let saveTimer = null, saveYear = '', saveChain = Promise.resolve();
+  function saveEdit() {
+    saveLocal();
+    if (saveTimer && saveYear !== getYear()) flushSave();
+    clearTimeout(saveTimer);
+    saveYear = getYear();
+    setSyncStatus('有變更，準備儲存…');
+    saveTimer = setTimeout(flushSave, 800);
+  }
+  function flushSave() {
+    if (!saveTimer) return saveChain;
+    clearTimeout(saveTimer); saveTimer = null;
+    const yr = saveYear;
+    saveChain = saveChain.then(() => saveBudgetPlan(yr)).catch(e => setSyncStatus('雲端儲存失敗：' + (e.message || e) + '（已暫存本機）', 'err'));
+    return saveChain;
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+  window.addEventListener('pagehide', flushSave);
+
   async function loadFromDatabase(yr) {
     ensurePlan(yr);
-    if (!supabaseClient) return;
+    cloudReady[yr] = false;
+    if (!supabaseClient) { setSyncStatus('未連線雲端，修改只會暫存在這台電腦', 'err'); return; }
     try {
       const { data, error } = await supabaseClient
         .from('multi_plan_budgets')
         .select('*')
         .eq('roc_year', parseInt(yr, 10) || 115)
         .maybeSingle();
-
-      if (!error && data && data.payload && Array.isArray(data.payload.courses)) {
+      if (error) throw error;
+      cloudReady[yr] = true;
+      if (data && data.payload && Array.isArray(data.payload.courses)) {
         plansByYear[yr] = data.payload;
         normalizePlanCourses(plansByYear[yr]);
         saveLocal();
-        setSyncStatus(`已從雲端資料庫載入 ${yr} 年度多元經費預算表`, 'ok');
+        setSyncStatus(`已從雲端載入 ${yr} 年度多元經費預算表`, 'ok');
+      } else {
+        setSyncStatus(`雲端還沒有 ${yr} 年度資料，修改任一格後會自動建立`);
       }
-    } catch (e) {}
+    } catch (e) {
+      setSyncStatus('雲端讀取失敗：' + (e.message || e) + '（請重新整理頁面，目前修改只暫存在這台電腦）', 'err');
+    }
   }
 
-  async function saveBudgetPlan() {
-    const yr = getYear();
+  async function saveBudgetPlan(yr) {
     const yrNum = parseInt(yr, 10) || 115;
     const plan = ensurePlan(yr);
-    saveLocal();
-
-    if (!supabaseClient) {
-      setSyncStatus(`已儲存 ${yr} 年度多元經費預算表至本機瀏覽器`, 'ok');
-      alert(`已儲存 ${yr} 年度多元經費預算表至本機！`);
+    if (!supabaseClient || !cloudReady[yr]) {
+      setSyncStatus('雲端未連線，修改只暫存在這台電腦；請重新整理頁面', 'err');
       return;
     }
+    setSyncStatus('儲存中…');
 
     // 同步儲存完整 JSON 結構至 multi_plan_budgets，並同步拆列寫入明細表 multi_plan_budget_items 方便雲端查詢
     const { error } = await supabaseClient
@@ -799,8 +840,7 @@
       }, { onConflict: 'roc_year' });
 
     if (error) {
-      setSyncStatus(`已存本機（雲端資料表尚待建立或同步異常：${error.message}）`, 'err');
-      alert(`已儲存於本機瀏覽器！\n（若需跨電腦雲端同步，請確認 Supabase 已執行建表 SQL：${error.message}）`);
+      setSyncStatus(`雲端儲存失敗：${error.message}（已暫存本機）`, 'err');
       return;
     }
 
@@ -837,8 +877,7 @@
       }
     } catch (e) {}
 
-    setSyncStatus(`已成功將 ${yr} 年度多元經費預算表同步儲存至雲端資料庫`, 'ok');
-    alert(`已將 ${yr} 年度多元經費預算表同步儲存至雲端資料庫！`);
+    if (!saveTimer) setSyncStatus(`已自動儲存 ${yr} 年度到雲端 ${new Date().toTimeString().slice(0, 8)}`, 'ok');
   }
 
   // ===== 講師名單（讀取「講師資料」的 instructors 資料表） =====
@@ -887,8 +926,8 @@
     const l = findLecturer(c.instructor);
     if (l && l.hire_type.includes('內聘')) c.hireType = 'internal';
     else if (l && l.hire_type.includes('外聘')) c.hireType = 'external';
-    saveLocal();
-    renderAll();
+    saveEdit();
+    renderSoon();
   }
 
   function toggleRefChart() {
@@ -961,7 +1000,7 @@
       materialNote: '(備註材料項目)',
       approvedAmount: 30000
     });
-    saveLocal();
+    saveEdit();
     renderAll();
   }
 
@@ -972,7 +1011,7 @@
     plan.contactPhone = document.getElementById('contactPhone').value;
     plan.preparerName = document.getElementById('preparerName').value;
     plan.directorName = document.getElementById('directorName').value;
-    saveLocal();
+    saveEdit();
     renderAll();
   }
 
@@ -995,14 +1034,14 @@
     } else {
       c[field] = val;
     }
-    saveLocal();
-    renderAll();
+    saveEdit();
+    renderSoon();
   }
 
   function updateNotesText(val) {
     const plan = ensurePlan(getYear());
     plan.notes = val.split('\n');
-    saveLocal();
+    saveEdit();
   }
 
   function addCourseRow(typeKey = 'core') {
@@ -1036,7 +1075,7 @@
       materialNote: '(備註材料項目)',
       approvedAmount: 30000
     });
-    saveLocal();
+    saveEdit();
     renderAll();
   }
 
@@ -1048,7 +1087,7 @@
     }
     if (!confirm(`確定要刪除「${plan.courses[idx].name}」嗎？`)) return;
     plan.courses.splice(idx, 1);
-    saveLocal();
+    saveEdit();
     renderAll();
   }
 
@@ -1059,20 +1098,56 @@
     const temp = plan.courses[idx];
     plan.courses[idx] = plan.courses[targetIdx];
     plan.courses[targetIdx] = temp;
-    saveLocal();
+    saveEdit();
     renderAll();
   }
 
   function resetToDefaultTemplate() {
     const yr = getYear();
-    if (!confirm(`確定要將 ${yr} 年度重設為預設 5 門課程（核心 4 門＋自主規劃 1 門）範本嗎？`)) return;
+    if (!confirm(`確定要將 ${yr} 年度重設為預設 5 門課程（核心 4 門＋自主規劃 1 門）範本嗎？\n目前內容會被取代，並直接存到雲端。`)) return;
     plansByYear[yr] = createDefault115Plan(yr);
-    saveLocal();
+    saveEdit();
     renderAll();
   }
 
   function getHireDisplayText(hireType) {
     return hireType === 'internal' ? '□外聘■內聘' : '■外聘□內聘';
+  }
+
+  // 改完一格後重算金額：等游標移到下一格（或滑鼠放開）再重畫，並把游標放回原來那格，才能像 Word 一樣連續輸入
+  let mouseDown = false, renderTimer = null;
+  document.addEventListener('mousedown', () => { mouseDown = true; }, true);
+  document.addEventListener('mouseup', () => { mouseDown = false; if (renderTimer === 'wait') renderSoon(); }, true);
+  function renderSoon() {
+    if (mouseDown) { renderTimer = 'wait'; return; }
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(() => {
+      renderTimer = null;
+      const a = document.activeElement, key = a && a.closest && a.closest('table.word-table') ? a.getAttribute('onchange') : '';
+      const x = window.scrollX, y = window.scrollY;
+      renderAll();
+      if (!key) return;
+      const el = [...document.querySelectorAll('table.word-table [onchange]')].find(n => n.getAttribute('onchange') === key);
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      if (el.select && el.type !== 'radio') el.select();
+      window.scrollTo(x, y);
+    }, 0);
+  }
+  // Enter、↑、↓：移到同一欄的上一格／下一格（這張表有合併儲存格，不能用共用的算法）
+  document.addEventListener('keydown', e => {
+    const el = e.target, col = el.dataset && el.dataset.col;
+    if (!col || e.isComposing || !['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    e.stopPropagation();
+    if (el.list && e.key !== 'Enter') return;   // 有下拉建議的欄位，↑↓ 留給選單使用
+    e.preventDefault();
+    const list = [...el.closest('table').querySelectorAll(`[data-col="${col}"]`)];
+    const next = list[list.indexOf(el) + (e.key === 'ArrowUp' ? -1 : 1)];
+    if (next) { next.focus(); next.select(); } else if (e.key === 'Enter') el.blur();
+  }, true);
+  function fitNotes() {
+    const t = document.querySelector('#budgetTableBody textarea');
+    if (t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
   }
 
   function renderAll() {
@@ -1116,39 +1191,39 @@
 
       rowsHtml += `
         <tr>
-          <td rowspan="3" style="vertical-align:top;">
-            <div class="no-print" style="margin-bottom:5px;">
-              <select class="cell-input" style="font-size:0.82rem; font-weight:bold; padding:3px 5px; background:${isCustom ? '#dcfce7' : '#e0f2fe'}; color:${isCustom ? '#14532d' : '#0c4a6e'};" onchange="updateCourseField(${idx}, 'courseType', this.value)">
+          <td rowspan="3" class="c-first" style="vertical-align:top!important;">
+            <div class="no-print">
+              <select class="cell-input ${isCustom ? 'type-custom' : 'type-core'}" style="font-size:0.86rem;" onchange="updateCourseField(${idx}, 'courseType', this.value)">
                 <option value="core" ${!isCustom ? 'selected' : ''}>據點核心課程（最多4門）</option>
                 <option value="custom" ${isCustom ? 'selected' : ''}>其他自主規劃課程（最多1門）</option>
               </select>
             </div>
-            <div class="no-print" style="margin-bottom:5px;">
-              <select class="cell-input" style="font-size:0.82rem; padding:3px 5px;" onchange="updateCourseField(${idx}, 'series', this.value)">
+            <div class="no-print">
+              <select class="cell-input series-pick" style="font-size:0.86rem;" onchange="updateCourseField(${idx}, 'series', this.value)">
                 ${seriesOpts}
               </select>
             </div>
-            <input type="text" list="${datalistId}" class="cell-input td-bold" value="${esc(c.name)}" onchange="updateCourseField(${idx}, 'name', this.value)" placeholder="輸入或從下拉選單選課程">
+            <input type="text" list="${datalistId}" class="cell-input td-bold" value="${esc(c.name)}" data-col="name" onchange="updateCourseField(${idx}, 'name', this.value)" placeholder="輸入或從下拉選單選課程">
             ${datalistHtml}
             <div class="no-print lecturer-pick">
               <span class="lp-label">講師</span>
-              <input type="text" list="lecturerDatalist" class="cell-input ${c.instructor ? '' : 'is-empty'}" value="${esc(c.instructor || '')}" placeholder="選擇或輸入講師" onchange="onInstructorPick(${idx}, this.value)">
+              <input type="text" list="lecturerDatalist" class="cell-input ${c.instructor ? '' : 'is-empty'}" value="${esc(c.instructor || '')}" placeholder="選擇或輸入講師" data-col="teacher" onchange="onInstructorPick(${idx}, this.value)">
               ${lecturerHireLabel(c.instructor)}
             </div>
             <div class="print-only" style="font-size:8.8pt; color:#334155; margin-top:4px;">【${esc(typeLabel)}／${esc(c.series)}】</div>
           </td>
           <td class="td-center">講師費</td>
-          <td class="td-center"><input type="text" class="cell-input cell-center" value="${esc(c.lecturerUnit || '節')}" onchange="updateCourseField(${idx}, 'lecturerUnit', this.value)"></td>
-          <td class="td-right"><input type="number" class="cell-input cell-num" min="0" value="${c.lecturerQty}" onchange="updateCourseField(${idx}, 'lecturerQty', this.value)"></td>
-          <td class="td-right"><input type="number" class="cell-input cell-num" min="0" value="${c.lecturerPrice}" onchange="updateCourseField(${idx}, 'lecturerPrice', this.value)"></td>
+          <td class="td-center"><input type="text" class="cell-input cell-center" value="${esc(c.lecturerUnit || '節')}" data-col="unit" onchange="updateCourseField(${idx}, 'lecturerUnit', this.value)"></td>
+          <td class="td-right"><input type="number" class="cell-input cell-num" min="0" value="${c.lecturerQty}" data-col="qty" onchange="updateCourseField(${idx}, 'lecturerQty', this.value)"></td>
+          <td class="td-right"><input type="number" class="cell-input cell-num" min="0" value="${c.lecturerPrice}" data-col="price" onchange="updateCourseField(${idx}, 'lecturerPrice', this.value)"></td>
           <td class="td-right td-bold">${fmtNum(lecSub)}</td>
           <td>
             <div class="no-print inline-flex-row">
               <label class="radio-pill"><input type="radio" name="hire_${idx}" ${c.hireType !== 'internal' ? 'checked' : ''} onchange="updateCourseField(${idx}, 'hireType', 'external')"> 外聘</label>
               <label class="radio-pill"><input type="radio" name="hire_${idx}" ${c.hireType === 'internal' ? 'checked' : ''} onchange="updateCourseField(${idx}, 'hireType', 'internal')"> 內聘</label>
-              <input type="text" class="cell-input" style="flex:1; min-width:130px;" value="${esc(c.lecturerScheduleNote)}" onchange="updateCourseField(${idx}, 'lecturerScheduleNote', this.value)" placeholder="如：共10週，一週2小時">
+              <input type="text" class="cell-input" style="flex:1; min-width:130px;" value="${esc(c.lecturerScheduleNote)}" data-col="note" onchange="updateCourseField(${idx}, 'lecturerScheduleNote', this.value)" placeholder="如：共10週，一週2小時">
             </div>
-            <input type="text" class="cell-input no-print" value="${esc(c.lecturerExtraNote || '')}" onchange="updateCourseField(${idx}, 'lecturerExtraNote', this.value)" placeholder="補助與自籌補充說明（選填）">
+            <input type="text" class="cell-input no-print" value="${esc(c.lecturerExtraNote || '')}" data-col="note" onchange="updateCourseField(${idx}, 'lecturerExtraNote', this.value)" placeholder="補助與自籌補充說明（選填）">
             <div class="print-only">
               ${getHireDisplayText(c.hireType)}<br>
               ${esc(c.lecturerScheduleNote || '')}${c.lecturerExtraNote ? '<br>' + esc(c.lecturerExtraNote) : ''}
@@ -1164,12 +1239,12 @@
         </tr>
         <tr>
           <td class="td-center">材料費</td>
-          <td class="td-center"><input type="text" class="cell-input cell-center" value="${esc(c.materialUnit || '份')}" onchange="updateCourseField(${idx}, 'materialUnit', this.value)"></td>
-          <td class="td-right"><input type="number" class="cell-input cell-num" min="0" value="${c.materialQty}" onchange="updateCourseField(${idx}, 'materialQty', this.value)"></td>
-          <td class="td-right"><input type="number" class="cell-input cell-num" min="0" value="${c.materialPrice}" onchange="updateCourseField(${idx}, 'materialPrice', this.value)"></td>
+          <td class="td-center"><input type="text" class="cell-input cell-center" value="${esc(c.materialUnit || '份')}" data-col="unit" onchange="updateCourseField(${idx}, 'materialUnit', this.value)"></td>
+          <td class="td-right"><input type="number" class="cell-input cell-num" min="0" value="${c.materialQty}" data-col="qty" onchange="updateCourseField(${idx}, 'materialQty', this.value)"></td>
+          <td class="td-right"><input type="number" class="cell-input cell-num" min="0" value="${c.materialPrice}" data-col="price" onchange="updateCourseField(${idx}, 'materialPrice', this.value)"></td>
           <td class="td-right td-bold">${fmtNum(matSub)}</td>
           <td>
-            <input type="text" class="cell-input" value="${esc(c.materialNote || '')}" onchange="updateCourseField(${idx}, 'materialNote', this.value)" placeholder="(備註材料項目)">
+            <input type="text" class="cell-input" value="${esc(c.materialNote || '')}" data-col="note" onchange="updateCourseField(${idx}, 'materialNote', this.value)" placeholder="(備註材料項目)">
           </td>
         </tr>
         <tr class="row-subtotal">
@@ -1190,12 +1265,13 @@
       <tr>
         <td class="td-center td-bold">備註</td>
         <td colspan="7">
-          <textarea class="cell-input no-print" rows="3" style="width:100%; line-height:1.5;" onchange="updateNotesText(this.value)">${esc(notesStr)}</textarea>
+          <textarea class="cell-input no-print" rows="3" style="line-height:1.5;" oninput="fitNotes()" onchange="updateNotesText(this.value)">${esc(notesStr)}</textarea>
           <div class="print-only" style="line-height:1.55;">${esc(notesStr).replace(/\n/g, '<br>')}</div>
         </td>
       </tr>
     `;
     tbody.innerHTML = rowsHtml;
+    fitNotes();
 
     // 2. 渲染「課程(活動)經費總表」（依 據點核心課程 -> 其他自主規劃課程 分組，組內依 summaryOrder 排序）
     const indexedCourses = plan.courses.map((c, originalIdx) => ({
@@ -1225,11 +1301,11 @@
             <td class="td-center">${esc(item.series)}</td>
             <td>${esc(item.name)}${item.instructor ? `<span class="no-print" style="color:#64748b; font-size:0.8rem;">（${esc(item.instructor)}）</span>` : ''}</td>
             <td class="td-right">
-              <input type="number" class="cell-input cell-num" value="${item.approvedAmount}" onchange="updateCourseField(${item.originalIdx}, 'approvedAmount', this.value)">
+              <input type="number" class="cell-input cell-num" value="${item.approvedAmount}" data-col="approvedAmount" onchange="updateCourseField(${item.originalIdx}, 'approvedAmount', this.value)">
             </td>
             <td class="td-right td-bold">${fmtNum(item.reimburseTotal)}</td>
             <td class="td-center no-print">
-              <input type="number" class="cell-input cell-center" style="width:60px;" min="1" value="${item.summaryOrder || 1}" onchange="updateCourseField(${item.originalIdx}, 'summaryOrder', this.value)">
+              <input type="number" class="cell-input cell-center" min="1" value="${item.summaryOrder || 1}" data-col="summaryOrder" onchange="updateCourseField(${item.originalIdx}, 'summaryOrder', this.value)">
             </td>
           </tr>
         `;
@@ -1441,6 +1517,7 @@
   }
 
   async function onYearChange() {
+    await flushSave();
     const yr = getYear();
     await loadFromDatabase(yr);
     renderAll();
