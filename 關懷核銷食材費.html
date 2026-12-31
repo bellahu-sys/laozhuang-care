@@ -10,105 +10,80 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
-      --primary: #2c5e4f;
-      --primary-dark: #1e4237;
-      --accent: #0284c7;
-      --bg: #f1f5f9;
-      --border: #cbd5e1;
-      --text: #1e293b;
+      --bg: #dfe5eb; --paper: #eaeff3; --line: #cfd8e1; --grid: #8a98a8;
+      --ink: #23303d; --ink-soft: #4a5866; --muted: #66747f;
+      --navy: #3b5f80; --navy-deep: #2f4d69;
+      --accent: #b0646e; --accent-dark: #86434d;
+      --ok: #3f7a5f; --bad: #a14450; --warn: #a0652a;
     }
-    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Microsoft JhengHei", "微軟正黑體", sans-serif; }
+    .container { max-width: 1360px; margin: 14px auto 60px; padding: 0 16px; }
+    .card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 14px 20px; margin-bottom: 12px; }
+    .card.head { border-left: 6px solid var(--accent); }
+    .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .between { justify-content: space-between; }
+    h1 { margin: 0; font-size: 1.3rem; color: var(--accent-dark); letter-spacing: .06em; }
+    h2 { margin: 0; font-size: 1.1rem; color: var(--accent-dark); letter-spacing: .04em; }
+    h3 { margin: 0 0 6px; font-size: .95rem; }
+    h3 small { font-weight: normal; color: var(--muted); }
+    #syncStatus { font-size: .88rem; font-weight: bold; }
+    .st-ok { color: var(--ok); } .st-warn { color: var(--warn); } .st-err { color: var(--bad); }
+    select { padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-weight: bold; background: #f8fafb; color: var(--ink); }
+    .period { margin-top: 10px; font-size: .92rem; }
+    .qm { border: 1px solid var(--line); background: #f4f7f9; color: var(--ink-soft); border-radius: 8px; padding: 5px 14px; font: inherit; font-size: .9rem; cursor: pointer; }
+    .qm b { color: var(--ink); margin-left: 5px; font-variant-numeric: tabular-nums; }
+    .qm[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .qm[aria-pressed=true] b { color: #fff; }
+    .btn { padding: 7px 16px; border-radius: 999px; border: 1px solid var(--line); background: #f4f7f9; color: var(--navy-deep); font: inherit; font-size: .9rem; font-weight: bold; cursor: pointer; }
+    .btn:hover { border-color: var(--navy); }
+    .btn.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.main:hover { background: var(--accent-dark); }
+    .btn.del { border-color: transparent; background: none; color: var(--bad); font-weight: normal; margin-left: auto; }
+    .btn.del:hover { text-decoration: underline; }
 
-    .container { max-width: 1220px; margin: 22px auto 60px auto; padding: 0 16px; }
-    .card {
-      background: #fff; border-radius: 12px; padding: 20px 24px;
-      border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.05);
-      margin-bottom: 20px;
-    }
-    h1 { margin: 0 0 6px 0; font-size: 1.4rem; color: var(--primary); }
-    .sub-note { font-size: 0.9rem; color: #475569; margin: 0; }
-    h2 {
-      margin: 0 0 14px 0; font-size: 1.12rem; color: var(--primary);
-      border-bottom: 2px solid var(--primary); padding-bottom: 6px;
-      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
-    }
+    details > summary { cursor: pointer; list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+    details > summary::after { content: "展開"; float: right; font-size: .86rem; color: var(--navy); text-decoration: underline; }
+    details[open] > summary::after { content: "收合"; }
+    details > summary h2 { display: inline; }
+    .paste { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-top: 12px; }
+    .import-box { display: block; width: 100%; height: 20rem; padding: 9px 11px; border: 1px solid var(--grid); border-radius: 6px; font: inherit; font-size: .92rem; line-height: 1.5; background: #fff; color: var(--ink); resize: vertical; }
+    .hint { font-size: .86rem; color: var(--ink-soft); line-height: 1.7; margin: 8px 0; }
+    .menu-box { height: 20rem; overflow: auto; border: 1px solid var(--grid); background: #fff; }
+    table { border-collapse: collapse; }
+    .menu-box table { width: 100%; font-size: .92rem; }
+    .menu-box th { position: sticky; top: 0; background: #d9e1e9; padding: 6px 8px; font-size: .88rem; }
+    .menu-box td { border-top: 1px solid var(--line); padding: 6px 8px; }
 
-    .toolbar {
-      display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
-      background: #f8fafc; padding: 12px 15px; border-radius: 8px; border: 1px solid var(--border);
-      margin-bottom: 14px;
-    }
-    select, input[type="text"], textarea {
-      padding: 8px 11px; border: 1px solid #cbd5e1; border-radius: 6px;
-      font-size: 0.94rem; background: #fff;
-    }
-    textarea.import-box {
-      width: 100%; min-height: 170px; font-family: Consolas, "Microsoft JhengHei", monospace;
-      font-size: 0.88rem; line-height: 1.45; resize: vertical;
-    }
-
-    button.btn {
-      padding: 8px 15px; border: none; border-radius: 6px; font-weight: bold;
-      cursor: pointer; font-size: 0.92rem; display: inline-flex; align-items: center; gap: 6px;
-    }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover { background: var(--primary-dark); }
-    .btn-blue { background: var(--accent); color: #fff; }
-    .btn-blue:hover { background: #0369a1; }
-    .btn-amber { background: #d97706; color: #fff; }
-    .btn-amber:hover { background: #b45309; }
-    .btn-gray { background: #64748b; color: #fff; }
-    .btn-gray:hover { background: #475569; }
-    .btn-danger { background: #dc2626; color: #fff; padding: 5px 10px; font-size: 0.82rem; }
-    .btn-danger:hover { background: #b91c1c; }
-
-    .summary-strip {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;
-      margin-bottom: 16px;
-    }
-    .sum-box {
-      background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px;
-    }
-    .sum-label { font-size: 0.82rem; color: #475569; margin-bottom: 4px; }
-    .sum-val { font-size: 1.22rem; font-weight: bold; color: var(--primary-dark); }
-
-    .receipt-group {
-      border: 1.5px solid #000; background: #fff; margin-bottom: 18px;
-      color: #000;
-    }
-    table.receipt-table {
-      width: 100%; border-collapse: collapse; font-size: 0.93rem;
-    }
-    table.receipt-table th, table.receipt-table td {
-      border: 1px solid #000; padding: 7px 9px;
-    }
-    table.receipt-table th {
-      background: #e2e8f0; text-align: center; font-weight: bold;
-    }
-    .sheet-banner-title {
-      background: #e0f2fe; font-weight: bold; font-size: 1rem; padding: 8px 12px;
-      border-bottom: 1.5px solid #000; display: flex; justify-content: space-between; align-items: center;
-    }
-    .row-subtotal td {
-      background: #f8fafc; font-weight: bold;
-    }
-    .row-grandtotal td {
-      background: #fef9c3; font-weight: bold; font-size: 0.98rem;
-    }
-    .td-right { text-align: right; font-variant-numeric: tabular-nums; }
-    .td-center { text-align: center; }
-
-    .hint-text { font-size: 0.86rem; color: #475569; line-height: 1.5; margin-top: 6px; }
-    #syncStatus { font-size: 0.85rem; font-weight: bold; color: #0f766e; }
-
+    .total { font-size: 1rem; color: var(--ink-soft); }
+    .total b { font-size: 1.25rem; color: var(--accent-dark); margin: 0 2px; font-variant-numeric: tabular-nums; }
+    .sheet-wrap { overflow-x: auto; margin-top: 12px; }
+    table.sheet { width: 100%; min-width: 980px; table-layout: fixed; background: #fff; font-size: .96rem; border: 1px solid #475569; }
+    .sheet th, .sheet td { border: 1px solid #64748b; padding: 6px 9px; }
+    .sheet thead th { background: #d9e1e9; font-size: .9rem; }
+    .sheet tbody + tbody { border-top: 2px solid #334155; }
+    .sheet td.date { text-align: center; vertical-align: top; font-weight: bold; background: #f3f6f9; }
+    .sheet td.date small { display: block; font-weight: normal; color: var(--muted); }
+    .sheet td.menu { font-size: .88rem; color: var(--ink-soft); line-height: 1.5; }
+    .sheet td.menu b { color: var(--ink); margin-right: 5px; }
+    .sheet .none { color: var(--muted); }
+    .sheet tr.sub td { background: #edf1f5; font-weight: bold; }
+    .sheet tr.grand td { background: #f6e9cf; font-weight: bold; font-size: 1.05rem; padding: 9px; }
+    .r { text-align: right; font-variant-numeric: tabular-nums; } .c { text-align: center; }
+    .empty { text-align: center; color: var(--muted); padding: 26px; line-height: 1.8; }
+    .print-title { display: none; }
+    @media (max-width: 860px) { .paste { grid-template-columns: 1fr; } .menu-box { height: 14rem; } }
     @media print {
       .no-print { display: none !important; }
       body { background: #fff; }
       .container { max-width: 100%; margin: 0; padding: 0; }
-      .card { border: none; box-shadow: none; padding: 0; }
+      .card { border: 0; padding: 0; background: #fff; }
+      .print-title { display: block; text-align: center; font-size: 1.1rem; margin: 0 0 8px; color: #000; }
+      table.sheet { min-width: 0; font-size: 11pt; }
+      .sheet tbody { break-inside: avoid; }
     }
-
   </style>
   <script>
     window.addEventListener('error', function(ev) {
@@ -122,7 +97,7 @@
 <body>
 
 <script>
-  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true') {
+  if (typeof STATION_PASSCODE !== 'undefined' && sessionStorage.getItem('care_auth') !== 'true' && localStorage.getItem('care_auth') !== 'true') {
     const pwd = prompt('請輸入老庄據點系統通行密碼：');
     if (pwd === STATION_PASSCODE) {
       sessionStorage.setItem('care_auth', 'true');
@@ -133,94 +108,57 @@
 </script>
 
 <div class="container">
-  <div class="card no-print">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-      <div>
-        <h1>關懷核銷食材費</h1>
-        <p class="sub-note">專責管理「關懷核銷食材費」：依「收據日期」將同日品項合併在同一張收據下，保留每筆原始「菜單日期」供核對提前採購與菜單品項，自動計算每張小計與當月總計，並直接寫入雲端資料庫連動「1. 每月業務費記錄」食材費。</p>
-      </div>
-      <div id="syncStatus">雲端同步準備中...</div>
+  <div class="card head no-print">
+    <div class="row between">
+      <h1>關懷核銷食材費</h1>
+      <span id="syncStatus" class="st-warn" role="status">正在連線雲端資料庫...</span>
+    </div>
+    <div class="row period">
+      <select id="rocYearSelect" aria-label="年度" onchange="onPeriodChange()"><option value="115">115 年</option><option value="116">116 年</option><option value="117">117 年</option></select>
+      <select id="monthSelect" aria-label="月份" onchange="onPeriodChange()"><option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option><option value="4">4 月</option><option value="5">5 月</option><option value="6">6 月</option><option value="7">7 月</option><option value="8">8 月</option><option value="9">9 月</option><option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option></select>
+      <span id="quarterMonths" class="row"></span>
     </div>
     <div id="planLine"></div>
   </div>
 
-  <div class="card no-print">
-    <h2>
-      <span>一、匯入 Gemini 技能產生的每月關懷核銷食材費收據</span>
-      <div style="display:flex; gap:8px; align-items:center;">
-        <label style="font-size:0.88rem; color:#334155;">民國年：
-          <select id="rocYearSelect" onchange="renderCurrentMonth(); LZ_FOOD.refresh()">
-            <option value="115">115 年</option>
-            <option value="116">116 年</option>
-            <option value="117">117 年</option>
-          </select>
-        </label>
-        <label style="font-size:0.88rem; color:#334155;">月份：
-          <select id="monthSelect" onchange="renderCurrentMonth(); LZ_FOOD.refresh()">
-            <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option>
-            <option value="4">4 月</option><option value="5">5 月</option><option value="6">6 月</option>
-            <option value="7">7 月</option><option value="8">8 月</option><option value="9">9 月</option>
-            <option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
-          </select>
-        </label>
-      </div>
-    </h2>
+  <details class="card no-print" id="pasteCard">
+    <summary><h2>一、貼上食材收據明細，存進系統</h2></summary>
+    <div class="paste">
+      <div>
+        <h3>貼在這裡：收據的品名、數量、單價</h3>
+        <textarea id="pasteInput" class="import-box" aria-label="貼上收據明細" placeholder="從 Gemini 或 Excel 複製整張表格，在這裡按 Ctrl＋V。
 
-    <div class="toolbar">
-      <span><strong>匯入目標類別：</strong>關懷核銷食材費（專屬寫入雲端資料庫並連動每月業務費）</span>
-      <label><strong>匯入模式：</strong>
+欄位順序：
+菜單日期、收據日期、品名、數量、單位、單價、總價"></textarea>
+      </div>
+      <div>
+        <h3>菜單不用貼，已自動帶入 <small id="menuCount"></small></h3>
+        <div class="menu-box" id="menuBox"></div>
+      </div>
+    </div>
+    <p class="hint">同一個收據日期會合併成一張收據，小計和總計自動算。菜單只有菜名，沒有買多少、多少錢，所以收據明細仍要貼上。<b>數量、單價和日期要和店家開的收據一樣；Gemini 估算的數字請先對過實際收據再存。</b></p>
+    <div class="row">
+      <button type="button" class="btn main" onclick="parseAndImport()">存進系統</button>
+      <label>這個月已經有收據時：
         <select id="importMode">
-          <option value="replace">覆蓋當月關懷核銷食材費資料</option>
-          <option value="append">附加至當月關懷核銷食材費資料</option>
+          <option value="replace">整個月換成這次貼的</option>
+          <option value="append">保留原有的，再加上這次貼的</option>
         </select>
       </label>
     </div>
-
-    <textarea id="pasteInput" class="import-box" placeholder="請將 Gemini 產生的【關懷核銷食材費】TSV 表格或 Excel 複製內容貼到此處（欄位支援：菜單日期、收據日期、品名、數量、單位、單價、總價、小計；同一收據日期的所有品項會合併在同一張收據，並保留各自菜單日期）..."></textarea>
-    <p class="hint-text">
-      支援格式：可直接貼上 Gemini 輸出的 TSV 文字（含「關懷核銷食材費」標題列、「菜單日期 / 收據日期 / 品名 / 數量 / 單位 / 單價 / 總價 / 小計」與「小計 / 總計」列）。系統會自動略過「小計」「總計」彙整列，依「收據日期」將同日品項合併為同一張收據，保留每筆「菜單日期」，計算當月總計並直接存入雲端資料庫連動「1. 每月業務費記錄」。
-    </p>
-
-    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
-      <button type="button" class="btn btn-primary" onclick="parseAndImport()">解析並匯入關懷食材費（直存資料庫）</button>
-      <button type="button" class="btn btn-blue" onclick="syncMonthlyFoodTotalToBusinessExpense()">同步當月總計至每月業務費</button>
-      <button type="button" class="btn btn-gray" onclick="document.getElementById('pasteInput').value = ''">清空貼上區</button>
-      <button type="button" class="btn btn-danger" onclick="clearCurrentMonthPlan()">清除本月關懷核銷食材費資料</button>
-    </div>
-  </div>
+  </details>
 
   <div class="card">
-    <h2 class="no-print">
-      <span>二、關懷核銷食材費收據資料表</span>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-amber" onclick="syncFromCloud().then(() => renderCurrentMonth())">重新同步雲端</button>
-        <button type="button" class="btn btn-blue" onclick="copyCurrentPlanTable()">一鍵複製收據表（貼上 Excel）</button>
-        <button type="button" class="btn btn-gray" onclick="window.print()">列印收據表</button>
-      </div>
-    </h2>
-
-    <div class="summary-strip">
-      <div class="sum-box">
-        <div class="sum-label">核銷類別</div>
-        <div class="sum-val">關懷核銷食材費</div>
-      </div>
-      <div class="sum-box">
-        <div class="sum-label">收據張數</div>
-        <div class="sum-val" id="sumReceiptCount">0 張</div>
-      </div>
-      <div class="sum-box">
-        <div class="sum-label">食材明細筆數</div>
-        <div class="sum-val" id="sumItemCount">0 筆</div>
-      </div>
-      <div class="sum-box">
-        <div class="sum-label">當月總計金額</div>
-        <div class="sum-val" id="sumGrandTotal">0 元</div>
+    <div class="row between no-print">
+      <div class="row"><h2 id="sheetTitle">二、已存的收據</h2><span class="total" id="sheetTotal"></span></div>
+      <div class="row">
+        <button type="button" class="btn" onclick="copyCurrentPlanTable()">複製收據表（貼到 Excel）</button>
+        <button type="button" class="btn" onclick="window.print()">列印收據表</button>
       </div>
     </div>
-
-    <div id="receiptSheetsContainer">
-      <div style="text-align:center; color:#64748b; padding:24px;">尚無關懷核銷食材費收據資料，請在上方貼上 Gemini 產生的收據內容並按「解析並匯入關懷食材費」。</div>
-    </div>
+    <h2 class="print-title" id="printTitle"></h2>
+    <div class="sheet-wrap" id="receiptSheetsContainer"><div class="empty">讀取中…</div></div>
+    <div class="row no-print" id="clearRow" hidden style="margin-top:8px"><button type="button" class="btn del" onclick="clearCurrentMonthPlan()">刪除這個月全部收據</button></div>
   </div>
 </div>
 
@@ -238,7 +176,16 @@
   }
 
   let careFoodRows = [];
-  let currentMonthGrandTotal = 0;
+  let menuYear = '', menuMap = {}, menuError = '';   // 每日菜單：'月/日' → { dishes, meal_count }
+  let loaded = false;
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function setStatus(text, type) {
+    const el = document.getElementById('syncStatus');
+    el.style.color = '';
+    el.className = 'st-' + (type || 'ok');
+    el.textContent = text;
+  }
 
   (function initYearMonth() {
     const today = new Date();
@@ -262,18 +209,11 @@
   }
 
   async function syncFromCloud() {
-    const statusEl = document.getElementById('syncStatus');
     if (!supabaseClient) {
-      if (statusEl) {
-        statusEl.style.color = '#dc2626';
-        statusEl.textContent = '錯誤：未偵測到 config.js 雲端資料庫連線設定！';
-      }
+      setStatus('錯誤：未偵測到 config.js 雲端資料庫連線設定！', 'err');
       return;
     }
-    if (statusEl) {
-      statusEl.style.color = '#0284c7';
-      statusEl.textContent = '正在連線雲端資料庫讀取關懷核銷食材費...';
-    }
+    setStatus('正在連線雲端資料庫讀取關懷核銷食材費...', 'warn');
     try {
       // 雲端一次最多回傳 1000 筆，分批讀完
       let data = [], error = null;
@@ -285,13 +225,11 @@
         if ((res.data || []).length < 1000) break;
       }
       if (error) {
-        if (statusEl) {
-          statusEl.style.color = '#dc2626';
-          statusEl.textContent = '雲端資料庫讀取失敗：' + (error.message || JSON.stringify(error));
-        }
+        setStatus('雲端資料庫讀取失敗：' + (error.message || JSON.stringify(error)), 'err');
         return;
       }
       if (Array.isArray(data)) {
+        loaded = true;
         careFoodRows = data.map(r => ({
           id: String(r.id),
           rocYear: String(r.roc_year || '115'),
@@ -305,16 +243,10 @@
           unitPrice: Number(r.unit_price) || 0,
           totalPrice: Number(r.total_price) || 0
         }));
-        if (statusEl) {
-          statusEl.style.color = '#0f766e';
-          statusEl.textContent = `已連線雲端資料庫（關懷核銷食材費共 ${data.length} 筆）`;
-        }
+        setStatus('已載入雲端資料');
       }
     } catch (e) {
-      if (statusEl) {
-        statusEl.style.color = '#dc2626';
-        statusEl.textContent = '雲端連線例外：' + (e.message || e);
-      }
+      setStatus('雲端連線例外：' + (e.message || e), 'err');
     }
   }
 
@@ -378,26 +310,6 @@
     }
   }
 
-  async function syncMonthlyFoodTotalToBusinessExpense() {
-    const yr = document.getElementById('rocYearSelect').value;
-    const m = document.getElementById('monthSelect').value;
-    if (!supabaseClient) {
-      alert('無法連線至雲端資料庫！');
-      return;
-    }
-    const statusEl = document.getElementById('syncStatus');
-    try {
-      await writeFoodTotalToBizExpense(yr, m, currentMonthGrandTotal);
-      if (statusEl) {
-        statusEl.style.color = '#0f766e';
-        statusEl.textContent = `已同步 ${yr} 年 ${m} 月食材費總計（${fmt(currentMonthGrandTotal)} 元）至每月業務費記錄`;
-      }
-      alert(`已將 ${yr} 年 ${m} 月關懷核銷食材費總計 ${fmt(currentMonthGrandTotal)} 元同步至「1. 每月業務費記錄」食材費欄位！`);
-    } catch (e) {
-      alert('同步失敗：' + (e.message || e));
-    }
-  }
-
   function detectMonthFromText(text) {
     const slashMatch = text.match(/(?:^|\s|\/)(\d{1,2})\/\d{1,2}(?:\s|$)/);
     if (slashMatch) {
@@ -438,7 +350,7 @@
   async function parseAndImport() {
     const rawText = document.getElementById('pasteInput').value;
     if (!rawText || !rawText.trim()) {
-      alert('請先在輸入框貼上 Gemini 產生的關懷核銷食材費收據內容！');
+      alert('請先把收據明細貼到輸入框。');
       return;
     }
     if (!supabaseClient) {
@@ -555,7 +467,7 @@
     }
 
     if (parsedItems.length === 0) {
-      alert('無法從貼上的內容解析出「關懷核銷食材費」明細，請確認內容是否正確！');
+      alert('貼上的內容裡找不到關懷的收據明細。\n請確認有整張表格，而且標題不是「長照核銷食材費」。');
       return;
     }
 
@@ -565,14 +477,10 @@
         const [, mo, pl] = k.split('_');
         return old.length ? `${pl === 'ltc' ? '長照' : '關懷'} ${mo} 月：原有 ${fmt(old.reduce((s, r) => s + (Number(r.totalPrice) || 0), 0))} 元` : '';
       }).filter(Boolean);
-      if (hit.length && !confirm(`匯入模式是「覆蓋」，以下原有收據會被刪除，換成這次貼上的內容：\n\n${hit.join('\n')}\n\n確定要覆蓋嗎？\n（要保留原有收據請按「取消」，把匯入模式改成「附加」再匯入）`)) return;
+      if (hit.length && !confirm(`以下原有收據會被刪除，換成這次貼上的內容：\n\n${hit.join('\n')}\n\n確定要換掉嗎？\n（要保留原有收據請按「取消」，改選「保留原有的，再加上這次貼的」）`)) return;
     }
 
-    const statusEl = document.getElementById('syncStatus');
-    if (statusEl) {
-      statusEl.style.color = '#0284c7';
-      statusEl.textContent = '正在直接寫入雲端資料庫並連動每月業務費...';
-    }
+    setStatus('儲存中…', 'warn');
 
     try {
       const affectedPairs = [...new Set(parsedItems.map(x => `${x.rocYear}__${x.month}`))];
@@ -614,6 +522,8 @@
       const firstImported = parsedItems[0];
       document.getElementById('rocYearSelect').value = firstImported.rocYear;
       document.getElementById('monthSelect').value = firstImported.month;
+      document.getElementById('pasteInput').value = '';
+      document.getElementById('pasteCard').open = false;
       renderCurrentMonth();
 
       for (const pair of affectedPairs) {
@@ -624,18 +534,10 @@
         await writeFoodTotalToBizExpense(pYr, pMo, monthSum);
       }
 
-      const now = new Date();
-      const tStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
-      if (statusEl) {
-        statusEl.style.color = '#0f766e';
-        statusEl.textContent = `已直接存入雲端資料庫並連動每月業務費（${tStr}）`;
-      }
-      alert(`成功解析並直接存入雲端資料庫，共 ${parsedItems.length} 筆「關懷核銷食材費」明細，並已同步連動每月業務費食材費！`);
+      const mos = [...new Set(parsedItems.map(x => Number(x.month)))].sort((a, b) => a - b);
+      setStatus(`已存進系統：${mos.join('、')} 月，共 ${parsedItems.length} 筆明細`);
     } catch (e) {
-      if (statusEl) {
-        statusEl.style.color = '#dc2626';
-        statusEl.textContent = '雲端資料庫寫入失敗：' + (e.message || e);
-      }
+      setStatus('雲端資料庫寫入失敗：' + (e.message || e), 'err');
       alert('寫入雲端資料庫失敗：' + (e.message || e));
     }
   }
@@ -643,12 +545,11 @@
   async function clearCurrentMonthPlan() {
     const yr = document.getElementById('rocYearSelect').value;
     const m = document.getElementById('monthSelect').value;
-    if (!confirm(`確定要從資料庫清除 ${yr} 年 ${m} 月的「${PLAN_LABEL}」資料並將每月業務費食材費歸零嗎？`)) return;
+    if (!confirm(`確定要刪除 ${yr} 年 ${m} 月全部的關懷食材收據嗎？\n每月業務費的食材費也會變成 0，刪除後無法復原。`)) return;
     if (!supabaseClient) {
       alert('無法連線至雲端資料庫！');
       return;
     }
-    const statusEl = document.getElementById('syncStatus');
     try {
       const { error } = await supabaseClient
         .from(DB_TABLE)
@@ -662,19 +563,54 @@
       await syncFromCloud();
       LZ_FOOD.refresh(true);
       renderCurrentMonth();
-      if (statusEl) {
-        statusEl.style.color = '#0f766e';
-        statusEl.textContent = `已從雲端資料庫清除 ${yr} 年 ${m} 月關懷核銷食材費並同步歸零每月業務費`;
-      }
+      setStatus(`已刪除 ${yr} 年 ${m} 月的收據`);
     } catch (e) {
-      if (statusEl) {
-        statusEl.style.color = '#dc2626';
-        statusEl.textContent = '雲端清除失敗：' + (e.message || e);
-      }
+      setStatus('雲端清除失敗：' + (e.message || e), 'err');
       alert('清除失敗：' + (e.message || e));
     }
   }
 
+  /* ===== 每日菜單：自動帶入（只讀取，要修改請到 每日菜單管理） ===== */
+  async function loadMenus() {
+    const yr = document.getElementById('rocYearSelect').value, ad = Number(yr) + 1911;
+    if (!supabaseClient) return;
+    const { data, error } = await supabaseClient.from('daily_menus').select('menu_date, dishes, meal_count')
+      .gte('menu_date', `${ad}-01-01`).lte('menu_date', `${ad}-12-31`).order('menu_date', { ascending: true });
+    if (yr !== document.getElementById('rocYearSelect').value) return;   // 讀取途中又換了年度
+    menuYear = yr; menuMap = {}; menuError = error ? error.message : '';
+    (data || []).forEach(r => { const p = String(r.menu_date).split('-'); menuMap[`${+p[1]}/${+p[2]}`] = r; });
+  }
+  async function onPeriodChange() {
+    renderCurrentMonth();
+    LZ_FOOD.refresh();
+    if (menuYear !== document.getElementById('rocYearSelect').value) { await loadMenus(); renderCurrentMonth(); }
+  }
+  function weekday(key) {
+    const p = key.split('/').map(Number), d = new Date(Number(document.getElementById('rocYearSelect').value) + 1911, p[0] - 1, p[1]);
+    return p.length === 2 && !isNaN(d) ? `（${'日一二三四五六'[d.getDay()]}）` : '';
+  }
+  function renderMenus(m) {
+    const ready = menuYear === document.getElementById('rocYearSelect').value;
+    const days = ready ? Object.keys(menuMap).filter(k => k.split('/')[0] === m) : [];
+    document.getElementById('menuCount').textContent = days.length ? `${m} 月共 ${days.length} 天` : '';
+    document.getElementById('menuBox').innerHTML = days.length
+      ? `<table><thead><tr><th style="width:6.6rem">日期</th><th>菜色</th><th style="width:3.6rem">人數</th></tr></thead><tbody>${days.map(k =>
+        `<tr><td class="c">${k}${weekday(k)}</td><td>${esc(menuMap[k].dishes)}</td><td class="c">${esc(menuMap[k].meal_count)}</td></tr>`).join('')}</tbody></table>`
+      : `<div class="empty">${!ready ? '讀取菜單中…' : menuError ? '菜單讀取失敗，請重新整理：' + esc(menuError) : `${m} 月還沒有登錄菜單。<br><a href="每日菜單管理.html">到 每日菜單管理 登錄</a>`}</div>`;
+  }
+  function renderQuarter(yr, m) {
+    const q = Math.floor((m - 1) / 3) * 3 + 1;
+    document.getElementById('quarterMonths').innerHTML = [q, q + 1, q + 2].map(x => {
+      const t = careFoodRows.filter(r => String(r.rocYear) === yr && Number(r.month) === x).reduce((s, r) => s + (Number(r.totalPrice) || 0), 0);
+      return `<button type="button" class="qm" data-m="${x}" aria-pressed="${x === Number(m)}">${x} 月<b>${!loaded ? '…' : t ? fmt(t) + ' 元' : '沒有收據'}</b></button>`;
+    }).join('');
+  }
+  document.getElementById('quarterMonths').addEventListener('click', e => {
+    const b = e.target.closest('[data-m]');
+    if (b) { document.getElementById('monthSelect').value = b.dataset.m; onPeriodChange(); }
+  });
+
+  let shownGroups = [], shownTitle = '', autoOpenKey = '';
   function renderCurrentMonth() {
     const yr = document.getElementById('rocYearSelect').value;
     const m = document.getElementById('monthSelect').value;
@@ -716,98 +652,91 @@
     groups.sort((a, b) => a.sortVal - b.sortVal);
 
     const grandTotal = groups.reduce((acc, g) => acc + g.subtotal, 0);
-    currentMonthGrandTotal = grandTotal;
+    shownGroups = groups;
+    shownTitle = `${PLAN_LABEL}（${yr}年${m}月）`;
+    renderMenus(m);
+    renderQuarter(yr, m);
+    document.getElementById('sheetTitle').textContent = `二、${m} 月已存的收據`;
+    document.getElementById('printTitle').textContent = shownTitle;
+    document.getElementById('sheetTotal').innerHTML = groups.length ? `共 <b>${groups.length}</b> 張，合計 <b>${fmt(grandTotal)}</b> 元` : '';
+    document.getElementById('clearRow').hidden = !groups.length;
 
-    document.getElementById('sumReceiptCount').textContent = `${groups.length} 張`;
-    document.getElementById('sumItemCount').textContent = `${rows.length} 筆`;
-    document.getElementById('sumGrandTotal').textContent = `${fmt(grandTotal)} 元`;
-
-    const container = document.getElementById('receiptSheetsContainer');
-    if (groups.length === 0) {
-      container.innerHTML = `<div style="text-align:center; color:#64748b; padding:24px;">${yr} 年 ${m} 月尚無「${PLAN_LABEL}」收據資料，請在上方匯入收據內容。</div>`;
-      return;
+    // 這個月還沒有收據時，自動展開貼上區；換月份才重新判斷，不會蓋掉使用者自己的展開收合
+    if (loaded && autoOpenKey !== yr + '-' + m) {
+      autoOpenKey = yr + '-' + m;
+      document.getElementById('pasteCard').open = !groups.length;
     }
 
-    const sheetsHtml = groups.map((g, idx) => {
-      const bodyRows = g.items.map((it, rIdx) => {
-        const menuBadge = it.menuDate ? ` <span style="color:#64748b;font-size:0.84rem;">（菜單 ${it.menuDate}）</span>` : '';
-        return `
-          <tr>
-            <td class="td-center">${rIdx === 0 ? g.receiptDate : ''}</td>
-            <td>${it.itemName}${menuBadge}</td>
-            <td class="td-right">${it.qty}</td>
-            <td class="td-center">${it.unit}</td>
-            <td class="td-right">${fmt(it.unitPrice)}</td>
-            <td class="td-right">${fmt(it.totalPrice)}</td>
-            <td></td>
-          </tr>
-        `;
-      }).join('');
+    const container = document.getElementById('receiptSheetsContainer');
+    if (!groups.length) {
+      container.innerHTML = `<div class="empty">${loaded ? `${yr} 年 ${m} 月還沒有關懷食材收據。` : '收據還沒讀到，請看右上角的連線狀態。'}</div>`;
+      return;
+    }
+    container.innerHTML = `<table class="sheet">
+      <colgroup><col style="width:10%"><col><col style="width:7%"><col style="width:7%"><col style="width:9%"><col style="width:10%"><col style="width:34%"></colgroup>
+      <thead><tr><th>收據日期</th><th>品名</th><th>數量</th><th>單位</th><th>單價</th><th>總價</th><th>當天菜單（自動帶入）</th></tr></thead>
+      ${groups.map((g, i) => `<tbody>${g.items.map((it, n) => `<tr>
+        ${n ? '' : `<td class="date" rowspan="${g.items.length}">${esc(g.receiptDate)}<small>第 ${i + 1} 張</small></td>`}
+        <td>${esc(it.itemName)}</td><td class="r">${it.qty}</td><td class="c">${esc(it.unit)}</td><td class="r">${fmt(it.unitPrice)}</td><td class="r">${fmt(it.totalPrice)}</td>
+        ${menuCell(g.items, n)}</tr>`).join('')}
+        <tr class="sub"><td colspan="5" class="r">第 ${i + 1} 張小計</td><td class="r">${fmt(g.subtotal)}</td><td></td></tr></tbody>`).join('')}
+      <tbody><tr class="grand"><td colspan="5" class="r">${m} 月總計</td><td class="r">${fmt(grandTotal)}</td><td></td></tr></tbody>
+    </table>`;
+  }
+  // 連續幾列是同一天的菜單時，合併成一格
+  function menuCell(items, n) {
+    const d = items[n].menuDate;
+    if (n && items[n - 1].menuDate === d) return '';
+    let span = 1;
+    while (n + span < items.length && items[n + span].menuDate === d) span++;
+    const menu = menuMap[d];
+    return `<td class="menu" rowspan="${span}">${!d ? '<span class="none">這幾項沒有填菜單日期</span>'
+      : `<b>${esc(d)}</b>${menu ? esc(menu.dishes) : `<span class="none">${menuYear && !menuError ? '這天沒有登錄菜單' : ''}</span>`}`}</td>`;
+  }
 
-      return `
-        <div class="receipt-group">
-          <div class="sheet-banner-title">
-            <span>${PLAN_LABEL}（${yr}年${m}月）— 第 ${idx + 1} 張收據（收據日期：${g.receiptDate}）</span>
-            <span>小計：<strong>${fmt(g.subtotal)}</strong> 元</span>
-          </div>
-          <table class="receipt-table">
-            <thead>
-              <tr><th>收據日期</th><th>品名</th><th>數量</th><th>單位</th><th>單價</th><th>總價</th><th>小計</th></tr>
-            </thead>
-            <tbody>
-              ${bodyRows}
-              <tr class="row-subtotal">
-                <td colspan="6" class="td-center">小計</td>
-                <td class="td-right">${fmt(g.subtotal)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      `;
-    }).join('');
-
-    const grandRowHtml = `
-      <div class="receipt-group">
-        <table class="receipt-table">
-          <tbody>
-            <tr class="row-grandtotal">
-              <td colspan="6" class="td-center">${PLAN_LABEL}（${yr}年${m}月）總計</td>
-              <td class="td-right">${fmt(grandTotal)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    `;
-
-    container.innerHTML = sheetsHtml + grandRowHtml;
+  // 貼到 Excel 的表格：維持原本的 7 欄格式
+  function copyHtml() {
+    const total = shownGroups.reduce((s, g) => s + g.subtotal, 0);
+    return shownGroups.map((g, i) => `<div>${shownTitle}— 第 ${i + 1} 張收據（收據日期：${esc(g.receiptDate)}）　小計：${fmt(g.subtotal)} 元</div>
+      <table border="1"><thead><tr><th>收據日期</th><th>品名</th><th>數量</th><th>單位</th><th>單價</th><th>總價</th><th>小計</th></tr></thead><tbody>${g.items.map((it, n) =>
+        `<tr><td>${n ? '' : esc(g.receiptDate)}</td><td>${esc(it.itemName)}${it.menuDate ? `（菜單 ${esc(it.menuDate)}）` : ''}</td><td>${it.qty}</td><td>${esc(it.unit)}</td><td>${fmt(it.unitPrice)}</td><td>${fmt(it.totalPrice)}</td><td></td></tr>`).join('')}
+        <tr><td colspan="6">小計</td><td>${fmt(g.subtotal)}</td></tr></tbody></table>`).join('')
+      + `<table border="1"><tbody><tr><td colspan="6">${shownTitle}總計</td><td>${fmt(total)}</td></tr></tbody></table>`;
   }
 
   async function copyCurrentPlanTable() {
-    const container = document.getElementById('receiptSheetsContainer');
+    if (!shownGroups.length) { setStatus('這個月沒有收據可以複製', 'warn'); return; }
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:0;top:0;background:#fff;color:#000';
+    box.innerHTML = copyHtml();
+    document.body.appendChild(box);
     try {
-      const htmlBlob = new Blob([container.innerHTML], { type: 'text/html' });
-      const textBlob = new Blob([container.innerText], { type: 'text/plain' });
-      await navigator.clipboard.write([
-        new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob })
-      ]);
-      alert('已複製關懷核銷食材費收據表，可直接到 Excel 按 Ctrl+V 貼上！');
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([box.innerHTML], { type: 'text/html' }),
+        'text/plain': new Blob([box.innerText], { type: 'text/plain' })
+      })]);
     } catch (e) {
-      const range = document.createRange();
-      range.selectNode(container);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
+      const range = document.createRange(), sel = window.getSelection();
+      range.selectNodeContents(box);
+      sel.removeAllRanges(); sel.addRange(range);
       document.execCommand('copy');
       sel.removeAllRanges();
-      alert('已複製收據表內容，請至 Excel 按 Ctrl+V 貼上！');
     }
+    box.remove();
+    setStatus('已複製收據表，到 Excel 按 Ctrl＋V 貼上');
   }
 
-  (async function init() {
-    LZ_FOOD.mountLine(document.getElementById('planLine'), 'care', supabaseClient);
-    await syncFromCloud();
+  async function reload() {
+    await Promise.all([syncFromCloud(), loadMenus()]);
     renderCurrentMonth();
-  })();
+  }
+  // 從別頁切回來時自動更新（例如剛登錄菜單）；正在貼上內容時不動
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && supabaseClient && !document.getElementById('pasteInput').value.trim()) reload();
+  });
+  LZ_FOOD.mountLine(document.getElementById('planLine'), 'care', supabaseClient);
+  renderCurrentMonth();
+  reload();
 </script>
 </body>
 </html>
