@@ -646,6 +646,39 @@
     }
   }
 
+  // 國字大寫金額（與每月業務費記錄相同）
+  function numberToChineseCurrency(n) {
+    n = Math.round(Number(n) || 0);
+    if (n === 0) return '零元整';
+    const digits = ['零', '壹', '貳', '參', '肆', '伍', '陸', '柒', '捌', '玖'];
+    const units = ['', '拾', '佰', '仟'];
+    const bigUnits = ['', '萬', '億'];
+    let str = '';
+    let zeroFlag = false;
+    const s = String(Math.abs(n));
+    const len = s.length;
+    for (let i = 0; i < len; i++) {
+      const num = parseInt(s[i], 10);
+      const pos = len - 1 - i;
+      const unitIdx = pos % 4;
+      const bigIdx = Math.floor(pos / 4);
+      if (num === 0) {
+        zeroFlag = true;
+      } else {
+        if (zeroFlag) {
+          str += '零';
+          zeroFlag = false;
+        }
+        str += digits[num] + units[unitIdx];
+      }
+      if (unitIdx === 0 && bigIdx > 0) {
+        str += bigUnits[bigIdx];
+        zeroFlag = false;
+      }
+    }
+    return (n < 0 ? '負' : '') + str + '元整';
+  }
+
   // 列印用：整個月合成一張緊密的表格，盡量放進 1 張 A4（畫面上看不到）
   function renderPrintSheet(yr, m, planLabel, isLtc, groups, itemCount, grandTotal) {
     const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -784,7 +817,8 @@
           <tbody>
             <tr class="row-grandtotal">
               <td colspan="${grandColSpan}" class="td-center">${planLabel}（${yr}年${m}月）總計</td>
-              <td class="td-right">${fmt(grandTotal)}</td>
+              <td class="td-right" style="width:14%">${fmt(grandTotal)}</td>
+              <td class="td-center" style="width:32%">${numberToChineseCurrency(grandTotal)}</td>
             </tr>
           </tbody>
         </table>
