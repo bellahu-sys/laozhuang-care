@@ -73,7 +73,7 @@ window.LZ_REGISTRY = {
     delayStats: { file: '延緩核銷統計.html', name: '延緩核銷統計', desc: '連動延緩講師費與材料費，產出《接受衛生福利部補助經費支出憑證明細表》一鍵複製貼上 Word。', badge: '延緩憑證明細表', js: ['print.js'] },
     ltcDelayFund: { file: '長照與延緩核銷統計.html', name: '長照與延緩核銷統計', desc: '跨期累計長照與延緩經費收支與餘額，一鍵複製貼上《補助經費收支明細表》。', badge: '收支明細表複製', variant: 'ltc' },
     careCheck: { file: '關懷核銷檢核表.html', name: '關懷核銷檢核表', desc: '包含關懷、長照、延緩、多元、伯公核銷送件排列順序勾選與專屬檢核表列印。', badge: '送件順序檢核列印' },
-    careFood: { file: '關懷核銷食材費.html', name: '關懷核銷食材費', desc: '貼上每月關懷食材收據明細，自動分張算小計與月總計；每日菜單自動帶入，和收據並排核對。', badge: '收據登錄 ＋ 菜單自動帶入', hot: true },
+    careFood: { file: '關懷核銷食材費.html', name: '關懷核銷食材費', desc: '匯入 Gemini 技能產生的每月關懷核銷食材費收據，自動分張計算小計與月總計，並直接存入雲端資料庫。', badge: '關懷食材費匯入', hot: true },
     foodReceipts: { file: '食材費收據管理.html', name: '食材費收據管理', desc: '關懷、長照食材收據一起算還要補多少、複製給 Gemini 的採購估算指令、貼回來匯入，並分開檢視關懷與長照收據。', badge: '食材收據計算與匯入', js: ['food-planner.js'] },
     bizExpense: { file: '每月業務費記錄.html', name: '每月業務費記錄', desc: '記錄每月業務費細項、多筆算式累加與國字大寫金額。', badge: '關懷核銷' },
     staffSalary: { file: '專職人員薪資記錄.html', name: '專職人員薪資記錄', desc: '記錄專職人員薪資、勞健保自付／雇主負擔與勞退。', badge: '關懷核銷' },
