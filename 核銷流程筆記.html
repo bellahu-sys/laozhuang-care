@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="核銷流程筆記.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>核銷流程筆記 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #dfe5eb; --paper: #eaeff3; --line: #cfd8e1;
+      --ink: #23303d; --ink-soft: #4a5866; --muted: #66747f;
+      --navy: #3b5f80; --navy-deep: #2f4d69;
+      --accent: #b0646e; --accent-dark: #86434d;
+      --ok: #3f7a5f; --bad: #a14450; --warn: #a0652a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Microsoft JhengHei", "微軟正黑體", sans-serif; }
+    .container { max-width: 1360px; margin: 14px auto 60px; padding: 0 16px; }
+    .page-card { background: var(--paper); border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 14px; padding: 12px 20px; margin-bottom: 12px; }
+    .page-header, .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .page-header { justify-content: space-between; }
+    .page-title { margin: 0; font-size: 1.3rem; color: var(--accent-dark); letter-spacing: .06em; }
+    .page-sub { margin: 6px 0 10px; font-size: .88rem; color: var(--ink-soft); line-height: 1.7; }
+    .status-msg { font-size: .88rem; font-weight: bold; }
+    .status-ok { color: var(--ok); } .status-warn { color: var(--warn); } .status-err { color: var(--bad); }
+    .toolbar { font-size: .92rem; }
+    .toolbar select { padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-weight: bold; background: #f8fafb; color: var(--ink); }
+    .btn { padding: 7px 16px; border-radius: 999px; border: 0; font: inherit; font-size: .92rem; font-weight: bold; cursor: pointer; background: var(--accent); color: #fff; margin-top: 12px; }
+    .btn:hover { background: var(--accent-dark); }
+    [hidden] { display: none !important; }
+
+    .wrap { overflow-x: auto; }
+    table.flow { width: 100%; min-width: 900px; border-collapse: collapse; table-layout: fixed; font-size: 1rem; }
+    .flow thead th { background: #d9e1e9; padding: 8px; font-size: .92rem; }
+    .flow td.c { text-align: center; }
+    .flow td.no { font-weight: bold; color: var(--accent-dark); }
+    .flow textarea { font: inherit; color: var(--ink); }
+    .flow textarea[data-f=text] { font-weight: 600; }
+    .flow input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--ok); cursor: pointer; }
+    .flow tr.done td { background: #e9f2ec; }
+    .flow tr.done textarea[data-f=text] { color: var(--muted); }
+    .links { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; padding: 3px; }
+    .go { display: inline-flex; align-items: center; gap: 2px; }
+    .go a { color: var(--navy-deep); font-weight: bold; }
+    .go .gone { color: var(--muted); text-decoration: line-through; }
+    .flow .x { border: 0; background: none; padding: 2px 5px; font: inherit; font-size: .85rem; color: var(--muted); cursor: pointer; }
+    .flow .x:hover { color: var(--bad); }
+    table.word-table.flow select.add { width: 7.6rem !important; height: 1.8rem; font: inherit; font-size: .85rem; font-weight: normal; color: var(--muted); text-align: left; text-align-last: left; text-decoration: underline; }
+    .ops { white-space: nowrap; }
+    .ops button { border: 0; background: none; padding: 3px 4px; font: inherit; font-size: .84rem; color: var(--navy); cursor: pointer; }
+    .ops button:hover { text-decoration: underline; }
+    .ops button:disabled { color: #b4bec8; cursor: default; text-decoration: none; }
+    .ops .del:hover { color: var(--bad); }
+    @media print {
+      .page-sub, .btn, .ops, .flow .x, .flow select.add, .flow col.c-ops, .flow th.ops { display: none !important; }
+      body { background: #fff; } .page-card { border: 0; padding: 0; background: #fff; }
+      .flow tr { break-inside: avoid; }
+    }
+  </style>
+  <script src="word-table.js"></script>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+<div class="container">
+  <div class="page-card">
+    <div class="page-header">
+      <h1 class="page-title">核銷流程筆記</h1>
+      <span id="cloudStatus" class="status-msg status-warn" role="status">正在連線雲端資料庫...</span>
+    </div>
+    <p class="page-sub">把核銷的步驟一步一步記下來，邊做邊改，自動存雲端。每一步都可以加連結，點頁面名稱就跳過去。步驟和筆記每次核銷共用；「完成」依季別分開勾，換一季就是空白的，可以從頭再做一次。</p>
+    <div class="toolbar">
+      <label for="yearSel"><b>這次核銷</b></label><select id="yearSel"></select>
+      <select id="qSel" aria-label="季別">
+        <option value="Q1">第 1 季（1～3 月）</option><option value="Q2">第 2 季（4～6 月）</option>
+        <option value="Q3">第 3 季（7～9 月）</option><option value="Q4">第 4 季（10～12 月）</option>
+      </select>
+      <b id="progress"></b>
+    </div>
+  </div>
+  <div id="main" hidden>
+    <div class="wrap">
+      <table class="flow word-table">
+        <colgroup><col style="width:58px"><col style="width:62px"><col style="width:30%"><col style="width:24%"><col><col class="c-ops" style="width:200px"></colgroup>
+        <thead><tr><th>步驟</th><th>完成</th><th>要做什麼</th><th>前往分頁</th><th>筆記</th><th class="ops">調整</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <button type="button" class="btn" id="addBtn">＋ 新增步驟</button>
+  </div>
+</div>
+
+<script>
+/* ===== 儲存位置：daily_work_checklists（不用另外建資料表）
+ * 步驟：roc_year = 0, scope_type = 'reimburse_flow', scope_key = 步驟編號, task_key = 'step'
+ *       note = JSON { text 要做什麼, memo 筆記, links [檔名], order 順序 }
+ * 設定：同上，scope_key = '_meta'；note = JSON { year, q } 上次選的季別（有這筆就不再放入預設步驟）
+ * 完成：roc_year = 年度, scope_type = 'reimburse_flow_done', scope_key = Q1～Q4, task_key = 步驟編號, is_done */
+(function () {
+  'use strict';
+  const TABLE = 'daily_work_checklists', SCOPE = 'reimburse_flow', DONE = 'reimburse_flow_done';
+  const KEY = { onConflict: 'roc_year,scope_type,scope_key,task_key' };
+  const FIRST = [   // 第一次使用時放入的步驟
+    ['核對業務費是否正確', '每月業務費記錄.html'],
+    ['核對臨時人員時數和薪資是否正確', '臨時人員時數記錄.html'],
+    ['計算食材費收據', '食材費收據管理.html']
+  ];
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let sb = null, steps = [], done = {}, pages = {}, options = '', ready = false, loadNo = 0;
+  const dirty = new Map();   // 還沒存進雲端的資料列
+  let timer = null, saving = null;
+
+  function status(t, c) { $('cloudStatus').textContent = t; $('cloudStatus').className = 'status-msg status-' + (c || 'ok'); }
+  function size(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
+  const year = () => Number($('yearSel').value), quarter = () => $('qSel').value;
+
+  /* ===== 雲端 ===== */
+  function row(y, scope, key, task, label, isDone, note) {
+    return { roc_year: y, scope_type: scope, scope_key: key, task_key: task, task_label: label, is_done: isDone, note: note, updated_at: new Date().toISOString() };
+  }
+  const stepRow = s => row(0, SCOPE, s.id, 'step', s.text.replace(/\s+/g, ' ').slice(0, 200), false, JSON.stringify({ text: s.text, memo: s.memo, links: s.links, order: s.order }));
+  const metaRow = () => row(0, SCOPE, '_meta', 'meta', '核銷流程筆記設定', false, JSON.stringify({ year: year(), q: quarter() }));
+  function save(r, wait) {
+    dirty.set([r.roc_year, r.scope_type, r.scope_key, r.task_key].join('|'), r);
+    status('儲存中…', 'warn');
+    clearTimeout(timer);
+    timer = setTimeout(flush, wait || 0);
+  }
+  async function flush() {
+    clearTimeout(timer);
+    while (saving) await saving;
+    if (!dirty.size) return true;
+    const job = new Map(dirty);
+    let ok = false;
+    saving = (async () => {
+      try {
+        const { error } = await sb.from(TABLE).upsert([...job.values()], KEY);
+        if (error) throw error;
+        ok = true;
+        job.forEach((r, k) => { if (dirty.get(k) === r) dirty.delete(k); });
+        const d = new Date();
+        if (!dirty.size) status(`已存到雲端 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+      } catch (e) {
+        status('還沒存進雲端，會自動再試：' + e.message, 'err');
+        clearTimeout(timer); timer = setTimeout(flush, 5000);
+      }
+    })();
+    await saving; saving = null;
+    return ok && !dirty.size;
+  }
+  async function readDone() {
+    const { data, error } = await sb.from(TABLE).select('task_key').eq('roc_year', year()).eq('scope_type', DONE).eq('scope_key', quarter()).eq('is_done', true);
+    if (error) throw error;
+    return Object.fromEntries((data || []).map(r => [r.task_key, true]));
+  }
+  async function load() {
+    const no = ++loadNo;
+    try {
+      const { data, error } = await sb.from(TABLE).select('scope_key,note').eq('roc_year', 0).eq('scope_type', SCOPE);
+      if (error) throw error;
+      if (no !== loadNo) return;
+      const list = [];
+      let meta = null;
+      (data || []).forEach(r => {
+        let o = {};
+        try { o = JSON.parse(r.note || '{}') || {}; } catch (e) {}
+        if (r.scope_key === '_meta') { meta = o; return; }
+        list.push({ id: r.scope_key, text: String(o.text || ''), memo: String(o.memo || ''), links: Array.isArray(o.links) ? o.links : [], order: Number(o.order) || 0 });
+      });
+      if (meta) {
+        if (![...$('yearSel').options].some(o => Number(o.value) === meta.year) && meta.year) $('yearSel').add(new Option(meta.year + ' 年', meta.year));
+        if (meta.year) $('yearSel').value = meta.year;
+        if (/^Q[1-4]$/.test(meta.q)) $('qSel').value = meta.q;
+      }
+      const d = await readDone();
+      if (no !== loadNo) return;
+      steps = list; done = d;
+      const seed = !meta && !list.length;
+      if (seed) steps = FIRST.map((f, i) => ({ id: 'first' + (i + 1), text: f[0], memo: '', links: [f[1]], order: i + 1 }));
+      ready = true;
+      $('main').hidden = false;
+      render();
+      status('已載入雲端資料');
+      if (seed) steps.forEach(s => save(stepRow(s)));
+      if (!meta) save(metaRow());
+    } catch (e) {
+      // 讀不到時不顯示表格，避免空白內容蓋掉雲端資料；已經顯示的內容則保留
+      if (no === loadNo) status('讀取失敗，請重新整理：' + e.message, 'err');
+    }
+  }
+
+  /* ===== 畫面 ===== */
+  function linksHtml(s) {
+    return s.links.map((f, i) => {
+      const p = pages[f], name = f.replace(/\.html$/i, '');
+      return `<span class="go">${p ? `<a href="${esc(encodeURIComponent(f))}">${esc(name)}</a>` : `<span class="gone" title="系統裡已經沒有這一頁">${esc(name)}</span>`}<button type="button" class="x" data-unlink="${i}" title="移除這個連結" aria-label="移除連結 ${esc(name)}">✕</button></span>`;
+    }).join('') + `<select class="add" aria-label="新增連結"><option value="">＋ 新增連結</option>${options}</select>`;
+  }
+  function render() {
+    steps.sort((a, b) => a.order - b.order);
+    $('rows').innerHTML = steps.map((s, i) => `<tr data-id="${esc(s.id)}" class="${done[s.id] ? 'done' : ''}">
+      <td class="c no">${i + 1}</td>
+      <td class="c"><input type="checkbox" aria-label="第 ${i + 1} 步完成"${done[s.id] ? ' checked' : ''}></td>
+      <td><textarea data-f="text" rows="1" placeholder="這一步要做什麼" aria-label="第 ${i + 1} 步要做什麼">${esc(s.text)}</textarea></td>
+      <td><div class="links">${linksHtml(s)}</div></td>
+      <td><textarea data-f="memo" rows="1" placeholder="注意事項、這次遇到的問題…" aria-label="第 ${i + 1} 步筆記">${esc(s.memo)}</textarea></td>
+      <td class="c ops"><button type="button" data-op="up"${i ? '' : ' disabled'}>上移</button><button type="button" data-op="down"${i < steps.length - 1 ? '' : ' disabled'}>下移</button><button type="button" data-op="insert" title="在這一步下面插入一步">插入</button><button type="button" class="del" data-op="del">刪除</button></td>
+    </tr>`).join('');
+    $('rows').querySelectorAll('textarea').forEach(size);
+    progress();
+  }
+  function progress() {
+    const n = steps.filter(s => done[s.id]).length;
+    $('progress').textContent = steps.length ? `已完成 ${n}／${steps.length} 步` : '';
+    $('progress').className = steps.length && n === steps.length ? 'status-ok' : '';
+  }
+
+  /* ===== 操作 ===== */
+  const stepOf = el => { const tr = el.closest('tr[data-id]'); return tr && steps.find(s => s.id === tr.dataset.id); };
+  function addAfter(i) {   // i = 插在第幾個後面
+    const a = steps[i], b = steps[i + 1];
+    const s = { id: 'st_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: '', memo: '', links: [], order: !a ? 1 : b ? (a.order + b.order) / 2 : a.order + 1 };
+    steps.push(s); render(); save(stepRow(s));
+    $('rows').querySelector(`tr[data-id="${s.id}"] textarea`).focus();
+  }
+  $('addBtn').onclick = () => addAfter(steps.length - 1);
+  $('rows').addEventListener('input', e => {
+    const t = e.target, s = stepOf(t);
+    if (!s || !t.dataset.f) return;
+    s[t.dataset.f] = t.value; size(t); save(stepRow(s), 700);
+  });
+  $('rows').addEventListener('change', e => {
+    const t = e.target, s = stepOf(t);
+    if (!s) return;
+    if (t.type === 'checkbox') {
+      if (t.checked) done[s.id] = true; else delete done[s.id];
+      t.closest('tr').classList.toggle('done', t.checked);
+      progress();
+      save(row(year(), DONE, quarter(), s.id, s.text.replace(/\s+/g, ' ').slice(0, 200), t.checked, ''));
+    } else if (t.matches('select.add') && t.value) {
+      if (!s.links.includes(t.value)) { s.links.push(t.value); save(stepRow(s)); }
+      t.closest('.links').innerHTML = linksHtml(s);
+    }
+  });
+  $('rows').addEventListener('click', async e => {
+    const t = e.target, s = stepOf(t);
+    if (!s) return;
+    const a = t.closest('a');
+    if (a) {   // 跳頁前先把還沒存的存好
+      if (e.ctrlKey || e.metaKey || e.shiftKey || !dirty.size) return;
+      e.preventDefault();
+      if (await flush() || confirm('剛才的修改還沒存進雲端，現在離開會不見。確定要離開嗎？')) { dirty.clear(); location.href = a.href; }
+      return;
+    }
+    if (t.dataset.unlink) {
+      s.links.splice(Number(t.dataset.unlink), 1);
+      t.closest('.links').innerHTML = linksHtml(s); save(stepRow(s)); return;
+    }
+    if (t.matches('td')) { const x = t.querySelector('textarea'); if (x) x.focus(); return; }
+    const op = t.dataset.op, i = steps.indexOf(s);
+    if (op === 'insert') addAfter(i);
+    if (op === 'up' || op === 'down') {
+      const o = steps[i + (op === 'up' ? -1 : 1)];
+      if (!o) return;
+      [s.order, o.order] = [o.order, s.order];
+      render(); save(stepRow(s)); save(stepRow(o));
+    }
+    if (op === 'del') {
+      if ((s.text || s.memo || s.links.length) && !confirm(`確定刪除第 ${i + 1} 步「${s.text.slice(0, 40)}」？筆記也會一起刪除。`)) return;
+      if (!(await flush())) { alert('目前的修改還沒存進雲端，請確認網路後再刪除。'); return; }
+      const { error } = await sb.from(TABLE).delete().eq('roc_year', 0).eq('scope_type', SCOPE).eq('scope_key', s.id).eq('task_key', 'step');
+      if (error) { status('刪除失敗：' + error.message, 'err'); return; }
+      steps = steps.filter(x => x !== s); render(); status('已刪除');
+    }
+  });
+  let shown = '';
+  async function changePeriod() {
+    const no = ++loadNo;
+    $('rows').querySelectorAll('input[type=checkbox]').forEach(c => { c.disabled = true; });   // 讀到新季別之前先不能勾，避免勾到別季
+    try {
+      const d = await readDone();
+      if (no !== loadNo) return;
+      done = d; shown = year() + '|' + quarter(); render(); status('已載入雲端資料'); save(metaRow());
+    } catch (e) {
+      if (no !== loadNo) return;
+      if (shown) [$('yearSel').value, $('qSel').value] = shown.split('|');
+      render(); status('讀取失敗，請再選一次：' + e.message, 'err');
+    }
+  }
+  [$('yearSel'), $('qSel')].forEach(el => {
+    el.addEventListener('focus', () => { shown = year() + '|' + quarter(); });
+    el.addEventListener('change', () => { if (ready) changePeriod(); });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!sb) return;
+    if (document.hidden) { flush(); return; }
+    const a = document.activeElement;   // 回到這一頁時，沒有在打字才重新讀取（別台電腦改過的會跟著更新）
+    if (ready && !dirty.size && !saving && !(a && a.closest && a.closest('#rows'))) load();
+  });
+  window.addEventListener('beforeunload', e => { if (dirty.size) { flush(); e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('resize', () => $('rows').querySelectorAll('textarea').forEach(size));
+
+  /* ===== 開始：連結清單來自 pages.js，核銷管理的頁面排最前面 ===== */
+  function buildPages() {
+    const groups = new Map();
+    window.LZ_REGISTRY.fileIndex().forEach(p => {
+      pages[p.file] = p;
+      if (!p.section || p.file === '核銷流程筆記.html') return;
+      const g = p.section === 'reimburse' ? p.tab : p.sectionName;
+      if (!groups.has(g)) groups.set(g, { first: p.section !== 'reimburse' ? 2 : p.tab === '關懷核銷' ? 0 : 1, items: [] });
+      groups.get(g).items.push(p);
+    });
+    options = [...groups].sort((a, b) => a[1].first - b[1].first)
+      .map(([g, v]) => `<optgroup label="${esc(g)}">${v.items.map(p => `<option value="${esc(p.file)}">${esc(p.name)}</option>`).join('')}</optgroup>`).join('');
+  }
+  function start() {
+    buildPages();
+    // 第一次使用的預設季別：每季第 1 個月通常還在做上一季的核銷
+    const d = new Date(); d.setMonth(d.getMonth() - 1, 1);
+    const def = d.getFullYear() - 1911, now = new Date().getFullYear() - 1911;
+    for (let y = now + 1; y >= Math.min(115, def); y--) $('yearSel').add(new Option(y + ' 年', y, y === def, y === def));
+    $('qSel').value = 'Q' + (Math.floor(d.getMonth() / 3) + 1);
+    try { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); load(); }
+    catch (e) { status('無法連線雲端：' + e.message, 'err'); }
+  }
+  if (window.LZ_REGISTRY && window.LZ_REGISTRY.fileIndex) start();
+  else {
+    const s = document.createElement('script');
+    s.src = 'pages.js'; s.onload = start; s.onerror = () => status('找不到 pages.js，請重新整理', 'err');
+    document.head.appendChild(s);
+  }
+})();
+</script>
+</body>
+</html>
