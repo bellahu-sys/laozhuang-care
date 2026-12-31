@@ -134,8 +134,13 @@
           </select>
         </div>
         <div class="fg">
-          <label>生日</label>
-          <input type="date" id="f_birth">
+          <label>生日（西元）</label>
+          <input type="date" id="f_birth" min="1900-01-01" max="2099-12-31">
+        </div>
+        <div class="fg">
+          <label>生日（民國）</label>
+          <input type="text" id="f_birth_roc" placeholder="如：50/1/2 或 500102" autocomplete="off">
+          <small id="birthHint" style="color:#b91c1c;"></small>
         </div>
         <div class="fg">
           <label>身分證號</label>
@@ -244,6 +249,7 @@
 
   function openFormModal(id = null) {
     document.getElementById('staffForm').reset();
+    setBirthHint('');
     document.getElementById('edit_id').value = id || '';
     if (id) {
       const r = allRows.find(x => x.id === id);
@@ -252,7 +258,7 @@
       document.getElementById('f_status').value = r.status || '服務中';
       document.getElementById('f_name').value = r.name || '';
       document.getElementById('f_hire').value = r.hire_type || '';
-      document.getElementById('f_birth').value = r.birth_date || '';
+      fillBirth(r.birth_date);
       document.getElementById('f_idnum').value = r.id_number || '';
       document.getElementById('f_mobile').value = r.mobile || '';
       document.getElementById('f_phone').value = r.phone || '';
@@ -265,10 +271,74 @@
     document.getElementById('formModal').style.display = 'block';
   }
 
+  // ===== 生日：西元、民國填其中一個，另一個自動換算（雲端只存西元） =====
+  const birthAd = document.getElementById('f_birth');
+  const birthRoc = document.getElementById('f_birth_roc');
+  function setBirthHint(msg) { document.getElementById('birthHint').textContent = msg; }
+
+  // 可填 50/1/2、50.1.2、50-1-2、50年1月2日、500102、0500102；填成西元年也看得懂。看不懂或沒有這一天回傳 ''
+  function rocToIso(text) {
+    const t = String(text || '').normalize('NFKC').replace(/民國|\s/g, '');
+    const m = t.match(/^(\d{1,4})[\/.\-年](\d{1,2})[\/.\-月](\d{1,2})日?$/) || t.match(/^(\d{2,4})(\d{2})(\d{2})$/);
+    if (!m) return '';
+    let y = parseInt(m[1], 10);
+    const mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+    if (y < 1 || (y > 188 && y < 1900) || y > 2099) return '';
+    if (y < 1900) y += 1911;
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return '';
+    return dt.toISOString().slice(0, 10);
+  }
+  function isoToRoc(iso) {
+    const p = String(iso || '').split('-');
+    const y = parseInt(p[0], 10) - 1911;
+    return p.length === 3 && y >= 1 ? `${y}/${p[1]}/${p[2]}` : '';
+  }
+  // 西元欄誤填民國年（例如 0050）時換成正確的西元年
+  function fixBirthYear() {
+    const y = parseInt(birthAd.value, 10);
+    if (!(y >= 1 && y <= 188)) return false;
+    birthAd.value = rocToIso(birthAd.value) || '';
+    birthRoc.value = isoToRoc(birthAd.value);
+    return true;
+  }
+  function fillBirth(iso) {
+    birthAd.value = iso || '';
+    birthRoc.value = isoToRoc(iso);
+    if (fixBirthYear()) setBirthHint('原本把民國年填在西元欄，已自動換算，確認後請按「儲存資料」。');
+  }
+  // 西元年還沒打完（例如 0019）時先不換算，離開欄位再檢查
+  birthAd.addEventListener('input', () => {
+    setBirthHint('');
+    if (!birthAd.value || parseInt(birthAd.value, 10) >= 1900) birthRoc.value = isoToRoc(birthAd.value);
+  });
+  birthAd.addEventListener('blur', () => {
+    if (fixBirthYear()) setBirthHint('西元欄填的是民國年，已自動換算。');
+  });
+  birthRoc.addEventListener('input', () => {
+    setBirthHint('');
+    birthAd.value = rocToIso(birthRoc.value);
+  });
+  birthRoc.addEventListener('blur', () => {
+    const iso = rocToIso(birthRoc.value);
+    if (iso) birthRoc.value = isoToRoc(iso) || birthRoc.value;
+    else if (birthRoc.value.trim()) setBirthHint('看不懂這個日期，請填像 50/1/2');
+  });
+  function checkBirth() {
+    fixBirthYear();
+    if (birthRoc.value.trim() && !birthAd.value) {
+      setBirthHint('看不懂這個日期，請填像 50/1/2');
+      birthRoc.focus();
+      return false;
+    }
+    return true;
+  }
+
   function closeModal() { document.getElementById('formModal').style.display = 'none'; }
 
   document.getElementById('staffForm').addEventListener('submit', async function(e) {
     e.preventDefault();
+    if (!checkBirth()) return;
     const id = document.getElementById('edit_id').value;
     const payload = {
       staff_number: document.getElementById('f_num').value.trim() || null,
