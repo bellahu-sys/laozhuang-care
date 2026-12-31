@@ -257,6 +257,7 @@
     <button class="tab-btn" onclick="switchTab('tabF06', this)">06 每月菜單</button>
     <button class="tab-btn" onclick="switchTab('tabF07', this)">07 便當統計表</button>
     <button class="tab-btn" onclick="switchTab('tabF08', this)">08 黏貼憑證用紙</button>
+    <button class="tab-btn" onclick="switchTab('tabF09', this)">09 餐費點收標籤</button>
   </div>
 
   <!-- 本月上班日設定 -->
@@ -500,6 +501,34 @@
       </div>
     </div>
     <div class="voucher-view" id="voucherView" aria-label="黏貼憑證用紙預覽"></div>
+  </div>
+
+  <div id="tabF09" class="tab-panel">
+    <!-- 09 餐費點收標籤（直式 A4，照原檔列印，不套用任何資料） -->
+    <div class="word-box">
+      <div class="word-info">
+        <div class="word-title">09 餐費點收標籤（照原檔列印，不套用任何資料）</div>
+        <div class="word-desc">
+          <div>列印視窗的「縮放」請選 100%（實際大小）；要印多張，在「份數」填張數。</div>
+          <div class="voucher-file">
+            <div id="mealLabelStatus">讀取原檔中…</div>
+            <div class="btns">
+              <input type="file" id="mealLabelFile" accept=".pdf,.docx" style="display:none" onchange="uploadMealLabel(this.files[0]); this.value='';">
+              <button class="btn btn-primary" id="mealLabelUp" disabled onclick="document.getElementById('mealLabelFile').click()">更換原檔</button>
+              <button class="btn btn-sec" id="mealLabelDown" disabled onclick="downloadMealLabel()">下載原檔</button>
+              <button class="btn btn-sec" id="mealLabelReset" style="display:none" onclick="resetMealLabel()">改回預設檔</button>
+            </div>
+            <div>標籤改版時，上傳新的 Word（.docx）或 PDF 即可，之後每個月都印新的。</div>
+          </div>
+        </div>
+      </div>
+      <div class="word-actions">
+        <div class="btn-row-3">
+          <button class="btn btn-print-direct" id="mealLabelPrint" disabled onclick="printMealLabel()">直接列印</button>
+        </div>
+      </div>
+    </div>
+    <div class="voucher-view" id="mealLabelView" aria-label="餐費點收標籤預覽"></div>
   </div>
 
   <div id="tabF05" class="tab-panel">
@@ -1843,10 +1872,10 @@
   const VOUCHER_MIME = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
   let voucherFile = null, voucherUrl = '';
   const voucherEl = id => document.getElementById(id);
-  function voucherBlob() {
-    const bin = atob(voucherFile.b64), u = new Uint8Array(bin.length);
+  function voucherBlob(rec = voucherFile) {
+    const bin = atob(rec.b64), u = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    return new Blob([u], { type: VOUCHER_MIME[voucherFile.type] });
+    return new Blob([u], { type: VOUCHER_MIME[rec.type] });
   }
   async function renderVoucher() {
     const f = voucherFile, view = voucherEl('voucherView');
@@ -1917,6 +1946,115 @@
       return;
     }
     try { await window.LZ_PRINT.printDocx(voucherBlob(), { mode: 'print' }); } catch (e) { alert(e.message); }
+  }
+
+  /* 09 餐費點收標籤：固定空白表單，不套用資料。預設用「範本/餐費點收標籤.docx」；使用者更換的原檔存在 daily_work_checklists，
+     scope_type = 'original_form'、scope_key = 'meal_label'，note 格式與 08 相同 */
+  const MEAL_LABEL_ROW = { roc_year: 0, scope_type: 'original_form', scope_key: 'meal_label', task_key: 'file' };
+  const MEAL_LABEL_DEFAULT = '餐費點收標籤.docx';
+  let mealLabel = null, mealLabelUrl = '';   // mealLabel = { name, type, blob, page, custom }，page 是排版用的 Word
+  const mealLabelEl = k => document.getElementById('mealLabel' + k);
+  /* 列印前微調 Word（只影響網頁排版，下載仍是原檔），讓格子大小與位置和 Word 相同：
+     1. 表格後面必有的空段落縮到最小，否則會把整頁擠到縮小  2. 置中又比版心寬的表格，改用負縮排，否則會偏右（docx-preview 只認 left 屬性） */
+  async function mealLabelLayout(blob) {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const zip = new PizZip(await blob.arrayBuffer()), path = 'word/document.xml';
+    const doc = new DOMParser().parseFromString(zip.file(path).asText(), 'application/xml');
+    const body = doc.getElementsByTagNameNS(W, 'body')[0], kids = [...body.children];
+    const kid = (el, n) => el && [...el.children].find(x => x.localName === n && x.namespaceURI === W);
+    const num = (el, n) => el ? parseInt(el.getAttributeNS(W, n), 10) || 0 : 0;
+    const make = (n, attrs) => { const el = doc.createElementNS(W, 'w:' + n); Object.entries(attrs || {}).forEach(([k, v]) => el.setAttributeNS(W, 'w:' + k, v)); return el; };
+    const sect = kids.find(x => x.localName === 'sectPr'), flow = kids.filter(x => x !== sect), last = flow[flow.length - 1];
+    if (last && last.localName === 'p' && flow.length > 1 && flow[flow.length - 2].localName === 'tbl' && !last.getElementsByTagNameNS(W, 'r').length) {
+      const tiny = make('p'), pr = make('pPr');
+      pr.appendChild(make('spacing', { before: '0', after: '0', line: '20', lineRule: 'exact' }));
+      tiny.appendChild(pr); body.replaceChild(tiny, last);
+    }
+    const mar = kid(sect, 'pgMar'), room = num(kid(sect, 'pgSz'), 'w') - num(mar, 'left') - num(mar, 'right');
+    kids.filter(x => x.localName === 'tbl').forEach(t => {
+      const pr = kid(t, 'tblPr'), jc = kid(pr, 'jc'), w = [...(kid(t, 'tblGrid') || { children: [] }).children].reduce((a, c) => a + num(c, 'w'), 0);
+      if (!jc || jc.getAttributeNS(W, 'val') !== 'center' || room <= 0 || w <= room) return;
+      const old = kid(pr, 'tblInd'); if (old) old.remove();
+      pr.replaceChild(make('tblInd', { left: String(Math.round((room - w) / 2)) }), jc);
+    });
+    zip.file(path, new XMLSerializer().serializeToString(doc));
+    return zip.generate({ type: 'blob', mimeType: VOUCHER_MIME.docx });
+  }
+  async function showMealLabel(rec) {
+    const view = mealLabelEl('View');
+    mealLabelEl('Print').disabled = mealLabelEl('Down').disabled = true;
+    mealLabel = null;
+    if (mealLabelUrl) { URL.revokeObjectURL(mealLabelUrl); mealLabelUrl = ''; }
+    mealLabelEl('Reset').style.display = rec ? '' : 'none';
+    try {
+      let f;
+      if (rec) f = { name: rec.name, type: rec.type, blob: voucherBlob(rec), custom: true };
+      else {
+        const res = await fetch(encodeURI('範本/' + MEAL_LABEL_DEFAULT), { cache: 'no-cache' });
+        if (!res.ok) throw new Error('找不到預設檔');
+        f = { name: MEAL_LABEL_DEFAULT, type: 'docx', blob: await res.blob() };
+      }
+      view.classList.toggle('pdf', f.type === 'pdf');
+      if (f.type === 'pdf') {
+        mealLabelUrl = URL.createObjectURL(f.blob);
+        view.innerHTML = '<iframe id="mealLabelFrame" title="餐費點收標籤原檔"></iframe>';
+        mealLabelEl('Frame').src = mealLabelUrl;
+      } else {
+        f.page = await mealLabelLayout(f.blob);
+        await window.LZ_PRINT.renderDocxPages(f.page, view);
+      }
+      mealLabel = f;
+      mealLabelEl('Status').innerHTML = `目前使用：<b>${f.custom ? '您上傳的' : '預設檔'}「${escapeXml(f.name)}」</b>`;
+      mealLabelEl('Print').disabled = mealLabelEl('Down').disabled = false;
+    } catch (e) {
+      view.innerHTML = '<div class="msg">無法顯示這個檔案，請重新整理頁面，或改上傳 PDF。</div>';
+      mealLabelEl('Status').textContent = '檔案讀取失敗：' + e.message;
+    }
+  }
+  async function loadMealLabel() {
+    const { data, error } = await supabaseClient.from('daily_work_checklists').select('note').match(MEAL_LABEL_ROW);
+    if (error) { mealLabelEl('Status').textContent = '原檔讀取失敗，請重新整理頁面：' + error.message; return; }
+    let rec = null;
+    try { rec = data && data[0] ? JSON.parse(data[0].note) : null; } catch (e) {}
+    mealLabelEl('Up').disabled = false;
+    await showMealLabel(rec);
+  }
+  async function uploadMealLabel(file) {
+    if (!file) return;
+    const type = ((file.name.match(/\.(pdf|docx)$/i) || [])[1] || '').toLowerCase();
+    if (!type) return alert('請選擇 Word（.docx）或 PDF 檔。舊版 .doc 請先用 Word 另存成 .docx 或 PDF。');
+    if (file.size > 3 * 1024 * 1024) return alert('檔案超過 3 MB，請換小一點的檔案。');
+    const before = mealLabelEl('Status').innerHTML;
+    mealLabelEl('Status').textContent = '上傳中…';
+    try {
+      const url = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(new Error('檔案讀取失敗')); fr.readAsDataURL(file); });
+      const rec = { name: file.name, type, b64: String(url).split(',')[1] || '', at: new Date().toISOString() };
+      if (!rec.b64) throw new Error('檔案是空的');
+      const { error } = await supabaseClient.from('daily_work_checklists').upsert([Object.assign({}, MEAL_LABEL_ROW, {
+        task_label: '餐費點收標籤原檔', is_done: true, note: JSON.stringify(rec), updated_at: rec.at
+      })], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+      if (error) throw error;
+      await showMealLabel(rec);
+    } catch (e) { mealLabelEl('Status').innerHTML = before; alert('上傳失敗，沒有存到雲端：' + e.message); }
+  }
+  function downloadMealLabel() {
+    const a = document.createElement('a'), u = URL.createObjectURL(mealLabel.blob);
+    a.href = u; a.download = mealLabel.name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(u); a.remove(); }, 1800);
+  }
+  async function resetMealLabel() {
+    if (!confirm('要刪除您上傳的檔案，改回預設的餐費點收標籤嗎？')) return;
+    const { error } = await supabaseClient.from('daily_work_checklists').delete().match(MEAL_LABEL_ROW);
+    if (error) return alert('刪除失敗：' + error.message);
+    await showMealLabel(null);
+  }
+  async function printMealLabel() {
+    if (mealLabel.type === 'pdf') {
+      try { const w = mealLabelEl('Frame').contentWindow; w.focus(); w.print(); }
+      catch (e) { window.open(mealLabelUrl, '_blank'); }
+      return;
+    }
+    try { await window.LZ_PRINT.printDocx(mealLabel.page, { mode: 'print' }); } catch (e) { alert(e.message); }
   }
 
   // 直接列印／下載 PDF；便當統計表的 PDF 會註記「雙面、長邊翻頁」
@@ -2031,6 +2169,7 @@
   loadMonthData();
   loadBentoNames();
   loadVoucher();
+  loadMealLabel();
 </script>
 </body>
 </html>
