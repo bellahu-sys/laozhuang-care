@@ -65,7 +65,7 @@ window.LZ_REGISTRY = {
     printSignin: { file: '月報表套印中心.html', name: '月報表套印中心', desc: '設定上班日並一鍵套印 01 個案簽到表、02 專職出勤、03 志工值班、04 臨時人員、05 授課時數記錄表（Word / PDF / 直接列印）。', badge: '月報表與課程套印', js: ['print.js'] },
     oftenList: { file: '常來名冊報表.html', name: '常來名冊報表', desc: '依常來名單一鍵產生常來健促點名表、常來生日名單（依月份統計）與常來關懷名冊並直接列印。', badge: '常來名單 ＋ 多格式列印', hot: true, js: ['print.js'] },
     labelPrint: { file: '標籤套印.html', name: '標籤套印', desc: '郵寄標籤、核銷計畫封面、廚房通知與公告、資料夾側標、白板磁貼、提醒與簽名標籤：可網頁直接 A4 列印，也支援上傳自己的 Word 標籤範本（.docx），完全照原檔排版套印不跑版，隨時可自行修改。', badge: '標籤 ＋ 自訂 Word 範本', hot: true, js: ['print.js'] },
-    careApply: { file: '關懷計畫申請.html', name: '關懷計畫申請', desc: '依據點平台「據點設立獎助申請」的欄位順序，分「申請表」與「經費概算表」，每年一份：一鍵複製去年資料成新年度，每格下方對照去年內容，直接修改自動存雲端，再逐格複製貼到平台。', badge: '每年申請 ＋ 對照去年', hot: true, js: ['word-table.js'] },
+    careApply: { file: '關懷計畫申請.html', name: '關懷計畫申請', desc: '依據點平台「據點設立獎助申請」的欄位順序，分「申請表」「經費概算表」「課程活動表」，每年一份：一鍵複製去年資料成新年度，每格下方對照去年內容，直接修改自動存雲端，再逐格複製貼到平台。', badge: '每年申請 ＋ 對照去年', hot: true, js: ['word-table.js'] },
     careQuarter: { file: '關懷每季核銷統計.html', name: '關懷每季核銷統計', desc: '自動產生關懷計畫《執行概況考核表》與《支出憑證明細表》，一鍵複製貼上 Word 核銷文件。', badge: '關懷核銷表格輸出', hot: true, js: ['print.js', 'care-calc.js'] },
     careAnnual: { file: '年度執行概況考核表.html', name: '年度執行概況考核表', desc: '已定稿期別用送件數字、其他月份自動先算好（藍字，還沒齊的用橘字），累計成全年度《執行概況考核表》，自動算繳回經費、國字大寫，一鍵複製貼上 Word 或直接列印。', badge: '年度累計考核表', hot: true, js: ['print.js', 'care-calc.js'] },
     ltcStats: { file: '長照講師核銷記錄.html', name: '長照講師核銷記錄', desc: '彙整長照食材費與講師鐘點費，產出《接受衛生福利部補助經費支出憑證明細表》一鍵複製貼上 Word。', badge: '長照憑證明細表', js: ['print.js'] },

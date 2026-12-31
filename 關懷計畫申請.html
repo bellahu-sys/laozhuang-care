@@ -87,6 +87,13 @@
     .bud tr.sum th, .bud tr.sum td { background: #f6e9cf !important; font-weight: bold; padding: 9px 10px !important; }
     .bud tr.grand th, .bud tr.grand td { background: #eccf92 !important; font-size: 1.05rem; }
     .sec h2 .btn { font-size: .85rem; padding: 4px 13px; margin-left: 12px; letter-spacing: 0; }
+    table.sch { width: 100%; min-width: 1180px; border-collapse: collapse; table-layout: fixed; font-size: .92rem; }
+    .sch thead th { background: #d9e1e9; padding: 7px 4px; font-size: .88rem; }
+    .sch textarea, .sch input, .sch select { font: inherit; font-weight: 600; color: var(--ink); }
+    .sch .c, .sch .c input { text-align: center; }
+    .sch .foot { display: block; }
+    .sch .foot .prev { display: block; }
+    .sch .act button { display: block; margin: 3px auto; }
     .memo { font-size: .88rem; color: var(--ink-soft); line-height: 1.7; margin: 8px 2px 0; }
     @media (max-width: 760px) { .attach { columns: 1; } }
   </style>
@@ -109,6 +116,7 @@
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="main" aria-selected="true">申請表</button>
       <button type="button" role="tab" data-tab="budget" aria-selected="false">經費概算表</button>
+      <button type="button" role="tab" data-tab="sched" aria-selected="false">課程活動表</button>
     </div>
     <div class="jump" id="jump"></div>
   </div>
@@ -233,6 +241,10 @@
   ];
   const ITEM_KEYS = ['Name', 'Unit', 'Q', 'P'];
   const itemCount = (f, g) => Math.max(2, Number(f[g + 'Count']) || 0);
+
+  /* ===== 課程活動表：第 i 列 = sc{i}＋欄位；T 時段區間、D 每日例行、C 例行內容、W0～W6 週日～週六 ===== */
+  const SCH = [['T', '時段區間'], ['D', '每日例行'], ['C', '例行內容'], ...DAYS.map((d, i) => ['W' + i, '週' + d])];
+  const schCount = f => Number(f.scCount) || 0;
   const AUTO = new Set(), PLAT = [];
   const cells = SECTIONS.flatMap(s => s[2]).filter(Array.isArray).flat().filter(Boolean);
   cells.forEach((c, i) => {
@@ -448,21 +460,50 @@
     q('[data-ins]').forEach(el => { if (ins === null) { el.className = ''; el.textContent = '無需自籌經費'; } else tag(el, ins, 'bInsP', '每月 ' + money(ins)); });
   }
   function renderBudget() { $('tabBudget').innerHTML = budgetHtml(); refreshBudget(); $('tabBudget').querySelectorAll('textarea').forEach(size); }
+  function schedHtml() {
+    const f = plan.f, n = schCount(f);
+    const field = (i, k, l) => {
+      const key = 'sc' + i + k, v = f[key] || '', a = `data-k="${key}" aria-label="第${i + 1}列${l}"`;
+      const h = k === 'D' ? `<select ${a}>${['', '是', '否'].map(o => `<option${o === v ? ' selected' : ''}>${o}</option>`).join('')}</select>`
+        : k === 'T' ? `<input type="text" ${a} value="${esc(v)}" placeholder="09:00~11:30" autocomplete="off">`
+        : `<textarea ${a} rows="1">${esc(v)}</textarea>`;
+      return `<td class="${k === 'T' || k === 'D' ? 'c' : ''}">${h}<div class="foot" data-sfoot="${key}"></div></td>`;
+    };
+    const rows = Array.from({ length: n }, (_, i) => `<tr><td class="c">${year}</td><td class="c"><b>${i + 1}</b></td>${SCH.map(c => field(i, c[0], c[1])).join('')}<td class="act">${i ? `<button type="button" class="link" data-sup="${i}">上移</button>` : ''}<button type="button" class="link" data-sdel="${i}">刪除</button></td></tr>`).join('');
+    return `<div class="sec"><h2>課程活動表<button type="button" class="btn" data-sadd>新增活動表項目</button></h2><div class="wrap">
+      <table class="sch word-table"><colgroup><col style="width:3.2rem"><col style="width:3.2rem"><col style="width:7.6rem"><col style="width:3.8rem"><col style="width:14rem">${'<col>'.repeat(7)}<col style="width:3.6rem"></colgroup>
+      <thead><tr><th>年度</th><th>時段<br>排序</th>${SCH.map(c => `<th>${c[1]}</th>`).join('')}<th>操作</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="13" class="c" style="padding:16px!important">尚無資料，按上方「新增活動表項目」</td></tr>'}</tbody></table></div>
+      <p class="memo">共 ${n} 筆。時段排序就是由上到下的順序，用「上移」調整。</p></div>`;
+  }
+  function refreshSched() {
+    const f = plan.f, pf = prev && schCount(prev.f) ? prev.f : null;   // 去年沒有課程活動表時不顯示對照
+    $('tabSched').querySelectorAll('[data-sfoot]').forEach(el => {
+      const k = el.dataset.sfoot, a = f[k] || '', b = pf ? pf[k] || '' : '';
+      let h = a && !/D$/.test(k) ? `<button type="button" class="link cp" data-copy="${k}">複製</button>` : '';
+      if (pf && a !== b) h += `<span class="prev diff">${year - 1}年：${esc(b) || '（空白）'}</span>`;
+      if (el._h !== h) { el.innerHTML = h; el._h = h; }
+    });
+  }
+  function renderSched() { $('tabSched').innerHTML = schedHtml(); refreshSched(); $('tabSched').querySelectorAll('textarea').forEach(size); }
+  const schRow = i => SCH.map(c => plan.f['sc' + i + c[0]]);
+  const setSchRow = (i, v) => SCH.forEach((c, j) => { const k = 'sc' + i + c[0]; if (v && v[j]) plan.f[k] = v[j]; else delete plan.f[k]; });
   function showTab(t) {
     document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
     $('jump').hidden = t !== 'main';
     if (!$('tabMain')) return;
-    $('tabMain').hidden = t !== 'main'; $('tabBudget').hidden = t !== 'budget';
+    $('tabMain').hidden = t !== 'main'; $('tabBudget').hidden = t !== 'budget'; $('tabSched').hidden = t !== 'sched';
     $('form').querySelectorAll('textarea').forEach(x => { if (x.offsetParent) size(x); });
   }
   const curTab = () => document.querySelector('[data-tab][aria-selected=true]').dataset.tab;
   function render() {
-    $('form').innerHTML = '<div id="tabMain"></div><div id="tabBudget"></div>';
+    $('form').innerHTML = '<div id="tabMain"></div><div id="tabBudget"></div><div id="tabSched"></div>';
     $('tabMain').innerHTML = SECTIONS.map(s => `<div class="sec" id="s-${s[0]}"><h2>${s[1]}</h2><div class="wrap"><table class="form word-table"><colgroup><col style="width:10rem"><col><col style="width:10rem"><col></colgroup><tbody>${
       s[2].map(row => typeof row === 'string' ? `<tr><th class="group" colspan="4">${row}</th></tr>`
         : `<tr>${row.map(c => c ? `<th>${c.l}${c.req ? '<span class="req">*</span>' : ''}</th><td${c.span ? ' colspan="3"' : ''}>${cellHtml(c)}</td>` : '<th></th><td></td>').join('')}</tr>`).join('')
     }</tbody></table></div></div>`).join('');
     $('tabBudget').innerHTML = budgetHtml();
+    $('tabSched').innerHTML = schedHtml();
     $('form').hidden = false;
     refresh();
     showTab(curTab());
@@ -513,7 +554,7 @@
       el.textContent = prev && (was || now) ? `（${year - 1}年${was ? '有勾' : '沒勾'}）` : '';
       el.classList.toggle('diff', was !== now);
     });
-    refreshBudget();
+    refreshBudget(); refreshSched();
     const left = cells.filter(c => c.plat && !c.parts.every(p => plan.chk[p.k])).length;
     $('platCount').innerHTML = left ? `<button type="button" class="link" id="platGo">還有 ${left} 格平台數字待核對</button>` : '<span class="status-ok">平台數字都核對好了</span>';
   }
@@ -545,6 +586,19 @@
     const c = e.target.closest('[data-copy]'), r = e.target.closest('[data-reset]');
     if (r) { r.dataset.reset.split(',').forEach(k => delete plan.man[k]); refresh(); changed(); }
     if (c) copy(plan.f[c.dataset.copy], c);
+    const sa = e.target.closest('[data-sadd]'), su = e.target.closest('[data-sup]'), sd = e.target.closest('[data-sdel]');
+    if (sa) {
+      const n = schCount(plan.f);
+      plan.f.scCount = n + 1; setSchRow(n, ['', '是']); renderSched(); changed();
+      $('tabSched').querySelector(`[data-k="sc${n}T"]`).focus();
+    }
+    if (su) { const i = Number(su.dataset.sup), a = schRow(i), b = schRow(i - 1); setSchRow(i - 1, a); setSchRow(i, b); renderSched(); changed(); }
+    if (sd) {
+      const i = Number(sd.dataset.sdel), n = schCount(plan.f), v = schRow(i);
+      if (v.some((x, j) => x && SCH[j][0] !== 'D') && !confirm(`確定刪除第 ${i + 1} 列「${v[0] || v[2] || ''}」？`)) return;
+      for (let j = i; j < n; j++) setSchRow(j, j + 1 < n ? schRow(j + 1) : null);
+      plan.f.scCount = n - 1; renderSched(); changed();
+    }
     const sc = e.target.closest('[data-sumcopy]'), ad = e.target.closest('[data-add]'), dl = e.target.closest('[data-del]');
     if (sc) copy($('tabBudget').querySelector(`[data-sum="${sc.dataset.sumcopy}"]`).textContent.replace(/,/g, ''), sc);
     if (ad) {
