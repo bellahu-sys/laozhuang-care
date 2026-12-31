@@ -73,7 +73,21 @@
     .attach input { margin-top: .2rem; }
     .attach .was { font-size: .78rem; color: var(--muted); white-space: nowrap; }
     .attach .was.diff { color: #a34a00; font-weight: bold; }
-    body.no-prev .prev, body.no-prev .was { display: none; }
+    body.no-prev .prev, body.no-prev .was, body.no-prev .pcol { display: none; }
+    .tabs { display: flex; gap: 6px; margin-top: 12px; border-bottom: 2px solid var(--accent); }
+    .tabs button { border: 1px solid var(--line); border-bottom: 0; background: var(--card); color: var(--ink-soft); font: inherit; font-weight: bold; padding: 8px 20px; border-radius: 10px 10px 0 0; cursor: pointer; }
+    .tabs button[aria-selected=true] { background: var(--accent); color: #fff; border-color: var(--accent); }
+    table.bud { width: 100%; min-width: 900px; border-collapse: collapse; table-layout: fixed; font-size: .95rem; }
+    .bud thead th { background: #d9e1e9; padding: 7px 8px; font-size: .9rem; }
+    .bud tbody th { background: #edf1f5; text-align: left; padding: 6px 10px; font-weight: bold; }
+    .bud input { font: inherit; font-weight: 600; color: var(--ink); }
+    .bud .n, .bud .n input { text-align: right; font-variant-numeric: tabular-nums; }
+    .bud .c { text-align: center; }
+    .bud .foot { justify-content: flex-end; }
+    .bud tr.sum th, .bud tr.sum td { background: #f6e9cf !important; font-weight: bold; padding: 9px 10px !important; }
+    .bud tr.grand th, .bud tr.grand td { background: #eccf92 !important; font-size: 1.05rem; }
+    .sec h2 .btn { font-size: .85rem; padding: 4px 13px; margin-left: 12px; letter-spacing: 0; }
+    .memo { font-size: .88rem; color: var(--ink-soft); line-height: 1.7; margin: 8px 2px 0; }
     @media (max-width: 760px) { .attach { columns: 1; } }
   </style>
   <script src="word-table.js"></script>
@@ -91,6 +105,10 @@
       <label for="yearSel"><b>年度</b></label><select id="yearSel"></select>
       <label class="chk"><input type="checkbox" id="prevChk" checked> 對照去年</label>
       <span id="platCount"></span>
+    </div>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="main" aria-selected="true">申請表</button>
+      <button type="button" role="tab" data-tab="budget" aria-selected="false">經費概算表</button>
     </div>
     <div class="jump" id="jump"></div>
   </div>
@@ -192,8 +210,8 @@
       [A('benefit', '預期效益', { req: 1, auto: 1 })]
     ]],
     ['money', '計畫經費', [
-      [N('自籌資本支出', [['ownCap', '元']], { plat: 1 }), N('申請資本支出', [['askCap', '元']], { plat: 1 })],
-      [N('自籌經常支出', [['ownCur', '元']], { plat: 1 }), N('申請經常支出(含加值)', [['askCur', '元']], { plat: 1 })],
+      [N('自籌資本支出', [['ownCap', '元']], { plat: 1 }), N('申請資本支出', [['askCap', '元']], { plat: 1, auto: 1, autoTag: '由經費概算表帶出' })],
+      [N('自籌經常支出', [['ownCur', '元']], { plat: 1 }), N('申請經常支出(含加值)', [['askCur', '元']], { plat: 1, auto: 1, autoTag: '由經費概算表帶出' })],
       [N('自籌總經費', [['ownSum', '元']], { auto: 1 }), N('申請衛生福利部獎助經費', [['askSum', '元']], { auto: 1 })],
       [N('自籌資本比例', [['rateCap', '']]), N('自籌比例', [['rateAll', '']])],
       [N('自籌經常比例(含加值)', [['rateCur', '']]), N('自籌經常比例(不含加值)', [['rateCurNo', '']])],
@@ -205,6 +223,16 @@
       [A('uploaded', '已上傳附件')]
     ]]
   ];
+
+  /* ===== 經費概算表（欄位名稱與公式；金額只存雲端） ===== */
+  const BUD = [   // 代號、項目、單位；欄位為 代號+Q 數量、代號+P 單價
+    ['bBiz', '業務費', '月'],
+    ['bStaff', '專職人員服務費(含年終獎金)', '1人/月'],
+    ['bIns', '勞健退費', '1人/月'],
+    ['bDelay', '預防及延緩失能照護計畫費用', '期']
+  ];
+  const ITEM_KEYS = ['Name', 'Unit', 'Q', 'P'];
+  const itemCount = (f, g) => Math.max(2, Number(f[g + 'Count']) || 0);
   const AUTO = new Set(), PLAT = [];
   const cells = SECTIONS.flatMap(s => s[2]).filter(Array.isArray).flat().filter(Boolean);
   cells.forEach((c, i) => {
@@ -215,6 +243,22 @@
   /* ===== 自動計算 ===== */
   const num = v => { const s = String(v == null ? '' : v).replace(/[,，\s]/g, ''); return s !== '' && isFinite(s) ? Number(s) : null; };
   const add = (...v) => { const n = v.map(num); return n.every(x => x === null) ? '' : String(n.reduce((a, b) => a + (b || 0), 0)); };
+  const mul = (q, p) => { const a = num(q), b = num(p); return a === null || b === null ? null : Math.round(a * b); };
+  const money = v => v === null || v === '' ? '' : Number(v).toLocaleString('en-US');
+  function budget(f) {
+    const line = k => mul(f[k + 'Q'], f[k + 'P']);
+    const items = g => { let t = 0, any = false; for (let i = 0; i < itemCount(f, g); i++) { const v = line(g + i); if (v !== null) { t += v; any = true; } } return { t, any }; };
+    const l = BUD.map(b => line(b[0])), eq = items('eq'), ca = items('ca');
+    return { cur: l.reduce((a, b) => a + (b || 0), 0) + eq.t, cap: ca.t, has: eq.any || ca.any || l.some(v => v !== null) };
+  }
+  // 業務費標準：依申請表的級別、地區、是否含巷弄長照站，算出每月單價
+  function standard(f) {
+    const m = String(f.level || '').match(/[一二三123]/), lv = m ? { '一': 1, '二': 2, '三': 3 }[m[0]] || Number(m[0]) : 0;
+    if (!lv) return null;
+    const b = f.isNative === '是' || f.isRemote === '是', lane = /巷弄/.test(f.applyType || '');
+    const x = num(f[(b ? 'stdB' : 'stdA') + lv]), c = lane ? num(f['stdC' + lv]) : 0;
+    return x === null || c === null ? null : { v: x + c, t: `${lv} 級 ${b ? 'B' : 'A'} ${money(x)}${lane ? `＋C ${money(c)}＝${money(x + c)}` : ''}` };
+  }
   function weekText(f, w) {
     const isOpen = w === 'open', out = [];
     DAYS.forEach((d, i) => {
@@ -235,6 +279,7 @@
       case 'mealP': return add(f.dineP, f.sendP);
       case 'mealT': return add(f.dineT, f.sendT);
       case 'elderPct': { const e = num(f.elders), p = num(f.population); return e !== null && p ? (e / p * 100).toFixed(2) : ''; }
+      case 'askCap': case 'askCur': { const b = budget(f); return b.has ? String(k === 'askCap' ? b.cap : b.cur) : (f[k] || ''); }   // 概算表還沒填時，保留原本的數字
       case 'ownSum': return add(f.ownCap, f.ownCur);
       case 'askSum': return add(f.askCap, f.askCur);
       case 'total': return add(f.ownSum, f.askSum);
@@ -244,7 +289,7 @@
     }
     return '';
   }
-  const AUTO_ORDER = ['openText', 'mealText', 'mealP', 'mealT', 'elderPct', 'ownSum', 'askSum', 'total', 'benefit'];
+  const AUTO_ORDER = ['openText', 'mealText', 'mealP', 'mealT', 'elderPct', 'askCap', 'askCur', 'ownSum', 'askSum', 'total', 'benefit'];
   function fillAuto(p) { AUTO_ORDER.forEach(k => { if (!p.man[k]) p.f[k] = compute(p.f, k); }); }
   function normalize(p) { p = p || {}; p.f = p.f || {}; p.man = p.man || {}; p.chk = p.chk || {}; fillAuto(p); return p; }
 
@@ -353,14 +398,74 @@
       }).join('')}</tr>`;
     }).join('')}</tbody></table>`;
   }
+  function budgetHtml() {
+    const f = plan.f, y = year - 1;
+    const inp = (k, l, n) => `<td class="${n ? 'n' : ''}"><input type="text" data-k="${k}" value="${esc(f[k])}" aria-label="${esc(l)}"${n ? ' inputmode="decimal"' : ''} autocomplete="off"><div class="foot" data-bcopy="${k}"></div></td>`;
+    const cols = '<colgroup><col style="width:24%"><col style="width:9%"><col style="width:12%"><col style="width:16%"><col style="width:14%"><col><col class="pcol" style="width:15%"></colgroup>';
+    const head = (a, b) => `<thead><tr><th>項目</th><th>單位</th><th>${a}<br>數量</th><th>${a}<br>單價${b}</th><th>${a}<br>合計</th><th>備註</th><th class="pcol">${y} 年<br>數量 × 單價＝合計</th></tr></thead>`;
+    const row = (b, note) => `<tr><th>${b[1]}</th><td class="c">${b[2]}</td>${inp(b[0] + 'Q', b[1] + '數量', 1)}${inp(b[0] + 'P', b[1] + '單價', 1)}<td class="n" data-line="${b[0]}"></td><td class="c">${note}</td><td class="n pcol"><span class="prev" data-bprev="${b[0]}"></span></td></tr>`;
+    const sum = (l, k, cls) => `<tr class="sum ${cls || ''}"><th colspan="4">${l}</th><td class="n" data-sum="${k}"></td><td><button type="button" class="link" data-sumcopy="${k}">複製</button></td><td class="n pcol"><span class="prev" data-psum="${k}"></span></td></tr>`;
+    const items = g => Array.from({ length: itemCount(f, g) }, (_, i) => `<tr>${inp(g + i + 'Name', '項目')}${inp(g + i + 'Unit', '單位')}${inp(g + i + 'Q', '數量', 1)}${inp(g + i + 'P', '單價', 1)}<td class="n" data-line="${g + i}"></td><td class="c"><button type="button" class="link" data-del="${g},${i}">刪除此列</button></td><td class="n pcol"><span class="prev" data-bprev="${g + i}"></span></td></tr>`).join('');
+    const std = [1, 2, 3].map(l => `<tr><th>${l} 級據點</th>${['A', 'B', 'C'].map(c => `<td class="n"><input type="text" data-k="std${c}${l}" value="${esc(f['std' + c + l])}" inputmode="numeric" aria-label="${l}級${c}單價" autocomplete="off"></td>`).join('')}</tr>`).join('');
+    return `
+      <div class="sec"><h2>經費概算表（經常門）</h2><div class="wrap">
+        <table class="bud word-table">${cols}${head('申請獎助經費', '')}<tbody>
+          ${row(BUD[0], '<span data-std></span>')}${sum('業務費小計', 'biz')}
+          ${row(BUD[1], '無需自籌經費')}${row(BUD[2], '<span data-ins></span>')}${row(BUD[3], '無需自籌經費')}
+        </tbody></table></div></div>
+      <div class="sec"><h2>開辦或充實設施設備費（未滿1萬元或使用年限未滿2年物品）<button type="button" class="btn" data-add="eq">增加物品項目</button></h2><div class="wrap">
+        <table class="bud word-table">${cols}${head('物品購買經費', '【設備價格】')}<tbody>${items('eq')}
+          ${sum('經常門總計', 'cur', 'grand')}</tbody></table></div>
+        <p class="memo">經常門總計＝業務費＋專職人員服務費(含年終獎金)＋勞健退費＋預防及延緩失能照護計畫費用＋物品購買經費</p></div>
+      <div class="sec"><h2>經費概算表（資本門）：開辦或充實設施設備費（財產）<button type="button" class="btn" data-add="ca">增加物品項目</button></h2><div class="wrap">
+        <table class="bud word-table">${cols}${head('財產購買經費', '【設備價格】')}<tbody>${items('ca')}
+          ${sum('資本門總計', 'cap')}${sum('申請衛生福利部獎助經費', 'all', 'grand')}</tbody></table></div></div>
+      <div class="sec"><h2>${year} 年度業務費標準（政府參考值，每月單價）</h2><div class="wrap">
+        <table class="bud word-table" style="max-width:900px;min-width:640px"><thead><tr><th>業務費</th><th>A<br>一般地區</th><th>B<br>原民及長照偏遠地區</th><th>C<br>巷弄長照站加值費</th></tr></thead><tbody>${std}
+          <tr><th>專職人員勞健保<br>雇主應負擔（每月）</th><td class="n"><input type="text" data-k="stdIns" value="${esc(f.stdIns)}" inputmode="numeric" aria-label="勞健保雇主應負擔" autocomplete="off"></td><td colspan="2"></td></tr></tbody></table></div>
+        <p class="memo">無巷弄站用 A 或 B；含巷弄站用 A＋C 或 B＋C。上方「業務費」的備註會依申請表的級別、地區與獎助類別，算出應填的單價。複製到新年度時會先沿用去年標準，收到新公告請更新這裡。</p>
+        <table class="form word-table" style="margin-top:8px"><colgroup><col style="width:10rem"><col></colgroup><tbody><tr><th>標準備註</th><td><textarea data-k="stdNote" rows="1" aria-label="標準備註">${esc(f.stdNote)}</textarea></td></tr></tbody></table></div>`;
+  }
+  function refreshBudget() {
+    const f = plan.f, pf = prev && prev.f, q = s => $('tabBudget').querySelectorAll(s);
+    const line = (x, k) => mul(x[k + 'Q'], x[k + 'P']);
+    const desc = (x, k) => { const v = line(x, k); return v === null ? '' : `${x[k + 'Name'] ? x[k + 'Name'] + ' ' : ''}${x[k + 'Q']} × ${money(num(x[k + 'P']))}＝${money(v)}`; };
+    const sums = x => { const b = budget(x); return b.has ? { biz: line(x, 'bBiz') || 0, cur: b.cur, cap: b.cap, all: b.cur + b.cap } : {}; };
+    const set = (el, t, diff) => { el.textContent = t; el.classList.toggle('diff', !!diff); };
+    q('[data-line]').forEach(el => { el.textContent = money(line(f, el.dataset.line)); });
+    q('[data-bprev]').forEach(el => { const k = el.dataset.bprev, a = desc(f, k), b = pf ? desc(pf, k) : ''; set(el, b || (a ? '（空白）' : ''), pf && a !== b); });
+    const now = sums(f), old = pf ? sums(pf) : {};
+    q('[data-sum]').forEach(el => { const v = now[el.dataset.sum]; el.textContent = v === undefined ? '' : money(v); });
+    q('[data-psum]').forEach(el => { const k = el.dataset.psum; set(el, old[k] === undefined ? '' : money(old[k]), old[k] !== undefined && old[k] !== now[k]); });
+    q('[data-bcopy]').forEach(el => { const k = el.dataset.bcopy, v = f[k], h = v ? `<button type="button" class="link cp" data-copy="${k}">複製</button>` : ''; if (el._h !== h) { el.innerHTML = h; el._h = h; } });
+    const tag = (el, std, k, t) => {
+      const v = num(f[k]);
+      el.className = std === null || v === std ? 'auto-tag' : 'plat';
+      el.textContent = std === null ? '' : (v === std ? '符合標準：' : '與標準不同：') + t;
+    };
+    const s = standard(f), ins = num(f.stdIns);
+    q('[data-std]').forEach(el => tag(el, s ? s.v : null, 'bBizP', s ? s.t : ''));
+    q('[data-ins]').forEach(el => { if (ins === null) { el.className = ''; el.textContent = '無需自籌經費'; } else tag(el, ins, 'bInsP', '每月 ' + money(ins)); });
+  }
+  function renderBudget() { $('tabBudget').innerHTML = budgetHtml(); refreshBudget(); $('tabBudget').querySelectorAll('textarea').forEach(size); }
+  function showTab(t) {
+    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+    $('jump').hidden = t !== 'main';
+    if (!$('tabMain')) return;
+    $('tabMain').hidden = t !== 'main'; $('tabBudget').hidden = t !== 'budget';
+    $('form').querySelectorAll('textarea').forEach(x => { if (x.offsetParent) size(x); });
+  }
+  const curTab = () => document.querySelector('[data-tab][aria-selected=true]').dataset.tab;
   function render() {
-    $('form').innerHTML = SECTIONS.map(s => `<div class="sec" id="s-${s[0]}"><h2>${s[1]}</h2><div class="wrap"><table class="form word-table"><colgroup><col style="width:10rem"><col><col style="width:10rem"><col></colgroup><tbody>${
+    $('form').innerHTML = '<div id="tabMain"></div><div id="tabBudget"></div>';
+    $('tabMain').innerHTML = SECTIONS.map(s => `<div class="sec" id="s-${s[0]}"><h2>${s[1]}</h2><div class="wrap"><table class="form word-table"><colgroup><col style="width:10rem"><col><col style="width:10rem"><col></colgroup><tbody>${
       s[2].map(row => typeof row === 'string' ? `<tr><th class="group" colspan="4">${row}</th></tr>`
         : `<tr>${row.map(c => c ? `<th>${c.l}${c.req ? '<span class="req">*</span>' : ''}</th><td${c.span ? ' colspan="3"' : ''}>${cellHtml(c)}</td>` : '<th></th><td></td>').join('')}</tr>`).join('')
     }</tbody></table></div></div>`).join('');
+    $('tabBudget').innerHTML = budgetHtml();
     $('form').hidden = false;
     refresh();
-    $('form').querySelectorAll('textarea').forEach(size);
+    showTab(curTab());
   }
   function size(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
 
@@ -391,7 +496,7 @@
       }
       if (c.auto) {
         const m = c.parts.filter(p => plan.man[p.k]).map(p => p.k);
-        h += m.length ? `<span class="plat">手動修改</span><button type="button" class="link" data-reset="${m.join(',')}">恢復自動計算</button>` : '<span class="auto-tag">自動計算</span>';
+        h += m.length ? `<span class="plat">手動修改</span><button type="button" class="link" data-reset="${m.join(',')}">恢復自動計算</button>` : `<span class="auto-tag">${c.autoTag || '自動計算'}</span>`;
       }
       if (c.plat) {
         const ks = c.parts.map(p => p.k), done = ks.every(k => plan.chk[k]);
@@ -408,6 +513,7 @@
       el.textContent = prev && (was || now) ? `（${year - 1}年${was ? '有勾' : '沒勾'}）` : '';
       el.classList.toggle('diff', was !== now);
     });
+    refreshBudget();
     const left = cells.filter(c => c.plat && !c.parts.every(p => plan.chk[p.k])).length;
     $('platCount').innerHTML = left ? `<button type="button" class="link" id="platGo">還有 ${left} 格平台數字待核對</button>` : '<span class="status-ok">平台數字都核對好了</span>';
   }
@@ -439,6 +545,19 @@
     const c = e.target.closest('[data-copy]'), r = e.target.closest('[data-reset]');
     if (r) { r.dataset.reset.split(',').forEach(k => delete plan.man[k]); refresh(); changed(); }
     if (c) copy(plan.f[c.dataset.copy], c);
+    const sc = e.target.closest('[data-sumcopy]'), ad = e.target.closest('[data-add]'), dl = e.target.closest('[data-del]');
+    if (sc) copy($('tabBudget').querySelector(`[data-sum="${sc.dataset.sumcopy}"]`).textContent.replace(/,/g, ''), sc);
+    if (ad) {
+      const g = ad.dataset.add, n = itemCount(plan.f, g);
+      plan.f[g + 'Count'] = n + 1; renderBudget(); changed();
+      $('tabBudget').querySelector(`[data-k="${g + n}Name"]`).focus();
+    }
+    if (dl) {
+      const [g, i] = dl.dataset.del.split(','), n = itemCount(plan.f, g), f = plan.f;
+      if (ITEM_KEYS.some(k => f[g + i + k]) && !confirm(`確定刪除「${f[g + i + 'Name'] || '這一列'}」？`)) return;
+      for (let j = Number(i); j < n; j++) ITEM_KEYS.forEach(k => { const v = f[g + (j + 1) + k]; if (j + 1 < n && v) f[g + j + k] = v; else delete f[g + j + k]; });
+      f[g + 'Count'] = n - 1; renderBudget(); refresh(); changed();
+    }
   });
   async function copy(v, btn) {
     let ok = true;
@@ -453,11 +572,13 @@
   }
   $('platCount').addEventListener('click', e => {
     if (e.target.id !== 'platGo') return;
+    showTab('main');
     const el = $('form').querySelector('[data-chk]:not(:checked)');
     if (el) el.closest('td').scrollIntoView({ block: 'center', behavior: 'smooth' });
   });
   $('prevChk').onchange = e => document.body.classList.toggle('no-prev', !e.target.checked);
   $('jump').innerHTML = SECTIONS.map(s => `<a href="#s-${s[0]}">${s[1]}</a>`).join('');
+  document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { showTab(b.dataset.tab); }; });
   document.addEventListener('visibilitychange', () => { if (document.hidden && sb) flush(); });
   window.addEventListener('beforeunload', e => { if (pending || saving) { e.preventDefault(); e.returnValue = ''; } });
 
