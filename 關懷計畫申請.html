@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="關懷計畫申請.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>關懷計畫申請 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #dfe5eb; --paper: #eaeff3; --card: #f4f7f9; --line: #cfd8e1;
+      --ink: #23303d; --ink-soft: #4a5866; --muted: #66747f;
+      --navy: #3b5f80; --navy-deep: #2f4d69;
+      --accent: #b0646e; --accent-dark: #86434d;
+      --ok: #3f7a5f; --bad: #a14450; --warn: #a0652a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Microsoft JhengHei", "微軟正黑體", sans-serif; }
+    .container { max-width: 1360px; margin: 14px auto 60px; padding: 0 16px; }
+    .page-card { background: var(--paper); border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 14px; padding: 12px 20px; margin-bottom: 12px; }
+    .page-header, .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .page-header { justify-content: space-between; }
+    .page-title { margin: 0; font-size: 1.3rem; color: var(--accent-dark); letter-spacing: .06em; }
+    .page-sub { margin: 6px 0 10px; font-size: .88rem; color: var(--ink-soft); line-height: 1.7; }
+    .status-msg { font-size: .88rem; font-weight: bold; }
+    .status-ok { color: var(--ok); } .status-warn { color: var(--warn); } .status-err { color: var(--bad); }
+    .toolbar { font-size: .92rem; }
+    .toolbar select { padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-weight: bold; background: #f8fafb; color: var(--ink); }
+    .toolbar label { cursor: pointer; }
+    .jump { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .88rem; }
+    .jump a { color: var(--navy-deep); }
+    .btn { padding: 7px 16px; border-radius: 999px; border: 0; font: inherit; font-size: .92rem; font-weight: bold; cursor: pointer; background: var(--accent); color: #fff; }
+    .btn:hover { background: var(--accent-dark); }
+    .link { border: 0; background: none; padding: 0; font: inherit; font-size: .8rem; color: var(--navy); text-decoration: underline; cursor: pointer; }
+    .banner { background: #fbf5e8; border: 1px solid #e6d2ac; border-radius: 12px; padding: 14px 18px; margin-bottom: 12px; color: #6e4e22; font-size: .95rem; line-height: 1.8; }
+    .banner .btn { margin-top: 8px; }
+    [hidden] { display: none !important; }
+
+    .sec { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-bottom: 14px; scroll-margin-top: 110px; }
+    .sec h2 { margin: 0 0 10px; font-size: 1.1rem; color: var(--accent-dark); letter-spacing: .06em; border-bottom: 2px solid var(--accent); padding-bottom: 8px; }
+    .wrap { overflow-x: auto; }
+    table.form { width: 100%; min-width: 860px; border-collapse: collapse; table-layout: fixed; font-size: .95rem; }
+    .form > tbody > tr > th { background: #d9e1e9; text-align: left; font-weight: bold; padding: 6px 10px; font-size: .9rem; }
+    .form > tbody > tr > th.group { background: #c9d5e0; color: var(--navy-deep); }
+    .req { color: #c62828; }
+    .parts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+    .part { display: inline-flex; align-items: center; gap: 4px; }
+    .part.grow { flex: 1 1 0; min-width: 4rem; }
+    .part .unit { white-space: nowrap; font-size: .88rem; color: var(--ink-soft); }
+    .part input:not([type=radio]):not([type=checkbox]), .form textarea { font: inherit; font-weight: 600; color: var(--ink); }
+    .part.num { flex: 0 0 9.5rem; }
+    .part.num input { text-align: right; }
+    .opts { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 5px 4px; }
+    .opts label, .chk { cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+    input[type=radio], input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); flex: none; margin: 0; }
+    .foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 0 4px 2px; font-size: .8rem; }
+    .cp { opacity: .8; text-decoration: none; }
+    td:hover > .foot .cp, .cp:focus { opacity: 1; text-decoration: underline; }
+    @media (hover: none) { .cp { opacity: 1; } }
+    .prev { color: var(--muted); white-space: pre-wrap; line-height: 1.5; }
+    .prev.diff { color: #a34a00; font-weight: bold; }
+    .auto-tag { color: var(--ok); }
+    .plat { color: #a34a00; font-weight: bold; }
+    .plat.done { color: var(--ok); font-weight: normal; }
+    .hint { font-size: .82rem; color: #b03030; padding: 2px 4px 5px; line-height: 1.5; }
+    table.week { border-collapse: collapse; font-size: .92rem; }
+    table.week input:not([type=checkbox]) { width: 5.2rem !important; font: inherit; font-weight: 600; text-align: center; }
+    table.week td { white-space: nowrap; }
+    .attach { columns: 2; column-gap: 24px; padding: 6px 4px; }
+    .attach label { display: flex; gap: 7px; padding: 4px 0; break-inside: avoid; line-height: 1.5; cursor: pointer; }
+    .attach input { margin-top: .2rem; }
+    .attach .was { font-size: .78rem; color: var(--muted); white-space: nowrap; }
+    .attach .was.diff { color: #a34a00; font-weight: bold; }
+    body.no-prev .prev, body.no-prev .was { display: none; }
+    @media (max-width: 760px) { .attach { columns: 1; } }
+  </style>
+  <script src="word-table.js"></script>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+<div class="container">
+  <div class="page-card">
+    <div class="page-header">
+      <h1 class="page-title">關懷計畫申請</h1>
+      <span id="cloudStatus" class="status-msg status-warn" role="status">正在連線雲端資料庫...</span>
+    </div>
+    <p class="page-sub">依「社區照顧關懷據點平台」據點設立獎助申請頁的順序排列。直接在格子裡打字，自動存雲端；格子下方是去年的內容，橘色代表和去年不同。按「複製」可貼到平台的同一欄。</p>
+    <div class="toolbar">
+      <label for="yearSel"><b>年度</b></label><select id="yearSel"></select>
+      <label class="chk"><input type="checkbox" id="prevChk" checked> 對照去年</label>
+      <span id="platCount"></span>
+    </div>
+    <div class="jump" id="jump"></div>
+  </div>
+  <div class="banner" id="banner" hidden></div>
+  <div id="form" hidden></div>
+</div>
+
+<script>
+/* ===== 儲存位置：daily_work_checklists（不用另外建資料表）
+ * roc_year = 年度, scope_type = 'care_plan_apply', scope_key = 'plan', task_key = 'data', note = JSON
+ * JSON：f = 各欄內容，man = 使用者改過的自動計算欄，chk = 已核對的平台數字
+ * 鐵則：本檔只有欄位名稱。各年度的真實內容只存雲端，不可寫進程式當預設值。 */
+(function () {
+  'use strict';
+  const TABLE = 'daily_work_checklists', SCOPE = 'care_plan_apply';
+  const DAYS = ['日', '一', '二', '三', '四', '五', '六'];
+  const WEEK = {
+    open: { slots: [['am', '上午'], ['pm', '下午'], ['ev', '晚上']] },
+    meal: { slots: [['am', '早餐'], ['pm', '午餐'], ['ev', '晚餐']] }
+  };
+  const ATTACH = ['申請獎助計畫書', '自籌款證明（如法定預算或納入預算證明等主管機關證明、申請時最近二個月內之金融機構存款證明等）', '建物基地位置圖',
+    '土地登記（簿）謄本（包括標示、所有權及他項權利部）（能以電腦處理達成查詢者，得免提出）', '建物登記（簿）謄本（包括標示、所有權及他項權利部）（能以電腦處理達成查詢者，得免提出）',
+    '地籍圖謄本（能以電腦處理達成查詢者，得免提出）', '土地權利證明文件', '奉准變更編定之證明文件', '都市計畫土地分區使用證明', '建物配置圖及相關各層平面圖、立面圖',
+    '建物所有權狀影本', '建物使用執照影本', '土地所有權狀影本', '工程造價概算', '修繕工程書圖', '山坡地依建築技術規則規定查明非屬不得開發建築之地區所提出相關資料',
+    '合法房屋證明', '公共安全檢查合格證明文件', '投保公共意外責任險', '申請建造或購置建物金額逾新臺幣一千萬元專家學者諮詢規劃會議資料', '目的事業主管機關同意申請之證明文件',
+    '委託契約書', '切結書', '章程影本', '立案證書影本', '負責人當選證書影本', '法人登記證書影本',
+    '最近一年年度預決算經主管機關審核備查函影本（如函中未敘明預決算同意備查者，應檢附相關證明文件）', '租（借）用房屋或土地證明', '其它'];
+
+  /* ===== 表單欄位 ===== */
+  const T = (k, l, o) => Object.assign({ l, parts: [{ k }] }, o);              // 一格文字
+  const A = (k, l, o) => Object.assign({ l, parts: [{ k, area: 1 }], span: 1 }, o); // 多行文字
+  const N = (l, parts, o) => Object.assign({ l, parts: parts.map(p => ({ k: p[0], u: p[1], num: 1 })) }, o);
+  const R = (k, l, opts, o) => Object.assign({ l, radio: k, opts }, o);
+  const ADDR = (p, l) => ({ l, req: 1, span: 1, parts: [{ k: p + 'County', w: 6 }, { k: p + 'Town', w: 6 }, { k: p + 'Village', w: 6 }, { k: p + 'Addr' }] });
+  const YN = ['是', '否'], req = { req: 1 };
+  const PHONE = '格式：市話 02-27XX1234、市話+分機 02-27XX1234#107、手機 09XX-001001';
+
+  const SECTIONS = [
+    ['org', '申請單位基本資料', [
+      [R('applyType', '據點申請獎助類別', ['建立社區照顧關懷據點', '建立社區照顧關懷據點並設置巷弄長照站'], { req: 1, span: 1 })],
+      [T('orgName', '申請單位', req), T('orgApproval', '單位核准機關日期文號')],
+      [T('taxId', '統一編號', req), T('taxSeq', '統一編號序號')],
+      [ADDR('org', '申請單位地址')],
+      [T('orgType', '申請單位類型', req), null],
+      '負責人',
+      [T('headTitle', '職稱', req), T('headName', '姓名', req)],
+      [T('headPhone', '聯絡電話', { req: 1, hint: PHONE }), null],
+      '承辦人',
+      [T('staffTitle', '職稱'), T('staffName', '姓名', req)],
+      [T('staffPhone', '聯絡電話', { req: 1, hint: PHONE }), null]
+    ]],
+    ['site', '據點基本資料', [
+      [T('siteName', '據點名稱', req), T('siteCode', '據點編號', req)],
+      [T('siteDate', '設立核准日期'), T('siteDocNo', '核准文號')],
+      [T('accName', '專戶名稱'), T('accNo', '專戶帳號')],
+      [T('agencyType', '機關類別', req), T('pubPriv', '公私立別', req)],
+      [T('unitType', '單位類別', req), T('siteZip', '據點郵遞區號', req)],
+      [ADDR('site', '據點地址')],
+      [T('coordX', 'X座標', req), T('coordY', 'Y座標', req)],
+      [T('sitePhone', '據點電話', { hint: PHONE }), T('siteFax', '據點傳真')],
+      [T('siteEmail', '據點Email'), null],
+      [T('spaceType', '據點空間屬性', req), T('spaceName', '據點空間名稱', req)],
+      [R('isNative', '位於原鄉', YN), R('isIsland', '位於離島', YN)],
+      [R('isRemote', '位於長照偏遠地區', YN), R('applySfaa', '申請衛生福利部社會家庭署獎助', YN)],
+      [R('weekSlots', '據點每週服務時段', ['五時段以下', '三天(六時段+共餐)', '五天(十時段+共餐)'], { span: 1 })],
+      [{ l: '服務項目', span: 1, checks: [['svcVisit', '關懷訪視'], ['svcPhone', '電話問安'], ['svcMeal', '餐飲服務'], ['svcHealth', '健康促進活動']] }],
+      [T('level', '級別', req), N('服務人數', [['servePeople', '人']], req)],
+      [T('serveSlots', '服務時段', req), null],
+      [{ l: '據點開放時間', span: 1, week: 'open' }],
+      [A('openText', '開放時間', { req: 1, auto: 1 })],
+      [{ l: '據點共餐時間', span: 1, week: 'meal' }],
+      [A('mealText', '共餐時間文字', { auto: 1 })],
+      [A('feature', '據點特色', req)],
+      [{ l: '服務村里', span: 1, parts: [1, 2, 3, 4, 5, 6, 7].map(i => ({ k: 'village' + i })) }],
+      [A('villageNote', '其它服務村里(備註)')]
+    ]],
+    ['goal', '預期服務目標值', [
+      [N('關懷訪視', [['visitP', '人/月'], ['visitT', '人次/月']]), N('電話問安', [['phoneP', '人/月'], ['phoneT', '人次/月']])],
+      [N('集中用餐', [['dineP', '人/月'], ['dineT', '人次/月']]), N('送餐服務', [['sendP', '人/月'], ['sendT', '人次/月']])],
+      [N('餐飲服務(合計)', [['mealP', '人/月'], ['mealT', '人次/月']], { auto: 1 }), null],
+      [N('健康促進活動', [['healthS', '場/月'], ['healthP', '人/月'], ['healthT', '人次/月']], { span: 1 })],
+      '巷弄長照服務項目',
+      [N('結合預防及延緩失能課程', [['delayS', '期/年'], ['delayP', '人/年'], ['delayT', '人次/年']], { span: 1 })]
+    ]],
+    ['pop', '本據點所在村(里)老人人口分析表', [
+      [N('本村(里)戶數及人口', [['households', '戶'], ['population', '人']], { plat: 1 }), N('65歲以上老人', [['elders', '人']], { plat: 1 })],
+      [N('占全村(里)人口', [['elderPct', '%']], { auto: 1 }), null]
+    ]],
+    ['vol', '人力來源', [
+      [N('現有志工', [['volNow', '人']], req), N('已領志願服務清冊', [['volBook', '人']])],
+      [N('65歲以上志工', [['vol65', '人']]), N('預定開發關懷志工', [['volPlan', '人']])]
+    ]],
+    ['apply', '申請表單資訊', [
+      [T('host', '主辦單位', req), T('coHost', '協辦單位')],
+      [{ l: '實施期程', req: 1, parts: [{ k: 'dateFrom', u: '～' }, { k: 'dateTo' }] }, T('dateDone', '預定完成日期', req)],
+      [T('planName', '計畫名稱', req), T('welfare', '福利別')],
+      [{ l: '服務區域範圍', req: 1, span: 1, parts: [{ k: 'areaCounty', w: 6 }, { k: 'areaText' }] }],
+      [A('summary', '計畫內容概要', req)],
+      [A('benefit', '預期效益', { req: 1, auto: 1 })]
+    ]],
+    ['money', '計畫經費', [
+      [N('自籌資本支出', [['ownCap', '元']], { plat: 1 }), N('申請資本支出', [['askCap', '元']], { plat: 1 })],
+      [N('自籌經常支出', [['ownCur', '元']], { plat: 1 }), N('申請經常支出(含加值)', [['askCur', '元']], { plat: 1 })],
+      [N('自籌總經費', [['ownSum', '元']], { auto: 1 }), N('申請衛生福利部獎助經費', [['askSum', '元']], { auto: 1 })],
+      [N('自籌資本比例', [['rateCap', '']]), N('自籌比例', [['rateAll', '']])],
+      [N('自籌經常比例(含加值)', [['rateCur', '']]), N('自籌經常比例(不含加值)', [['rateCurNo', '']])],
+      [N('計畫總經費', [['total', '元']], { auto: 1 }), null],
+      [A('ownNote', '自籌經費備註')]
+    ]],
+    ['att', '附件確認', [
+      [{ l: '附件', span: 1, attach: 1 }],
+      [A('uploaded', '已上傳附件')]
+    ]]
+  ];
+  const AUTO = new Set(), PLAT = [];
+  const cells = SECTIONS.flatMap(s => s[2]).filter(Array.isArray).flat().filter(Boolean);
+  cells.forEach((c, i) => {
+    c.id = i;
+    (c.parts || []).forEach(p => { if (c.auto) AUTO.add(p.k); if (c.plat) PLAT.push(p.k); });
+  });
+
+  /* ===== 自動計算 ===== */
+  const num = v => { const s = String(v == null ? '' : v).replace(/[,，\s]/g, ''); return s !== '' && isFinite(s) ? Number(s) : null; };
+  const add = (...v) => { const n = v.map(num); return n.every(x => x === null) ? '' : String(n.reduce((a, b) => a + (b || 0), 0)); };
+  function weekText(f, w) {
+    const isOpen = w === 'open', out = [];
+    DAYS.forEach((d, i) => {
+      if (!f[`${w}${i}`]) return;
+      const t = WEEK[w].slots.filter(s => f[`${w}${i}${s[0]}`]).map(s => {
+        const p = `${w}${i}${s[0]}`;
+        return `${s[1]}${isOpen ? '' : '：'}${f[p + 'S'] || ''} ~ ${f[p + 'E'] || ''}`;
+      });
+      if (t.length) out.push(`星期${d}：\n${t.join('，')}`);
+    });
+    return out.join(isOpen ? '\n' : '\n\n');
+  }
+  function compute(f, k) {
+    const z = x => (f[x] == null || f[x] === '' ? '0' : f[x]);
+    switch (k) {
+      case 'openText': return weekText(f, 'open');
+      case 'mealText': return weekText(f, 'meal');
+      case 'mealP': return add(f.dineP, f.sendP);
+      case 'mealT': return add(f.dineT, f.sendT);
+      case 'elderPct': { const e = num(f.elders), p = num(f.population); return e !== null && p ? (e / p * 100).toFixed(2) : ''; }
+      case 'ownSum': return add(f.ownCap, f.ownCur);
+      case 'askSum': return add(f.askCap, f.askCur);
+      case 'total': return add(f.ownSum, f.askSum);
+      case 'benefit': return `關懷訪視：${z('visitP')}人/月；${z('visitT')}人次/月\n電話問安：${z('phoneP')}人/月；${z('phoneT')}人次/月\n` +
+        `餐飲服務(合計)：${z('mealP')}人/月；${z('mealT')}人次/月\n健康促進活動：${z('healthS')}場/月；${z('healthP')}人/月；${z('healthT')}人次/月\n` +
+        `巷弄長照服務項目：\n結合預防及延緩失能課程：${z('delayS')}期/年；${z('delayP')}人/年；${z('delayT')}人次/年`;
+    }
+    return '';
+  }
+  const AUTO_ORDER = ['openText', 'mealText', 'mealP', 'mealT', 'elderPct', 'ownSum', 'askSum', 'total', 'benefit'];
+  function fillAuto(p) { AUTO_ORDER.forEach(k => { if (!p.man[k]) p.f[k] = compute(p.f, k); }); }
+  function normalize(p) { p = p || {}; p.f = p.f || {}; p.man = p.man || {}; p.chk = p.chk || {}; fillAuto(p); return p; }
+
+  /* ===== 雲端 ===== */
+  const $ = id => document.getElementById(id);
+  let sb = null, year = 0, plan = null, prev = null, loadNo = 0;
+  let timer = null, pending = null, saving = null;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function status(t, c) { $('cloudStatus').textContent = t; $('cloudStatus').className = 'status-msg status-' + (c || 'ok'); }
+
+  async function cloudGet(y) {
+    const { data, error } = await sb.from(TABLE).select('note').eq('roc_year', y).eq('scope_type', SCOPE).eq('scope_key', 'plan').eq('task_key', 'data').maybeSingle();
+    if (error) throw error;
+    return data && data.note ? normalize(JSON.parse(data.note)) : null;
+  }
+  function changed() {
+    pending = { year, json: JSON.stringify(plan) };
+    status('儲存中…', 'warn');
+    clearTimeout(timer);
+    timer = setTimeout(flush, 700);
+  }
+  async function flush() {
+    clearTimeout(timer);
+    if (saving) { await saving; if (!pending) return true; }
+    if (!pending) return true;
+    const job = pending; pending = null;
+    let ok = false;
+    saving = (async () => {
+      try {
+        const { error } = await sb.from(TABLE).upsert([{
+          roc_year: job.year, scope_type: SCOPE, scope_key: 'plan', task_key: 'data', task_label: job.year + '年度關懷計畫申請',
+          is_done: true, note: job.json, updated_at: new Date().toISOString()
+        }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+        if (error) throw error;
+        ok = true;
+        const d = new Date();
+        if (!pending) status(`已存到雲端 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+      } catch (e) {
+        if (!pending) pending = job;
+        status('還沒存進雲端，會自動再試：' + e.message, 'err');
+        clearTimeout(timer); timer = setTimeout(flush, 5000);
+      }
+    })();
+    await saving; saving = null;
+    return ok;
+  }
+
+  async function load() {
+    const want = Number($('yearSel').value), no = ++loadNo;
+    if (!(await flush())) { $('yearSel').value = year; alert('目前的修改還沒存進雲端，請確認網路後再切換年度。'); return; }
+    if (no !== loadNo) return;
+    year = want; plan = prev = null;
+    $('form').hidden = true; $('banner').hidden = true; $('platCount').textContent = '';
+    status('正在讀取 ' + year + ' 年度…', 'warn');
+    let a, b;
+    try { [a, b] = await Promise.all([cloudGet(want), cloudGet(want - 1)]); }
+    catch (e) {
+      if (no === loadNo) { status('讀取失敗，請重新整理：' + e.message, 'err'); }
+      return;   // 讀不到時不顯示表格，避免空白內容蓋掉雲端資料
+    }
+    if (no !== loadNo) return;
+    prev = b;
+    if (a) { plan = a; render(); status(`已載入 ${year} 年度`); return; }
+    status(`${year} 年度尚無資料`, 'warn');
+    $('banner').innerHTML = b
+      ? `<b>${year} 年度還沒有資料。</b>可以把 ${year - 1} 年度整份複製過來再修改，實施期程會自動改成 ${year} 年。<br><button type="button" class="btn" id="startBtn">複製 ${year - 1} 年度，建立 ${year} 年度</button>`
+      : `<b>${year} 年度和 ${year - 1} 年度在雲端都還沒有資料。</b><br><button type="button" class="btn" id="startBtn">建立空白的 ${year} 年度</button>`;
+    $('banner').hidden = false;
+    $('startBtn').onclick = start;
+  }
+  function start() {
+    if (prev) {
+      plan = JSON.parse(JSON.stringify(prev));
+      plan.chk = {};
+      ['dateFrom', 'dateTo', 'dateDone'].forEach(k => {
+        plan.f[k] = String(plan.f[k] || '').replace(new RegExp('^' + (year - 1) + '(?=\\D)'), year);
+      });
+    } else plan = normalize({});
+    $('banner').hidden = true;
+    render(); changed();
+  }
+
+  /* ===== 畫面 ===== */
+  function partHtml(p, l) {
+    const v = esc(plan.f[p.k]);
+    if (p.area) return `<textarea data-k="${p.k}" rows="1" aria-label="${esc(l)}">${v}</textarea>`;
+    return `<span class="part ${p.num ? 'num' : ''} ${p.w ? '' : 'grow'}"${p.w ? ` style="width:${p.w}rem"` : ''}><input type="text" data-k="${p.k}" value="${v}"${p.num ? ' inputmode="decimal"' : ''} aria-label="${esc(l)}" autocomplete="off">${p.u ? `<span class="unit">${p.u}</span>` : ''}</span>`;
+  }
+  function cellHtml(c) {
+    let h = '';
+    if (c.parts) h = c.parts[0].area ? partHtml(c.parts[0], c.l) : `<div class="parts">${c.parts.map(p => partHtml(p, c.l)).join('')}</div>`;
+    else if (c.radio) h = `<div class="opts">${c.opts.map(o => `<label><input type="radio" name="${c.radio}" data-k="${c.radio}" value="${esc(o)}"${plan.f[c.radio] === o ? ' checked' : ''}>${esc(o)}</label>`).join('')}</div>`;
+    else if (c.checks) h = `<div class="opts">${c.checks.map(o => `<label><input type="checkbox" data-k="${o[0]}"${plan.f[o[0]] ? ' checked' : ''}>${o[1]}</label>`).join('')}</div>`;
+    else if (c.week) h = weekHtml(c.week);
+    else if (c.attach) return `<div class="attach">${ATTACH.map((t, i) => `<label><input type="checkbox" data-k="att${i}"${plan.f['att' + i] ? ' checked' : ''}><span>${t} <span class="was" data-was="att${i}"></span></span></label>`).join('')}</div>`;
+    if (c.hint) h += `<div class="hint">${c.hint}</div>`;
+    return h + `<div class="foot" data-foot="${c.id}"></div>`;
+  }
+  function weekHtml(w) {
+    return `<table class="week word-table"><tbody>${DAYS.map((d, i) => {
+      const box = (k, t) => `<label class="chk"><input type="checkbox" data-k="${k}"${plan.f[k] ? ' checked' : ''}>${t}</label>`;
+      return `<tr><td>${box(w + i, '星期' + d)}</td>${WEEK[w].slots.map(s => {
+        const k = w + i + s[0];
+        const t = (e, n) => `<td><input type="text" data-k="${k + e}" value="${esc(plan.f[k + e])}" placeholder="${n}" aria-label="星期${d}${s[1]}${n}" autocomplete="off"></td>`;
+        return `<td>${box(k, s[1])}</td>${t('S', '開始時間')}<td>至</td>${t('E', '結束時間')}`;
+      }).join('')}</tr>`;
+    }).join('')}</tbody></table>`;
+  }
+  function render() {
+    $('form').innerHTML = SECTIONS.map(s => `<div class="sec" id="s-${s[0]}"><h2>${s[1]}</h2><div class="wrap"><table class="form word-table"><colgroup><col style="width:10rem"><col><col style="width:10rem"><col></colgroup><tbody>${
+      s[2].map(row => typeof row === 'string' ? `<tr><th class="group" colspan="4">${row}</th></tr>`
+        : `<tr>${row.map(c => c ? `<th>${c.l}${c.req ? '<span class="req">*</span>' : ''}</th><td${c.span ? ' colspan="3"' : ''}>${cellHtml(c)}</td>` : '<th></th><td></td>').join('')}</tr>`).join('')
+    }</tbody></table></div></div>`).join('');
+    $('form').hidden = false;
+    refresh();
+    $('form').querySelectorAll('textarea').forEach(size);
+  }
+  function size(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
+
+  // 一格的文字內容（複製與對照去年共用）
+  function text(c, f) {
+    if (c.parts) return c.parts.length === 1 ? String(f[c.parts[0].k] || '')
+      : c.parts.filter(p => p.num || f[p.k]).map(p => (f[p.k] || '') + (p.u || '')).join(c.parts[0].num ? '；' : ' ');
+    if (c.radio) return f[c.radio] || '';
+    if (c.checks) return c.checks.filter(o => f[o[0]]).map(o => o[1]).join('、');
+    if (c.week) return weekText(f, c.week).replace(/：\n/g, ' ').replace(/\n+/g, '\n');
+    return '';
+  }
+  // 更新自動計算欄、去年對照、平台核對提示；不重畫輸入格，游標不會跳掉
+  function refresh() {
+    fillAuto(plan);
+    const act = document.activeElement;
+    AUTO.forEach(k => {
+      const el = $('form').querySelector(`[data-k="${k}"]`);
+      if (el && el !== act && el.value !== plan.f[k]) { el.value = plan.f[k]; if (el.tagName === 'TEXTAREA') size(el); }
+    });
+    cells.forEach(c => {
+      const ft = $('form').querySelector(`[data-foot="${c.id}"]`);
+      if (!ft) return;
+      let h = '';
+      if (c.parts) {
+        // 多欄的格子，每一欄各有一個複製鈕（平台是分開的欄位）
+        h += c.parts.filter(p => plan.f[p.k]).map(p => `<button type="button" class="link cp" data-copy="${p.k}">複製${c.parts.length > 1 ? ' ' + esc(plan.f[p.k]) : ''}</button>`).join('');
+      }
+      if (c.auto) {
+        const m = c.parts.filter(p => plan.man[p.k]).map(p => p.k);
+        h += m.length ? `<span class="plat">手動修改</span><button type="button" class="link" data-reset="${m.join(',')}">恢復自動計算</button>` : '<span class="auto-tag">自動計算</span>';
+      }
+      if (c.plat) {
+        const ks = c.parts.map(p => p.k), done = ks.every(k => plan.chk[k]);
+        h += `<label class="chk plat ${done ? 'done' : ''}"><input type="checkbox" data-chk="${ks.join(',')}"${done ? ' checked' : ''}>${done ? '已和平台核對' : '平台產生，待核對'}</label>`;
+      }
+      if (prev) {
+        const a = text(c, plan.f), b = text(c, prev.f);
+        h += `<span class="prev ${a !== b ? 'diff' : ''}">${year - 1}年${a === b && b.length > 24 ? '相同' : '：' + (esc(b) || '（空白）')}</span>`;
+      }
+      if (ft._h !== h) { ft.innerHTML = h; ft._h = h; }
+    });
+    $('form').querySelectorAll('[data-was]').forEach(el => {
+      const k = el.dataset.was, was = !!(prev && prev.f[k]), now = !!plan.f[k];
+      el.textContent = prev && (was || now) ? `（${year - 1}年${was ? '有勾' : '沒勾'}）` : '';
+      el.classList.toggle('diff', was !== now);
+    });
+    const left = cells.filter(c => c.plat && !c.parts.every(p => plan.chk[p.k])).length;
+    $('platCount').innerHTML = left ? `<button type="button" class="link" id="platGo">還有 ${left} 格平台數字待核對</button>` : '<span class="status-ok">平台數字都核對好了</span>';
+  }
+
+  /* ===== 操作 ===== */
+  $('form').addEventListener('input', e => {
+    const t = e.target, k = t.dataset.k;
+    if (t.dataset.chk) {
+      t.dataset.chk.split(',').forEach(x => { if (t.checked) plan.chk[x] = 1; else delete plan.chk[x]; });
+      refresh(); changed(); return;
+    }
+    if (!k) return;
+    if (t.type === 'checkbox') {
+      plan.f[k] = t.checked;
+      const m = k.match(/^((?:open|meal)\d)(am|pm|ev)$/);   // 勾了上午，星期也一起勾
+      if (m && t.checked) tick(m[1]);
+    } else {
+      plan.f[k] = t.value;
+      const m = k.match(/^((?:open|meal)\d)(am|pm|ev)[SE]$/);
+      if (m && t.value) { tick(m[1]); tick(m[1] + m[2]); }
+      if (AUTO.has(k)) { if (t.value.trim() === '') delete plan.man[k]; else plan.man[k] = 1; }
+      if (t.tagName === 'TEXTAREA') size(t);
+    }
+    refresh(); changed();
+  });
+  function tick(k) { plan.f[k] = true; const el = $('form').querySelector(`[data-k="${k}"]`); if (el) el.checked = true; }
+  $('form').addEventListener('focusout', e => { if (plan && AUTO.has(e.target.dataset.k)) setTimeout(() => { if (plan) refresh(); }); });
+  $('form').addEventListener('click', e => {
+    const c = e.target.closest('[data-copy]'), r = e.target.closest('[data-reset]');
+    if (r) { r.dataset.reset.split(',').forEach(k => delete plan.man[k]); refresh(); changed(); }
+    if (c) copy(plan.f[c.dataset.copy], c);
+  });
+  async function copy(v, btn) {
+    let ok = true;
+    try { await navigator.clipboard.writeText(v); }
+    catch (err) {
+      const ta = document.createElement('textarea'); ta.value = v; document.body.appendChild(ta); ta.select();
+      ok = document.execCommand('copy'); ta.remove();
+    }
+    const old = btn.textContent;
+    btn.textContent = ok ? '已複製' : '請手動選取';
+    setTimeout(() => { btn.textContent = old; }, 1200);
+  }
+  $('platCount').addEventListener('click', e => {
+    if (e.target.id !== 'platGo') return;
+    const el = $('form').querySelector('[data-chk]:not(:checked)');
+    if (el) el.closest('td').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+  $('prevChk').onchange = e => document.body.classList.toggle('no-prev', !e.target.checked);
+  $('jump').innerHTML = SECTIONS.map(s => `<a href="#s-${s[0]}">${s[1]}</a>`).join('');
+  document.addEventListener('visibilitychange', () => { if (document.hidden && sb) flush(); });
+  window.addEventListener('beforeunload', e => { if (pending || saving) { e.preventDefault(); e.returnValue = ''; } });
+
+  // 每年第 4 季開始準備明年的申請，10 月起預設顯示明年
+  const now = new Date(), def = now.getFullYear() - 1911 + (now.getMonth() >= 9 ? 1 : 0);
+  for (let y = def + 1; y >= Math.min(115, def - 1); y--) $('yearSel').add(new Option(y + ' 年度', y, y === def, y === def));
+  $('yearSel').onchange = load;
+  try { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); load(); }
+  catch (e) { status('無法連線雲端：' + e.message, 'err'); }
+})();
+</script>
+</body>
+</html>
