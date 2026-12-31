@@ -109,6 +109,7 @@
     /* ===== 紙張與標籤（以實際 mm 排版） ===== */
     .sheet { position: relative; background: #fff; overflow: hidden; color: #000; }
     .lb { position: absolute; overflow: hidden; line-height: 1.25; color: #000; }
+    .lb.fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .lb.b-cut { outline: 0.2mm dashed #999; outline-offset: -0.1mm; }
     .lb.b-line { outline: 0.25mm solid #333; outline-offset: -0.12mm; }
     .lb.skip { background: repeating-linear-gradient(45deg, #f3f1f7, #f3f1f7 2mm, #e6e2ee 2mm, #e6e2ee 4mm); }
@@ -154,7 +155,7 @@
     /* 封面 */
     .cv { flex-direction: column; align-items: center; justify-content: space-evenly; text-align: center; }
     .cv .o { font-size: 0.86em; letter-spacing: 0.04em; }
-    .cv .bx { border: 0.5mm solid #000; padding: 0.04em 0.18em; }
+    .cv .bx { border: 0.5mm solid currentColor; padding: 0.04em 0.18em; }
     .cv .pd { font-size: 0.4em; }
     /* 資料夾側標 */
     .sp { flex-direction: column; align-items: center; }
@@ -162,6 +163,13 @@
     .sp .top { margin-top: 0.2em; font-size: 0.8em; text-align: center; white-space: pre; line-height: 1.15; }
     .sp .nm { flex: 1 1 auto; min-height: 0; writing-mode: vertical-rl; text-orientation: upright; display: block; text-align: center; align-self: center; letter-spacing: 0.08em; margin: 0.3em 0; overflow: hidden; }
     .sp .bt { font-size: 0.6em; text-align: center; white-space: pre; margin-bottom: 0.2em; }
+
+    /* 背景色選擇（預覽上方） */
+    .bgbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 0.9rem; color: var(--dark); }
+    .bgbar button { width: 28px; height: 28px; padding: 0; border: 1px solid #8d86a0; border-radius: 6px; cursor: pointer; }
+    .bgbar button.txt { width: auto; padding: 0 10px; background: #fff; font: inherit; color: var(--ink); }
+    .bgbar button[aria-pressed=true] { outline: 3px solid var(--main); outline-offset: 1px; }
+    .bgbar input[type=color] { width: 40px; height: 28px; padding: 1px; border: 1px solid #8d86a0; border-radius: 6px; background: #fff; cursor: pointer; }
 
     #printHost { display: none; }
     @media print {
@@ -274,6 +282,7 @@
       <button class="btn word-pri" id="btnPreviewWordPrint" style="display:none" onclick="doWordTemplatePrint()">📘 依我的 Word 範本下載 (.docx)</button>
       <button class="btn primary" onclick="doPrint()">🖨️ 網頁直接列印</button>
     </div>
+    <div class="bgbar" id="bgBar"></div>
     <div class="preview" id="preview"></div>
     <p class="note">列印時請在列印視窗選「縮放：實際大小（100%）」、「邊界：無」，並取消「頁首及頁尾」，尺寸才會準確。印出來整體偏移時，到下方「寄件人與印表機校正」調整。</p>
   </div>
@@ -567,7 +576,29 @@
   }
 
   /* ================= 五、版型表 ================= */
+  // 整張標籤填滿的背景色：存在這組標籤的 layout.bg（空白＝不填色）
+  const BG_COLORS = [['#fff2a8', '黃'], ['#ffd9b3', '橘'], ['#f9c9d4', '粉紅'], ['#cfe8cf', '綠'], ['#c9e2f5', '藍'], ['#ddd0ee', '紫'], ['#d9d9d9', '淺灰'], ['#000000', '黑']];
+  // 底色深就用白字，底色淺就用黑字
+  function inkOn(bg) {
+    const n = parseInt(String(bg).slice(1), 16);
+    return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 130 ? '#fff' : '#000';
+  }
+  function bgOf(l) { return /^#[0-9a-f]{6}$/i.test(l.bg || '') ? l.bg.toLowerCase() : ''; }
+  function renderBgBar() {
+    const box = $('bgBar');
+    if (!cur) { box.innerHTML = ''; return; }
+    const bg = bgOf(cur.layout);
+    box.innerHTML = `<b>背景色</b><button type="button" class="txt" data-bg="" aria-pressed="${!bg}">無</button>`
+      + BG_COLORS.map(([c, n]) => `<button type="button" data-bg="${c}" title="${n}" aria-label="背景色：${n}" aria-pressed="${bg === c}" style="background:${c}"></button>`).join('')
+      + `<label>自訂 <input type="color" value="${bg || '#fff2a8'}" aria-label="自訂背景色"></label>`;
+    box.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => { cur.layout.bg = b.dataset.bg; saveSoon(); renderBgBar(); renderPreview(); });
+    const pick = box.querySelector('input');
+    pick.oninput = () => { cur.layout.bg = pick.value; renderPreviewSoon(); };
+    pick.onchange = () => { cur.layout.bg = pick.value; saveSoon(); renderBgBar(); renderPreview(); };
+  }
+
   function renderLayout() {
+    renderBgBar();
     const t = $('layoutTable');
     if (!cur) { t.innerHTML = ''; return; }
     const l = cur.layout;
@@ -872,6 +903,7 @@
     const pages = Math.max(1, Math.ceil(cells.length / per));
     const ox = num(settings.offX, 0), oy = num(settings.offY, 0);
     const font = FONT_CSS[l.font] || FONT_CSS.jh;
+    const bg = bgOf(l);
     const sheets = [];
     for (let p = 0; p < pages; p++) {
       const sh = document.createElement('div');
@@ -887,8 +919,8 @@
         const c = k % l.cols, rr = Math.floor(k / l.cols);
         const x = l.ml + c * (l.w + l.gx) + ox, y = l.mt + rr * (l.h + l.gy) + oy;
         const r = cells[idx];
-        const cls = 'lb' + (midCut ? '' : l.border === 'cut' ? ' b-cut' : l.border === 'line' ? ' b-line' : '') + (l.bold ? ' bold' : '') + (r ? '' : ' skip');
-        h += `<div class="${cls}" data-size="${l.size}" style="left:${x}mm;top:${y}mm;width:${l.w}mm;height:${l.h}mm;font-size:${l.size}pt">${r ? labelInner(r) : ''}</div>`;
+        const cls = 'lb' + (midCut ? '' : l.border === 'cut' ? ' b-cut' : l.border === 'line' ? ' b-line' : '') + (l.bold ? ' bold' : '') + (r ? '' : ' skip') + (r && bg ? ' fill' : '');
+        h += `<div class="${cls}" data-size="${l.size}" style="left:${x}mm;top:${y}mm;width:${l.w}mm;height:${l.h}mm;font-size:${l.size}pt${r && bg ? `;background:${bg};color:${inkOn(bg)}` : ''}">${r ? labelInner(r) : ''}</div>`;
       }
       sh.innerHTML = h;
       sheets.push(sh);
