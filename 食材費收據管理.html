@@ -118,8 +118,20 @@
       .no-print { display: none !important; }
       body { background: #fff; }
       .container { max-width: 100%; margin: 0; padding: 0; }
-      .card { border: none; box-shadow: none; padding: 0; }
+      .container > .card { display: none !important; }
+      @page { size: A4 portrait; margin: 10mm; }
+      #printSheet { display: block; color: #000; }
+      #printSheet h2 { display: block; margin: 0 0 1mm; padding: 0; border: 0; font-size: 13pt; color: #000; text-align: center; }
+      #printSheet p { margin: 0 0 2mm; font-size: 9pt; text-align: center; }
+      #printSheet table { width: 100%; border-collapse: collapse; font-size: 9.5pt; line-height: 1.2; }
+      #printSheet th, #printSheet td { border: 1px solid #000; padding: .8mm 2mm; }
+      #printSheet.tight table { font-size: 8.5pt; line-height: 1.1; }
+      #printSheet.tight th, #printSheet.tight td { padding: .45mm 2mm; }
+      #printSheet tbody { break-inside: avoid; border-top: 2px solid #000; }
+      #printSheet .sub td { font-weight: bold; }
+      #printSheet .grand td { font-weight: bold; font-size: 1.1em; }
     }
+    @media screen { #printSheet { display: none; } }
   </style>
   <script>
     window.addEventListener('error', function(ev) {
@@ -219,8 +231,6 @@
     <h2 class="no-print">
       <span>三、食材費收據資料表</span>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-amber" onclick="syncFromCloud().then(() => renderCurrentMonth())">重新同步雲端</button>
-        <button type="button" class="btn btn-blue" onclick="copyCurrentPlanTable()">一鍵複製目前收據表（貼上 Excel）</button>
         <button type="button" class="btn btn-gray" onclick="window.print()">列印收據表</button>
       </div>
     </h2>
@@ -255,6 +265,7 @@
       <div style="text-align:center; color:#64748b; padding:24px;">尚無收據資料，請在上方貼上 Gemini 產生的收據內容並按「解析並匯入收據資料」。</div>
     </div>
   </div>
+  <div id="printSheet"></div>
 </div>
 
 <script>
@@ -635,6 +646,19 @@
     }
   }
 
+  // 列印用：整個月合成一張緊密的表格，盡量放進 1 張 A4（畫面上看不到）
+  function renderPrintSheet(yr, m, planLabel, isLtc, groups, itemCount, grandTotal) {
+    const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const box = document.getElementById('printSheet'), span = isLtc ? 6 : 5;
+    box.className = itemCount + groups.length > 42 ? 'tight' : '';
+    box.innerHTML = `<h2>${planLabel}明細核對表（${yr} 年 ${m} 月）</h2>
+      <p>共 ${groups.length} 張，合計 ${fmt(grandTotal)} 元。內部核對用，請與店家開立的收據逐張核對，不能代替收據。</p>
+      <table><thead><tr><th>收據日期</th>${isLtc ? '<th>菜單日期</th>' : ''}<th>品名</th><th>數量</th><th>單位</th><th>單價</th><th>總價</th></tr></thead>
+      ${groups.map((g, i) => `<tbody>${g.items.map((it, n) => `<tr>${n ? '' : `<td class="td-center" rowspan="${g.items.length}">${esc(g.receiptDate)}<br>第 ${i + 1} 張</td>`}${isLtc ? `<td class="td-center">${esc(it.menuDate)}</td>` : ''}<td>${esc(it.itemName)}</td><td class="td-right">${it.qty}</td><td class="td-center">${esc(it.unit)}</td><td class="td-right">${fmt(it.unitPrice)}</td><td class="td-right">${fmt(it.totalPrice)}</td></tr>`).join('')}
+        <tr class="sub"><td colspan="${span}" class="td-right">第 ${i + 1} 張小計</td><td class="td-right">${fmt(g.subtotal)}</td></tr></tbody>`).join('')}
+      <tbody><tr class="grand"><td colspan="${span}" class="td-right">${m} 月總計</td><td class="td-right">${fmt(grandTotal)}</td></tr></tbody></table>`;
+  }
+
   function renderCurrentMonth() {
     const yr = document.getElementById('rocYearSelect').value;
     const m = document.getElementById('monthSelect').value;
@@ -690,6 +714,8 @@
     const totalEl = document.getElementById('sumGrandTotal');
     totalEl.textContent = `${fmt(grandTotal)} 元`;
     totalEl.classList.toggle('warn-over', isLtc && grandTotal > 48000);
+
+    renderPrintSheet(yr, m, planLabel, isLtc, groups, rows.length, grandTotal);
 
     const container = document.getElementById('receiptSheetsContainer');
     if (groups.length === 0) {
@@ -768,32 +794,17 @@
     container.innerHTML = sheetsHtml + grandRowHtml;
   }
 
-  async function copyCurrentPlanTable() {
-    const container = document.getElementById('receiptSheetsContainer');
-    try {
-      const htmlBlob = new Blob([container.innerHTML], { type: 'text/html' });
-      const textBlob = new Blob([container.innerText], { type: 'text/plain' });
-      await navigator.clipboard.write([
-        new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob })
-      ]);
-      alert('已複製目前食材費收據表，可直接到 Excel 按 Ctrl+V 貼上！');
-    } catch (e) {
-      const range = document.createRange();
-      range.selectNode(container);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      document.execCommand('copy');
-      sel.removeAllRanges();
-      alert('已複製收據表內容，請至 Excel 按 Ctrl+V 貼上！');
-    }
-  }
-
   (async function init() {
     loadLocalData();
     window.LZ_FOOD.mount(document.getElementById('plannerBox'), supabaseClient);
     await syncFromCloud();
     renderCurrentMonth();
+    // 從別頁切回來時自動更新；正在貼上內容時不動
+    document.addEventListener('visibilitychange', async () => {
+      if (document.hidden || document.getElementById('pasteInput').value.trim()) return;
+      await syncFromCloud();
+      renderCurrentMonth();
+    });
   })();
 </script>
 </body>
