@@ -402,6 +402,7 @@
       const gain = kind === 'care' ? `，可全額加領餐飲＋據點加值費 ${fmt(bonus)} 元` : '';
       const ans = document.getElementById(`${kind}Ans`), say = document.getElementById(`${kind}Say`);
       // 長照每月說明：鐘點費離單月核定差多少，開了之後有沒有超過
+      const ltcAllow = Math.max(1, getNum('overAllowLtcInput', 0));   // 每月最多可超出
       if (kind === 'ltc') ms.forEach(m => {
         const el = document.getElementById(`ltcM_${m}`); if (!el) return;
         const ap = BUD[m].ltcApproved, lec = BUD[m].lecturer, food = Number(AMT.ltc[m] || 0), sum = lec + food;
@@ -409,7 +410,9 @@
         const head = ltcMonthOk(m) ? `鐘點費 ${fmt(lec)}＋已開 ${fmt(reg)}` : `鐘點費 ${fmt(lec)}<br>差 ${fmt(Math.max(0, ap - lec - reg))} 到 ${fmt(ap)}`;
         el.className = '';
         el.innerHTML = sum > ap
-          ? `${head}<br><span class="t-ok">合計 ${fmt(sum)}，超過</span>`
+          ? (sum - ap > ltcAllow
+            ? `${head}<br><span class="t-bad">合計 ${fmt(sum)}<br>比核定多 ${fmt(sum - ap)}，超出太多</span>`
+            : `${head}<br><span class="t-ok">合計 ${fmt(sum)}，超過</span>`)
           : `${head}<br><span class="t-warn">還差 ${fmt(ap - sum + 1)} 才超過</span>`;
       });
       if (kind === 'ltc') {
@@ -419,7 +422,9 @@
         ans.innerHTML = isEnough('ltc') ? '<span class="big done">不用再開</span>'
           : `<span class="big">${fmt(left)} 元</span><small>${fmt(r.lo)}～${fmt(r.hi)} 都可以</small>`;
         say.innerHTML = `每個月講師鐘點費＋食材費都要超過 ${fmt(ap1)}：${per}。`
-          + (low.length ? ` <span class="t-bad">${low.map(m => m + ' 月').join('、')}還沒超過，長照會核銷不過。</span>` : ' <span class="t-ok">每個月都超過了。</span>');
+          + (low.length ? ` <span class="t-bad">${low.map(m => m + ' 月').join('、')}還沒超過，長照會核銷不過。</span>` : ' <span class="t-ok">每個月都超過了。</span>')
+          + ms.map(m => ({ m, d: BUD[m].lecturer + Number(AMT.ltc[m] || 0) - BUD[m].ltcApproved })).filter(x => x.d > ltcAllow)
+            .map(x => ` <span class="t-bad">${x.m} 月比核定多 ${fmt(x.d)} 元，超過設定的 ${fmt(ltcAllow)} 元，請核對收據有沒有重複匯入或金額打錯。</span>`).join('');
         return;
       }
       if (isEnough(kind)) {
