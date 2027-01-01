@@ -39,8 +39,6 @@
 .fp table.sum td.mon input{font-size:1.35rem;line-height:1.3}
 .fp table.sum td.mon input::placeholder{font-size:1.25rem;font-weight:bold;opacity:1}
 .fp table.sum td.mon.done input::placeholder{color:var(--ok)}
-.fp table.sum td.mon.one{background:#faf1d4}
-.fp table.sum td.mon.one input::placeholder{color:#8a5212}
 .fp table.sum td.mon.need{background:#fbe3dc;box-shadow:inset 0 0 0 3px #b3402f}
 .fp table.sum td.mon.need .st,.fp table.sum td.mon.need input,.fp table.sum td.mon.need input::placeholder{color:#a32a1c}
 .fp table.sum td.mon.need input{font-size:1.9rem}
@@ -52,6 +50,14 @@
 .fp table.sum input:focus::placeholder{color:transparent}
 .fp table.sum input:hover{background:#e3e9ef}
 .fp table.sum input:focus{outline:2px solid var(--accent);background:#fff}
+.fp table.sum td.mon.one{background:#faf1d4}
+.fp table.sum td.mon.one .st{color:#8a5212;font-size:1.15rem;margin-bottom:.3rem}
+.fp table.sum td.mon.one input{width:88%;max-width:9.5rem;background:#fff;border:1.5px solid #c59b48;border-radius:6px;padding:.25rem .4rem;margin:0 auto .2rem;font-size:1.3rem;color:#8a5212}
+.fp table.sum td.mon.one input:hover{background:#fffdf7;border-color:#9e7424}
+.fp table.sum td.mon.one input:focus{background:#fff;border-color:var(--accent)}
+.fp table.sum td.mon.one input::placeholder{color:#9a8255;font-size:.95rem;font-weight:normal;opacity:1}
+.fp table.sum td.mon.one input:focus::placeholder{color:transparent}
+.fp table.sum td.mon.one small{color:#7a531a;font-size:.82rem}
 .fp .t-ok{color:var(--ok)}
 .fp .t-bad{color:var(--bad);font-weight:bold}
 .fp .t-warn{color:var(--warn);font-weight:bold}
@@ -74,7 +80,7 @@
 .fp .notes{font-size:.85rem;color:#7a4e1f;line-height:1.6;margin-top:.4rem}`;
   const TPL = `<div class="ai"><b>複製給 Gemini 的採購估算指令：</b><span id="aiBtns"></span></div>
     <div class="sumwrap"><table class="sum" id="sumTable"></table></div>
-    <div class="hint" style="margin-top:.4rem"><b>長照每個月都要超過單月核定；關懷看三個月合計。</b>每個月至少要有 1 張收據，點數字可以自己改。顯示「開 1 張就好」是整季已達標，那個月開 1 張（5,000 元以內）就好，也可以點進去填金額。<button class="sm" id="resetPlanBtn" style="display:none" onclick="LZ_FOOD.resetTargetsAndRecalc()">恢復建議金額</button></div>
+    <div class="hint" style="margin-top:.4rem"><b>長照每個月都要超過單月核定；關懷看三個月合計。</b>每個月至少要有 1 張收據，點數字可以自己改。顯示「開 1 張就好」是整季已達標，但每個月至少要有 1 張收據；可直接在該格輸入這張要開多少元（5,000 元以內），留空則預設開約 4,000 元。<button class="sm" id="resetPlanBtn" style="display:none" onclick="LZ_FOOD.resetTargetsAndRecalc()">恢復建議金額</button></div>
     <div class="notes" id="budgetNotes"></div>
 
     <details class="how" open>
@@ -292,10 +298,18 @@
     amt[share.indexOf(Math.max(...share))] += rem - sum(amt);
     amt.forEach((v, i) => { AMT[kind][ms[i]] += v; });
   }
-  // 整季已達標、但還沒有收據也沒填金額的月份：建議開 1 張就好
+  // 整季已達標、但還沒有收據也沒填金額的月份：建議開 1 張就好（未自訂金額時預設開約 4,000 元）
   const ONE_RECEIPT = 3500;
+  const ONE_RECEIPT_DEFAULT = 4000;
+  function isMonthEnough(kind, m) { return kind === 'ltc' ? ltcMonthOk(m) : isEnough(kind); }
   function oneReceiptMonths(kind, months) {
-    return isEnough(kind) ? months.filter(m => regFood(kind, m) <= 0 && leftOf(kind, m) <= 0) : [];
+    return months.filter(m => isMonthEnough(kind, m) && regFood(kind, m) <= 0 && leftOf(kind, m) <= 0);
+  }
+  // 該月實際要開給 Gemini 的金額（開 1 張就好若未填金額，預設 4,000 元）
+  function planAmt(kind, m) {
+    const left = leftOf(kind, m);
+    if (left > 0) return left;
+    return oneReceiptMonths(kind, [m]).length ? ONE_RECEIPT_DEFAULT : 0;
   }
   function qSum(kind) { return quarterMonths().reduce((s, m) => s + Number(AMT[kind][m] || 0), 0); }
 
@@ -304,7 +318,7 @@
     const ms = quarterMonths(), q = BUD.Q;
     const monthCell = (kind, m) => {
       const reg = regFood(kind, m);
-      return `<td class="mon" id="${kind}C_${m}"><span class="st" id="${kind}S_${m}"></span><input type="number" step="100" min="0" id="${kind}A_${m}" title="點數字可修改" value="${leftOf(kind, m) || ''}" oninput="LZ_FOOD.onMonthInput('${kind}', ${m}, this)">${reg > 0 && kind === 'care' ? `<small>已開 ${fmt(reg)}</small>` : ''}<small id="${kind}M_${m}"></small></td>`;
+      return `<td class="mon" id="${kind}C_${m}"><span class="st" id="${kind}S_${m}"></span><input type="number" step="100" min="0" id="${kind}A_${m}" title="可輸入要開的金額（元）" value="${leftOf(kind, m) || ''}" oninput="LZ_FOOD.onMonthInput('${kind}', ${m}, this)">${reg > 0 && kind === 'care' ? `<small>已開 ${fmt(reg)}</small>` : ''}<small id="${kind}M_${m}"></small></td>`;
     };
     const rows = KINDS.map(kind => `
       <tr class="${kind}">
@@ -392,9 +406,10 @@
   function monthState(kind, m) {
     const left = leftOf(kind, m), reg = regFood(kind, m);
     if (kind === 'ltc' && !ltcMonthOk(m, Number(AMT.ltc[m] || 0))) return { cls: 'need', st: left > 0 ? '還要補（元），金額不夠' : '還要補', ph: '0' };
-    if (isEnough(kind) || (kind === 'ltc' && ltcMonthOk(m))) {
+    if (isMonthEnough(kind, m)) {
+      if (reg <= 0) return { cls: 'one', st: '開 1 張就好', ph: `預設 ${fmt(ONE_RECEIPT_DEFAULT)}` };
       if (left > 0) return { cls: 'one', st: '自行加開（元）', ph: '' };
-      return oneReceiptMonths(kind, [m]).length ? { cls: 'one', st: '', ph: '開 1 張就好' } : { cls: 'done', st: '', ph: '不用再開' };
+      return { cls: 'done', st: '', ph: '不用再開' };
     }
     if (left > 0) return { cls: 'need', st: '還要補（元）', ph: '' };
     return reg > 0 ? { cls: 'done', st: '', ph: '不用再開' } : { cls: 'need', st: '還沒有收據', ph: '0' };
@@ -420,19 +435,44 @@
       const gain = kind === 'care' ? `，可全額加領餐飲＋據點加值費 ${fmt(bonus)} 元` : '';
       paintMonths(kind);
       const say = document.getElementById(`${kind}Say`);
+      // 關懷每月說明：開 1 張就好或自行加開時提示金額與張數
+      if (kind === 'care') ms.forEach(m => {
+        const el = document.getElementById(`careM_${m}`); if (!el) return;
+        const mLeft = leftOf('care', m), mReg = regFood('care', m);
+        if (isEnough('care')) {
+          if (mReg <= 0) {
+            el.innerHTML = mLeft <= 0
+              ? '點框自訂金額（5,000 以內）'
+              : (mLeft >= 5000
+                ? `<span class="t-warn">超過 4,999 元，會拆成 ${minReceipts(mLeft)} 張</span>`
+                : `這張開約 ${fmt(mLeft)} 元`);
+          } else if (mLeft > 0) {
+            el.innerHTML = mLeft >= 5000
+              ? `<span class="t-warn">再補開，會拆成 ${minReceipts(mLeft)} 張</span>`
+              : `再補開約 ${fmt(mLeft)} 元`;
+          } else {
+            el.innerHTML = '';
+          }
+        } else {
+          el.innerHTML = '';
+        }
+      });
       // 長照每月說明：鐘點費離單月核定差多少，開了之後有沒有超過
       const ltcAllow = Math.max(1, getNum('overAllowLtcInput', 0));   // 每月最多可超出
       if (kind === 'ltc') ms.forEach(m => {
         const el = document.getElementById(`ltcM_${m}`); if (!el) return;
         const ap = BUD[m].ltcApproved, lec = BUD[m].lecturer, food = Number(AMT.ltc[m] || 0), sum = lec + food;
-        const reg = regFood('ltc', m);
+        const reg = regFood('ltc', m), mLeft = leftOf('ltc', m);
         const head = ltcMonthOk(m) ? `鐘點費 ${fmt(lec)}＋已開 ${fmt(reg)}` : `${fmt(BUD[m].ltc.min - reg)}～${fmt(BUD[m].ltc.max - reg)} 都可以<br>鐘點費 ${fmt(lec)}${reg > 0 ? `＋已開 ${fmt(reg)}` : ''}`;
+        const oneHint = ltcMonthOk(m) && reg <= 0
+          ? `<br>${mLeft <= 0 ? '點框自訂金額（5,000 以內）' : (mLeft >= 5000 ? `<span class="t-warn">超過 4,999 元，會拆成 ${minReceipts(mLeft)} 張</span>` : `這張開約 ${fmt(mLeft)} 元`)}`
+          : '';
         el.className = '';
-        el.innerHTML = sum > ap
+        el.innerHTML = (sum > ap
           ? (sum - ap > ltcAllow
             ? `${head}<br><span class="t-bad">合計 ${fmt(sum)}<br>比核定多 ${fmt(sum - ap)}，超出太多</span>`
             : `${head}<br><span class="t-ok">${food > reg ? '補完合計' : '合計'} ${fmt(sum)}，超過</span>`)
-          : `${head}<br><span class="t-warn">還差 ${fmt(ap - sum + 1)} 才超過</span>`;
+          : `${head}<br><span class="t-warn">還差 ${fmt(ap - sum + 1)} 才超過</span>`) + oneHint;
       });
       if (kind === 'ltc') {
         const ap1 = BUD[ms[0]].ltcApproved;
@@ -514,51 +554,95 @@
     const rocYear = parseInt(document.getElementById('rocYearSelect').value, 10);
     const adYear = rocYear + 1911;
     const ms0 = monthsOf(key);
-    const care = ms0.reduce((s, m) => s + Math.max(0, Number(AMT.care[m] || 0) - regFood('care', m)), 0);
-    const careReg = ms0.reduce((s, m) => s + regFood('care', m), 0);
-    const ltc = ms0.reduce((s, m) => s + leftOf('ltc', m), 0);
-    const ltcReg = ms0.reduce((s, m) => s + regFood('ltc', m), 0);
+    const care = ms0.reduce((s, m) => s + planAmt('care', m), 0);
+    const ltc = ms0.reduce((s, m) => s + planAmt('ltc', m), 0);
+    const periodTitle = key === 'Q' ? `${rocYear}年${ms0[0]}-${ms0[2]}月（整季3個月）` : `${rocYear}年${key}月`;
+    if (care <= 0 && ltc <= 0) {
+      alert(`${periodTitle} 關懷與長照食材收據均已足夠，不需要再開收據。\n若要自行加開，請先在上方月份格子輸入金額後再複製。`);
+      return;
+    }
+
     const b = computeFor(key);
     const ms = b.months;
     const startDate = `${adYear}-${pad2(ms[0])}-01`;
     const endDate = `${adYear}-${pad2(ms[ms.length - 1])}-${pad2(new Date(adYear, ms[ms.length - 1], 0).getDate())}`;
-    const periodTitle = key === 'Q' ? `${rocYear}年${ms[0]}-${ms[2]}月（整季3個月）` : `${rocYear}年${key}月`;
 
     const { data: rows, error } = await db().from('daily_menus').select('*')
       .gte('menu_date', startDate).lte('menu_date', endDate).order('menu_date', { ascending: true });
     if (error || !rows || rows.length === 0) { alert('選取期間內尚無菜單資料可匯出，請先登錄菜單！'); return; }
 
     const menuLines = rows.map(r => { const p = r.menu_date.split('-'); return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}\t${r.dishes}`; }).join('\n');
-    const qRule = (no, kind, amount, reg, basis) => {
+
+    // 已達核定但須開 1 張收據（或自行指定金額）的各月明細
+    const formatEnoughMonth = (kind, m) => {
+      const reg = regFood(kind, m), left = leftOf(kind, m), amt = planAmt(kind, m);
+      if (amt <= 0) return `   ${m}月：已有收據（已開 ${fmt(reg)} 元），不用再開。`;
+      const n = minReceipts(amt);
+      if (left <= 0) {
+        return `   ${m}月：請開 1 張收據，金額約 ${fmt(amt)} 元（可落在 3,500～4,900 元之間，須低於 5,000 元），收據日期請落在 ${m} 月並依當月菜單估算。`;
+      }
+      if (n === 1) {
+        return `   ${m}月：請開 1 張收據，金額請盡量貼近 ${fmt(amt)} 元（已指定金額，須低於 5,000 元），收據日期請落在 ${m} 月並依當月菜單估算。`;
+      }
+      return `   ${m}月：請開約 ${fmt(amt)} 元（至少 ${n} 張，每張須低於 5,000 元），收據日期請落在 ${m} 月並依當月菜單估算。`;
+    };
+
+    const hasOnlyCare = care > 0 && ltc <= 0;
+    const hasOnlyLtc = ltc > 0 && care <= 0;
+    const noNeedLine = (no, kind) => {
+      const name = PLAN[kind].name, other = PLAN[kind === 'care' ? 'ltc' : 'care'].name;
+      const detail = ms0.map(m => `${m}月已開 ${fmt(regFood(kind, m))} 元`).join('、');
+      return `${no}. ${name}食材收據：本期間不需開立${name}食材收據（${detail}；本次僅產出${other}核銷收據即可）。`;
+    };
+
+    const qRule = (no, kind, amount, basis) => {
       const name = PLAN[kind].name, lim = BUD.Q[kind];
-      const one = oneReceiptMonths(kind, ms0), oneTxt = one.length
-        ? `${one.map(m => m + '月').join('、')}${one.length > 1 ? '各' : ''}開 1 張，每張 3,500～4,900 元，依當月菜單估算` : '';
-      if (amount <= 0 && !one.length) return `${no}. ${name}食材收據：本期間不需再開${name}食材收據（金額 0 元）${reg > 0 ? `，已開 ${fmt(reg)} 元` : ''}。`;
-      if (isEnough(kind)) return `${no}. ${name}食材收據：整季已達核定，但每個月至少要有 1 張收據。${oneTxt}${amount > 0 ? `${oneTxt ? '；另外' : ''}${ms0.filter(m => leftOf(kind, m) > 0).map(m => `${m}月開約 ${fmt(leftOf(kind, m))} 元`).join('、')}` : ''}。`;
+      if (amount <= 0) return noNeedLine(no, kind);
+      if (isEnough(kind)) {
+        const needMonths = ms0.filter(m => planAmt(kind, m) > 0);
+        const hasOne = needMonths.some(m => regFood(kind, m) <= 0);
+        const reason = hasOne ? '因核銷規定每個月至少須有 1 張食材收據，請務必開立，不可因已達核定而跳過' : '已自行指定本次加開金額，請務必依指定金額開立';
+        return `${no}. ${name}食材收據：本次必須開立收據（${reason}），合計約 ${fmt(amount)} 元，各月如下：\n${ms0.map(m => formatEnoughMonth(kind, m)).join('\n')}`;
+      }
       const lo = lim.min - regSum(kind), hi = lim.max - regSum(kind);
       const strict = key === 'Q' && amount >= lo && amount <= hi;
       return `${no}. ${name}食材收據：本期間請開約 ${fmt(amount)} 元${strict ? `，三個月合計必須介於 ${fmt(lo)} ～ ${fmt(hi)} 元之間` : '（盡量貼近，不要超過太多）'}。${key === 'Q' ? `\n   每個月至少要有 1 張收據，各月約：${ms0.map(m => leftOf(kind, m) > 0 ? `${m}月 ${fmt(leftOf(kind, m))} 元` : `${m}月${regFood(kind, m) > 0 ? '已有收據，不用補' : ' 0 元'}`).join('、')}，收據日期請落在當月。` : ''}
    依據：${name}以整季核銷，${basis}${regSum(kind) > 0 ? `，整季已開食材收據 ${fmt(regSum(kind))} 元，只需補開差額` : ''}。`;
     };
-    const lecDetail = BUD.Q.lecByMonth.map(x => `${x.month}月 ${fmt(x.fee)} 元`).join('、');
-    const careRule = qRule(1, 'care', care, careReg,
+
+    const careRule = qRule(1, 'care', care,
       `整季核定業務費 ${fmt(BUD.Q.careApproved)} 元，整季已登錄其他業務費（瓦斯、網路、電話、電費、水費、臨時酬勞）${fmt(BUD.Q.nonFood)} 元`);
-    const ltcLines = ms0.map(m => {
-      const b = BUD[m], reg = regFood('ltc', m), l = b.ltc;
-      if (ltcMonthOk(m)) return `   ${m}月：講師鐘點費 ${fmt(b.lecturer)} 元＋已開食材 ${fmt(reg)} 元，已超過 ${fmt(b.ltcApproved)} 元，不用再開。`;
-      return `   ${m}月：請開約 ${fmt(leftOf('ltc', m))} 元，必須介於 ${fmt(l.min - reg)} ～ ${fmt(l.max - reg)} 元之間（講師鐘點費 ${fmt(b.lecturer)} 元${reg ? `、已開食材 ${fmt(reg)} 元` : ''}，還差 ${fmt(l.need - reg)} 元才到 ${fmt(b.ltcApproved)} 元），收據日期要落在當月。`;
-    }).join('\n');
-    void lecDetail;
-    const ltcRule = `2. 長照食材收據：每個月「講師鐘點費＋食材費」都必須超過單月核定 ${fmt(BUD[ms0[0]].ltcApproved)} 元（逐月檢查，不是三個月合計），各月如下：\n${ltcLines}`;
-    const oneCare = oneReceiptMonths('care', ms0).length, oneLtc = oneReceiptMonths('ltc', ms0).length;
-    const cnt = kind => ms0.reduce((s, m) => s + minReceipts(leftOf(kind, m)), 0);
-    const recCare = cnt('care') + oneCare, recLtc = cnt('ltc') + oneLtc;
-    const receiptRule = `3. 收據張數：本期間至少需 ${recCare + recLtc} 張（關懷至少 ${recCare} 張、長照至少 ${recLtc} 張，兩類分開開立），每張金額須低於 5,000 元，建議每張約 3,500～4,900 元，每張 4～7 個品名。`;
 
-    const promptText = `請幫我估算【據點】${periodTitle}的食材採購清單（共 ${rows.length} 個供餐日，每日供餐約 ${rows[0].meal_count || 40} 人）。
-本期間食材收據總計約 ${fmt(care + ltc)} 元，分配給關懷核銷及長照核銷的金額各約為 ${fmt(care)} 元及 ${fmt(ltc)} 元${oneCare + oneLtc ? `（另有 ${oneCare + oneLtc} 張每月至少 1 張的收據，見下方規則，不含在此金額內）` : ''}。
+    let ltcRule;
+    if (ltc <= 0) {
+      ltcRule = noNeedLine(2, 'ltc');
+    } else {
+      const ltcLines = ms0.map(m => {
+        const bm = BUD[m], reg = regFood('ltc', m), l = bm.ltc;
+        if (ltcMonthOk(m)) return formatEnoughMonth('ltc', m);
+        return `   ${m}月：請開約 ${fmt(leftOf('ltc', m))} 元，必須介於 ${fmt(l.min - reg)} ～ ${fmt(l.max - reg)} 元之間（講師鐘點費 ${fmt(bm.lecturer)} 元${reg ? `、已開食材 ${fmt(reg)} 元` : ''}，還差 ${fmt(l.need - reg)} 元才到 ${fmt(bm.ltcApproved)} 元），收據日期要落在當月。`;
+      }).join('\n');
+      ltcRule = `2. 長照食材收據：每個月「講師鐘點費＋食材費」都必須超過單月核定 ${fmt(BUD[ms0[0]].ltcApproved)} 元（逐月檢查，不是三個月合計），各月如下：\n${ltcLines}`;
+    }
 
-【核銷金額規則】關懷與長照兩類收據須分開估算與開立；請盡量貼近以下金額，不可超出太多：
+    const cnt = kind => ms0.reduce((s, m) => s + minReceipts(planAmt(kind, m)), 0);
+    const recCare = cnt('care'), recLtc = cnt('ltc');
+    const hasCustomAmt = KINDS.some(kind => ms0.some(m => isMonthEnough(kind, m) && leftOf(kind, m) > 0));
+    const perReceiptHint = hasCustomAmt
+      ? '每張金額須低於 5,000 元，請貼近上方各月指定金額'
+      : '每張金額須低於 5,000 元，建議每張約 3,500～4,900 元';
+    const receiptRule = `3. 收據張數：本次至少需開立 ${recCare + recLtc} 張（關懷 ${recCare} 張、長照 ${recLtc} 張${recCare > 0 && recLtc > 0 ? '，兩類分開開立' : ''}），${perReceiptHint}，每張 4～7 個品名。`;
+
+    const allocLine = hasOnlyCare
+      ? `本期間需要開立的食材收據總計約 ${fmt(care)} 元（本次全部為關懷核銷約 ${fmt(care)} 元；長照核銷 0 元，本次不開長照收據）。`
+      : hasOnlyLtc
+        ? `本期間需要開立的食材收據總計約 ${fmt(ltc)} 元（本次全部為長照核銷約 ${fmt(ltc)} 元；關懷核銷 0 元，本次不開關懷收據）。`
+        : `本期間需要開立的食材收據總計約 ${fmt(care + ltc)} 元，分配給關懷核銷及長照核銷的金額各約為 ${fmt(care)} 元及 ${fmt(ltc)} 元。`;
+
+    const promptText = `請幫我估算【據點】${periodTitle}的食材採購清單（共 ${rows.length} 個供餐日，每日供餐約 ${rows[0].meal_count || 40} 人），請直接依下方金額與張數產出收據明細表。
+${allocLine}
+
+【核銷金額規則】請務必照下方金額與張數產出收據，不要因為核定金額已達標而跳過不開；請盡量貼近以下金額，不可超出太多：
 ${careRule}
 ${ltcRule}
 ${receiptRule}
@@ -566,9 +650,12 @@ ${receiptRule}
 以下是本據點 ${periodTitle} 的菜單：
 ${menuLines}`;
 
+    const summaryParts = [];
+    if (care > 0) summaryParts.push(`關懷約 ${fmt(care)} 元（${recCare} 張）`);
+    if (ltc > 0) summaryParts.push(`長照約 ${fmt(ltc)} 元（${recLtc} 張）`);
     try {
       await navigator.clipboard.writeText(promptText);
-      alert(`已複製「${periodTitle}菜單與預算指令」（共 ${rows.length} 天）！\n請到 Gemini 對話框按 Ctrl + V 貼上。`);
+      alert(`已複製「${periodTitle}菜單與預算指令」（共 ${rows.length} 天）！\n本次開立：${summaryParts.join('、')}。\n請到 Gemini 對話框按 Ctrl + V 貼上。`);
     } catch (e) {
       prompt('請按 Ctrl + C 複製以下指令貼給 Gemini：', promptText);
     }
