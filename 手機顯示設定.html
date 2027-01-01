@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="lz-file" content="手機顯示設定.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>手機顯示設定 ｜ 老庄社區照顧關懷據點</title>
+  <script src="config.js"></script>
+  <script src="cloud-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="pages.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #eef1f4; color: #23303d; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+    .wrap { max-width: 1000px; margin: 20px auto 110px; padding: 0 16px; }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    .lead { margin: 0 0 16px; color: #4a5866; line-height: 1.7; }
+    .card { background: #fff; border: 1px solid #cfd8e1; border-radius: 14px; padding: 18px 22px; margin-bottom: 14px; }
+    .card h2 { margin: 0 0 8px; font-size: 1.12rem; }
+    label.o { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; line-height: 1.5; cursor: pointer; }
+    label.o input { width: 20px; height: 20px; flex: none; margin: 2px 0 0; }
+    label.o small { display: block; color: #5f6d7a; font-size: .86rem; }
+    .sec { border-top: 1px solid #dde4eb; padding: 12px 0; }
+    .sec-h { display: flex; gap: 10px; align-items: center; margin-bottom: 4px; }
+    .sec-h b { margin-right: auto; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 16px; }
+    .btn { padding: 9px 20px; border-radius: 10px; border: 1px solid #3b5f80; background: #fff; color: #2f4d69; font: inherit; font-weight: bold; cursor: pointer; }
+    .btn.sm { padding: 4px 12px; font-size: .86rem; font-weight: normal; border-color: #cfd8e1; }
+    .btn.main { background: #3b5f80; color: #fff; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid #cfd8e1; padding: 12px 16px; display: flex; gap: 14px; justify-content: center; align-items: center; z-index: 50; }
+    .off { opacity: .45; }
+    .err { color: #a14450; font-weight: bold; }
+  </style>
+  <script src="nav.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+  <h1>手機顯示設定</h1>
+  <p class="lead">在電腦上勾選手機要看到哪些頁面。存好後，手機下次打開就會照著顯示。電腦的畫面不受影響。</p>
+  <div class="card">
+    <h2>手機模式</h2>
+    <label class="o"><input type="checkbox" id="on"><span>手機只能檢視<small>開啟後，手機上不能新增、修改、刪除。取消勾選，手機就和電腦一樣可以修改。</small></span></label>
+  </div>
+  <div class="card" id="allowCard">
+    <h2>手機仍然可以做的事</h2>
+    <label class="o"><input type="checkbox" id="a_done"><span>提醒按「已完成」<small>在手機上把做完的提醒勾掉。</small></span></label>
+    <label class="o"><input type="checkbox" id="a_line"><span>LINE 通知存成必辦<small>在手機貼上或分享 LINE 訊息，存到老庄和全人。</small></span></label>
+    <label class="o"><input type="checkbox" id="a_memo"><span>記一筆（備忘、工作、靈感）<small>包含手機通知列的快速記錄。</small></span></label>
+  </div>
+  <div class="card" id="pageCard">
+    <h2>手機要顯示的頁面</h2>
+    <div class="sec-h"><b id="count"></b><button type="button" class="btn sm" data-all="1">全部勾選</button><button type="button" class="btn sm" data-all="0">全部取消</button></div>
+    <div id="list"></div>
+  </div>
+</div>
+<div class="bar"><span id="msg" role="status">讀取中…</span><button type="button" class="btn main" id="save" disabled>儲存手機設定</button></div>
+<script>
+(async function () {
+  const $ = id => document.getElementById(id), P = window.LZ_PHONE, R = window.LZ_REGISTRY;
+  const say = (t, bad) => { $('msg').textContent = t; $('msg').className = bad ? 'err' : ''; };
+  if (!P || !R) { say('找不到 phone-view.js 或 pages.js，請按 Ctrl＋F5 重新整理。', true); return; }
+  if (P.on) { say('請用電腦打開這一頁來設定。', true); document.querySelectorAll('.card').forEach(c => c.remove()); return; }
+
+  // 依首頁區塊列出頁面；注意事項的分頁另成一組。「注意事項」本身有勾到分頁就會自動出現
+  const groups = [], seen = {}, hub = R.hub ? R.hub.file : '';
+  const add = (title, files) => { files = files.filter(f => f && f !== hub && f !== '手機顯示設定.html' && !seen[f] && (seen[f] = 1)); if (files.length) groups.push({ title, files }); };
+  add('注意事項與提醒', R.hubTabs ? R.hubTabs().map(t => t.file) : []);
+  R.sections.forEach(s => add(s.short || s.title, s.tabs.flatMap(t => t.items.map(i => (R.resolve(i) || {}).file))));
+  groups.forEach(g => {
+    const box = document.createElement('div'); box.className = 'sec';
+    const head = document.createElement('div'); head.className = 'sec-h';
+    const b = document.createElement('b'); b.textContent = g.title; head.appendChild(b);
+    [['全選', true], ['全不選', false]].forEach(([t, v]) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'btn sm'; x.textContent = t;
+      x.onclick = () => { box.querySelectorAll('input').forEach(i => { i.checked = v; }); paint(true); }; head.appendChild(x); });
+    const grid = document.createElement('div'); grid.className = 'grid';
+    g.files.forEach(f => { const l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'); l.className = 'o'; i.type = 'checkbox'; i.value = f; s.textContent = f.replace(/\.html$/, ''); l.append(i, s); grid.appendChild(l); });
+    box.append(head, grid); $('list').appendChild(box);
+  });
+  const boxes = [...$('list').querySelectorAll('input')];
+  function paint(changed) {
+    $('count').textContent = '已選 ' + boxes.filter(b => b.checked).length + '／' + boxes.length + ' 頁';
+    ['allowCard', 'pageCard'].forEach(i => $(i).classList.toggle('off', !$('on').checked));
+    if (changed) say('有修改，還沒儲存');
+  }
+  document.querySelectorAll('[data-all]').forEach(b => { b.onclick = () => { boxes.forEach(i => { i.checked = b.dataset.all === '1'; }); paint(true); }; });
+  document.addEventListener('change', e => { if (e.target.closest('.card')) paint(true); });
+
+  let db;
+  try { if (typeof requireLogin === 'function') await requireLogin(); db = typeof getClient === 'function' ? getClient() : supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); }
+  catch (e) { say('連不上資料庫，請重新整理。', true); return; }
+  const r = await db.from(P.TABLE).select('note').eq('roc_year', 0).eq('scope_type', P.SCOPE).eq('scope_key', 'settings').eq('task_key', 'data');
+  if (r.error) { say('讀取失敗：' + r.error.message, true); return; }
+  let saved = null; try { saved = r.data[0] ? JSON.parse(r.data[0].note) : null; } catch (e) {}
+  const c = P.normalize(saved);
+  $('on').checked = c.on;
+  ['done', 'line', 'memo'].forEach(k => { if ($('a_' + k)) $('a_' + k).checked = c.allow[k]; });
+  boxes.forEach(b => { b.checked = !c.pages || c.pages.includes(b.value); });
+  paint(); say(saved ? '目前顯示的是已儲存的設定' : '還沒設定過：手機會列出全部頁面，只能看'); $('save').disabled = false;
+
+  $('save').onclick = async () => {
+    const pages = boxes.filter(b => b.checked).map(b => b.value);
+    if ($('on').checked && !pages.length) { say('請至少勾選一頁。', true); return; }
+    const allow = {}; ['done', 'line', 'memo'].forEach(k => { if ($('a_' + k)) allow[k] = $('a_' + k).checked; });
+    $('save').disabled = true; say('儲存中…');
+    const w = await db.from(P.TABLE).upsert([{ roc_year: 0, scope_type: P.SCOPE, scope_key: 'settings', task_key: 'data', task_label: '手機顯示設定', is_done: true,
+      note: JSON.stringify({ on: $('on').checked, pages: pages.length === boxes.length ? null : pages, allow }), updated_at: new Date().toISOString() }], { onConflict: 'roc_year,scope_type,scope_key,task_key' });
+    $('save').disabled = false;
+    say(w.error ? '儲存失敗：' + w.error.message : '已儲存。手機重新打開就會更新。', !!w.error);
+  };
+})();
+</script>
+</body>
+</html>

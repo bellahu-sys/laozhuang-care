@@ -95,6 +95,7 @@ window.LZ_REGISTRY = {
     riceNeed: { file: '米糧需求表.html', name: '米糧需求表', desc: '每 3 個月向縣府申請白米的餐飲服務糧食救助需求表。選年度、季別就自動對應統計月份，自動算公斤數與包數，可下載縣府格式 Excel（含公式）。', badge: '每季送縣府', hot: true, js: ['word-table.js'] },
     planGuide: { file: '計畫核銷說明.html', name: '計畫核銷說明', desc: '整理關懷、長照、延緩、多元、伯公等各計畫的申請方式、核定金額、核銷送件份數、注意事項與承辦聯絡方式，可直接修改並存雲端，方便交接。', badge: '各計畫核銷說明＋交接', hot: true },
     reimburseNotes: { inHub: true, file: '核銷注意事項.html', name: '核銷注意事項', desc: '核銷時想到要注意的事先隨手記下，不分類；像 Excel 表格直接打字，停下來就自動存雲端，可複製貼到 Excel／Word，整理好後再分類。', badge: '核銷筆記 ＋ 自動儲存', hot: true },
+    phoneView: { file: '手機顯示設定.html', name: '手機顯示設定', desc: '在電腦上勾選手機要看到哪些頁面；手機只能檢視，不會誤改資料。', badge: '手機精簡檢視', js: ['phone-view.js'] },
     sysSettings: { file: '系統設定.html', name: '系統設定', desc: '安裝 App（電腦／手機）、打包下載與資料庫備份等系統相關設定，集中在這一頁。', badge: '安裝 App ＋ 備份', hot: true },
     aiLog: { file: 'AI交接紀錄.html', name: 'AI交接紀錄', desc: 'Claude、Antigravity 等 AI 輪流修改本系統的進度表與交接鐵律，直接讀取 GitHub 上的交接檔，AI 每次收工更新後自動顯示最新版。', badge: '最新進度 ＋ 交接鐵律' },
     handover: { file: '交接打包.html', name: '交接打包', desc: '填寫交接單，一鍵把系統程式檔、全部雲端資料（JSON＋Excel 總表）與本機設定打包成 .zip 下載到本地端；可設定雲端每天自動快照與定時下載備份到這台電腦。', badge: '交接打包 ＋ 定時備份', hot: true },
@@ -238,6 +239,7 @@ window.LZ_REGISTRY = {
       tabs: [
         { key: 'main', title: '', items: [
           'sysSettings',
+          'phoneView',
           'handover',
           'aiLog',
         ] },
@@ -295,6 +297,7 @@ window.LZ_REGISTRY = {
 
     /* --- 以下 group: 'phone' 顯示在「手機 App」分頁 --- */
     { group: 'phone', file: 'manifest.json', role: 'App 設定檔', desc: 'App 名稱（老庄據點）、開啟頁、主題色與三個圖示檔名。手機「加入主畫面／安裝」時讀這個檔；沒有這個檔就無法安裝成 App。', usedBy: 'pwa.js 自動加到每一頁、sw.js 快取', sendWhen: '改 App 名稱、圖示或開啟後的第一頁' },
+    { group: 'phone', file: 'phone-view.js', role: '手機精簡檢視', desc: '只在手機作用：只列出勾選的頁面、擋下修改、收起新增與刪除按鈕。和全人系統共用同一份。', usedBy: 'config.js 載入到每一頁、手機顯示設定', sendWhen: '手機顯示的頁面不對、手機上該能存的存不了' },
     { group: 'phone', file: 'pwa.js', role: '安裝成 App', desc: '自動替每頁加上 manifest.json 與 App 圖示、主題色等設定，註冊 sw.js；系統設定頁顯示「安裝 App」按鈕；用 App 開啟時頁面上多一個「返回」按鈕。', usedBy: 'nav.js 自動載入、系統設定', sendWhen: '安裝按鈕不見、裝好後沒有返回鍵、App 圖示或名稱不對（連 manifest.json、sw.js 一起給）' },
     { group: 'phone', file: 'sw.js', role: 'App 背景程式', desc: 'App 的快取：有網路時一律先抓最新版本，沒網路才用快取。檔內 VERSION 改個數字，所有手機就會清掉舊快取。', usedBy: 'pwa.js 註冊', sendWhen: '裝成 App 後一直看到舊版、離線打不開' },
     { group: 'phone', file: 'memo-sw.js', role: '通知列快速記錄', desc: '手機通知列常駐「記靈感／記待辦」按鈕，點了直接開備忘錄的快速輸入（備忘錄.html?quick=）。', usedBy: 'reminders.js 註冊', sendWhen: '手機通知列的快速記錄按鈕不見或點了沒反應（連 reminders.js 一起給）' },
@@ -399,4 +402,7 @@ window.LZ_REGISTRY = {
       return { key: g.key, label: g.title, sections: secs, color: R.colors[secs[0]], items: items };
     });
   };
+
+  // 手機精簡檢視：只留下在「手機顯示設定.html」勾選的頁面
+  if (window.LZ_PHONE) window.LZ_PHONE.filter(R);
 })(window.LZ_REGISTRY);

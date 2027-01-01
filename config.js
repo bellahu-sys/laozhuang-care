@@ -21,3 +21,6 @@ if (localStorage.getItem('care_auth') === 'true') {
   } catch (e) {}
   location.replace('登入.html?next=' + encodeURIComponent(page + location.search + location.hash));
 })();
+
+// 手機精簡檢視：要在其他程式之前載入（見 phone-view.js）
+if (document.readyState === 'loading') document.write('<script src="phone-view.js"><\/script>');
