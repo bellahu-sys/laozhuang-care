@@ -21,6 +21,7 @@
 |---|---|
 | `config.js` | Supabase 連線、通行密碼、登入檢查（沒登入轉到 `登入.html`） |
 | `cloud-store.js` | 把原本只存在瀏覽器的設定同步到雲端（`daily_work_checklists`，`scope_type = 'local_sync'`）；要加同步項目改它的清單 |
+| `phone-view.js`、`手機顯示設定.html` | 手機精簡檢視：`config.js` 在每頁最前面載入，只在手機作用。只列出勾選的頁面、擋下對雲端的寫入、收起新增與刪除按鈕。設定存 `daily_work_checklists`（`scope_type = 'phone_view'`）。老庄、全人共用同一份，改一邊要同步另一邊。新增「按完成」類的提醒時，要把 scope_type 補進檔內的 `DONE`，否則手機按不了 |
 | `private-data.js` | 真實姓名與金額的預設資料只存雲端，頁面用 `LZPrivate.get('代號')` 讀取（要放在 `cloud-store.js` 後面）；不可把內容寫回程式檔 |
 | `pages.js` | 全站頁面清單、區塊顏色、快速切換分組、共用程式清單（`scripts`） |
 | `nav.js` | 共用置頂導覽列與快速切換列；自動載入 reminders／text-mode／pwa／backup |

@@ -90,7 +90,7 @@
   } catch (e) {}
 
   // 臨時人員天數：每天第一次打開系統時自動更新到今天（分頁 iframe 裡不重複載入）
-  if (window.self === window.top && !window.LZ_TEMP_HOURS && !document.querySelector('script[src="temp-hours-auto.js"]')) {
+  if (window.self === window.top && !(window.LZ_PHONE && window.LZ_PHONE.on) && !window.LZ_TEMP_HOURS && !document.querySelector('script[src="temp-hours-auto.js"]')) {
     var th = document.createElement('script');
     th.src = 'temp-hours-auto.js';
     document.head.appendChild(th);

@@ -173,12 +173,17 @@
   /* ===== 寫入：攔截各頁的 localStorage.setItem，同步項目自動寫回雲端 ===== */
   proto.setItem = function (k, v) {
     rawSet.call(this, k, v);
-    if (this === LS && isSynced(k)) { markDirty(k, true); flushSoon(); }
+    if (this === LS && isSynced(k)) changed(k);
   };
   proto.removeItem = function (k) {
     rawRemove.call(this, k);
-    if (this === LS && isSynced(k)) { markDirty(k, true); flushSoon(); }
+    if (this === LS && isSynced(k)) changed(k);
   };
+  // 手機精簡檢視時不上傳新的修改（下次開頁會換回雲端內容）
+  function changed(k) {
+    if (window.LZ_PHONE && window.LZ_PHONE.on) { window.LZ_PHONE.blocked(); return; }
+    markDirty(k, true); flushSoon();
+  }
 
   var flushTimer = null, flushing = false, retryDelay = 0;
   function flushSoon(ms) {
