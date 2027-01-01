@@ -108,6 +108,28 @@
     .row-grandtotal td {
       background: #fef9c3; font-weight: bold; font-size: 0.98rem;
     }
+    /* 國字大寫：數字深色粗體，收據上已印好的單位字淡一點 */
+    .cny { font-size: 1.12rem; font-weight: bold; color: #000; letter-spacing: 1px; white-space: nowrap; }
+    .cny i { font-style: normal; font-weight: normal; color: #7b8593; }
+    table.receipt-table { table-layout: fixed; }
+    @media (max-width: 760px) {
+      .receipt-group { overflow-x: auto; }
+      table.receipt-table { min-width: 680px; }
+    }
+
+    /* 年月選擇列：往下捲時固定在導覽列下方 */
+    .period-bar {
+      position: sticky; top: var(--lz-nav-h, 0px); z-index: 60;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px;
+      background: #fff; border: 1px solid var(--border); border-top: 3px solid var(--primary);
+      border-radius: 0 0 10px 10px; padding: 10px 20px; margin-bottom: 20px;
+      box-shadow: 0 6px 16px rgba(15,23,42,.10); font-size: 1rem;
+    }
+    .period-bar strong { color: var(--primary); }
+    .period-bar select { font-size: 1rem; font-weight: bold; margin-left: 4px; }
+    .period-bar .pin { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .period-bar .pin input { width: 18px; height: 18px; margin: 0; }
+    #pinNote { font-size: 0.9rem; color: #334155; }
     .td-right { text-align: right; font-variant-numeric: tabular-nums; }
     .td-center { text-align: center; }
 
@@ -129,6 +151,8 @@
       #printSheet.tight th, #printSheet.tight td { padding: .45mm 2mm; }
       #printSheet tbody { break-inside: avoid; border-top: 2px solid #000; }
       #printSheet .sub td { font-weight: bold; }
+      #printSheet .cny { font-size: 1.05em; margin-left: 4mm; }
+      #printSheet .cny i { color: #777; }
       #printSheet .grand td { font-weight: bold; font-size: 1.1em; }
     }
     @media screen { #printSheet { display: none; } }
@@ -170,26 +194,30 @@
     </div>
   </div>
 
+  <div class="period-bar no-print">
+    <strong>核銷年月</strong>
+    <label>民國年
+      <select id="rocYearSelect" onchange="onPeriodChange()">
+        <option value="115">115 年</option>
+        <option value="116">116 年</option>
+        <option value="117">117 年</option>
+      </select>
+    </label>
+    <label>月份
+      <select id="monthSelect" onchange="onPeriodChange()">
+        <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option>
+        <option value="4">4 月</option><option value="5">5 月</option><option value="6">6 月</option>
+        <option value="7">7 月</option><option value="8">8 月</option><option value="9">9 月</option>
+        <option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
+      </select>
+    </label>
+    <label class="pin"><input type="checkbox" id="pinPeriodChk" onchange="onPinPeriodChange()"> 固定這個年度與月份</label>
+    <span id="pinNote"></span>
+  </div>
+
   <div class="card no-print">
     <h2>
       <span>一、食材收據要開多少（<span id="qTitle"></span>）</span>
-      <div style="display:flex; gap:8px; align-items:center;">
-        <label style="font-size:0.88rem; color:#334155;">民國年：
-          <select id="rocYearSelect" onchange="onPeriodChange()">
-            <option value="115">115 年</option>
-            <option value="116">116 年</option>
-            <option value="117">117 年</option>
-          </select>
-        </label>
-        <label style="font-size:0.88rem; color:#334155;">月份：
-          <select id="monthSelect" onchange="onPeriodChange()">
-            <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option>
-            <option value="4">4 月</option><option value="5">5 月</option><option value="6">6 月</option>
-            <option value="7">7 月</option><option value="8">8 月</option><option value="9">9 月</option>
-            <option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
-          </select>
-        </label>
-      </div>
     </h2>
     <div id="plannerBox"></div>
   </div>
@@ -288,7 +316,37 @@
     const mSel = document.getElementById('monthSelect');
     if ([...ySel.options].some(o => o.value === rocY)) ySel.value = rocY;
     mSel.value = m;
+    const pin = readPin();
+    if (pin) { ySel.value = pin.y; mSel.value = pin.m; }
+    document.getElementById('pinPeriodChk').checked = !!pin;
+    showPinNote();
   })();
+
+  // 固定年月：存雲端（cloud-store.js），換電腦也一樣。固定後改選別的年月，就改記新的年月
+  function readPin() {
+    try {
+      const p = JSON.parse(localStorage.getItem('lz_food_receipt_pin_v1') || 'null');
+      const has = (id, v) => [...document.getElementById(id).options].some(o => o.value === String(v));
+      return p && has('rocYearSelect', p.y) && has('monthSelect', p.m) ? { y: String(p.y), m: String(p.m) } : null;
+    } catch (e) { return null; }
+  }
+  function keepPin() {
+    const phone = window.LZ_PHONE && window.LZ_PHONE.on;   // 手機只能看，換月份時不改固定的年月
+    if (!phone && document.getElementById('pinPeriodChk').checked) {
+      const v = JSON.stringify({ y: document.getElementById('rocYearSelect').value, m: document.getElementById('monthSelect').value });
+      if (localStorage.getItem('lz_food_receipt_pin_v1') !== v) localStorage.setItem('lz_food_receipt_pin_v1', v);
+    }
+    showPinNote();
+  }
+  function onPinPeriodChange() {
+    if (!document.getElementById('pinPeriodChk').checked) localStorage.removeItem('lz_food_receipt_pin_v1');
+    keepPin();
+  }
+  function showPinNote() {
+    document.getElementById('pinNote').textContent = document.getElementById('pinPeriodChk').checked
+      ? `已固定 ${document.getElementById('rocYearSelect').value} 年 ${document.getElementById('monthSelect').value} 月，下次打開也是這個年月`
+      : '沒有勾選時，打開頁面會顯示今天的年月';
+  }
 
   function fmt(num) {
     return Math.round(Number(num) || 0).toLocaleString('en-US');
@@ -658,6 +716,11 @@
     }).join('') + '元整';
   }
 
+  // 畫面與列印用：數字深色粗體，萬仟佰拾元整（收據上已印好的字）顏色淡一點，方便核對
+  function chineseCurrencyHtml(n) {
+    return '<span class="cny">' + numberToChineseCurrency(n).replace(/[億萬仟佰拾元整]+/g, '<i>$&</i>') + '</span>';
+  }
+
   // 列印用：整個月合成一張緊密的表格，盡量放進 1 張 A4（畫面上看不到）
   function renderPrintSheet(yr, m, planLabel, isLtc, groups, itemCount, grandTotal) {
     const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -667,13 +730,14 @@
       <p>共 ${groups.length} 張，合計 ${fmt(grandTotal)} 元。內部核對用，請與店家開立的收據逐張核對，不能代替收據。</p>
       <table><thead><tr><th>收據日期</th>${isLtc ? '<th>菜單日期</th>' : ''}<th>品名</th><th>數量</th><th>單位</th><th>單價</th><th>總價</th></tr></thead>
       ${groups.map((g, i) => `<tbody>${g.items.map((it, n) => `<tr>${n ? '' : `<td class="td-center" rowspan="${g.items.length}">${esc(g.receiptDate)}<br>第 ${i + 1} 張</td>`}${isLtc ? `<td class="td-center">${esc(it.menuDate)}</td>` : ''}<td>${esc(it.itemName)}</td><td class="td-right">${it.qty}</td><td class="td-center">${esc(it.unit)}</td><td class="td-right">${fmt(it.unitPrice)}</td><td class="td-right">${fmt(it.totalPrice)}</td></tr>`).join('')}
-        <tr class="sub"><td colspan="${span}" class="td-right">第 ${i + 1} 張小計</td><td class="td-right">${fmt(g.subtotal)}</td></tr></tbody>`).join('')}
-      <tbody><tr class="grand"><td colspan="${span}" class="td-right">${m} 月總計　${numberToChineseCurrency(grandTotal)}</td><td class="td-right">${fmt(grandTotal)}</td></tr></tbody></table>`;
+        <tr class="sub"><td colspan="${span}" class="td-right">第 ${i + 1} 張小計　${chineseCurrencyHtml(g.subtotal)}</td><td class="td-right">${fmt(g.subtotal)}</td></tr></tbody>`).join('')}
+      <tbody><tr class="grand"><td colspan="${span}" class="td-right">${m} 月總計　${chineseCurrencyHtml(grandTotal)}</td><td class="td-right">${fmt(grandTotal)}</td></tr></tbody></table>`;
   }
 
   function renderCurrentMonth() {
     const yr = document.getElementById('rocYearSelect').value;
     const m = document.getElementById('monthSelect').value;
+    keepPin();
     const isLtc = activePlan === 'ltc';
     const planLabel = isLtc ? '長照核銷食材費' : '關懷核銷食材費';
 
@@ -735,6 +799,13 @@
       return;
     }
 
+    // 每張收據與總計用同樣的欄寬，金額與國字大寫上下對齊
+    const colW = isLtc ? [13, 13, 18, 10, 10, 10, 12, 14] : [15, 27, 11, 11, 11, 12, 13];
+    const colgroup = `<colgroup>${colW.map(w => `<col style="width:${w}%">`).join('')}</colgroup>`;
+    const sumCells = (label, n) => `<td colspan="${colW.length - 4}" class="td-center">${label}</td>
+                <td class="td-right">${fmt(n)}</td>
+                <td colspan="3" class="td-center">${chineseCurrencyHtml(n)}</td>`;
+
     const sheetsHtml = groups.map((g, idx) => {
       const bodyRows = g.items.map((it, rIdx) => {
         if (isLtc) {
@@ -764,7 +835,6 @@
         `;
       }).join('');
 
-      const colSpanSub = isLtc ? 7 : 6;
       const headerRow = isLtc
         ? `<tr><th>收據日期</th><th>菜單日期</th><th>品名</th><th>數量</th><th>單位</th><th>單價</th><th>總價</th><th>小計</th></tr>`
         : `<tr><th>收據日期</th><th>品名</th><th>數量</th><th>單位</th><th>單價</th><th>總價</th><th>小計</th></tr>`;
@@ -776,12 +846,11 @@
             <span>小計：<strong>${fmt(g.subtotal)}</strong> 元</span>
           </div>
           <table class="receipt-table">
-            <thead>${headerRow}</thead>
+            ${colgroup}<thead>${headerRow}</thead>
             <tbody>
               ${bodyRows}
               <tr class="row-subtotal">
-                <td colspan="${colSpanSub}" class="td-center">小計</td>
-                <td class="td-right">${fmt(g.subtotal)}</td>
+                ${sumCells('小計', g.subtotal)}
               </tr>
             </tbody>
           </table>
@@ -789,15 +858,12 @@
       `;
     }).join('');
 
-    const grandColSpan = isLtc ? 7 : 6;
     const grandRowHtml = `
       <div class="receipt-group">
         <table class="receipt-table">
-          <tbody>
+          ${colgroup}<tbody>
             <tr class="row-grandtotal">
-              <td colspan="${grandColSpan}" class="td-center">${planLabel}（${yr}年${m}月）總計</td>
-              <td class="td-right" style="width:14%">${fmt(grandTotal)}</td>
-              <td class="td-center" style="width:32%">${numberToChineseCurrency(grandTotal)}</td>
+              ${sumCells(`${planLabel}（${yr}年${m}月）總計`, grandTotal)}
             </tr>
           </tbody>
         </table>
