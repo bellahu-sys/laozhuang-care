@@ -31,11 +31,20 @@
 .fp table.sum .plan{font-weight:bold;font-size:1.15rem}
 .fp table.sum tr.care .plan{background:var(--care-soft);color:var(--care-dark)}
 .fp table.sum tr.ltc .plan{background:var(--ltc-soft);color:var(--ltc-dark)}
-.fp table.sum th.ans{background:#ead9a8;font-weight:bold;font-size:1.05rem;color:#5b3d10}
-.fp table.sum td.ans{background:#faf1d4;border-left:3px solid #b98f3c;border-right:3px solid #b98f3c}
-.fp table.sum th.ans{border-left:3px solid #b98f3c;border-right:3px solid #b98f3c}
-.fp .big{display:block;font-size:1.9rem;font-weight:bold;line-height:1.25;color:#8c2f2f}
-.fp .big.done{font-size:1.45rem;color:var(--ok)}
+.fp table.sum th.mon{background:#ead9a8;font-weight:bold;font-size:1.1rem;color:#5b3d10}
+.fp table.sum td.mon{padding:.65rem .5rem;vertical-align:middle}
+.fp table.sum td.mon small{font-size:.9rem;line-height:1.5}
+.fp table.sum td.mon .st{display:block;font-size:1rem;font-weight:bold;line-height:1.3}
+.fp table.sum td.mon .st:empty{display:none}
+.fp table.sum td.mon input{font-size:1.35rem;line-height:1.3}
+.fp table.sum td.mon input::placeholder{font-size:1.25rem;font-weight:bold;opacity:1}
+.fp table.sum td.mon.done input::placeholder{color:var(--ok)}
+.fp table.sum td.mon.one{background:#faf1d4}
+.fp table.sum td.mon.one input::placeholder{color:#8a5212}
+.fp table.sum td.mon.need{background:#fbe3dc;box-shadow:inset 0 0 0 3px #b3402f}
+.fp table.sum td.mon.need .st,.fp table.sum td.mon.need input,.fp table.sum td.mon.need input::placeholder{color:#a32a1c}
+.fp table.sum td.mon.need input{font-size:1.9rem}
+.fp table.sum td.mon input:focus::placeholder{color:transparent}
 .fp table.sum td.say{text-align:left;font-size:.95rem;line-height:1.6;background:var(--card)}
 .fp table.sum input{width:100%;border:none;background:transparent;text-align:center;font-size:1.2rem;font-weight:bold;padding:.1rem;border-radius:0;-moz-appearance:textfield;appearance:textfield}
 .fp table.sum input::-webkit-inner-spin-button,.fp table.sum input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
@@ -65,7 +74,7 @@
 .fp .notes{font-size:.85rem;color:#7a4e1f;line-height:1.6;margin-top:.4rem}`;
   const TPL = `<div class="ai"><b>複製給 Gemini 的採購估算指令：</b><span id="aiBtns"></span></div>
     <div class="sumwrap"><table class="sum" id="sumTable"></table></div>
-    <div class="hint" style="margin-top:.4rem"><b>長照每個月都要超過單月核定；關懷看三個月合計。</b>每個月至少要有 1 張收據，點數字可以自己改。顯示「1 張」是整季已達標，那個月開 1 張（5,000 元以內）就好，也可以點進去填金額。<button class="sm" id="resetPlanBtn" style="display:none" onclick="LZ_FOOD.resetTargetsAndRecalc()">恢復建議金額</button></div>
+    <div class="hint" style="margin-top:.4rem"><b>長照每個月都要超過單月核定；關懷看三個月合計。</b>每個月至少要有 1 張收據，點數字可以自己改。顯示「開 1 張就好」是整季已達標，那個月開 1 張（5,000 元以內）就好，也可以點進去填金額。<button class="sm" id="resetPlanBtn" style="display:none" onclick="LZ_FOOD.resetTargetsAndRecalc()">恢復建議金額</button></div>
     <div class="notes" id="budgetNotes"></div>
 
     <details class="how" open>
@@ -255,14 +264,6 @@
     if (kind === 'ltc') return quarterMonths().every(m => ltcMonthOk(m));
     const l = BUD.Q[kind]; return l.need < 0 || regSum(kind) >= l.min;
   }
-  // 長照各月還要補的範圍（只算還沒超過的月份）
-  function ltcRange(months) {
-    return (months || quarterMonths()).reduce((r, m) => {
-      if (ltcMonthOk(m)) return r;
-      const l = BUD[m].ltc, reg = regFood('ltc', m);
-      return { lo: r.lo + l.min - reg, hi: r.hi + l.max - reg };
-    }, { lo: 0, hi: 0 });
-  }
   function leftOf(kind, m) { return Math.max(0, Number(AMT[kind][m] || 0) - regFood(kind, m)); }
   function allocate(kind) {
     const ms = quarterMonths();
@@ -298,15 +299,12 @@
   }
   function qSum(kind) { return quarterMonths().reduce((s, m) => s + Number(AMT[kind][m] || 0), 0); }
 
-  // 一、重點表：累計多少 → 食材費還要補多少 → 每個月各開多少
+  // 一、重點表：累計多少 → 各月的食材費還要補多少（直接寫在月份格子裡）
   function buildSummary() {
     const ms = quarterMonths(), q = BUD.Q;
     const monthCell = (kind, m) => {
       const reg = regFood(kind, m);
-      const regTxt = reg > 0 ? `<small>已開 ${fmt(reg)}</small>` : '';
-      const left = leftOf(kind, m);
-      const tag = left > 0 ? '<small>要開</small>' : '';
-      return `<td>${tag}<input type="number" step="100" min="0" id="${kind}A_${m}" title="點數字可修改" value="${left || ''}" placeholder="${reg > 0 ? '已開好' : (isEnough(kind) ? '1 張' : '0')}" oninput="LZ_FOOD.onMonthInput('${kind}', ${m}, this)">${regTxt}<small id="${kind}M_${m}"></small></td>`;
+      return `<td class="mon" id="${kind}C_${m}"><span class="st" id="${kind}S_${m}"></span><input type="number" step="100" min="0" id="${kind}A_${m}" title="點數字可修改" value="${leftOf(kind, m) || ''}" oninput="LZ_FOOD.onMonthInput('${kind}', ${m}, this)">${reg > 0 && kind === 'care' ? `<small>已開 ${fmt(reg)}</small>` : ''}<small id="${kind}M_${m}"></small></td>`;
     };
     const rows = KINDS.map(kind => `
       <tr class="${kind}">
@@ -314,15 +312,14 @@
         <td>${fmt(approvedOf(kind, q))}</td>
         <td>${fmt(usedOf(kind, q))}<small>${PLAN[kind].used}</small></td>
         <td>${fmt(regSum(kind))}</td>
-        <td class="ans" id="${kind}Ans"></td>
         ${ms.map(m => monthCell(kind, m)).join('')}
       </tr>
-      <tr><td class="say" colspan="7" id="${kind}Say"></td></tr>`).join('');
+      <tr><td class="say" colspan="6" id="${kind}Say"></td></tr>`).join('');
     document.getElementById('sumTable').innerHTML = `
-      <colgroup><col style="width:8%"><col style="width:11%"><col style="width:12%"><col style="width:11%"><col style="width:22%"><col style="width:12%"><col style="width:12%"><col style="width:12%"></colgroup>
+      <colgroup><col style="width:8%"><col style="width:10%"><col style="width:11%"><col style="width:11%"><col style="width:20%"><col style="width:20%"><col style="width:20%"></colgroup>
       <thead>
-        <tr><th rowspan="2">核銷計畫</th><th colspan="3">這一季累計到現在</th><th rowspan="2" class="ans">食材費還要補</th><th colspan="3">每個月各開多少</th></tr>
-        <tr><th>核定金額</th><th>已登錄費用</th><th>食材費已開</th>${ms.map(m => `<th>${m} 月</th>`).join('')}</tr>
+        <tr><th rowspan="2">核銷計畫</th><th colspan="3">這一季累計到現在</th><th colspan="3" class="mon">各月食材費還要補多少</th></tr>
+        <tr><th>核定金額</th><th>已登錄費用</th><th>食材費已開</th>${ms.map(m => `<th class="mon">${m} 月</th>`).join('')}</tr>
       </thead><tbody>${rows}</tbody>`;
     document.getElementById('aiBtns').innerHTML = colKeys().map(k =>
       `<button class="${k === 'Q' ? 'btn-pri' : ''}" onclick="LZ_FOOD.copyAIPrompt(${k === 'Q' ? "'Q'" : k})">${k === 'Q' ? '整季 3 個月' : k + ' 月'}</button>`).join('');
@@ -391,7 +388,28 @@
   }
   function minReceipts(amount) { return amount > 0 ? Math.ceil(amount / 4999) : 0; }
 
-  // 更新「還要補」與說明文字（不重畫輸入格，打字時游標不會跳走）
+  // 月份格子的提示：need 還要補（紅）、one 開 1 張就好（黃）、done 不用再開（綠）
+  function monthState(kind, m) {
+    const left = leftOf(kind, m), reg = regFood(kind, m);
+    if (kind === 'ltc' && !ltcMonthOk(m, Number(AMT.ltc[m] || 0))) return { cls: 'need', st: left > 0 ? '還要補（元），金額不夠' : '還要補', ph: '0' };
+    if (isEnough(kind) || (kind === 'ltc' && ltcMonthOk(m))) {
+      if (left > 0) return { cls: 'one', st: '自行加開（元）', ph: '' };
+      return oneReceiptMonths(kind, [m]).length ? { cls: 'one', st: '', ph: '開 1 張就好' } : { cls: 'done', st: '', ph: '不用再開' };
+    }
+    if (left > 0) return { cls: 'need', st: '還要補（元）', ph: '' };
+    return reg > 0 ? { cls: 'done', st: '', ph: '不用再開' } : { cls: 'need', st: '還沒有收據', ph: '0' };
+  }
+  function paintMonths(kind) {
+    quarterMonths().forEach(m => {
+      const td = document.getElementById(`${kind}C_${m}`); if (!td) return;
+      const s = monthState(kind, m);
+      td.className = `mon ${s.cls}`;
+      setText(`${kind}S_${m}`, s.st);
+      document.getElementById(`${kind}A_${m}`).placeholder = s.ph;
+    });
+  }
+
+  // 更新月份格子的提示與說明文字（不重畫輸入格，打字時游標不會跳走）
   function updateBudgetWarnings() {
     const notes = [];
     const ms = quarterMonths(), q = BUD.Q;
@@ -400,45 +418,42 @@
       const used = usedOf(kind, q), ap = approvedOf(kind, q), name = PLAN[kind].used;
       const bonus = q.mealBonus + q.tierBonus;
       const gain = kind === 'care' ? `，可全額加領餐飲＋據點加值費 ${fmt(bonus)} 元` : '';
-      const ans = document.getElementById(`${kind}Ans`), say = document.getElementById(`${kind}Say`);
+      paintMonths(kind);
+      const say = document.getElementById(`${kind}Say`);
       // 長照每月說明：鐘點費離單月核定差多少，開了之後有沒有超過
       const ltcAllow = Math.max(1, getNum('overAllowLtcInput', 0));   // 每月最多可超出
       if (kind === 'ltc') ms.forEach(m => {
         const el = document.getElementById(`ltcM_${m}`); if (!el) return;
         const ap = BUD[m].ltcApproved, lec = BUD[m].lecturer, food = Number(AMT.ltc[m] || 0), sum = lec + food;
         const reg = regFood('ltc', m);
-        const head = ltcMonthOk(m) ? `鐘點費 ${fmt(lec)}＋已開 ${fmt(reg)}` : `鐘點費 ${fmt(lec)}<br>差 ${fmt(Math.max(0, ap - lec - reg))} 到 ${fmt(ap)}`;
+        const head = ltcMonthOk(m) ? `鐘點費 ${fmt(lec)}＋已開 ${fmt(reg)}` : `${fmt(BUD[m].ltc.min - reg)}～${fmt(BUD[m].ltc.max - reg)} 都可以<br>鐘點費 ${fmt(lec)}${reg > 0 ? `＋已開 ${fmt(reg)}` : ''}`;
         el.className = '';
         el.innerHTML = sum > ap
           ? (sum - ap > ltcAllow
             ? `${head}<br><span class="t-bad">合計 ${fmt(sum)}<br>比核定多 ${fmt(sum - ap)}，超出太多</span>`
-            : `${head}<br><span class="t-ok">合計 ${fmt(sum)}，超過</span>`)
+            : `${head}<br><span class="t-ok">${food > reg ? '補完合計' : '合計'} ${fmt(sum)}，超過</span>`)
           : `${head}<br><span class="t-warn">還差 ${fmt(ap - sum + 1)} 才超過</span>`;
       });
       if (kind === 'ltc') {
-        const r = ltcRange(), ap1 = BUD[ms[0]].ltcApproved;
+        const ap1 = BUD[ms[0]].ltcApproved;
         const per = ms.map(m => { const t = BUD[m].lecturer + Number(AMT.ltc[m] || 0); return `${m} 月 ${fmt(t)}${t > BUD[m].ltcApproved ? ' ✓' : ' ✗'}`; }).join('、');
         const low = ms.filter(m => !ltcMonthOk(m, Number(AMT.ltc[m] || 0)));
-        ans.innerHTML = isEnough('ltc') ? '<span class="big done">不用再開</span>'
-          : `<span class="big">${fmt(left)} 元</span><small>${fmt(r.lo)}～${fmt(r.hi)} 都可以</small>`;
-        say.innerHTML = `每個月講師鐘點費＋食材費都要超過 ${fmt(ap1)}：${per}。`
-          + (low.length ? ` <span class="t-bad">${low.map(m => m + ' 月').join('、')}還沒超過，長照會核銷不過。</span>` : ' <span class="t-ok">每個月都超過了。</span>')
+        say.innerHTML = (left > 0 ? `<b>三個月共要補 ${fmt(left)} 元。</b>` : '') + `每個月講師鐘點費＋食材費都要超過 ${fmt(ap1)}：${per}。`
+          + (low.length ? ` <span class="t-bad">${low.map(m => m + ' 月').join('、')}還沒超過，長照會核銷不過。</span>` : ` <span class="t-ok">${left > 0 ? '補完後每個月都會超過。' : '每個月都超過了。'}</span>`)
           + ms.map(m => ({ m, d: BUD[m].lecturer + Number(AMT.ltc[m] || 0) - BUD[m].ltcApproved })).filter(x => x.d > ltcAllow)
             .map(x => ` <span class="t-bad">${x.m} 月比核定多 ${fmt(x.d)} 元，超過設定的 ${fmt(ltcAllow)} 元，請核對收據有沒有重複匯入或金額打錯。</span>`).join('');
         return;
       }
       if (isEnough(kind)) {
-        ans.innerHTML = '<span class="big done">不用再開</span>' + (left > 0 ? `<small>自行加開 ${fmt(left)} 元</small>` : '')
-          + (oneReceiptMonths(kind, ms).length ? `<small>${oneReceiptMonths(kind, ms).join('、')} 月${oneReceiptMonths(kind, ms).length > 1 ? '各' : ''}開 1 張收據就好</small>` : '');
         const over = total - l.max;
         say.innerHTML = `<span class="t-ok">${name}${total > 0 ? '＋食材費' : ''}共 ${fmt(used + total)} 元，已超過核定${gain}。</span>`
           + (total > 0 && over > 0 ? ` <span class="t-warn">${l.need < 0 ? `${name}本身就已超過核定，食材費每個月有 1 張收據就好，不用多開。` : `食材費已比建議上限多開 ${fmt(over)} 元。`}</span>` : '');
         return;
       }
-      ans.innerHTML = `<span class="big">${fmt(left)} 元</span><small>${fmt(l.min - reg)}～${fmt(l.max - reg)} 都可以</small>`;
-      if (total < l.min) say.innerHTML = `<span class="t-bad">目前三個月合計只補 ${fmt(left)} 元，還差 ${fmt(l.min - total)} 元才超過核定${kind === 'care' ? `，領不到加值費 ${fmt(bonus)} 元` : ''}。</span>`;
-      else if (total > l.max) say.innerHTML = `<span class="t-warn">目前三個月合計補 ${fmt(left)} 元，比建議上限多 ${fmt(total - l.max)} 元。</span>`;
-      else say.innerHTML = `補開後，${name}＋食材費共 ${fmt(used + total)} 元，<span class="t-ok">超過核定 ${fmt(used + total - ap)} 元${gain}。</span>`;
+      const range = `（${fmt(l.min - reg)}～${fmt(l.max - reg)} 元都可以）`;
+      if (total < l.min) say.innerHTML = `<span class="t-bad">目前三個月合計只補 ${fmt(left)} 元${range}，還差 ${fmt(l.min - total)} 元才超過核定${kind === 'care' ? `，領不到加值費 ${fmt(bonus)} 元` : ''}。</span>`;
+      else if (total > l.max) say.innerHTML = `<span class="t-warn">目前三個月合計補 ${fmt(left)} 元${range}，比建議上限多 ${fmt(total - l.max)} 元。</span>`;
+      else say.innerHTML = `<b>三個月共要補 ${fmt(left)} 元</b>${range}。補開後，${name}＋食材費共 ${fmt(used + total)} 元，<span class="t-ok">超過核定 ${fmt(used + total - ap)} 元${gain}。</span>`;
     });
     // 已有收據的月份再補開：匯入時若選「覆蓋」會洗掉原有收據
     KINDS.forEach(kind => {
