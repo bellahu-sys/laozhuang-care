@@ -26,6 +26,8 @@
     'lz_rate_cfg_reb_teachers': '講師鐘點費：核銷勾選講師',
     'lz_monthly_quarter_stats_v1': '每月每季固定統計：期程表',
     'lz_food_receipt_pin_v1': '食材費收據管理：固定的年度與月份',
+    'lz_temp_hours_pin_v1': '臨時人員時數記錄：固定的年度與區間',
+    'lz_withholding_unit_v1': '扣繳憑單：扣繳單位資料',
     'lz_rice_quarter_v1': '米糧需求表：各季數字與表單欄位',
     'lz_private_defaults_v1': '私人預設資料：講師、人員姓名與金額（private-data.js）'
   };
