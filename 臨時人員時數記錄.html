@@ -218,23 +218,23 @@
     .vt-person .p-dig { font-size: 19.5px; padding: 5px 0; }
 
     .vt-addr-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
-    .vt-addr-tbl td { padding: 3px 6px; vertical-align: middle; }
+    .vt-addr-tbl td { padding: 4px 6px; vertical-align: middle; }
     .vt-addr-lbl { width: 12%; border-right: 1px solid #000; text-align: center; font-size: 11px; color: #334155; }
-    .vt-addr-body { font-size: 11px; }
+    .vt-addr-body { font-size: 11px; text-align: left !important; }
     .vt-addr-flex {
       display: flex; align-items: center; justify-content: space-between;
       flex-wrap: nowrap; gap: 2px; width: 100%;
     }
     .vt-av {
-      font-weight: 800; font-size: 13.5px; font-family: "Microsoft JhengHei", sans-serif;
-      color: #000; min-width: 14px; text-align: center; display: inline-block;
+      font-weight: 900; font-size: 15.5px; font-family: "Microsoft JhengHei", sans-serif;
+      color: #b91c1c; min-width: 14px; text-align: center; display: inline-block;
     }
     .vt-av.wide { min-width: 22px; }
     .vt-stk {
       display: inline-flex; flex-direction: column; align-items: center;
-      font-size: 9px; line-height: 1.02; margin: 0 1px; vertical-align: middle; color: #475569;
+      font-size: 9px; line-height: 1.02; margin: 0 1px; vertical-align: middle; color: #64748b;
     }
-    .vt-hit { font-weight: bold; text-decoration: underline; color: #000; }
+    .vt-hit { font-weight: 900; text-decoration: underline; color: #b91c1c; }
 
     .vt-amt { width: 100%; border-collapse: collapse; table-layout: fixed; }
     .vt-amt td {
@@ -328,6 +328,7 @@
       body.print-vouchers-only:not(.print-one-per-page):not(.print-single-slip) .vt-person .p-name { font-size: 20px; padding: 3px 3px; }
       body.print-vouchers-only:not(.print-one-per-page):not(.print-single-slip) .vt-person .p-dig { font-size: 18px; padding: 3px 0; }
       body.print-vouchers-only:not(.print-one-per-page):not(.print-single-slip) .vt-addr-tbl td { padding: 2px 4px; }
+      body.print-vouchers-only:not(.print-one-per-page):not(.print-single-slip) .vt-av { font-size: 13.8px; }
       body.print-vouchers-only:not(.print-one-per-page):not(.print-single-slip) .vt-amt .a-hd { font-size: 9.8px; padding: 2px 2px; }
       body.print-vouchers-only:not(.print-one-per-page):not(.print-single-slip) .vt-amt .a-hd-sm { font-size: 8.2px; padding: 2px 2px; }
       body.print-vouchers-only:not(.print-one-per-page):not(.print-single-slip) .vt-amt .a-ym { font-size: 13.5px; line-height: 1.5; padding: 3px 3px; }
@@ -362,6 +363,8 @@
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
+      .voucher-sheet .vt-av,
+      .voucher-sheet .vt-hit { color: #7f1d1d !important; }
       /* 扣繳單位蓋章區：彩印為深藍粗框淺藍底、黑白印為濃黑粗框淺灰底＋上方提醒列 */
       .voucher-sheet .stamp-tip,
       .voucher-sheet .stamp-cell {
@@ -1196,7 +1199,7 @@
     renderTaxVouchers();
   }
 
-  // 解析台灣地址到國稅局憑單各欄位（不寫死任何真實地址）
+  // 解析台灣地址到國稅局憑單各欄位（支援路寫在村里前面或省略鄰／路等各式寫法，不漏字）
   function parseTwAddress(raw) {
     const out = {
       matched: false, raw: String(raw || '').trim(),
@@ -1215,16 +1218,42 @@
     let m;
     if ((m = s.match(/^([^\d]{1,3}?)(縣|市)/))) { out.county = m[1]; out.countyType = m[2]; s = s.slice(m[0].length); out.matched = true; }
     if ((m = s.match(/^([^\d]{1,4}?)(鄉|鎮|市|區)/))) { out.town = m[1]; out.townType = m[2]; s = s.slice(m[0].length); out.matched = true; }
-    if ((m = s.match(/^([^\d]{1,4}?)(村|里)/))) { out.village = m[1]; out.villageType = m[2]; s = s.slice(m[0].length); out.matched = true; }
-    if ((m = s.match(/^(\d+|[一二三四五六七八九十百]+)鄰/))) { out.lin = m[1]; s = s.slice(m[0].length); out.matched = true; }
-    if ((m = s.match(/^([^段巷弄號樓]{1,12}?)(大道|路|街)/))) { out.road = m[1]; out.roadType = m[2]; s = s.slice(m[0].length); out.matched = true; }
-    else if ((m = s.match(/^([^\d段巷弄號樓]{1,10}?)(?=\d+[-之\d]*號)/))) { out.road = m[1]; s = s.slice(m[0].length); out.matched = true; }
-    if ((m = s.match(/^([一二三四五六七八九十\d]+)段/))) { out.sec = m[1]; s = s.slice(m[0].length); out.matched = true; }
-    if ((m = s.match(/^(\d+)巷/))) { out.lane = m[1]; s = s.slice(m[0].length); out.matched = true; }
-    if ((m = s.match(/^(\d+)弄/))) { out.alley = m[1]; s = s.slice(m[0].length); out.matched = true; }
-    if ((m = s.match(/^(\d+(?:-\d+)?)號(?:之(\d+))?/))) { out.no = m[1]; out.noSub = m[2] || ''; s = s.slice(m[0].length); out.matched = true; }
-    if ((m = s.match(/^(\d+|[一二三四五六七八九十]+|[Bb]\d+)樓(?:之(\d+))?/))) { out.floor = m[1]; out.floorSub = m[2] || ''; s = s.slice(m[0].length); out.matched = true; }
-    if (s.length > 6 && !out.road && !out.no) out.matched = false;
+
+    // 先由各明確尾字擷取（不受村里、鄰、路街先後順序影響）
+    const take = (re, onHit) => {
+      const hit = s.match(re);
+      if (!hit) return;
+      onHit(hit);
+      s = s.slice(0, hit.index) + s.slice(hit.index + hit[0].length);
+      out.matched = true;
+    };
+    take(/(\d+|[一二三四五六七八九十]+|[Bb]\d+)樓(?:之(\d+))?/, h => { out.floor = h[1]; out.floorSub = h[2] || ''; });
+    take(/(\d+(?:-\d+)?)號(?:之(\d+))?/, h => { out.no = h[1]; out.noSub = h[2] || ''; });
+    take(/(\d+)弄/, h => { out.alley = h[1]; });
+    take(/(\d+)巷/, h => { out.lane = h[1]; });
+    take(/([一二三四五六七八九十\d]+)段/, h => { out.sec = h[1]; });
+    take(/(\d+|[一二三四五六七八九十百]+)鄰/, h => { out.lin = h[1]; });
+
+    // 剩餘片段通常為「村里」與「路街／大道」，依左至右先出現的尾字拆開（避開像「新村路」把村誤當村里）
+    let guard = 0;
+    while (s && guard++ < 6) {
+      const mVil = !out.village ? s.match(/^([^\d村里路街大道]{1,5}?)(村|里)(?![路街大道])/) : null;
+      const mRoad = !out.road ? s.match(/^([^\d]{1,12}?)(大道|路|街)/) : null;
+      if (mVil && (!mRoad || mVil[0].length <= mRoad[0].length)) {
+        out.village = mVil[1]; out.villageType = mVil[2];
+        s = s.slice(mVil[0].length); out.matched = true;
+      } else if (mRoad) {
+        out.road = mRoad[1]; out.roadType = mRoad[2];
+        s = s.slice(mRoad[0].length); out.matched = true;
+      } else {
+        break;
+      }
+    }
+    // 鄉村地名（沒有路／街字尾）或殘餘文字，填入路街格不漏字
+    if (s) {
+      if (!out.road) { out.road = s; s = ''; out.matched = true; }
+      else out.matched = false;
+    }
     return out;
   }
 
@@ -1421,7 +1450,7 @@
                   <table class="vt-addr-tbl">
                     <tr>
                       <td class="vt-addr-lbl">所得人地址</td>
-                      <td class="vt-addr-body">${renderAddrRowHtml(addrStr)}</td>
+                      <td class="vt-addr-body copy-hl">${renderAddrRowHtml(addrStr)}</td>
                     </tr>
                   </table>
                 </td>
@@ -1519,6 +1548,14 @@
     card.classList.add('print-this');
     window.print();
   }
+
+  // 在「對照」視窗或別的分頁修改了臨時人員資料後，自動重新讀取名冊並更新憑單
+  window.addEventListener('lz-compare-changed', () => {
+    loadTempStaffOptions().then(() => { renderTable(); });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) loadTempStaffOptions().then(() => { renderTaxVouchers(); });
+  });
 
   loadWithholdingUnit();
   loadHoursRecords();
