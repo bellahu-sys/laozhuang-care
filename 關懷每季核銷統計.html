@@ -200,6 +200,40 @@
     .period-state.draft { background: #fffbeb; border-color: #fde68a; }
     .doc-table input.num-input[readonly] { background: #f1f5f9; color: #334155; }
 
+    /* 執行概況考核表：表頭、獎助項目與小提示不參與圈選，右半 4 欄金額可直接圈選右鍵複製貼到 Word */
+    #assessmentTable thead,
+    #assessmentTable td.item-label-cell,
+    #assessmentTable .manual-hint {
+      user-select: none; -webkit-user-select: none;
+    }
+    #assessmentTable td.amt-cell {
+      cursor: text;
+    }
+    #assessmentTable td.amt-col-start {
+      border-left: 2px solid #64748b;
+    }
+    #assessmentTable td.actual-editable {
+      background: #fffbeb;
+    }
+    #assessmentTable td.actual-editable:hover {
+      background: #fef3c7;
+    }
+    #assessmentTable td.actual-editing {
+      padding: 3px 5px; background: #fff;
+    }
+    #assessmentTable input.inline-num-input {
+      width: 100%; padding: 4px 6px; font-size: 0.92rem;
+      border: 2px solid #2563eb; border-radius: 4px; text-align: right;
+      font-weight: bold; background: #fff; font-variant-numeric: tabular-nums;
+      outline: none;
+    }
+    #assessmentTable .manual-hint {
+      font-size: 0.74rem; color: #7c3aed; font-weight: normal; margin-top: 2px;
+    }
+    .word-copy-tip {
+      margin-top: 7px; font-size: 0.82rem; color: #475569;
+    }
+
     @media print {
       .sticky-header-card { position: static; box-shadow: none; }
     }
@@ -295,7 +329,7 @@
     <div class="section-header-bar">
       <h2 id="assessmentHeading">一、執行概況考核表試算</h2>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-primary btn-sm" onclick="copyAssessmentTable()">複製考核表數據 (貼上 Word/Excel)</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="copyAssessmentTable()">一鍵複製全部金額（7×4，貼上 Word）</button>
       </div>
     </div>
 
@@ -305,23 +339,23 @@
     <div id="chineseAmountStrip" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:#fffbeb; border:1px solid #fde68a; border-radius:7px; padding:8px 12px; margin-bottom:10px; font-size:0.9rem;"></div>
 
     <div style="overflow-x:auto;">
-      <table class="doc-table" data-print="care-assessment" data-print-title="關懷執行概況考核表">
+      <table id="assessmentTable" class="doc-table" data-print="care-assessment" data-print-title="關懷執行概況考核表">
         <thead>
           <tr>
-            <th rowspan="2" style="width:23%;">獎助項目</th>
-            <th rowspan="2" style="width:14%;">核定補助經費</th>
+            <th rowspan="2" style="width:32%;">獎助項目</th>
+            <th rowspan="2" style="width:17%;">核定補助經費</th>
             <th colspan="3">累計實支數</th>
-            <th rowspan="2" style="width:16%;">備註 / 一鍵複製</th>
           </tr>
           <tr>
-            <th style="width:13%;">補助經費支出<br><span style="font-size:0.75rem; font-weight:normal;">（自動取兩者較小值）</span></th>
-            <th style="width:13%;">自籌經費支出<br><span style="font-size:0.75rem; font-weight:normal;">（超出補助自動計入）</span></th>
-            <th style="width:15%;">合計（實際支出金額）<br><span style="font-size:0.75rem; font-weight:normal;">（自動帶入，可手動修改）</span></th>
+            <th style="width:17%;">補助經費支出<br><span style="font-size:0.75rem; font-weight:normal;">（自動取兩者較小值）</span></th>
+            <th style="width:17%;">自籌經費支出<br><span style="font-size:0.75rem; font-weight:normal;">（超出補助自動計入）</span></th>
+            <th style="width:17%;">合計（實際支出金額）<br><span style="font-size:0.75rem; font-weight:normal;">（自動帶入，點格子可手動改）</span></th>
           </tr>
         </thead>
         <tbody id="assessmentBody"></tbody>
       </table>
     </div>
+    <div class="word-copy-tip">貼上 Word 小提示：可直接用滑鼠圈選右半 4 欄金額後按右鍵「複製」（或按右上角一鍵複製），再到 Word 選好對應的 7×4 格子，按右鍵選「只保留文字」貼上即可保持 Word 原來的格式。</div>
   </div>
 
   <!-- 二、月份項目支出總額 & 三、月份支出明細表（依月份） -->
@@ -1067,16 +1101,23 @@
       sumSelf += sp.selfSpent;
       sumActual += sp.actualTotal;
 
+      const appStr = fmtNum(sp.approved);
+      const subStr = fmtNum(sp.subsidySpent);
+      const selfStr = fmtNum(sp.selfSpent);
+      const actStr = fmtNum(sp.actualTotal);
+      const actCls = periodFinalized ? 'num-col amt-cell' : 'num-col amt-cell actual-editable';
+      const actAttr = periodFinalized
+        ? 'title="本期已定稿，固定為送件數字"'
+        : `onclick="startEditActualCell(this, ${idx})" title="點一下可手動修改實際支出（清空即改回自動）；拖曳可圈選複製"`;
+      const manualHint = it.manual ? '<div class="manual-hint">手動輸入，清空改回自動</div>' : '';
+
       return `
         <tr>
-          <td style="font-weight:bold;">${it.label}</td>
-          <td class="num-col" style="font-weight:bold;">${fmtNum(sp.approved)}</td>
-          <td class="num-col" style="font-weight:bold; color:#0f766e;">${fmtNum(sp.subsidySpent)}</td>
-          <td class="num-col" style="font-weight:bold; color:${sp.selfSpent > 0 ? '#b91c1c' : '#475569'};">${fmtNum(sp.selfSpent)}</td>
-          <td><input type="text" class="num-input" value="${fmtNum(sp.actualTotal)}" ${periodFinalized ? 'readonly title="本期已定稿，固定為送件數字"' : ''} onchange="onAssessmentInput(${idx}, this.value)">${it.manual ? '<div style="font-size:0.78rem; color:#7c3aed; text-align:right;">手動輸入，清空即改回自動</div>' : ''}</td>
-          <td class="center-col">
-            <button type="button" class="btn btn-outline btn-sm" onclick="copySingleRow(${idx})">複製此列</button>
-          </td>
+          <td class="item-label-cell" style="font-weight:bold;">${it.label}</td>
+          <td class="num-col amt-cell amt-col-start" data-r="${idx}" data-c="0" data-val="${appStr}" style="font-weight:bold;"><span class="amt-num">${appStr}</span></td>
+          <td class="num-col amt-cell" data-r="${idx}" data-c="1" data-val="${subStr}" style="font-weight:bold; color:#0f766e;"><span class="amt-num">${subStr}</span></td>
+          <td class="num-col amt-cell" data-r="${idx}" data-c="2" data-val="${selfStr}" style="font-weight:bold; color:${sp.selfSpent > 0 ? '#b91c1c' : '#475569'};"><span class="amt-num">${selfStr}</span></td>
+          <td class="${actCls}" data-r="${idx}" data-c="3" data-val="${actStr}" style="font-weight:bold;" ${actAttr}><span class="amt-num">${actStr}</span>${manualHint}</td>
         </tr>
       `;
     }).join('');
@@ -1097,21 +1138,70 @@
       `;
     }
 
+    const totalRowIdx = assessmentItems.length;
+    const sumAppStr = fmtNum(sumApproved);
+    const sumSubStr = fmtNum(sumSubsidy);
+    const sumSelfStr = fmtNum(sumSelf);
+    const sumActStr = fmtNum(sumActual);
+
     html += `
       <tr class="total-row">
-        <td class="center-col">合計</td>
-        <td class="num-col">${fmtNum(sumApproved)}</td>
-        <td class="num-col">${fmtNum(sumSubsidy)}</td>
-        <td class="num-col">${fmtNum(sumSelf)}</td>
-        <td class="num-col">${fmtNum(sumActual)}</td>
-        <td class="center-col">
-          <button type="button" class="btn btn-primary btn-sm" onclick="copyAssessmentTable()">複製整表</button>
-        </td>
+        <td class="center-col item-label-cell">合計</td>
+        <td class="num-col amt-cell amt-col-start" data-r="${totalRowIdx}" data-c="0" data-val="${sumAppStr}"><span class="amt-num">${sumAppStr}</span></td>
+        <td class="num-col amt-cell" data-r="${totalRowIdx}" data-c="1" data-val="${sumSubStr}"><span class="amt-num">${sumSubStr}</span></td>
+        <td class="num-col amt-cell" data-r="${totalRowIdx}" data-c="2" data-val="${sumSelfStr}"><span class="amt-num">${sumSelfStr}</span></td>
+        <td class="num-col amt-cell" data-r="${totalRowIdx}" data-c="3" data-val="${sumActStr}"><span class="amt-num">${sumActStr}</span></td>
       </tr>
     `;
 
     tbody.innerHTML = html;
     renderBonusHint();
+  }
+
+  // 點「合計（實際支出金額）」格子才進入輸入模式，平時是純文字方便拖曳圈選複製
+  function startEditActualCell(td, idx) {
+    if (periodFinalized || !selectedMonths.length) return;
+    if (window.LZ_PHONE && window.LZ_PHONE.on) return;
+    if (td.classList.contains('actual-editing')) return;
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (sel && sel.toString().trim() !== '') return;
+
+    const it = assessmentItems[idx];
+    if (!it) return;
+    const origRaw = String(Math.round(Number(it.actualTotal || 0)));
+    const origManual = !!it.manual;
+
+    td.classList.add('actual-editing');
+    td.innerHTML = '';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'inline-num-input';
+    inp.value = fmtNum(it.actualTotal);
+    td.appendChild(inp);
+    inp.focus();
+    inp.select();
+
+    let finished = false;
+    function commit() {
+      if (finished) return;
+      finished = true;
+      const cleaned = inp.value.replace(/,/g, '').trim();
+      if ((cleaned === '' && !origManual) || cleaned === origRaw) {
+        renderAssessmentTable();
+        return;
+      }
+      onAssessmentInput(idx, cleaned);
+    }
+    function cancel() {
+      if (finished) return;
+      finished = true;
+      renderAssessmentTable();
+    }
+    inp.addEventListener('blur', commit);
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); commit(); }
+      else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    });
   }
 
   // 提醒：1.業務費（含食材）實支超過核定，才能全額領 2.餐飲加值費、3.第2/3級據點加值費
@@ -1320,25 +1410,109 @@
     }
   }
 
-  function copySingleRow(idx) {
-    const it = assessmentItems[idx];
-    const sp = calcSplit(it.approved, it.actualTotal);
-    const line = `${it.label}\t${fmtNum(sp.approved)}\t${fmtNum(sp.subsidySpent)}\t${fmtNum(sp.selfSpent)}\t${fmtNum(sp.actualTotal)}`;
-    copyTextToClipboard(line, `已複製「${it.label}」數據，可直接貼上 Word / Excel！`);
+  // 產生完全無樣式的純表格 HTML 與 Tab 純文字，貼入 Word 表格時可對齊格子且不帶網頁字型／底色
+  function buildCleanWordTable(rows2D) {
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const tsv = rows2D.map(r => r.join('\t')).join('\r\n');
+    const trs = rows2D.map(r => '<tr>' + r.map(v => `<td>${esc(v)}</td>`).join('') + '</tr>').join('');
+    const html = `<html><head><meta charset="utf-8"></head><body><!--StartFragment--><table>${trs}</table><!--EndFragment--></body></html>`;
+    return { html, tsv };
   }
+
+  function copyRowsToWordClipboard(rows2D, msg) {
+    const { html, tsv } = buildCleanWordTable(rows2D);
+    const fallback = () => {
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;left:-9999px;top:0;';
+      box.innerHTML = '<table>' + rows2D.map(r => '<tr>' + r.map(v => `<td>${String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>`).join('') + '</tr>').join('') + '</table>';
+      document.body.appendChild(box);
+      const range = document.createRange();
+      range.selectNodeContents(box);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      try { document.execCommand('copy'); } catch (e) {}
+      sel.removeAllRanges();
+      box.remove();
+      setStatus(msg);
+    };
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write && window.isSecureContext) {
+      navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([tsv], { type: 'text/plain' })
+        })
+      ]).then(() => setStatus(msg), fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  // 找出目前滑鼠圈選範圍內實際被選到的考核表金額儲存格（完全排除左側獎助項目與小提示）
+  function getSelectedAmtCells(sel) {
+    const tbody = document.getElementById('assessmentBody');
+    if (!tbody || !sel || sel.isCollapsed || !sel.rangeCount) return [];
+    const range = sel.getRangeAt(0);
+    const cells = [...tbody.querySelectorAll('td.amt-cell')];
+    return cells.filter(td => {
+      const numEl = td.querySelector('.amt-num');
+      if (!numEl) return false;
+      const nodeRange = document.createRange();
+      nodeRange.selectNodeContents(numEl);
+      try {
+        return range.compareBoundaryPoints(Range.END_TO_START, nodeRange) < 0 &&
+               range.compareBoundaryPoints(Range.START_TO_END, nodeRange) > 0;
+      } catch (e) {
+        return false;
+      }
+    });
+  }
+
+  // 攔截滑鼠圈選後按右鍵「複製」或 Ctrl+C：只輸出圈選到的純金額表格，不含獎助項目與網頁樣式
+  document.addEventListener('copy', function (e) {
+    const ae = document.activeElement;
+    if (ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) return;
+    const sel = window.getSelection ? window.getSelection() : null;
+    const cells = getSelectedAmtCells(sel);
+    if (!cells.length || !e.clipboardData) return;
+
+    e.preventDefault();
+    if (cells.length === 1) {
+      const txt = (sel.toString() || '').trim() || cells[0].dataset.val || '';
+      e.clipboardData.setData('text/plain', txt);
+      setStatus(`已複製金額 ${txt}，可直接貼到 Word 儲存格`);
+      return;
+    }
+
+    const rowMap = new Map();
+    cells.forEach(td => {
+      const r = Number(td.dataset.r);
+      const c = Number(td.dataset.c);
+      if (!rowMap.has(r)) rowMap.set(r, []);
+      rowMap.get(r).push({ c, val: td.dataset.val || '' });
+    });
+    const rows2D = [...rowMap.keys()].sort((a, b) => a - b).map(r =>
+      rowMap.get(r).sort((a, b) => a.c - b.c).map(x => x.val)
+    );
+    const { html, tsv } = buildCleanWordTable(rows2D);
+    e.clipboardData.setData('text/html', html);
+    e.clipboardData.setData('text/plain', tsv);
+    const maxCols = Math.max(...rows2D.map(r => r.length));
+    setStatus(`已複製圈選金額（${rows2D.length} 列 × ${maxCols} 欄），到 Word 選好格子後右鍵選「只保留文字」貼上即可維持原格式`);
+  });
 
   function copyAssessmentTable() {
     let sumApproved = 0, sumSubsidy = 0, sumSelf = 0, sumActual = 0;
-    const lines = assessmentItems.map(it => {
+    const rows2D = assessmentItems.map(it => {
       const sp = calcSplit(it.approved, it.actualTotal);
       sumApproved += sp.approved;
       sumSubsidy += sp.subsidySpent;
       sumSelf += sp.selfSpent;
       sumActual += sp.actualTotal;
-      return `${it.label}\t${fmtNum(sp.approved)}\t${fmtNum(sp.subsidySpent)}\t${fmtNum(sp.selfSpent)}\t${fmtNum(sp.actualTotal)}`;
+      return [fmtNum(sp.approved), fmtNum(sp.subsidySpent), fmtNum(sp.selfSpent), fmtNum(sp.actualTotal)];
     });
-    lines.push(`合計\t${fmtNum(sumApproved)}\t${fmtNum(sumSubsidy)}\t${fmtNum(sumSelf)}\t${fmtNum(sumActual)}`);
-    copyTsv(lines, '已複製《執行概況考核表》整表數據（Tab 分隔，可直接貼上 Word 表格）！');
+    rows2D.push([fmtNum(sumApproved), fmtNum(sumSubsidy), fmtNum(sumSelf), fmtNum(sumActual)]);
+    copyRowsToWordClipboard(rows2D, '已複製全部金額（7 列 × 4 欄），到 Word 選好格子後右鍵選「只保留文字」貼上即可維持原格式');
   }
 
   function copyByMonthTable() {
