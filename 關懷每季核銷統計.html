@@ -355,7 +355,7 @@
         <tbody id="assessmentBody"></tbody>
       </table>
     </div>
-    <div class="word-copy-tip">貼上 Word 小提示：可直接用滑鼠圈選右半 4 欄金額後按右鍵「複製」（或按右上角一鍵複製），再到 Word 選好對應的 7×4 格子，按右鍵選「只保留文字」貼上即可保持 Word 原來的格式。</div>
+    <div class="word-copy-tip">貼上 Word 小提示：可直接用滑鼠圈選右半 4 欄金額按右鍵「複製」（或按右上角一鍵複製），再到 Word 選好對應的 7×4 格子直接按 Ctrl+V 貼上（會自動套用標楷體 12 號字、水平與上下置中、合計粗體，且不影響原框線）。</div>
   </div>
 
   <!-- 二、月份項目支出總額 & 三、月份支出明細表（依月份） -->
@@ -1410,21 +1410,30 @@
     }
   }
 
-  // 產生完全無樣式的純表格 HTML 與 Tab 純文字，貼入 Word 表格時可對齊格子且不帶網頁字型／底色
-  function buildCleanWordTable(rows2D) {
+  // 產生符合 Word 考核表格式的 HTML 表格（標楷體 12pt、水平與上下置中、合計列粗體，不寫框線與底色以保留 Word 原表格）
+  function buildCleanWordTable(rowObjs) {
     const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const tsv = rows2D.map(r => r.join('\t')).join('\r\n');
-    const trs = rows2D.map(r => '<tr>' + r.map(v => `<td>${esc(v)}</td>`).join('') + '</tr>').join('');
-    const html = `<html><head><meta charset="utf-8"></head><body><!--StartFragment--><table>${trs}</table><!--EndFragment--></body></html>`;
-    return { html, tsv };
+    const tsv = rowObjs.map(row => row.vals.join('\t')).join('\r\n');
+    const fontCss = "font-family:'標楷體','DFKai-SB',serif;mso-ascii-font-family:'標楷體';mso-fareast-font-family:'標楷體';mso-hansi-font-family:'標楷體';font-size:12.0pt;color:#000000;";
+    const trs = rowObjs.map(row => {
+      const fw = row.bold ? 'font-weight:bold;' : 'font-weight:normal;';
+      return '<tr>' + row.vals.map(v => {
+        const txt = esc(v);
+        const span = `<span style="${fontCss}${fw}">${txt}</span>`;
+        const inner = row.bold ? `<b>${span}</b>` : span;
+        return `<td align="center" valign="middle" style="text-align:center;vertical-align:middle;${fontCss}${fw}"><p align="center" style="margin:0cm;text-align:center;line-height:normal;">${inner}</p></td>`;
+      }).join('') + '</tr>';
+    }).join('');
+    const html = `<html><head><meta charset="utf-8"><style>table{border-collapse:collapse;}td{text-align:center;vertical-align:middle;${fontCss}}p{margin:0cm;text-align:center;line-height:normal;}</style></head><body><!--StartFragment--><table>${trs}</table><!--EndFragment--></body></html>`;
+    return { html, tsv, trs };
   }
 
-  function copyRowsToWordClipboard(rows2D, msg) {
-    const { html, tsv } = buildCleanWordTable(rows2D);
+  function copyRowsToWordClipboard(rowObjs, msg) {
+    const { html, tsv, trs } = buildCleanWordTable(rowObjs);
     const fallback = () => {
       const box = document.createElement('div');
       box.style.cssText = 'position:fixed;left:-9999px;top:0;';
-      box.innerHTML = '<table>' + rows2D.map(r => '<tr>' + r.map(v => `<td>${String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>`).join('') + '</tr>').join('') + '</table>';
+      box.innerHTML = `<table>${trs}</table>`;
       document.body.appendChild(box);
       const range = document.createRange();
       range.selectNodeContents(box);
@@ -1468,7 +1477,7 @@
     });
   }
 
-  // 攔截滑鼠圈選後按右鍵「複製」或 Ctrl+C：只輸出圈選到的純金額表格，不含獎助項目與網頁樣式
+  // 攔截滑鼠圈選後按右鍵「複製」或 Ctrl+C：輸出符合 Word 考核表格式的純金額表格
   document.addEventListener('copy', function (e) {
     const ae = document.activeElement;
     if (ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) return;
@@ -1484,6 +1493,7 @@
       return;
     }
 
+    const totalRowIdx = assessmentItems.length;
     const rowMap = new Map();
     cells.forEach(td => {
       const r = Number(td.dataset.r);
@@ -1491,28 +1501,29 @@
       if (!rowMap.has(r)) rowMap.set(r, []);
       rowMap.get(r).push({ c, val: td.dataset.val || '' });
     });
-    const rows2D = [...rowMap.keys()].sort((a, b) => a - b).map(r =>
-      rowMap.get(r).sort((a, b) => a.c - b.c).map(x => x.val)
-    );
-    const { html, tsv } = buildCleanWordTable(rows2D);
+    const rowObjs = [...rowMap.keys()].sort((a, b) => a - b).map(r => ({
+      bold: r === totalRowIdx,
+      vals: rowMap.get(r).sort((a, b) => a.c - b.c).map(x => x.val)
+    }));
+    const { html, tsv } = buildCleanWordTable(rowObjs);
     e.clipboardData.setData('text/html', html);
     e.clipboardData.setData('text/plain', tsv);
-    const maxCols = Math.max(...rows2D.map(r => r.length));
-    setStatus(`已複製圈選金額（${rows2D.length} 列 × ${maxCols} 欄），到 Word 選好格子後右鍵選「只保留文字」貼上即可維持原格式`);
+    const maxCols = Math.max(...rowObjs.map(row => row.vals.length));
+    setStatus(`已複製圈選金額（${rowObjs.length} 列 × ${maxCols} 欄），到 Word 選好格子後直接貼上即可`);
   });
 
   function copyAssessmentTable() {
     let sumApproved = 0, sumSubsidy = 0, sumSelf = 0, sumActual = 0;
-    const rows2D = assessmentItems.map(it => {
+    const rowObjs = assessmentItems.map(it => {
       const sp = calcSplit(it.approved, it.actualTotal);
       sumApproved += sp.approved;
       sumSubsidy += sp.subsidySpent;
       sumSelf += sp.selfSpent;
       sumActual += sp.actualTotal;
-      return [fmtNum(sp.approved), fmtNum(sp.subsidySpent), fmtNum(sp.selfSpent), fmtNum(sp.actualTotal)];
+      return { bold: false, vals: [fmtNum(sp.approved), fmtNum(sp.subsidySpent), fmtNum(sp.selfSpent), fmtNum(sp.actualTotal)] };
     });
-    rows2D.push([fmtNum(sumApproved), fmtNum(sumSubsidy), fmtNum(sumSelf), fmtNum(sumActual)]);
-    copyRowsToWordClipboard(rows2D, '已複製全部金額（7 列 × 4 欄），到 Word 選好格子後右鍵選「只保留文字」貼上即可維持原格式');
+    rowObjs.push({ bold: true, vals: [fmtNum(sumApproved), fmtNum(sumSubsidy), fmtNum(sumSelf), fmtNum(sumActual)] });
+    copyRowsToWordClipboard(rowObjs, '已複製全部金額（7 列 × 4 欄），到 Word 選好格子後直接貼上即可');
   }
 
   function copyByMonthTable() {
