@@ -75,6 +75,21 @@ table.t input{width:4.6rem;text-align:right}
 .modal.on{display:flex}
 .modal .box{background:var(--card);border-radius:10px;padding:1rem;width:min(900px,94vw);max-height:90vh;display:flex;flex-direction:column;gap:.6rem}
 .modal textarea{flex:1;min-height:45vh;font-family:Consolas,"Microsoft JhengHei",monospace;font-size:.85rem}
+/* PDF 匯入預覽視窗 */
+#pdfModal .box{width:min(1060px,96vw)}
+.pdf-scroll{overflow:auto;max-height:54vh;border:1px solid var(--line);border-radius:8px;background:var(--card2)}
+table.pdf-tbl{border-collapse:collapse;width:100%;font-size:.88rem;min-width:46rem}
+table.pdf-tbl th,table.pdf-tbl td{border:1px solid var(--line);padding:.35rem .45rem;text-align:center;vertical-align:middle}
+table.pdf-tbl th{background:var(--accent-soft);position:sticky;top:0;z-index:2;white-space:nowrap}
+table.pdf-tbl td.left{text-align:left}
+table.pdf-tbl tr.bad td{background:#f8ebe9}
+table.pdf-tbl tr.warn td{background:#fbf5e6}
+.pdf-tag{display:inline-block;padding:.1rem .4rem;border-radius:999px;font-size:.78rem;font-weight:bold;white-space:nowrap}
+.pdf-tag.ok{background:#dcefe4;color:var(--ok)}
+.pdf-tag.warn{background:#f5e5c7;color:var(--warn)}
+.pdf-tag.err{background:#f4d8d8;color:var(--danger)}
+.pdf-clear-box{display:flex;align-items:center;gap:.45rem;padding:.45rem .65rem;border-radius:8px;background:#f4ece2;border:1px solid #d8c8ac;font-size:.9rem;color:#5c4523;cursor:pointer}
+.pdf-clear-box input{width:16px;height:16px;margin:0;cursor:pointer}
 /* 關懷據點：每月記錄表 */
 .scroll{overflow-x:auto}
 table.mt{border-collapse:collapse;width:100%;min-width:62rem;table-layout:fixed;font-size:.95rem}
@@ -194,6 +209,20 @@ table.mt .diff{color:var(--warn);font-weight:bold}
   <div><b>③ 把 AI 的回覆貼回來</b>
     <textarea id="aiAnswer" rows="6" style="min-height:0;font-family:inherit;font-size:.95rem"></textarea></div>
   <div class="flex" style="justify-content:flex-end"><button class="pri" onclick="applyCareAI()">填進成果報告表</button></div>
+</div></div>
+
+<input type="file" id="pdfInput" accept=".pdf,application/pdf" multiple style="display:none">
+<div class="modal" id="pdfModal"><div class="box">
+  <div class="flex"><b id="pdfTitle" style="flex:1">匯入成果月報表 PDF 數據</b><button type="button" onclick="closePdfModal()">關閉</button></div>
+  <div id="pdfSummary" class="hint"></div>
+  <div id="pdfWarn" class="note" style="display:none;margin:0"></div>
+  <div class="pdf-scroll" id="pdfPreview"></div>
+  <div class="hint">註：後台成果月報表 PDF 不含「健康促進活動－人」，匯入時該欄會維持原本內容或留空，若需要可於表格手動補充。</div>
+  <label class="pdf-clear-box"><input type="checkbox" id="pdfClearAll"><span id="pdfClearTxt">匯入前先清空本年度原有全部 1～12 月數據（若只要更新／補匯這幾個月份請不要勾選）</span></label>
+  <div class="flex" style="justify-content:flex-end">
+    <button type="button" onclick="closePdfModal()">取消</button>
+    <button type="button" class="pri" id="pdfApplyBtn" onclick="applyPdfImport()">確認匯入並存檔</button>
+  </div>
 </div></div>
 
 <div id="printArea"></div>
@@ -574,6 +603,11 @@ const actualSum = (svc, u) => add(actual(svc, u, 'm'), actual(svc, u, 'f'));
 function careHTML(){
   return `
   <details class="card" open><summary>一、每月受益人數／人次記錄</summary><div class="in">
+    <div class="flex" style="margin:.25rem 0 .45rem">
+      <button type="button" class="pri" onclick="openPdfImport()">匯入 PDF 數據（可多選月份）</button>
+      <button type="button" class="del" onclick="clearCareMonthly()">清空本年度每月數據</button>
+      <span class="hint">可直接選取「社區照顧關懷網後台成果月報表」PDF（支援一次選 1～12 個月），也可以手動輸入或從 Excel 貼上。</span>
+    </div>
     <div class="hint">照「社區照顧關懷網後台成果月報表」每月填男、女，小計與全年自動計算，並帶到下面的成果報告表。按 Enter 跳到下一格；也可以從 Excel 複製一整塊貼上。</div>
     <div class="flex" style="margin:.4rem 0">
       <label>全年「人」的算法 <select id="peopleMode" onchange="R.peopleMode=this.value;updateCare();scheduleSave()">
@@ -1286,10 +1320,309 @@ function exportJSON(){
   a.download = `${Y}年度${PLANS[P].name}成果報告_備份.json`; a.click();
 }
 
+/* ===================== 關懷據點：清空每月數據 & 匯入 PDF 數據 ===================== */
+let pdfLibPromise = null, pdfParsed = [];
+function loadPdfJs(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if(pdfLibPromise) return pdfLibPromise;
+  const sources = [
+    ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'],
+    ['https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js']
+  ];
+  pdfLibPromise = (async () => {
+    for(const [src, worker] of sources){
+      try{
+        await new Promise((ok, bad) => {
+          const s = document.createElement('script');
+          s.src = src; s.onload = ok; s.onerror = () => bad(new Error('載入失敗'));
+          document.head.appendChild(s);
+        });
+        if(window.pdfjsLib){
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = worker;
+          return window.pdfjsLib;
+        }
+      }catch(e){}
+    }
+    pdfLibPromise = null;
+    throw new Error('無法載入 PDF 讀取元件，請檢查網路連線後再試');
+  })();
+  return pdfLibPromise;
+}
+
+async function extractPdfLines(arrayBuffer){
+  const pdfjs = await loadPdfJs();
+  const doc = await pdfjs.getDocument({data: new Uint8Array(arrayBuffer), isEvalSupported: false}).promise;
+  const allLines = [];
+  for(let p = 1; p <= doc.numPages; p++){
+    const page = await doc.getPage(p);
+    const tc = await page.getTextContent();
+    const rows = [];
+    for(const it of tc.items){
+      const s = String(it.str || '').trim();
+      if(!s) continue;
+      const x = it.transform[4], y = it.transform[5];
+      let r = rows.find(row => Math.abs(row.y - y) <= 4);
+      if(!r){ r = {y, items: []}; rows.push(r); }
+      r.items.push({x, y, s});
+    }
+    rows.sort((a, b) => b.y - a.y);
+    for(const r of rows){
+      r.items.sort((a, b) => a.x - b.x);
+      allLines.push(r.items.map(i => i.s).join(' ').replace(/\s+/g, ' ').trim());
+    }
+  }
+  return allLines;
+}
+
+/* 解析「社區照顧關懷網後台成果月報表統計作業」PDF 內容 */
+function parseOutcomePdfLines(lines, fileName){
+  const pt = () => ({p:{m:'', f:''}, t:{m:'', f:''}});
+  const data = {visit: pt(), phone: pt(), mealC: pt(), mealD: pt(), health: Object.assign({s:{n:''}}, pt())};
+  const totals = {visit:{}, phone:{}, mealC:{}, mealD:{}, health:{}};
+  const seenSec = new Set(), warnings = [];
+  let year = null, month = null, monthFromName = false, sec = null, inHeader = true, hasHealthP = false;
+  const cleanN = s => {
+    if(!s) return '';
+    const v = parseInt(String(s).replace(/,/g, ''), 10);
+    return isNaN(v) ? '' : String(v);
+  };
+
+  for(const raw of lines){
+    const c = raw.replace(/\s+/g, '');
+    if(!c) continue;
+    if(/服務情形/.test(c)) inHeader = false;
+    if(inHeader){
+      const my = c.match(/^(\d{2,3})年$/);
+      if(my && !year){ const yv = +my[1]; if(yv >= 90 && yv <= 200) year = yv; }
+      const mm = c.match(/^(\d{1,2})月$/);
+      if(mm && !month){ const mv0 = +mm[1]; if(mv0 >= 1 && mv0 <= 12) month = mv0; }
+      const mym = c.match(/(\d{2,3})年(\d{1,2})月/);
+      if(mym){
+        const yv = +mym[1], mv0 = +mym[2];
+        if(!year && yv >= 90 && yv <= 200) year = yv;
+        if(!month && mv0 >= 1 && mv0 <= 12) month = mv0;
+      }
+    }
+    if(/^關懷訪視/.test(c)){ sec = 'visit'; seenSec.add(sec); continue; }
+    if(/^電話問安/.test(c)){ sec = 'phone'; seenSec.add(sec); continue; }
+    if(/餐飲服務.*集中用餐/.test(c)){ sec = 'mealC'; seenSec.add(sec); continue; }
+    if(/餐飲服務.*送餐/.test(c)){ sec = 'mealD'; seenSec.add(sec); continue; }
+    if(/^健康促進活動/.test(c)){ sec = 'health'; seenSec.add(sec); continue; }
+    if(/^(延緩失能|志工管理|值班時數|參與研習|累積加入|轉介長期照顧)/.test(c)){ sec = null; continue; }
+    if(!sec) continue;
+
+    let m;
+    if((m = c.match(/^男[：:](\d[\d,]*)?人次$/))){ data[sec].t.m = cleanN(m[1]); continue; }
+    if((m = c.match(/^男[：:](\d[\d,]*)?人$/))){ data[sec].p.m = cleanN(m[1]); if(sec === 'health') hasHealthP = true; continue; }
+    if((m = c.match(/^女[：:](\d[\d,]*)?人次$/))){ data[sec].t.f = cleanN(m[1]); continue; }
+    if((m = c.match(/^女[：:](\d[\d,]*)?人$/))){ data[sec].p.f = cleanN(m[1]); if(sec === 'health') hasHealthP = true; continue; }
+    if(sec === 'health' && (m = c.match(/^共(\d[\d,]*)?場$/))){ data.health.s.n = cleanN(m[1]); continue; }
+    if(sec === 'health' && (m = c.match(/^合計[：:](\d[\d,]*)?場$/))){
+      if(m[1]){ totals.health.s = parseInt(m[1].replace(/,/g, ''), 10); if(data.health.s.n === '') data.health.s.n = cleanN(m[1]); }
+      continue;
+    }
+    if((m = c.match(/^合計[：:](\d[\d,]*)?人次$/))){ if(m[1]) totals[sec].t = parseInt(m[1].replace(/,/g, ''), 10); continue; }
+    if((m = c.match(/^合計[：:](\d[\d,]*)?人$/))){ if(m[1]) totals[sec].p = parseInt(m[1].replace(/,/g, ''), 10); continue; }
+  }
+
+  if(!seenSec.size){
+    return {ok: false, fileName, error: '無法辨識為「成果月報表統計作業」PDF（或此檔為掃描圖片，無可讀取文字）'};
+  }
+  if(!month){
+    const fn = String(fileName || '').match(/(?:^|\D)(1[0-2]|0?[1-9])\s*月/);
+    if(fn){ month = parseInt(fn[1], 10); monthFromName = true; warnings.push('檔案內未讀到月份，已依檔名判斷為 ' + month + ' 月'); }
+  }
+  if(!month){
+    return {ok: false, fileName, error: '找不到填報月份，請確認檔案是否完整'};
+  }
+  if(year && year !== Y) warnings.push(`PDF 年度為 ${year} 年，與目前畫面的 ${Y} 年不同`);
+
+  // 自動核對：男＋女是否等於 PDF 上的合計
+  const secNames = {visit:'關懷訪視', phone:'電話問安', mealC:'餐飲集中', mealD:'餐飲送餐', health:'健康促進'};
+  for(const k of Object.keys(secNames)){
+    for(const u of ['p', 't']){
+      if(k === 'health' && u === 'p' && !hasHealthP) continue;
+      if(typeof totals[k][u] === 'number'){
+        const calc = (parseInt(data[k][u].m, 10) || 0) + (parseInt(data[k][u].f, 10) || 0);
+        if(calc !== totals[k][u]) warnings.push(`${secNames[k]}${UL[u]}：男＋女＝${calc}，與 PDF 合計 ${totals[k][u]} 不同`);
+      }
+    }
+  }
+  if(typeof totals.health.s === 'number'){
+    const cs = parseInt(data.health.s.n, 10) || 0;
+    if(cs !== totals.health.s) warnings.push(`健康促進場次：${cs}，與 PDF 合計 ${totals.health.s} 不同`);
+  }
+  return {ok: true, fileName, year, month, monthFromName, data, hasHealthP, warnings, checked: !year || year === Y};
+}
+
+function openPdfImport(){
+  if(!R || P !== 'care') return;
+  const inp = $('#pdfInput');
+  inp.value = '';
+  inp.click();
+}
+function closePdfModal(){ $('#pdfModal').classList.remove('on'); }
+
+async function onPdfFilesSelected(fileList){
+  const files = [...(fileList || [])];
+  if(!files.length) return;
+  setStatus(`正在讀取 ${files.length} 份 PDF…`);
+  pdfParsed = [];
+  try{
+    await loadPdfJs();
+    for(const f of files){
+      try{
+        const lines = await extractPdfLines(await f.arrayBuffer());
+        pdfParsed.push(parseOutcomePdfLines(lines, f.name));
+      }catch(err){
+        pdfParsed.push({ok: false, fileName: f.name, error: '讀取失敗：' + ((err && err.message) || err)});
+      }
+    }
+  }catch(err){
+    setStatus('讀取 PDF 失敗', 'warn');
+    alert((err && err.message) || String(err));
+    return;
+  }
+  // 依月份排序（讀取失敗的排最後）
+  pdfParsed.sort((a, b) => (a.ok ? a.month : 99) - (b.ok ? b.month : 99) || String(a.fileName).localeCompare(String(b.fileName)));
+  // 檢查是否有重複月份
+  const mCount = {};
+  pdfParsed.forEach(r => { if(r.ok) mCount[r.month] = (mCount[r.month] || 0) + 1; });
+  pdfParsed.forEach(r => { if(r.ok && mCount[r.month] > 1) r.warnings.push(`本次選了多份 ${r.month} 月 PDF，請只保留要匯入的那一份`); });
+
+  renderPdfPreview();
+  $('#pdfClearAll').checked = false;
+  $('#pdfClearTxt').textContent = `匯入前先清空 ${Y} 年度原有全部 1～12 月數據（若只要更新／補匯這幾個月份請不要勾選）`;
+  $('#pdfTitle').textContent = `匯入 ${Y} 年度成果月報表 PDF 數據`;
+  $('#pdfModal').classList.add('on');
+  setStatus('已載入', 'ok');
+}
+
+function fmtPdfPair(o){
+  if(!o) return '—';
+  const m = o.m, f = o.f;
+  if(m === '' && f === '') return '<span class="hint">—</span>';
+  const sum = (parseInt(m, 10) || 0) + (parseInt(f, 10) || 0);
+  return `男${m || 0} 女${f || 0}<br><b>計 ${sum}</b>`;
+}
+
+function renderPdfPreview(){
+  const okRows = pdfParsed.filter(r => r.ok);
+  const badRows = pdfParsed.filter(r => !r.ok);
+  const warnRows = okRows.filter(r => r.warnings.length);
+  const months = [...new Set(okRows.map(r => r.month))].sort((a, b) => a - b);
+  $('#pdfSummary').textContent = okRows.length
+    ? `已讀取 ${pdfParsed.length} 份 PDF，成功辨識 ${okRows.length} 份（${months.map(m => m + '月').join('、')}）${badRows.length ? `，另有 ${badRows.length} 份無法匯入` : ''}。請核對下方數字無誤後按「確認匯入並存檔」。`
+    : `本次選取的 ${pdfParsed.length} 份檔案都無法辨識為成果月報表 PDF，請確認是否選錯檔案。`;
+
+  const wBox = $('#pdfWarn');
+  if(warnRows.length || badRows.length){
+    const msgs = [];
+    if(badRows.length) msgs.push(`有 ${badRows.length} 份無法辨識（底色淡紅），不會匯入。`);
+    if(warnRows.length) msgs.push(`有 ${warnRows.length} 份有提醒事項（底色淡黃），請確認年度或重複月份後再勾選。`);
+    wBox.textContent = msgs.join(' ');
+    wBox.style.display = 'block';
+  } else wBox.style.display = 'none';
+
+  let h = `<table class="pdf-tbl"><thead><tr>
+    <th>匯入</th><th>檔名</th><th>年度／月份</th>
+    <th>關懷訪視<br>人／人次</th><th>電話問安<br>人／人次</th>
+    <th>餐飲集中<br>人／人次</th><th>餐飲送餐<br>人／人次</th>
+    <th>健康促進<br>場／人次</th><th>核對狀態</th>
+  </tr></thead><tbody>`;
+  pdfParsed.forEach((r, idx) => {
+    if(!r.ok){
+      h += `<tr class="bad"><td>—</td><td class="left">${esc(r.fileName)}</td><td>—</td><td colspan="5" class="left" style="color:var(--danger)">${esc(r.error)}</td><td><span class="pdf-tag err">無法匯入</span></td></tr>`;
+      return;
+    }
+    const cls = r.warnings.length ? 'warn' : '';
+    const d = r.data;
+    const cellPT = k => `<div><small class="hint">人：</small>${fmtPdfPair(d[k].p)}</div><div style="border-top:1px dashed var(--line);margin-top:2px;padding-top:2px"><small class="hint">次：</small>${fmtPdfPair(d[k].t)}</div>`;
+    const cellHealth = `<div><b>${d.health.s.n === '' ? '—' : esc(d.health.s.n) + ' 場'}</b></div><div style="border-top:1px dashed var(--line);margin-top:2px;padding-top:2px"><small class="hint">次：</small>${fmtPdfPair(d.health.t)}</div>`;
+    const st = r.warnings.length
+      ? `<span class="pdf-tag warn">請確認</span><div class="hint" style="text-align:left;margin-top:3px;color:var(--warn)">${r.warnings.map(esc).join('<br>')}</div>`
+      : `<span class="pdf-tag ok">核對相符</span>`;
+    h += `<tr class="${cls}">
+      <td><input type="checkbox" data-pidx="${idx}" ${r.checked ? 'checked' : ''} onchange="pdfParsed[${idx}].checked=this.checked;updatePdfBtn()"></td>
+      <td class="left">${esc(r.fileName)}</td>
+      <td><b>${r.year ? r.year + '年' : '—'}<br>${r.month}月</b></td>
+      <td>${cellPT('visit')}</td><td>${cellPT('phone')}</td><td>${cellPT('mealC')}</td><td>${cellPT('mealD')}</td><td>${cellHealth}</td>
+      <td>${st}</td>
+    </tr>`;
+  });
+  h += '</tbody></table>';
+  $('#pdfPreview').innerHTML = h;
+  updatePdfBtn();
+}
+
+function updatePdfBtn(){
+  const n = pdfParsed.filter(r => r.ok && r.checked).length;
+  const btn = $('#pdfApplyBtn');
+  btn.disabled = n === 0;
+  btn.textContent = n ? `確認匯入 ${n} 個月份並存檔` : '請先勾選要匯入的月份';
+}
+
+async function applyPdfImport(){
+  if(!R || P !== 'care') return;
+  const chosen = pdfParsed.filter(r => r.ok && r.checked);
+  if(!chosen.length) return;
+  const clearAll = $('#pdfClearAll').checked;
+  if(clearAll){
+    R.monthly = {};
+    R.annualOverride = {};
+    R.monthColors = {};
+    R.actual = builtin('care', Y).actual;
+  }
+  R.monthly = R.monthly || {};
+  R.monthColors = R.monthColors || {};
+  const importedMonths = [];
+  chosen.forEach(r => {
+    const m = String(r.month);
+    const prevHealthP = (((R.monthly[m] || {}).health || {}).p) || {m:'', f:''};
+    const next = {
+      visit: clone(r.data.visit),
+      phone: clone(r.data.phone),
+      mealC: clone(r.data.mealC),
+      mealD: clone(r.data.mealD),
+      health: {
+        s: clone(r.data.health.s),
+        p: r.hasHealthP ? clone(r.data.health.p) : (clearAll ? {m:'', f:''} : clone(prevHealthP)),
+        t: clone(r.data.health.t)
+      }
+    };
+    R.monthly[m] = next;
+    // 清掉該月份已被覆寫格子的舊標記顏色
+    Object.keys(R.monthColors).forEach(k => {
+      if(k.startsWith(`monthly.${m}.`) && !(k.startsWith(`monthly.${m}.health.p.`) && !r.hasHealthP && !clearAll)){
+        delete R.monthColors[k];
+      }
+    });
+    if(!importedMonths.includes(r.month)) importedMonths.push(r.month);
+  });
+  importedMonths.sort((a, b) => a - b);
+  closePdfModal();
+  render();
+  await saveNow();
+  setStatus(`已匯入 ${importedMonths.map(m => m + '月').join('、')} 並存檔`, 'ok');
+}
+
+async function clearCareMonthly(){
+  if(!R || P !== 'care') return;
+  if(!confirm(`確定要清空 ${Y} 年度「一、每月受益人數／人次記錄」的全部 1～12 月數字與顏色標記嗎？\n\n（單位資料、預期受益人數、實際效益評估與活動成果照片都會完整保留，不會刪除。）`)) return;
+  R.monthly = {};
+  R.annualOverride = {};
+  R.monthColors = {};
+  R.actual = builtin('care', Y).actual;
+  render();
+  await saveNow();
+  setStatus(`已清空 ${Y} 年度每月數據並存檔`, 'ok');
+}
+
 /* ===================== 啟動 ===================== */
 function initUI(){
   const bar = document.querySelector('.bar'), fit = () => document.documentElement.style.setProperty('--bar-h', bar.offsetHeight + 'px');
   fit(); if(window.ResizeObserver) new ResizeObserver(fit).observe(bar); else window.addEventListener('resize', fit);
+  $('#pdfInput').addEventListener('change', e => onPdfFilesSelected(e.target.files));
   const sel = $('#selYear');
   for(let y = Y + 2; y >= Y - 5; y--) sel.insertAdjacentHTML('beforeend', `<option value="${y}" ${y===Y?'selected':''}>${y} 年</option>`);
   sel.onchange = async () => { if(pending) await saveNow(); Y = +sel.value; load(); };
