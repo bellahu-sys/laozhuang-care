@@ -62,6 +62,81 @@
     .grand-row td { background: #e2e8f0 !important; font-weight: bold; font-size: 0.98rem; text-align: right !important; padding-right: 10px !important; }
     .grand-row td:first-child { text-align: center !important; }
 
+    /* 三、專職人員服務費支出明細表（比照 Word 核銷表格式，支援圈選右鍵複製貼上 Word） */
+    .btn-outline { background: #fff; color: #1e293b; border: 1px solid #cbd5e1; }
+    .btn-outline:hover { background: #e2e8f0; }
+    .detail-sec-head {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px 12px; margin: 26px 0 10px 0;
+      border-top: 2px solid #e2e8f0; padding-top: 18px;
+    }
+    .detail-sec-head h2 { margin: 0; }
+    .detail-sec-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .detail-chk-lbl {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 0.85rem; color: #334155; cursor: pointer; margin-left: 6px;
+    }
+    .doc-preview-title {
+      text-align: center; font-family: "DFKai-SB", "標楷體", serif;
+      font-size: 1.08rem; font-weight: bold; color: #0f172a; line-height: 1.5;
+      background: #f8fafc; border: 1px solid #cbd5e1; border-bottom: none;
+      padding: 10px 12px; border-radius: 6px 6px 0 0;
+      user-select: none; -webkit-user-select: none;
+    }
+    table.reimburse-detail-table {
+      width: 100%; border-collapse: collapse; background: #fff;
+      font-family: "DFKai-SB", "標楷體", "Microsoft JhengHei", serif;
+    }
+    table.reimburse-detail-table th,
+    table.reimburse-detail-table td {
+      border: 1px solid #475569; padding: 7px 8px; vertical-align: middle; color: #000;
+    }
+    table.reimburse-detail-table th {
+      background: #f1f5f9; text-align: center; font-weight: bold; font-size: 0.96rem;
+    }
+    table.reimburse-detail-table thead,
+    table.reimburse-detail-table td.detail-no-sel {
+      user-select: none; -webkit-user-select: none;
+    }
+    table.reimburse-detail-table tr.detail-total-row td {
+      background: #f8fafc; font-weight: bold; font-size: 1.02rem;
+    }
+    table.reimburse-detail-table td.detail-cell {
+      cursor: text; text-align: center; font-size: 0.98rem;
+    }
+    table.reimburse-detail-table td.detail-desc-center {
+      text-align: center; font-size: 0.88rem;
+    }
+    table.reimburse-detail-table td.detail-desc-left {
+      text-align: left; font-size: 0.88rem; line-height: 1.4;
+    }
+    table.reimburse-detail-table td.detail-remark {
+      text-align: center; font-size: 0.88rem; font-weight: bold;
+    }
+    table.reimburse-detail-table td.detail-amt {
+      text-align: center; font-size: 1rem; font-variant-numeric: tabular-nums;
+    }
+    table.reimburse-detail-table td.detail-editable:hover {
+      background: #fffbeb;
+    }
+    table.reimburse-detail-table td.detail-editing {
+      padding: 3px 5px; background: #fff !important;
+    }
+    table.reimburse-detail-table input.detail-inline-input {
+      width: 100%; padding: 4px 6px; font-size: 0.92rem;
+      border: 2px solid #2563eb; border-radius: 4px; outline: none;
+      font-family: "Microsoft JhengHei", sans-serif;
+    }
+    .doc-footnote {
+      margin-top: 8px; font-size: 0.84rem; color: #475569; line-height: 1.6;
+      user-select: none; -webkit-user-select: none;
+    }
+    .word-copy-tip {
+      margin-top: 6px; font-size: 0.83rem; color: #0f766e; background: #f0fdfa;
+      border: 1px solid #99f6e4; border-radius: 6px; padding: 7px 11px; line-height: 1.5;
+      user-select: none; -webkit-user-select: none;
+    }
+
   </style>
   <script src="word-table.js"></script>
   <script src="nav.js" defer></script>
@@ -135,6 +210,54 @@
     <tbody id="payrollBody"></tbody>
     <tfoot id="payrollFoot"></tfoot>
   </table>
+
+  <!-- 最下方：三、專職人員服務費支出明細表（連動上方金額，比照 Word 核銷表格式，可直接圈選右鍵貼上 Word） -->
+  <div class="detail-sec-head">
+    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+      <h2>三、專職人員服務費支出明細表（連動上方金額）</h2>
+      <label class="detail-chk-lbl">
+        <input type="checkbox" id="hideZeroDetailChk" checked onchange="renderReimburseDetailTable()">
+        僅顯示有金額項目
+      </label>
+    </div>
+    <div class="detail-sec-actions">
+      <button type="button" class="btn btn-outline btn-sm" onclick="copyDetailTotal()">複製合計金額</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="copyDetailAmountsOnly()">複製金額欄</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="copyDetailRows()">一鍵複製明細列（貼上 Word）</button>
+    </div>
+  </div>
+
+  <div class="doc-preview-title" id="detailDocTitle">
+    苗栗縣政府補助苗栗縣卓蘭鎮老庄社區發展協會<br>
+    辦理社區照顧關懷據點並設置巷弄長照站專職人員服務費支出明細表
+  </div>
+
+  <div style="overflow-x:auto;">
+    <table id="reimburseDetailTable" class="reimburse-detail-table">
+      <thead>
+        <tr>
+          <th colspan="3">項次</th>
+          <th rowspan="2" style="width:40%;">項目別</th>
+          <th rowspan="2" style="width:12%;">原始憑證<br>編號</th>
+          <th rowspan="2" style="width:14%;">金額</th>
+          <th rowspan="2" style="width:16%;">備註</th>
+        </tr>
+        <tr>
+          <th style="width:6%;">年</th>
+          <th style="width:6%;">月</th>
+          <th style="width:6%;">日</th>
+        </tr>
+      </thead>
+      <tbody id="reimburseDetailBody"></tbody>
+    </table>
+  </div>
+
+  <div class="doc-footnote">
+    填表說明：1.請依原始憑證編號順序填列。　2.抬頭請分別填列完整「單位名稱」、「計畫名稱」、「年、月份」、「業務費」、「加值費」、「專職人員服務費」等資料。
+  </div>
+  <div class="word-copy-tip">
+    貼上 Word 小提示：直接用滑鼠反白圈選明細列任意範圍後按右鍵「複製」（或按上方「一鍵複製明細列」），切到 Word 核銷明細表選好對應格子按 Ctrl+V 貼上，就會自動套用原檔的標楷體格式（日期與金額 12 號置中、項目別與備註 10 號、備註與合計粗體）且保留原框線；點一下「日」或「項目別」格子可臨時微調日期或墊償基金元數。
+  </div>
 </div>
 
 <script>
@@ -182,7 +305,10 @@
     if (error) {
       // 清空表格，避免把前一個年度的資料當成這一年來改
       payrollMap = {};
-      ['summaryBody', 'summaryFoot', 'payrollBody', 'payrollFoot'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+      ['summaryBody', 'summaryFoot', 'payrollBody', 'payrollFoot', 'reimburseDetailBody'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = '';
+      });
       statusEl.style.color = '#dc2626';
       statusEl.textContent = '讀取失敗：' + error.message;
       return;
@@ -391,6 +517,7 @@
     if (sumEmpTotEl) sumEmpTotEl.textContent = sums.emp_sub ? sums.emp_sub.toLocaleString() : '-';
     const grandClaim = totalGrossSalary + sums.emp_sub;
     if (sumGrandEl) sumGrandEl.textContent = grandClaim ? grandClaim.toLocaleString() : '-';
+    renderReimburseDetailTable();
   }
 
   function renderAllTables() {
@@ -475,6 +602,329 @@
 
     recalcAll();
   }
+
+  /* ===== 三、專職人員服務費支出明細表（連動計算＋對齊 Word 範本格式複製） ===== */
+  const detailOverrides = {}; // 本次開啟頁面的臨時微調：{ "年-月-sal|emp": { day?, desc? } }
+  const DEFAULT_SAL_DESC = '專業服務費(人力加值)(照服員)';
+  const DEFAULT_EMP_DESC = '雇主負擔勞健保費(含勞保、勞退還有健保雇主應負擔部份、勞保工資墊償基金9元)';
+  const DEFAULT_REMARK = '專職人員服務費';
+
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function fmtNum(n) {
+    return Math.round(Number(n) || 0).toLocaleString('en-US');
+  }
+  function getMonthLastDay(rocYear, m) {
+    return new Date(rocYear + 1911, m, 0).getDate();
+  }
+  function getDetailRangeLabel(months) {
+    if (!months.length) return '';
+    if (months.length === 1) return `${months[0]}月份`;
+    return `${months[0]}-${months[months.length - 1]}月份`;
+  }
+
+  function buildDetailRowsData() {
+    const rocYear = parseInt(document.getElementById('rocYearSelect').value, 10) || 115;
+    const months = getVisibleMonths();
+    const hideZero = document.getElementById('hideZeroDetailChk')?.checked ?? true;
+    const rows = [];
+    let grandTotal = 0;
+
+    months.forEach(m => {
+      const r = payrollMap[m];
+      if (!r) return;
+      const lastDay = String(getMonthLastDay(rocYear, m));
+      const gross = getEffectiveGrossSalary(m);
+      const empSub = (Number(r.labor_employer) || 0) + (Number(r.health_employer) || 0) + (Number(r.pension_employer) || 0);
+
+      const salKey = `${rocYear}-${m}-sal`;
+      const salOv = detailOverrides[salKey] || {};
+      if (!hideZero || gross > 0) {
+        rows.push({
+          key: salKey,
+          year: String(rocYear),
+          month: String(m),
+          day: salOv.day != null ? salOv.day : lastDay,
+          desc: salOv.desc != null ? salOv.desc : DEFAULT_SAL_DESC,
+          descAlign: 'center',
+          voucher: '',
+          amount: gross,
+          amountStr: fmtNum(gross),
+          remark: DEFAULT_REMARK
+        });
+        grandTotal += gross;
+      }
+
+      const empKey = `${rocYear}-${m}-emp`;
+      const empOv = detailOverrides[empKey] || {};
+      if (!hideZero || empSub > 0) {
+        rows.push({
+          key: empKey,
+          year: String(rocYear),
+          month: String(m),
+          day: empOv.day != null ? empOv.day : lastDay,
+          desc: empOv.desc != null ? empOv.desc : DEFAULT_EMP_DESC,
+          descAlign: 'left',
+          voucher: '',
+          amount: empSub,
+          amountStr: fmtNum(empSub),
+          remark: DEFAULT_REMARK
+        });
+        grandTotal += empSub;
+      }
+    });
+
+    return { rocYear, months, rows, grandTotal };
+  }
+
+  function renderReimburseDetailTable() {
+    const tbody = document.getElementById('reimburseDetailBody');
+    const titleEl = document.getElementById('detailDocTitle');
+    if (!tbody) return;
+    const { rocYear, months, rows, grandTotal } = buildDetailRowsData();
+
+    if (titleEl) {
+      titleEl.innerHTML =
+        `苗栗縣政府補助苗栗縣卓蘭鎮老庄社區發展協會<br>` +
+        `辦理社區照顧關懷據點並設置巷弄長照站${rocYear}年${getDetailRangeLabel(months)}專職人員服務費支出明細表`;
+    }
+
+    const totalStr = fmtNum(grandTotal);
+    let html = `
+      <tr class="detail-total-row">
+        <td colspan="3" class="detail-no-sel"></td>
+        <td colspan="2" class="detail-no-sel" style="text-align:center; letter-spacing:1.2em; padding-left:1.2em;">合計</td>
+        <td class="detail-cell detail-amt" data-r="total" data-c="5" data-val="${totalStr}" data-align="center" data-size="12" data-bold="1"><span class="d-txt">${totalStr}</span></td>
+        <td class="detail-no-sel"></td>
+      </tr>
+    `;
+
+    if (!rows.length) {
+      html += `<tr><td colspan="7" class="detail-no-sel" style="text-align:center; padding:16px; color:#64748b;">目前區間尚無專職人員薪資或雇主負擔金額</td></tr>`;
+    } else {
+      html += rows.map((row, idx) => {
+        const descCls = row.descAlign === 'left' ? 'detail-desc-left' : 'detail-desc-center';
+        return `
+          <tr>
+            <td class="detail-cell" data-r="${idx}" data-c="0" data-val="${escHtml(row.year)}" data-align="center" data-size="12" data-bold="0"><span class="d-txt">${escHtml(row.year)}</span></td>
+            <td class="detail-cell" data-r="${idx}" data-c="1" data-val="${escHtml(row.month)}" data-align="center" data-size="12" data-bold="0"><span class="d-txt">${escHtml(row.month)}</span></td>
+            <td class="detail-cell detail-editable" data-r="${idx}" data-c="2" data-val="${escHtml(row.day)}" data-align="center" data-size="12" data-bold="0" onclick="startEditDetailCell(this, '${row.key}', 'day')" title="點一下可微調日期（拖曳可圈選複製）"><span class="d-txt">${escHtml(row.day)}</span></td>
+            <td class="detail-cell ${descCls} detail-editable" data-r="${idx}" data-c="3" data-val="${escHtml(row.desc)}" data-align="${row.descAlign}" data-size="10" data-bold="0" onclick="startEditDetailCell(this, '${row.key}', 'desc')" title="點一下可微調項目別文字（例如墊償基金元數）；拖曳可圈選複製"><span class="d-txt">${escHtml(row.desc)}</span></td>
+            <td class="detail-cell" data-r="${idx}" data-c="4" data-val="" data-align="center" data-size="12" data-bold="0"><span class="d-txt"></span></td>
+            <td class="detail-cell detail-amt" data-r="${idx}" data-c="5" data-val="${escHtml(row.amountStr)}" data-align="center" data-size="12" data-bold="0"><span class="d-txt">${escHtml(row.amountStr)}</span></td>
+            <td class="detail-cell detail-remark" data-r="${idx}" data-c="6" data-val="${escHtml(row.remark)}" data-align="center" data-size="10" data-bold="1"><span class="d-txt">${escHtml(row.remark)}</span></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    tbody.innerHTML = html;
+  }
+
+  // 點「日」或「項目別」格子才開啟輸入框，平時維持純文字方便滑鼠拖曳圈選
+  function startEditDetailCell(td, rowKey, field) {
+    if (window.LZ_PHONE && window.LZ_PHONE.on) return;
+    if (td.classList.contains('detail-editing')) return;
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (sel && sel.toString().trim() !== '') return;
+
+    const origVal = td.dataset.val || '';
+    td.classList.add('detail-editing');
+    td.innerHTML = '';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'detail-inline-input';
+    inp.value = origVal;
+    if (field === 'day') inp.style.textAlign = 'center';
+    td.appendChild(inp);
+    inp.focus();
+    inp.select();
+
+    let done = false;
+    function commit() {
+      if (done) return;
+      done = true;
+      const next = inp.value.trim();
+      if (next !== origVal) {
+        if (!detailOverrides[rowKey]) detailOverrides[rowKey] = {};
+        if (next === '') delete detailOverrides[rowKey][field];
+        else detailOverrides[rowKey][field] = next;
+      }
+      renderReimburseDetailTable();
+    }
+    function cancel() {
+      if (done) return;
+      done = true;
+      renderReimburseDetailTable();
+    }
+    inp.addEventListener('blur', commit);
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); commit(); }
+      else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    });
+  }
+
+  // 依 Word 範本精確格式組裝表格 HTML（標楷體、各自 12pt/10pt、左右置中或靠左、上下置中、備註與合計粗體，不寫框線與底色）
+  function buildDetailWordPayload(cellRows) {
+    const tsv = cellRows.map(row => row.map(c => c.val).join('\t')).join('\r\n');
+    const baseFont = "font-family:'標楷體','DFKai-SB',serif;mso-ascii-font-family:'標楷體';mso-fareast-font-family:'標楷體';mso-hansi-font-family:'標楷體';color:#000000;";
+    const trs = cellRows.map(row => '<tr>' + row.map(c => {
+      const align = c.align === 'left' ? 'left' : 'center';
+      const sz = Number(c.size) || 12;
+      const fw = c.bold ? 'font-weight:bold;' : 'font-weight:normal;';
+      const cellFont = `${baseFont}font-size:${sz}.0pt;${fw}`;
+      const txt = escHtml(c.val);
+      const span = `<span style="${cellFont}">${txt}</span>`;
+      const inner = c.bold && txt ? `<b>${span}</b>` : span;
+      return `<td align="${align}" valign="middle" style="text-align:${align};vertical-align:middle;${cellFont}"><p align="${align}" style="margin:0cm;text-align:${align};line-height:normal;">${inner}</p></td>`;
+    }).join('') + '</tr>').join('');
+    const html = `<html><head><meta charset="utf-8"><style>table{border-collapse:collapse;}td{vertical-align:middle;${baseFont}}p{margin:0cm;line-height:normal;}</style></head><body><!--StartFragment--><table>${trs}</table><!--EndFragment--></body></html>`;
+    return { html, tsv, trs };
+  }
+
+  function writeDetailClipboard(cellRows, msg) {
+    const { html, tsv, trs } = buildDetailWordPayload(cellRows);
+    const fallback = () => {
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;left:-9999px;top:0;';
+      box.innerHTML = `<table>${trs}</table>`;
+      document.body.appendChild(box);
+      const range = document.createRange();
+      range.selectNodeContents(box);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      try { document.execCommand('copy'); } catch (e) {}
+      sel.removeAllRanges();
+      box.remove();
+      payStatus(msg, '#166534');
+    };
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write && window.isSecureContext) {
+      navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([tsv], { type: 'text/plain' })
+        })
+      ]).then(() => payStatus(msg, '#166534'), fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function cellMeta(td) {
+    return {
+      val: td.dataset.val || '',
+      align: td.dataset.align || 'center',
+      size: Number(td.dataset.size) || 12,
+      bold: td.dataset.bold === '1'
+    };
+  }
+
+  function copyDetailTotal() {
+    const { grandTotal } = buildDetailRowsData();
+    const txt = fmtNum(grandTotal);
+    const done = () => payStatus(`已複製合計金額 ${txt}，請切到 Word 合計格直接貼上`, '#166534');
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(txt).then(done, () => {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        ta.remove(); done();
+      });
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      ta.remove(); done();
+    }
+  }
+
+  function copyDetailRows() {
+    const tbody = document.getElementById('reimburseDetailBody');
+    const rowMap = new Map();
+    [...tbody.querySelectorAll('td.detail-cell')].forEach(td => {
+      if (td.dataset.r === 'total') return;
+      const r = Number(td.dataset.r);
+      const c = Number(td.dataset.c);
+      if (!rowMap.has(r)) rowMap.set(r, []);
+      rowMap.get(r).push({ c, meta: cellMeta(td) });
+    });
+    const cellRows = [...rowMap.keys()].sort((a, b) => a - b).map(r =>
+      rowMap.get(r).sort((a, b) => a.c - b.c).map(x => x.meta)
+    );
+    if (!cellRows.length) { payStatus('目前沒有可複製的明細列', '#b45309'); return; }
+    writeDetailClipboard(cellRows, `已複製 ${cellRows.length} 列 × 7 欄支出明細，切到 Word 選好明細列直接按 Ctrl+V 貼上即可`);
+  }
+
+  function copyDetailAmountsOnly() {
+    const tbody = document.getElementById('reimburseDetailBody');
+    const cells = [...tbody.querySelectorAll('td.detail-cell[data-c="5"]')].filter(td => td.dataset.r !== 'total');
+    if (!cells.length) { payStatus('目前沒有可複製的金額', '#b45309'); return; }
+    const cellRows = cells.map(td => [cellMeta(td)]);
+    writeDetailClipboard(cellRows, `已複製金額欄（${cellRows.length} 列），切到 Word 選好金額格直接按 Ctrl+V 貼上即可`);
+  }
+
+  // 攔截第三區滑鼠反白圈選後的右鍵「複製」或 Ctrl+C：自動補齊中間空白欄並完全對齊 Word 範本格式
+  document.addEventListener('copy', function (e) {
+    const ae = document.activeElement;
+    if (ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) return;
+    const tbody = document.getElementById('reimburseDetailBody');
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (!tbody || !sel || sel.isCollapsed || !sel.rangeCount || !e.clipboardData) return;
+
+    const range = sel.getRangeAt(0);
+    const allCells = [...tbody.querySelectorAll('td.detail-cell')];
+    const hitCells = allCells.filter(td => {
+      const target = td.querySelector('.d-txt') || td;
+      const nodeRange = document.createRange();
+      nodeRange.selectNodeContents(target);
+      try {
+        if (nodeRange.collapsed) {
+          return range.comparePoint(td, 0) === 0;
+        }
+        return range.compareBoundaryPoints(Range.END_TO_START, nodeRange) < 0 &&
+               range.compareBoundaryPoints(Range.START_TO_END, nodeRange) > 0;
+      } catch (err) {
+        return false;
+      }
+    });
+    if (!hitCells.length) return;
+
+    e.preventDefault();
+    if (hitCells.length === 1) {
+      const txt = (sel.toString() || '').trim() || hitCells[0].dataset.val || '';
+      e.clipboardData.setData('text/plain', txt);
+      payStatus(`已複製「${txt}」，可直接貼到 Word 儲存格`, '#166534');
+      return;
+    }
+
+    // 依列整理；同一列若有圈到前後欄（例如項目別到金額），自動保留中間空白的「原始憑證編號」欄避免欄位錯位
+    const byRow = new Map();
+    hitCells.forEach(td => {
+      const rk = td.dataset.r;
+      if (!byRow.has(rk)) byRow.set(rk, []);
+      byRow.get(rk).push(Number(td.dataset.c));
+    });
+    const sortedRowKeys = [...byRow.keys()].sort((a, b) => {
+      if (a === 'total') return -1;
+      if (b === 'total') return 1;
+      return Number(a) - Number(b);
+    });
+    const cellRows = sortedRowKeys.map(rk => {
+      const cols = byRow.get(rk);
+      const minC = Math.min(...cols);
+      const maxC = Math.max(...cols);
+      const rowTds = allCells.filter(td => td.dataset.r === rk && Number(td.dataset.c) >= minC && Number(td.dataset.c) <= maxC)
+        .sort((a, b) => Number(a.dataset.c) - Number(b.dataset.c));
+      return rowTds.map(cellMeta);
+    });
+    const { html, tsv } = buildDetailWordPayload(cellRows);
+    e.clipboardData.setData('text/html', html);
+    e.clipboardData.setData('text/plain', tsv);
+    const maxCols = Math.max(...cellRows.map(r => r.length));
+    payStatus(`已複製圈選明細（${cellRows.length} 列 × ${maxCols} 欄），切到 Word 選好格子直接按 Ctrl+V 貼上即可`, '#166534');
+  });
 
   loadPayroll();
 </script>
