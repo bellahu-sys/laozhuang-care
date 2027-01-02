@@ -72,6 +72,12 @@
   var CFG_CACHE_KEY = 'lz_remind_cfg_v1';
   var SNOOZE_KEY = 'lz_remind_snooze_v1';
   var POPUP_KEY = 'lz_remind_last_popup';
+  var PAUSE_KEY = 'lz_remind_popup_pause_v1';
+  var PAUSE_OPTIONS = [
+    { id: 'half', label: '半天（4小時）', title: '4 小時內先不自動跳出，時間到再繼續提醒' },
+    { id: 'today', label: '今天', title: '今天內先不自動跳出，明天起繼續提醒' },
+    { id: 'day', label: '1天（24小時）', title: '24 小時內先不自動跳出，時間到再繼續提醒' }
+  ];
   var MEMO_SCOPE = 'quick_todo';
   var MEMO_SEEN_KEY = 'lz_memo_seen_v1';
   var MEMO_PAGE = HUB_PAGE + '#memo';
@@ -463,6 +469,78 @@
     try { localStorage.setItem(SNOOZE_KEY, JSON.stringify(m)); } catch (e) {}
   }
   function isSnoozed(key) { var m = readSnooze(); return m[key] && m[key] >= toISO(today0()); }
+
+  /* ========== 提醒視窗暫時先不顯示（半天／今天／1天，到期自動繼續提醒） ========== */
+  var pauseTimer = null;
+  function readPauseRaw() {
+    try {
+      var p = JSON.parse(localStorage.getItem(PAUSE_KEY) || 'null');
+      if (p && typeof p.until === 'number' && isFinite(p.until)) return p;
+    } catch (e) {}
+    return null;
+  }
+  function activePause() {
+    var p = readPauseRaw();
+    return p && p.until > Date.now() ? p : null;
+  }
+  function pauseExpired() {
+    var p = readPauseRaw();
+    return !!(p && p.until <= Date.now());
+  }
+  function clearPause() {
+    try { localStorage.removeItem(PAUSE_KEY); } catch (e) {}
+    schedulePauseWakeup();
+  }
+  function computePauseUntil(mode) {
+    var now = Date.now();
+    if (mode === 'half') return now + 4 * 60 * 60 * 1000;
+    if (mode === 'day') return now + 24 * 60 * 60 * 1000;
+    if (mode === 'today') return addDays(today0(), 1).getTime();
+    return 0;
+  }
+  function formatResumeTime(until, mode) {
+    var d = new Date(until);
+    var t0 = today0(), tmr = addDays(t0, 1);
+    var dayIso = toISO(d), tdIso = toISO(t0), tmrIso = toISO(tmr);
+    var hhmm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    if (mode === 'today') return '明天 ' + shortDate(d) + '起繼續提醒';
+    if (dayIso === tdIso) return '今天 ' + hhmm + ' 後繼續提醒';
+    if (dayIso === tmrIso) return '明天 ' + shortDate(d) + hhmm + ' 後繼續提醒';
+    return shortDate(d) + hhmm + ' 後繼續提醒';
+  }
+  function setPause(mode) {
+    var until = computePauseUntil(mode);
+    if (!until) { clearPause(); return null; }
+    var p = { mode: mode, until: until, setAt: Date.now() };
+    try { localStorage.setItem(PAUSE_KEY, JSON.stringify(p)); } catch (e) {}
+    schedulePauseWakeup();
+    return p;
+  }
+  function schedulePauseWakeup() {
+    if (pauseTimer) { clearTimeout(pauseTimer); pauseTimer = null; }
+    if (IN_FRAME) return;
+    var p = activePause();
+    if (!p) return;
+    var wait = p.until - Date.now();
+    pauseTimer = setTimeout(function () {
+      pauseTimer = null;
+      checkPauseWakeup();
+    }, Math.min(Math.max(wait + 500, 1000), 30 * 60 * 1000));
+  }
+  async function checkPauseWakeup() {
+    if (IN_FRAME) return;
+    if (activePause()) { schedulePauseWakeup(); return; }
+    if (!pauseExpired()) return;
+    if (document.hidden) return;
+    clearPause();
+    await refresh(panelIsOpen());
+    if (state.visible.length > 0 && popupMode() !== 'off') {
+      var td = toISO(today0());
+      try { localStorage.setItem(POPUP_KEY, td); } catch (e) {}
+      markMemosSeen(state.visible.filter(function (x) { return x.memoId && x.memoDue; }));
+      openPanel();
+    }
+  }
 
   /* ========== 前往行事曆／檢核表 ========== */
   function goCalendar(iso, hash) {
@@ -1475,7 +1553,23 @@
     '@keyframes lzPinBlink{0%,100%{background:#b91c1c;box-shadow:0 0 0 0 rgba(185,28,28,.55)}50%{background:#f97316;box-shadow:0 0 0 6px rgba(249,115,22,0)}}',
     '#lz-nav #lz-pin-alert{background:#b91c1c!important;border-color:#b91c1c!important;color:#fff!important;font-weight:700;animation:lzPinBlink 1.1s ease-in-out infinite!important}',
     '#lz-nav #lz-pin-alert:hover{animation-play-state:paused;background:#991b1b;color:#fff}',
+    '#lz-nav #lz-pin-alert.is-paused{background:#64748b!important;border-color:#64748b!important;animation:none!important;opacity:.9}',
+    '#lz-nav #lz-pin-alert.is-paused:hover{background:#475569!important;opacity:1}',
     '#lz-nav #lz-remind-btn{animation:none!important}',
+    '#lz-remind-box .rm-pause{display:flex;flex-direction:column;gap:5px;padding:10px 18px;background:#f1f5f9;border-bottom:1px solid #cbd5e1}',
+    '#lz-remind-box .rm-pause.active{background:#ecfdf5;border-bottom-color:#a7f3d0}',
+    '#lz-remind-box .rm-pause.empty{display:none}',
+    '#lz-remind-box .rm-pause-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+    '#lz-remind-box .rm-pause-lbl{font-size:.86rem;font-weight:bold;color:#334155}',
+    '#lz-remind-box .rm-pause-opt{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#334155;font-size:.86rem;font-weight:bold;cursor:pointer;user-select:none;transition:background .12s,border-color .12s,color .12s}',
+    '#lz-remind-box .rm-pause-opt:hover{border-color:#2c5e4f;background:#f8fafc}',
+    '#lz-remind-box .rm-pause-opt.on{background:#2c5e4f;border-color:#2c5e4f;color:#fff}',
+    '#lz-remind-box .rm-pause-opt input{width:15px;height:15px;margin:0;cursor:pointer;accent-color:#2c5e4f}',
+    '#lz-remind-box .rm-pause-opt.on input{accent-color:#fff}',
+    '#lz-remind-box .rm-pause-info{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.82rem;color:#64748b;line-height:1.45}',
+    '#lz-remind-box .rm-pause.active .rm-pause-info{color:#065f46;font-weight:bold}',
+    '#lz-remind-box .rm-pause-clear{border:none;background:transparent;color:#0f766e;font-size:.82rem;font-weight:bold;text-decoration:underline;cursor:pointer;padding:0}',
+    '#lz-remind-box .rm-pause-clear:hover{color:#115e59}',
     '#lz-remind-box .rm-item.pinned{border-left-color:#b91c1c;background:#fee2e2;border-color:#fca5a5}',
     '#lz-remind-box .rm-item.pinned .rm-title{color:#991b1b;font-size:1.02rem}',
     '#lz-remind-box .rm-row{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;border-top:1px solid #fca5a5;padding:8px 0;margin-top:8px}',
@@ -1501,6 +1595,7 @@
     ov.id = 'lz-remind-overlay';
     ov.innerHTML = '<div id="lz-remind-box" role="dialog" aria-label="提醒事項">' +
       '<div class="rm-head"><h3 id="rm-title">提醒事項</h3><button type="button" class="rm-close">關閉</button></div>' +
+      '<div class="rm-pause" id="rm-pause"></div>' +
       '<div class="rm-body" id="rm-body"></div>' +
       '<div class="rm-foot"><span id="rm-note"></span><a href="' + MGR_PAGE + '">提醒管理：所有提醒與設定</a></div>' +
       '</div>';
@@ -1548,8 +1643,12 @@
       btn.addEventListener('click', function (ev) { ev.stopPropagation(); openPanel(); });
     }
     if (btn.nextSibling !== anchor) anchor.parentNode.insertBefore(btn, anchor);
+    var paused = activePause();
+    btn.classList.toggle('is-paused', !!paused);
     btn.textContent = pins.length === 1 ? (pins[0].navLabel || pins[0].title) : pins.length + ' 項必辦提醒';
-    btn.title = pins.map(function (x) { return x.title; }).join('\n') + '\n（按一下開啟提醒，確認後就不再閃爍）';
+    btn.title = paused
+      ? '提醒視窗已暫停自動跳出（' + formatResumeTime(paused.until, paused.mode) + '）\n按一下仍可隨時查看\n\n' + pins.map(function (x) { return x.title; }).join('\n')
+      : pins.map(function (x) { return x.title; }).join('\n') + '\n（按一下開啟提醒，確認後就不再閃爍）';
   }
 
   // 一則提醒的操作按鈕（單獨一則與合併後的每一列共用）
@@ -1643,12 +1742,75 @@
 
   function mergeMustOn() { return !(lastCfg && lastCfg.settings && lastCfg.settings.mergeMust === 'off'); }
 
+  function renderPauseBar() {
+    var bar = document.getElementById('rm-pause');
+    if (!bar) return;
+    var p = activePause();
+    if (!state.visible.length && !p) {
+      bar.className = 'rm-pause empty';
+      bar.innerHTML = '';
+      return;
+    }
+    bar.className = 'rm-pause' + (p ? ' active' : '');
+    bar.innerHTML = '';
+    var row = document.createElement('div');
+    row.className = 'rm-pause-row';
+    var lbl = document.createElement('span');
+    lbl.className = 'rm-pause-lbl';
+    lbl.textContent = '先不顯示：';
+    row.appendChild(lbl);
+    PAUSE_OPTIONS.forEach(function (opt) {
+      var on = !!(p && p.mode === opt.id);
+      var el = document.createElement('label');
+      el.className = 'rm-pause-opt' + (on ? ' on' : '');
+      el.title = opt.title;
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = on;
+      cb.setAttribute('data-pause', opt.id);
+      cb.addEventListener('change', function () {
+        if (cb.checked) setPause(opt.id);
+        else clearPause();
+        renderPauseBar();
+        updatePinAlert();
+      });
+      var sp = document.createElement('span');
+      sp.textContent = opt.label;
+      el.appendChild(cb);
+      el.appendChild(sp);
+      row.appendChild(el);
+    });
+    bar.appendChild(row);
+    var info = document.createElement('div');
+    info.className = 'rm-pause-info';
+    var txt = document.createElement('span');
+    if (p) {
+      txt.textContent = '已暫停自動跳出，預計' + formatResumeTime(p.until, p.mode) + '（隨時可從上方按鈕查看）';
+      info.appendChild(txt);
+      var clr = document.createElement('button');
+      clr.type = 'button';
+      clr.className = 'rm-pause-clear';
+      clr.textContent = '取消暫停';
+      clr.addEventListener('click', function () {
+        clearPause();
+        renderPauseBar();
+        updatePinAlert();
+      });
+      info.appendChild(clr);
+    } else {
+      txt.textContent = '勾選後這段時間換頁不會再自動跳出，時間到會繼續提醒。';
+      info.appendChild(txt);
+    }
+    bar.appendChild(info);
+  }
+
   function renderPanel() {
     var body = document.getElementById('rm-body');
     if (!body) return;
     var vis = state.visible;
     document.getElementById('rm-title').textContent = '提醒事項（' + vis.length + '）';
     document.getElementById('rm-note').textContent = state.error || '';
+    renderPauseBar();
     if (!vis.length) {
       body.innerHTML = '<div class="rm-empty">目前沒有需要處理的提醒</div>';
       return;
@@ -2000,28 +2162,48 @@
   function popupMode() { return (lastCfg && lastCfg.settings && lastCfg.settings.popup) || 'daily'; }
   async function start() {
     await refresh(false);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) checkPauseWakeup();
+    });
+    window.addEventListener('focus', function () { checkPauseWakeup(); });
+    window.addEventListener('storage', function (e) {
+      if (e.key !== PAUSE_KEY) return;
+      schedulePauseWakeup();
+      updatePinAlert();
+      if (panelIsOpen()) renderPauseBar();
+    });
     // 每 5 分鐘檢查一次：新加的備忘（例如用手機記的）或設定時間到了，就跳出
     setInterval(async function () {
       if (document.hidden) return;
       await refresh(panelIsOpen() && !document.querySelector('#lz-remind-box .rm-move'));   // 正在選日期時不重畫
+      if (activePause()) { schedulePauseWakeup(); return; }
+      var wasExpired = pauseExpired();
+      if (wasExpired) { clearPause(); updatePinAlert(); }
       var un = unseenDueMemos();
       // 電腦整夜沒關、網頁一直開著：換到新的一天時，照「每天第一次」再跳出一次
       var td1 = toISO(today0()), lastPop = null;
       try { lastPop = localStorage.getItem(POPUP_KEY); } catch (e) {}
       var newDay = lastPop !== td1 && state.visible.length > 0;
-      if ((un.length || newDay) && popupMode() !== 'off') {
+      if ((wasExpired || un.length || newDay) && state.visible.length > 0 && popupMode() !== 'off') {
         try { localStorage.setItem(POPUP_KEY, td1); } catch (e) {}
         markMemosSeen(un); openPanel();
       }
     }, 5 * 60 * 1000);
     var mode = popupMode();
+    var pausedNow = activePause();
+    var wasExpired = !pausedNow && pauseExpired();
+    if (wasExpired) { clearPause(); updatePinAlert(); }
+    if (pausedNow) {
+      schedulePauseWakeup();
+      return;
+    }
     if (state.visible.length === 0 || mode === 'off') return;
     var td = toISO(today0());
     var last = null;
     try { last = localStorage.getItem(POPUP_KEY); } catch (e) {}
     var un = unseenDueMemos();
     var pinned = state.visible.some(function (x) { return x.pinned; });   // 延緩課程出席率還沒確認：每次開頁面都跳出
-    if (mode === 'every' || last !== td || un.length || pinned) {
+    if (wasExpired || mode === 'every' || last !== td || un.length || pinned) {
       try { localStorage.setItem(POPUP_KEY, td); } catch (e) {}
       markMemosSeen(state.visible.filter(function (x) { return x.memoId && x.memoDue; }));
       openPanel();
@@ -2032,7 +2214,7 @@
   var ready = new Promise(function (res) { readyResolve = res; });
 
   window.LZ_REMIND = {
-    version: '20261229b',
+    version: '20270102a',
     ready: ready,
     defaults: DEFAULT_SETTINGS,
     monthlyDefaults: MONTHLY_DEFAULTS,
@@ -2051,6 +2233,9 @@
     },
     open: openPanel,
     close: closePanel,
+    pause: setPause,
+    clearPause: clearPause,
+    activePause: activePause,
     listMemos: listMemos,
     addMemo: addMemo,
     saveMemo: saveMemo,
